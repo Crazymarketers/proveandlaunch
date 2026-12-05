@@ -33,6 +33,7 @@ export { CONSENT_MESSAGE, type CallView, type CallBlock, type StartedCall } from
 export { OPT_OUT_LINE, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
 export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
+export { researchModelCredentials, getResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
 export { OutreachRefused, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
 export type { SequenceReadiness } from "./ports";

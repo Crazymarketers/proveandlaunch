@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { num } from "@/shared/format";
-import { rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setSpendCap, syncProviderNow } from "../../actions";
+import { rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setResearchModel, setSpendCap, syncProviderNow } from "../../actions";
 import { partnerCls } from "../../products/ProductsView";
 import { partnerHref } from "../IntegrationsView";
 
@@ -18,9 +18,13 @@ export type PartnerProps = {
   keyInfo: (readonly [string, string])[];
   /** Platform email only: whether the delivery-event signing secret is saved. */
   mailHook?: { saved: boolean } | null;
+  /** Research AI model only: the address and model names every research engine uses (the key stays in the vault). */
+  researchModel?: ResearchModelProps | null;
 };
 
-export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook }: PartnerProps) {
+type ResearchModelProps = { baseUrl: string; chatModel: string; embeddingModel: string; saved: boolean };
+
+export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
@@ -83,7 +87,7 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
         <div className="stack" style={{ gap: 24 }}>
           <section className="panel"><div className="panel-h"><h2 className="h2">Key</h2><span className={partnerCls(p.status)}>{p.status}</span></div><div className="pad stack">
             {keyInfo.map(([l, v]) => <div className="kv" key={l}><span>{l}</span><b className="num" translate="no">{v}</b></div>)}
-            {p.liveAdapter ? (<>
+            {researchModel ? <ResearchModel name={p.name} hasKey={p.hasKey} model={researchModel} /> : p.liveAdapter ? (<>
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
                 <input id="secret" className="input num" type="password" autoComplete="off" spellCheck={false} value={secret} aria-invalid={!!ke} aria-describedby={ke ? "ke" : undefined}
                   onChange={(e) => { setSecret(e.target.value); setKe(""); }} />
@@ -105,6 +109,52 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
           </div></section>
         </div>
       </div>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * The research engines' AI model. One key, address and pair of model names for all four engines; the app sends them
+ * with each run. The key field is empty after a save: the key can't be viewed again, only replaced.
+ */
+function ResearchModel({ name, hasKey, model }: { name: string; hasKey: boolean; model: ResearchModelProps }) {
+  const { run } = useRun();
+  const { ask, dialog } = useConfirm();
+  const [f, setF] = useState({ baseUrl: model.baseUrl, chatModel: model.chatModel, embeddingModel: model.embeddingModel, secret: "" });
+  const [err, setErr] = useState<Partial<Record<keyof typeof f, string>>>({});
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setErr({ ...err, [k]: undefined }); };
+  const save = () => {
+    const e: typeof err = {};
+    if (!/^https:\/\/\S+$/.test(f.baseUrl.trim())) e.baseUrl = "Use the provider’s https address, like https://api.openai.com/v1.";
+    if (!f.chatModel.trim()) e.chatModel = "Enter the model name, like gpt-4o-mini.";
+    const secret = f.secret.trim();
+    if (!hasKey && !secret) e.secret = "Paste the key from your AI provider’s settings.";
+    else if (secret && secret.length < 16) e.secret = "That doesn’t look like a full key. Paste the whole key.";
+    setErr(e);
+    if (Object.keys(e).length) return;
+    ask({ title: `Save the ${name}?`, description: secret ? (hasKey ? "The old key keeps working for 24 hours, so runs in progress finish." : "The key is encrypted on our servers and can’t be viewed again.") : "Research runs started from now on use these settings.",
+      verb: "Save model", needReason: true },
+      async (reason) => {
+        const out = await run(setResearchModel({ baseUrl: f.baseUrl.trim(), chatModel: f.chatModel.trim(), embeddingModel: f.embeddingModel.trim(), secret, reason }), { onOk: () => setF({ ...f, secret: "" }) });
+        if (out) setErr({ secret: out });
+      });
+  };
+  const field = (k: keyof typeof f, label: string, hint: string | null, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div className="field"><label htmlFor={`rm-${k}`}>{label}</label>
+      <input id={`rm-${k}`} className="input num" autoComplete="off" spellCheck={false} value={f[k]} onChange={set(k)} aria-invalid={!!err[k]}
+        aria-describedby={[err[k] ? `rm-${k}-e` : "", hint ? `rm-${k}-h` : ""].filter(Boolean).join(" ") || undefined} {...extra} />
+      {hint && <span className="small muted" id={`rm-${k}-h`}>{hint}</span>}
+      {err[k] && <p className="ferr" id={`rm-${k}-e`} role="alert">{err[k]}</p>}</div>
+  );
+  return (
+    <>
+      <span className="small muted">All four research engines use this model. Runs only start once it’s saved.</span>
+      {field("baseUrl", "Address", "Any provider with the OpenAI API format.", { type: "url", inputMode: "url" })}
+      {field("chatModel", "Model", null)}
+      {field("embeddingModel", "Embedding model", "Leave empty if the provider has none. Some tests need one.")}
+      {field("secret", hasKey ? "Paste a new key" : "Paste the key", hasKey ? "Leave empty to keep the current key." : null, { type: "password" })}
+      <button type="button" className="btn lime" onClick={save}>Save model</button>
       {dialog}
     </>
   );
