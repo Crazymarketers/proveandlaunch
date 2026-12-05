@@ -80,10 +80,12 @@ export const SETUP: SectionDef[] = [
   },
   {
     key: "email", nav: "Email & deliverability", eyebrow: "Email & deliverability", title: "Email & deliverability",
-    lede: "The footer and sending identity every prospecting email will use.",
+    lede: "The mailboxes your team sends from, and the footer and limits every prospecting email follows.",
     fields: [
-      { k: "footer", type: "textarea", label: "Compliance footer (added to every prospecting email)", help: "A physical postal address and a working opt-out are required (CAN-SPAM). One-click unsubscribe headers are added automatically.",
+      { k: "footer", type: "textarea", label: "Compliance footer (added to every prospecting email)", help: "A physical postal address and a working opt-out are required (CAN-SPAM). Email sequences also add one-click unsubscribe headers automatically.",
         placeholder: "Your Business LLC · 1400 Main St, Dallas, TX 75202\nNot interested? Reply “stop” or unsubscribe with one click.", max: 600, def: "" },
+      { k: "dailyLimit", type: "select", label: "Most emails each person can send from their mailbox per day", help: "Mailbox providers flag accounts that suddenly send a lot. Start low and raise it slowly.",
+        options: [["25", "25 a day"], ["50", "50 a day"], ["100", "100 a day"], ["200", "200 a day"]], def: "50" },
       { k: "sendingDomain", type: "text", label: "Sending domain", help: "For high volume, send prospecting email from a secondary domain so your main domain’s reputation stays protected.", placeholder: "yourbusiness-mail.com", max: 200, def: "" },
       { k: "sharedMailbox", type: "text", label: "Team continuity mailbox", placeholder: "sales@yourbusiness.com", max: 200, def: "" },
       { k: "mirror", type: "toggle", label: "Mirror every sales thread to the shared mailbox", def: true },

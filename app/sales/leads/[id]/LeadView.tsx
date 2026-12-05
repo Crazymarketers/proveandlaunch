@@ -10,13 +10,14 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AssistantPanel, type AssistantData } from "./AssistantPanel";
 import { MeetingPanel, type CalendarView, type MeetingView } from "./MeetingPanel";
 import { SequencePanel, type SequenceData } from "./SequencePanel";
+import { EmailPanel, type EmailData } from "./EmailPanel";
 import { CallPanel, type CallData, type CallSummaryView } from "./CallPanel";
 
 type Lead = { id: string; name: string; title: string; company: string; city: string; email: string | null; phone: string | null; dnc?: boolean; stage: string; valueCents: number;
   nextStep: string; nextAt: string; overdue: boolean; owner: string; ownerId: string; lastOutcome: string; size: string; signals: string[]; website: string | null; insight: string; hot: string; optedOut: boolean };
 const KINDS: [string, string][] = [["call", "Call"], ["email", "Email"], ["meeting", "Meeting"], ["text", "Text"], ["note", "Note"]];
 
-export function LeadView({ lead, history, outcomes, team, assistant, sequences, calls, callSummary, isOwner, meeting, playbooks }: { playbooks: PanelPlaybook[] | null; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
+export function LeadView({ lead, history, outcomes, team, assistant, sequences, email, calls, callSummary, isOwner, meeting, playbooks }: { playbooks: PanelPlaybook[] | null; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; email: EmailData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
   meeting: { calendar: CalendarView; meetings: MeetingView[]; blocked: string | null; connectError: string | null } }) {
   const { run, fire, pending } = useRun();
   const { move, drawer } = useStageMove();
@@ -101,6 +102,7 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
 
       <MeetingPanel leadId={lead.id} leadName={lead.name} contactEmail={lead.email} {...meeting} />
 
+      {!lead.optedOut && <EmailPanel leadId={lead.id} name={lead.name} email={lead.email} data={email} isOwner={isOwner} />}
       {!lead.optedOut && <CallPanel leadId={lead.id} name={lead.name} data={calls} summary={callSummary} outcomes={outcomes} />}
       {!lead.optedOut && <AssistantPanel leadId={lead.id} data={assistant} outcomes={outcomes} />}
       {!lead.optedOut && <PlaybookPanel playbooks={playbooks} where="lead" />}

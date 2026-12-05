@@ -39,7 +39,8 @@ export function userAdapter(providerKey: string) {
   return def;
 }
 
-export type UserConnectionInput = OAuthTokens & { providerKey: string; accountLabel: string; scopes: string[] };
+/** expiresAt null = a sign-in that doesn't expire and is never refreshed (an IMAP/SMTP app password). */
+export type UserConnectionInput = Omit<OAuthTokens, "expiresAt"> & { expiresAt: Date | null; providerKey: string; accountLabel: string; scopes: string[] };
 
 /**
  * Stores (or replaces) the signed-in person's own account for a provider. Anyone who sells (owner or salesperson)
@@ -66,6 +67,22 @@ export async function saveUserConnection(q: Queryable, actor: Actor, input: User
   await audit(q, { action: "integration.user_connected", targetType: "user_connection", targetId: r.rows[0].id, metadata: { providerKey: key, scopes } });
   await publish(q, { type: "integration.connected", payload: { providerKey: key } });
   return summary(r.rows[0]);
+}
+
+/**
+ * The provider refused the signed-in person's saved sign-in (a changed app password, a revoked app): mark it for
+ * reconnecting so the person is told, instead of failing quietly on every call. Audited. Runs in its own transaction so
+ * the mark survives the caller's failed work.
+ */
+export async function markUserConnectionRejected(q: Queryable, providerKey: string): Promise<void> {
+  const ctx = await contextOf(q);
+  await withTenant(ctx, async (tq) => {
+    const r = await tq.query<{ id: string }>("update integrations.user_connections set status = 'needs_reconnect' where user_id = $1 and provider_key = $2 and status = 'active' returning id",
+      [ctx.userId, providerKey]);
+    if (!r.rows[0]) return;
+    await audit(tq, { action: "integration.user_connection_expired", targetType: "user_connection", targetId: r.rows[0].id, metadata: { providerKey, why: "sign-in refused" } });
+    await publish(tq, { type: "integration.connection_expired", payload: { providerKey } });
+  });
 }
 
 /** The signed-in person's own connected accounts, without any secret. */

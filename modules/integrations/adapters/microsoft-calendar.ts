@@ -32,18 +32,19 @@ const bare = (s: string) => s.replace(/^https:\/\/graph\.microsoft\.com\//i, "")
 
 export function microsoftOAuth(d: OAuthDeps) {
   const http = d.http ?? defaultHttp;
+  const scopes = d.scopes ?? (() => MICROSOFT_SCOPES);
   const token = async (form: Record<string, string>, signal: AbortSignal) => {
     const { clientId, clientSecret } = await d.client();
     const r = TokenAnswer.safeParse(await call(http, "Microsoft", `${login()}/token`,
-      { form: { client_id: clientId, client_secret: clientSecret, scope: MICROSOFT_SCOPES.join(" "), ...form } }, signal));
+      { form: { client_id: clientId, client_secret: clientSecret, scope: scopes().join(" "), ...form } }, signal));
     if (!r.success) throw new ProviderError("server", "Microsoft sent an unreadable token answer");
     return r.data;
   };
   return {
-    requiredScopes: MICROSOFT_REQUIRED,
+    get requiredScopes() { return d.required ? d.required() : MICROSOFT_REQUIRED; },
     authorizeUrl(p: { state: string; codeChallenge: string; redirectUri: string }): string {
       const u = new URL(`${login()}/authorize`);
-      u.search = new URLSearchParams({ client_id: process.env[d.clientIdEnv] ?? "", response_type: "code", redirect_uri: p.redirectUri, response_mode: "query", scope: MICROSOFT_SCOPES.join(" "),
+      u.search = new URLSearchParams({ client_id: process.env[d.clientIdEnv] ?? "", response_type: "code", redirect_uri: p.redirectUri, response_mode: "query", scope: scopes().join(" "),
         state: p.state, code_challenge: p.codeChallenge, code_challenge_method: "S256", prompt: "select_account" }).toString();
       return u.toString();
     },
