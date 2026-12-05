@@ -1,0 +1,164 @@
+# Daily database backup with a tested restore (Supabase's free plan keeps no restorable backups).
+#
+# 1. backup:  pg_dump of the app's schemas in one snapshot (scripts/backup/backup.ts), encrypted with
+#             BACKUP_PASSPHRASE (AES-256) on the runner, uploaded to a private Cloudflare R2 bucket.
+#             Backups older than 35 days are deleted.
+# 2. restore: downloads that same file back from R2, decrypts it, restores it into a throwaway Postgres and
+#             checks every migration, every table's row count and row-level security (scripts/backup/verify-restore.ts).
+# Either step failing fails the run: GitHub emails the repository owner, and Slack gets a message when the
+# ALERT_SLACK_WEBHOOK_URL secret is set. Run it by hand (Actions → Backup → Run workflow) before every migration.
+#
+# The repository is public, so nothing here prints data, uses build artifacts, or runs on pull requests.
+# Secrets (Settings → Secrets and variables → Actions): BACKUP_DATABASE_URL, BACKUP_PASSPHRASE, R2_ACCOUNT_ID,
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, and optionally ALERT_SLACK_WEBHOOK_URL. See docs/operations.md.
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # daily, 07:17 UTC
+  workflow_dispatch:
+  # deploy.yml calls this before a production migration (with `secrets: inherit`); a failed backup stops the deploy.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  PG_MAJOR: "17" # client tools; must be at least the Supabase server's major version
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.upload.outputs.key }}
+      configured: ${{ steps.check.outputs.configured }}
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+    steps:
+      - id: check
+        name: Check the backup secrets are set
+        run: |
+          missing=""
+          for v in BACKUP_DATABASE_URL BACKUP_PASSPHRASE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_BUCKET R2_ACCOUNT_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Backups are not set up yet. Missing secrets:$missing (see docs/operations.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+      - if: steps.check.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.check.outputs.configured == 'true'
+        name: Install Postgres client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
+          echo "PG_DUMP=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" >> "$GITHUB_ENV"
+      - if: steps.check.outputs.configured == 'true'
+        run: npm ci
+      - if: steps.check.outputs.configured == 'true'
+        name: Dump the database (one snapshot)
+        run: npx tsx scripts/backup/backup.ts "$RUNNER_TEMP/backup"
+      - if: steps.check.outputs.configured == 'true'
+        name: Encrypt
+        run: |
+          tar -C "$RUNNER_TEMP/backup" -cf "$RUNNER_TEMP/backup.tar" db.dump manifest.json
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/backup.tar.gpg" "$RUNNER_TEMP/backup.tar"
+          rm -rf "$RUNNER_TEMP/backup" "$RUNNER_TEMP/backup.tar"
+      - if: steps.check.outputs.configured == 'true'
+        id: upload
+        name: Upload to R2 and delete backups older than 35 days
+        run: |
+          key="daily/$(date -u +%Y-%m-%dT%H%MZ).tar.gpg"
+          aws s3 cp "$RUNNER_TEMP/backup.tar.gpg" "s3://$R2_BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "Uploaded $key ($(du -h "$RUNNER_TEMP/backup.tar.gpg" | cut -f1))"
+          cutoff=$(date -u -d '35 days ago' +%Y-%m-%d)
+          aws s3 ls "s3://$R2_BUCKET/daily/" --endpoint-url "$R2_ENDPOINT" | awk '{print $4}' | while read -r f; do
+            [ -n "$f" ] && [[ "${f:0:10}" < "$cutoff" ]] && aws s3 rm "s3://$R2_BUCKET/daily/$f" --endpoint-url "$R2_ENDPOINT" --only-show-errors && echo "Deleted old $f"
+          done
+          rm -f "$RUNNER_TEMP/backup.tar.gpg"
+
+  restore-check:
+    needs: backup
+    if: needs.backup.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      RESTORE_SUPERUSER_URL: postgres://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Postgres client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
+          echo "PG_RESTORE=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_restore" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Download the backup just made, from R2
+        run: aws s3 cp "s3://$R2_BUCKET/${{ needs.backup.outputs.key }}" "$RUNNER_TEMP/backup.tar.gpg" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+      - name: Decrypt
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output "$RUNNER_TEMP/backup.tar" "$RUNNER_TEMP/backup.tar.gpg"
+          mkdir -p "$RUNNER_TEMP/restore" && tar -C "$RUNNER_TEMP/restore" -xf "$RUNNER_TEMP/backup.tar"
+      - name: Restore into a throwaway Postgres and check it
+        run: npx tsx scripts/backup/verify-restore.ts "$RUNNER_TEMP/restore"
+
+  alert:
+    needs: [backup, restore-check]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell Slack
+        env:
+          HOOK: ${{ secrets.ALERT_SLACK_WEBHOOK_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$HOOK" ] || { echo "No Slack webhook set; GitHub emails the failure instead."; exit 0; }
+          curl -sS -m 10 -X POST -H 'content-type: application/json' \
+            --data "{\"text\":\":rotating_light: *Daily database backup failed.* <$RUN|Open the run>\"}" "$HOOK" >/dev/null
