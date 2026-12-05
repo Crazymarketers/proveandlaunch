@@ -77,6 +77,10 @@ export async function twoTenants() {
       await q.query("insert into integrations.texting_registrations(tenant_id, details_ct, updated_by) values ($1, 'x', $2)", [t, u]);
       const rx = (await q.query<{ id: string }>("insert into research.experiments(tenant_id, created_by, model_type, brief, audience) values ($1, $2, 'buyer_panel', 'A test brief that is long enough', '{}') returning id", [t, u])).rows[0].id;
       await q.query("insert into research.jobs(tenant_id, experiment_id, operation, status) values ($1, $2, 'start', 'done')", [t, rx]);
+      const gl = (await q.query<{ id: string }>("insert into research.outcome_goals(tenant_id, experiment_id, created_by, target, max_rounds) values ($1, $2, $3, '{}', 3) returning id", [t, rx, u])).rows[0].id;
+      const rd = (await q.query<{ id: string }>("insert into research.outcome_rounds(tenant_id, goal_id, round) values ($1, $2, 0) returning id", [t, gl])).rows[0].id;
+      await q.query("insert into research.outcome_variants(tenant_id, goal_id, round_id, experiment_id) values ($1, $2, $3, $4)", [t, gl, rd, rx]);
+      await q.query("insert into research.persona_chats(tenant_id, experiment_id, asked_by, question) values ($1, $2, $3, 'Why?')", [t, rx, u]);
       await q.query("insert into disclaimer.acceptances(tenant_id, user_id, version, text_sha256) values ($1, $2, 1, $3)", [t, u, "0".repeat(64)]);
       await q.query("insert into sales.playbooks(tenant_id, experiment_id, list_id, title) values ($1, $2, $3, 'Test playbook')", [t, rx, li]);
       await q.query("insert into ads.campaign_drafts(tenant_id, experiment_id, option_label, headline, body, created_by) values ($1, $2, 'A', 'H', 'B', $3)", [t, rx, u]);
