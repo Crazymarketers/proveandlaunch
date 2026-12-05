@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { billing, settings } from "@/modules/business/overview";
 import * as I from "@/modules/integrations";
+import * as P from "@/modules/payments";
+import { userNames } from "@/modules/identity/directory";
 import { whenWithTime } from "@/shared/format";
 import { INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "@/modules/business/options";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
@@ -10,15 +12,16 @@ import { SettingsView } from "./SettingsView";
 import { requestsForBusiness } from "@/modules/admin/support";
 import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
+import type { PaymentsView } from "./PaymentsTab";
 
 export const metadata: Metadata = { title: "Settings" };
 
 /** Design: flow-biz-11-settings. Sign-out choices stop at 8 hours: the security standard caps sessions there. */
-export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string; stripe?: string }> }) {
   const actor = await ownerPage("business.settings");
   if (!actor) return <OwnerOnly />;
   const s = await asOwner(actor, (q, t) => settings(q, t));
-  const { tab } = await searchParams;
+  const { tab, stripe } = await searchParams;
   // Connections fail on their own tab, not over the whole page.
   const conns = await asOwner(actor, (q) => I.outreach.sequencerConnections(q)).catch(() => null);
   // The phone tab fails on its own too.
@@ -33,6 +36,21 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     registration: { status: ph.reg.status, note: ph.reg.note, summary: ph.reg.summary, details: ph.reg.details, updated: ph.reg.updatedAt ? dayMonth(ph.reg.updatedAt) : null },
     useCases: Object.entries(I.USE_CASES), verticals: [...I.VERTICALS],
   };
+  // Payments fail on their own tab. Coming back from Stripe asks Stripe for the account's state straight away.
+  const payments: PaymentsView = await asOwner(actor, async (q, t) => {
+    const back = stripe === "return" || stripe === "refresh";
+    const account = back ? await P.refreshAccount(q, actor, null).catch(() => P.account(q, t)) : await P.account(q, t);
+    const products = await P.products(q);
+    const start = new Date(); start.setUTCDate(1); start.setUTCHours(0, 0, 0, 0);
+    const sum = await P.monthSummary(q, start);
+    const names = await userNames(q, sum.byUser.map((x) => x.userId));
+    return {
+      available: P.available(), returned: back,
+      account: account && { status: account.status, displayName: account.displayName, requirementsDue: account.requirementsDue },
+      products: products.map((x) => ({ id: x.id, name: x.name, description: x.description, amount: x.unitAmountCents / 100, currency: x.currency, price: P.money(x.unitAmountCents, x.currency), active: x.active })),
+      month: sum.byUser.map((x) => ({ name: `${names.get(x.userId) ?? "Former team member"}${x.currency === "usd" ? "" : ` (${x.currency.toUpperCase()})`}`, sent: x.sent, paid: P.money(x.paidCents, x.currency), open: P.money(x.openCents, x.currency) })),
+    };
+  }).catch(() => null);
   const rc = await asOwner(actor, (q) => I.phoneLine.announcementStatus(q));
   // Support access requests fail on their own panel, not over the whole page.
   const STATUS: Record<string, string> = { waiting: "Waiting for your answer", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Withdrawn", refused: "Refused" };
@@ -52,6 +70,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       connections={conns && conns.map((c) => ({ providerKey: c.providerKey, providerName: c.providerName, connected: c.connected, label: c.label, status: c.status,
         liveUpdates: c.liveUpdates, lastEvent: c.lastEventAt ? whenWithTime(c.lastEventAt) : null, switchedOn: c.switchedOn, lentPlatformAccount: c.lentPlatformAccount }))}
       phone={phone}
+      payments={payments}
       initialTab={tab}
       support={support}
     />

@@ -4,6 +4,7 @@ import * as C from "@/modules/business/commands";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 import * as I from "@/modules/integrations";
+import * as P from "@/modules/payments";
 import { asOwner } from "./owner";
 import { ZodError } from "zod";
 import { asActor } from "@/shared/security/guard";
@@ -112,4 +113,37 @@ export async function setCallRecording(i: { on: boolean }) {
 export async function saveTextingRegistration(i: Record<string, unknown>) {
   return phone((a) => asOwner(a, (q) => I.calling.saveRegistration(q, a, i)),
     () => ({ ok: true, message: "Saved. We’ll submit it to the carriers and tell you when texting is approved." }));
+}
+
+// Company settings → Payments: the business's own Stripe account and the products the team invoices for.
+async function payments<T>(fn: (actor: Actor, meta: C.Meta) => Promise<T>, done: (v: T) => C.Result): Promise<C.Result> {
+  const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  if (!can(actor, "payments.manage", { tenantId: actor.tenantId })) return { ok: false, error: "Only the owner can do this." };
+  let r: C.Result;
+  try { r = done(await fn(actor, await requestMeta())); }
+  catch (e) {
+    if (e instanceof P.PaymentsError) return e.field ? { ok: false, error: e.message, field: e.field } : { ok: false, error: e.message };
+    if (e instanceof P.PaymentsDown) return { ok: false, error: e.message };
+    console.error(JSON.stringify({ level: "error", msg: "payments action failed", error: (e as Error).message?.slice(0, 200) }));
+    return { ok: false, error: "That didn’t go through. Nothing was changed. Try again." };
+  }
+  revalidatePath("/app", "layout");
+  return r;
+}
+/** Returns Stripe's one-time setup link; the page sends the owner there. */
+export async function connectStripe() {
+  return payments((a, m) => asOwner(a, (q) => P.startConnect(q, a, m)), (v) => ({ ok: true, message: "Opening Stripe…", data: { url: v.url } }));
+}
+export async function checkStripe() {
+  return payments((a, m) => asOwner(a, (q) => P.refreshAccount(q, a, m)),
+    (s) => ({ ok: true, message: !s ? "Not connected yet" : s.status === "ready" ? "Connected. You’re ready to take payments." : s.status === "restricted" ? "Stripe still needs a few details." : "Still setting up in Stripe." }));
+}
+export async function disconnectStripe() {
+  return payments((a, m) => asOwner(a, (q) => P.disconnect(q, a, m)), () => ({ ok: true, message: "Disconnected. Your Stripe account and its money are untouched." }));
+}
+export async function saveProduct(i: { id?: string; name: string; description?: string; amount: number; currency: string }) {
+  return payments((a, m) => asOwner(a, (q) => P.saveProduct(q, a, m, i as Parameters<typeof P.saveProduct>[3])), (p) => ({ ok: true, message: i.id ? `${p.name} saved` : `${p.name} added` }));
+}
+export async function setProductActive(i: { id: string; active: boolean }) {
+  return payments((a, m) => asOwner(a, (q) => P.setProductActive(q, a, m, String(i?.id ?? ""), !!i?.active)), () => ({ ok: true, message: i.active ? "Product brought back" : "Product archived" }));
 }

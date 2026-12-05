@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/learning`. Permission checked on the server: `business.read_own`, then `marketing.insight` (others see the "not for you" state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { can } from "@/modules/identity/permissions";

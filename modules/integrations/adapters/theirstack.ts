@@ -20,6 +20,7 @@ import { bandFor, type Http, type HttpResponse } from "./apollo";
  */
 
 export const THEIRSTACK_BASE = "https://api.theirstack.com";
+/** Source name stored with data that came from this provider. */
 export const THEIRSTACK_SOURCE = "theirstack";
 /** What one TheirStack credit costs us, in cents. Set from the TheirStack plan; used for cost-per-business tracking. */
 export const THEIRSTACK_CREDIT_CENTS = Number(process.env.THEIRSTACK_CREDIT_CENTS ?? 2);
@@ -138,6 +139,7 @@ export function signalsOf(c: z.infer<typeof Company>, wantTech: string[] = []): 
   return out.slice(0, 6);
 }
 
+/** Maps a company from the signals provider to our CompanyHit. */
 export function toHit(c: z.infer<typeof Company>, industry: Industry, size?: SizeBand, wantTech: string[] = []): CompanyHit {
   return {
     ref: c.id, name: c.name, industry, city: c.city ?? "",
@@ -157,6 +159,7 @@ function retryAfterMs(res: HttpResponse): number | undefined {
   return Number.isFinite(secs) ? Math.min(secs, 86_400) * 1000 : undefined;
 }
 
+/** The hiring-signals adapter: company search with hiring and technology signals. */
 export function theirstackAdapter(o: { apiKey: () => Promise<string>; http?: Http }): DataProvider {
   const http: Http = o.http ?? ((url, init) => fetch(url, init));
 

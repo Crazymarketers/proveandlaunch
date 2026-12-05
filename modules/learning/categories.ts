@@ -4,7 +4,9 @@
  * later without changing anything that reads the categories.
  */
 export const CATEGORIES = ["price", "timing", "fit", "trust", "competitor", "authority", "need", "other"] as const;
+/** A category for an objection or reason. */
 export type Category = (typeof CATEGORIES)[number];
+/** How each category is shown. */
 export const CATEGORY_LABEL: Record<Category, string> = {
   price: "Price", timing: "Timing", fit: "Fit with how they work", trust: "Trust", competitor: "Already use something else",
   authority: "Someone else decides", need: "No real need", other: "Other",
@@ -21,6 +23,7 @@ const RULES: [Category, RegExp][] = [
   ["need", /\b(don'?t (really )?(need|miss)|no need|not a problem|we'?re fine|not interested|never miss)\b/i],
 ];
 
+/** Puts free text into a category with simple keyword rules; "other" when none match. */
 export function categorise(text: string): Category {
   for (const [c, re] of RULES) if (re.test(text)) return c;
   return "other";

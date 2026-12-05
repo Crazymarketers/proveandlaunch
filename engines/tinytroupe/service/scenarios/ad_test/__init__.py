@@ -8,6 +8,7 @@ from .inputs import AdTestInputs
 
 def ad_test(inputs: AdTestInputs, ctx) -> dict:
     # TinyTroupe is imported only here, inside the run's child process, pointed at the service's metering gateway.
+    """Scenario entry point: runs the Ad test with the TinyTroupe agent backend."""
     from .driver import TinyTroupeAgents
 
     return run_ad_test(inputs, ctx, TinyTroupeAgents(ctx))

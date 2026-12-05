@@ -8,7 +8,7 @@ import { join } from "node:path";
  * owning module's exported functions or events.
  */
 const ROOT = join(__dirname, "../../modules");
-const SCHEMAS = ["identity", "billing", "integrations", "admin", "business", "sales", "ai", "privacy", "research", "learning", "ads", "disclaimer"];
+const SCHEMAS = ["identity", "billing", "integrations", "admin", "business", "sales", "ai", "privacy", "research", "learning", "ads", "disclaimer", "payments"];
 const SQL_REF = new RegExp(`\\b(?:from|join|into|update|table)\\s+(${SCHEMAS.join("|")})\\.[a-z_]+`, "gi");
 
 function files(dir: string): string[] {

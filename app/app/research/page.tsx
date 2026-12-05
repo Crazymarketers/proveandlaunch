@@ -1,3 +1,7 @@
+/**
+ * Page `/app/research`. Permission checked on the server: `research.owner_summary` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OwnerOnly } from "@/components/business/OwnerOnly";

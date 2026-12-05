@@ -18,10 +18,14 @@ import { asPlatform, runProviderJob, type Bill, type CallCtx } from "./runtime";
 type Fn<P extends Port, O extends OpsOf<P>> = NonNullable<PortImpl<P>[O]> extends (...a: infer A) => infer R ? { args: A; ret: Awaited<R> } : never;
 /** The operation's arguments without the trailing CallOpts. */
 export type Args<P extends Port, O extends OpsOf<P>> = Fn<P, O>["args"] extends [...infer Head, CallOpts] ? Head : never;
+/** What an operation on a port returns. */
 export type Result<P extends Port, O extends OpsOf<P>> = Fn<P, O>["ret"];
+/** Where an answer came from: a live provider, stored data, or the demo adapter. */
 export type ServedFrom = "provider" | "store" | "mock";
+/** An answer with the provider and source it came from (provider names stay server-side). */
 export type Invoked<T> = { value: T; providerKey: string; servedFrom: ServedFrom };
 
+/** Options for one call: stored-data fallback and the like. */
 export type InvokeOpts<T> = {
   /** Stored data to use when every provider failed. Return null when there is none. */
   fallback?: () => Promise<T | null>;
@@ -44,6 +48,7 @@ export function parseRoute(choice: string | null): string[] {
   return (choice ?? "").split(/→|\+/).map((s) => s.replace(/ only$/i, "").replace(/^Customer /i, "").trim()).filter((s) => s && s !== "Off");
 }
 
+/** Provider keys to try for an operation, in the routing order the super admin set. */
 export async function routeFor(q: Queryable, port: Port, op: string): Promise<string[]> {
   const chosen = parseRoute((await q.query<{ c: string | null }>("select integrations.route_for($1) c", [capabilityFor(port, op)])).rows[0]?.c ?? null);
   // Email sequences run on the sequencer the business connected (or the platform account lent to it) unless the console
@@ -55,12 +60,17 @@ export async function routeFor(q: Queryable, port: Port, op: string): Promise<st
   return chosen;
 }
 
+/** The business and user the current transaction acts for. */
 export async function callerOf(q: Queryable): Promise<CallCtx & { tenantId: string }> {
   const r = (await q.query<{ t: string | null; u: string | null }>("select app.current_tenant() t, app.current_user_id() u")).rows[0];
   if (!r?.t) throw new Error("Provider calls need a business context");
   return { tenantId: r.t, userId: r.u };
 }
 
+/**
+ * Calls an operation through routing: each provider in order (with retries, rate limits and the circuit breaker),
+ * then stored data, then the demo adapter.
+ */
 export async function invoke<P extends Port, O extends OpsOf<P>>(q: Queryable, port: P, op: O, args: Args<P, O>,
   opts: InvokeOpts<Result<P, O>> = {}): Promise<Invoked<Result<P, O>>> {
   type T = Result<P, O>;

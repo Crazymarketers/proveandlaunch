@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Console privacy view (client): open and closed deletion requests and the shared opt-out list.
+ */
+
 import { useRef, useState, type FormEvent } from "react";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";
@@ -6,6 +10,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import * as A from "./actions";
 
 type Open = { id: string; masked: string; contact: string | null; confirmWith: string; note: string; line: string; due: string; urgency: "late" | "soon" | "ok"; matches: string };
+/** What the privacy page passes in. */
 export type PrivacyProps = {
   open: Open[];
   closed: { id: string; masked: string; status: string; line: string }[];
@@ -14,6 +19,7 @@ export type PrivacyProps = {
 const DUE_CLS = { late: "st bad", soon: "st warn", ok: "st off" } as const;
 const CHANNELS: [string, string][] = [["email", "Email"], ["phone", "Phone call"], ["web", "Opt-out page"], ["provider", "Passed on by a data provider"], ["other", "Other"]];
 
+/** Renders deletion requests and opt-outs with their actions. */
 export function PrivacyView({ open, closed, optOuts }: PrivacyProps) {
   const [tab, setTab] = useState<"requests" | "list">("requests");
   const late = open.filter((r) => r.urgency === "late").length;

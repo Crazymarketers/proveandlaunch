@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [tinytroupe, concordia, mirofish, agentsociety]
+        engine: [tinytroupe, concordia, mirofish, agentsociety, mesa]
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }

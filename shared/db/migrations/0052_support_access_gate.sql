@@ -41,7 +41,8 @@ begin
     'ai.suggestions',
     'integrations.call_recordings', 'integrations.texts',
     'marketing.approvals', 'marketing.approval_events',
-    'ads.campaign_drafts'
+    'ads.campaign_drafts',
+    'payments.customers', 'payments.invoices'
   ] loop
     if to_regclass(t) is null then continue; end if;
     execute format('drop policy if exists support_gate on %s', t);

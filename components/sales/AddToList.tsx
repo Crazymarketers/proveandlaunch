@@ -1,4 +1,8 @@
 "use client";
+/**
+ * "Add to a list" control and hook (client), shared by prospect search and company pages.
+ */
+
 import { useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";
 import { Field } from "@/components/ui/Field";

@@ -7,16 +7,20 @@ import { z } from "zod";
  */
 
 export const PRICING_MODELS = ["subscription_monthly", "subscription_annual", "one_time", "usage_based", "per_seat", "freemium"] as const;
+/** How the idea is priced. */
 export type PricingModel = (typeof PRICING_MODELS)[number];
 /** Prices that recur, so retention measures "still paying". A one-time price measures "still using". */
 export const RECURRING: readonly PricingModel[] = ["subscription_monthly", "subscription_annual", "usage_based", "per_seat", "freemium"];
 
+/** How each pricing model is shown. */
 export const PRICING_MODEL_LABELS: Record<PricingModel, string> = {
   subscription_monthly: "Monthly subscription", subscription_annual: "Annual subscription", one_time: "One-time price",
   usage_based: "Pay as you go", per_seat: "Per seat", freemium: "Free plan with paid upgrade",
 };
 
+/** Focus group size limits for the Idea test. */
 export const PANEL = { min: 10, max: 60, default: 24, b2bGroup: 3 } as const;
+/** Retention horizons (months) a business may choose. */
 export const HORIZONS = [3, 6, 12] as const;
 const MAX_PRICE = 1_000_000;
 
@@ -65,6 +69,7 @@ const Alternative = z.object({
 
 const DO_NOTHING: z.output<typeof Alternative> = { name: "Doing nothing", kind: "do_nothing", description: "Carry on as today without buying anything new." };
 
+/** Validates the Idea test form. */
 export const IdeaTestInputsSchema = z.object({
   problem: text(10, 1500, "The problem"),
   market: z.enum(["b2b", "b2c"], { message: "Pick B2B or B2C" }),
@@ -85,7 +90,9 @@ export const IdeaTestInputsSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["personaCount"], message: `For B2B, personas come in buying groups of 3, so use a multiple of 3 (like ${Math.round(v.personaCount / 3) * 3})` });
 });
 
+/** Validated Idea test inputs. */
 export type IdeaTestInputs = z.output<typeof IdeaTestInputsSchema>;
+/** Whether stored inputs are the Idea test's shape. */
 export const isIdeaTestInputs = (i: unknown): i is IdeaTestInputs => !!i && typeof i === "object" && "pricing" in i && "market" in i;
 
 const PER: Record<PricingModel, string> = {

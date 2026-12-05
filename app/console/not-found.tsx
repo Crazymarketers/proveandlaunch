@@ -1,3 +1,7 @@
+/**
+ * Not-found state for `/console`.
+ */
+
 import Link from "next/link";
 
 /** Shown inside the console shell when a business, partner or record id doesn't exist. */

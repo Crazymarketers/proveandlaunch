@@ -1,3 +1,9 @@
+/**
+ * Next.js proxy (runs before every request): a cheap first gate that sends people without a session cookie to the
+ * right sign-in page and sets the nonce-based Content-Security-Policy. It never decides access: every page and action
+ * still checks the session and permission on the server.
+ */
+
 import { NextResponse, type NextRequest } from "next/server";
 
 const COOKIE = "__Host-mf_session";
@@ -47,4 +53,5 @@ export function proxy(req: NextRequest) {
   return res;
 }
 
+/** Run the proxy on every route except static assets. */
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

@@ -1,3 +1,9 @@
+/**
+ * Prospect search, company detail, contact reveals and prospect lists. Data comes only through the integrations
+ * contract (never a provider directly), is cached per business, and leaves out anyone on the opt-out list.
+ * Reveals are charged in credits (an email only when a verified one came back).
+ */
+
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -15,6 +21,7 @@ import * as R from "./repo";
 /** Prospect contact details are re-checked after this long (cache-first). */
 export const REFRESH_DAYS = 90;
 
+/** A company result, with whether it's already in a list or a lead. */
 export type CompanyRow = R.CompanyRow & { inList: boolean; isLead: boolean };
 
 /** Search through the integrations contract, cache the companies for this business, and leave out opt-outs. */
@@ -30,6 +37,7 @@ export function searchCompanies(actor: Actor, filters: CompanyFilters): Promise<
   });
 }
 
+/** A company and its people. */
 export type CompanyDetail = { company: R.CompanyRow; people: R.ContactRow[] };
 
 /** One company and its people. People are fetched once and reused until they're older than REFRESH_DAYS. */
@@ -89,6 +97,7 @@ export const revealCost = (actor: Actor) => read(actor, async (c) => {
   return { credits, phoneCredits, blocked: await spendBlocked(c, credits), phoneBlocked: await spendBlocked(c, phoneCredits) };
 });
 
+/** A revealed email (and what it cost). */
 export type Revealed = { id: string; email: string | null; phone: string | null; verified: boolean; charged: number };
 
 /** Reveals one person's email. Charged one lookup, and only when a verified email came back. The phone is a separate reveal. */
@@ -132,6 +141,7 @@ export function revealContact(actor: Actor, meta: Meta, input: { contactId: stri
   });
 }
 
+/** A phone reveal's state, whether the number is on a do-not-call list, and what it cost. */
 export type PhoneRevealed = { id: string; state: "pending" | "ok" | "none"; phone: string | null; dnc: boolean; charged: number };
 
 /**
@@ -252,8 +262,10 @@ export function addToList(actor: Actor, meta: Meta, input: z.input<typeof AddInp
   });
 }
 
+/** The business's prospect lists with counts. */
 export const lists = (actor: Actor) => read(actor, (c) => R.listsWithCounts(c.q, c.tenantId));
 
+/** The people and companies on one list. */
 export function listMembers(actor: Actor, listId: string) {
   return read(actor, async (c) => {
     const id = Id("x").safeParse(listId);

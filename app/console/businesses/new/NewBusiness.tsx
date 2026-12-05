@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Console "Create a business" form (client): name, plan, products, routing preset and the owner's details.
+ */
+
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -17,6 +21,7 @@ const blank = (plans: Plan[]) => {
 /** Same rule as the server: empty, or a web address like company.com. */
 const okWebsite = (w: string) => { const t = w.trim(); if (!t) return true; try { return !/\s/.test(t) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`).hostname); } catch { return false; } };
 
+/** Renders the create-a-business form. */
 export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name: string; description: string }[] }) {
   const { run } = useRun();
   const [step, setStep] = useState(1);

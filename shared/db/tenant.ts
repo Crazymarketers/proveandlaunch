@@ -1,8 +1,19 @@
+/**
+ * Tenant isolation entry points. Every query in the app runs inside one of these wrappers:
+ * - `withTenant()` for a business's users (RLS limits rows to that business),
+ * - `withPlatform()` for super admin staff, `withSystem()` for background jobs acting for one business,
+ * - `withAnonymous()` for the few pre-login lookups (sign-in, sign-up, reset).
+ *
+ * Each opens a transaction and sets an HMAC-signed context that Postgres verifies in `app.ctx()`; policies read it.
+ */
+
 import { createHmac } from "node:crypto";
 import { getPool, type Queryable } from "./client";
 import type { Role } from "@/modules/identity/permissions";
 
+/** Who is acting inside a business: the business id, the user id and their business role. */
 export type TenantContext = { tenantId: string; userId: string; role: Exclude<Role, "super_admin"> };
+/** Who is acting as platform staff (super admin). Only the user id; there is no tenant. */
 export type PlatformContext = { userId: string };
 
 function signingKey(): Buffer {
@@ -62,6 +73,10 @@ export async function actAs(q: Queryable, ctx: TenantContext): Promise<void> {
 
 /** Nobody signed in: work the platform does for one business, such as a verified Stripe webhook. */
 export const SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000000";
+/**
+ * Runs fn as the system user inside one business, for scheduled jobs and event consumers. RLS still limits rows to
+ * that business.
+ */
 export function withSystem<T>(tenantId: string, fn: (q: Queryable) => Promise<T>): Promise<T> {
   if (!tenantId) throw new Error("withSystem needs a tenantId");
   return run(signContext({ t: tenantId, u: SYSTEM_USER_ID, r: "system" }), fn);

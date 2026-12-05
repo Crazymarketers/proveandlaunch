@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { hasLiveAdapter, providerHealth, takesAppSecret } from "@/modules/integrations/live";
+import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, takesAppSecret, type PartnerStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
@@ -16,6 +16,7 @@ import { dailyUsage, listProviders, routes, usageByOperation, usageByTenant } fr
  */
 
 export type BizStatus = "Active" | "Low balance" | "Invited" | "Suspended" | "Deleting";
+/** One business as the console lists it: plan, seats, owner, credit balance, usage, revenue and cost this period. */
 export type Biz = {
   id: string; slug: string; name: string; city: string; country: string; planKey: string; plan: string; fee: number;
   users: number; seats: number; owner: string; ownerId: string | null; balance: number; used: number; cost: number;
@@ -23,10 +24,13 @@ export type Biz = {
   revenue: number; kept: number; margin: number; products: { ideas: boolean; sales: boolean }; route: RouteChoices; initials: string;
 };
 
+/** A plan in the price book. */
 export type Plan = { id: string; key: string; name: string; fee: number; seats: number; credits: number; version: number };
+/** The live price book: unit price, plans, priced operations and every version. */
 export type PriceBook = { version: number; unit: number; plans: Plan[]; ops: { key: string; name: string; description: string; credits: number; cost: number }[];
   versions: { version: number; note: string; starts: string; live: boolean }[] };
 
+/** Reads the price book, newest version first. */
 export async function priceBook(q: Queryable): Promise<PriceBook> {
   const v = await q.query<{ version: number; unit_price_cents: string; note: string; starts: string }>("select * from admin.price_book order by version desc");
   const live = v.rows[0];
@@ -54,6 +58,7 @@ function monthRange(monthsAgo: number): [Date, Date] {
   return [new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1), new Date(now.getFullYear(), now.getMonth() - monthsAgo + 1, 1)];
 }
 
+/** Every business with this period's usage, revenue and provider cost (defaults to the current month). */
 export async function businesses(q: Queryable, opts: { from?: Date; to?: Date } = {}): Promise<Biz[]> {
   const pb = await priceBook(q);
   const [from, to] = opts.from && opts.to ? [opts.from, opts.to] : monthRange(0);
@@ -84,6 +89,7 @@ export async function businesses(q: Queryable, opts: { from?: Date; to?: Date } 
   });
 }
 
+/** Sums revenue, cost, usage, users and balances across businesses, plus fees kept and margin. */
 export function totals(list: Biz[], unit: number) {
   const t = { revenue: 0, cost: 0, used: 0, users: 0, balance: 0, fees: 0, kept: 0, margin: 0 };
   for (const b of list) { t.revenue += b.revenue; t.cost += b.cost; t.used += b.used; t.users += b.users; t.balance += Math.max(0, b.balance); }
@@ -123,10 +129,16 @@ export async function monthlyRevenue(q: Queryable) {
 }
 export { monthRange };
 
+/**
+ * One data/provider partner as the console shows it: health, masked key, spend cap and this month's cost. Provider
+ * names appear only in the console.
+ */
 export type Partner = {
   key: string; name: string; pillar: string; seenAs: string; keyType: string; usedFor: string; backup: string; paused: boolean; appSecret: boolean;
-  status: "Healthy" | "Slow" | "Paused" | "Errors"; mask: string; rotates: string; capCents: number | null; cost: number; costShare: number;
+  status: PartnerStatus; mask: string; rotates: string; capCents: number | null; cost: number; costShare: number;
   businesses: { id: string; name: string; used: number; role: "First choice" | "Backup" }[]; health: ProviderHealth; live: boolean; liveAdapter: boolean; revoked: boolean; rotatedRecently: boolean;
+  /** The last check of the key in use with the provider; null when there is no key or it was never checked. */
+  keyCheck: { ok: boolean; note: string; at: Date } | null;
 };
 
 const USES: Record<string, (r: RouteChoices) => "First choice" | "Backup" | null> = {
@@ -140,13 +152,15 @@ const USES: Record<string, (r: RouteChoices) => "First choice" | "Backup" | null
   Claude: (r) => (r.ai === "Claude" ? "First choice" : null),
 };
 
+/** Every provider partner with this month's cost and share of total cost. */
 export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
   const bizs = list ?? (await businesses(q));
   const [from, to] = monthRange(0);
   const provs = await listProviders(q, from, to);
   const r = { rows: provs.map((p) => ({ key: p.key, display_name: p.name, pillar: p.pillar, business_label: p.seenAs, key_type: p.keyType, used_for: p.usedFor, backup: p.backup,
     paused: p.paused, status: p.connection, spend_cap_cents: p.spendCapCents, cost_cents: p.costCents, prefix: p.key_?.prefix ?? "", last4: p.key_?.last4 ?? null,
-    rotate_by: p.key_?.rotateBy ?? null, key_created: p.key_?.createdAt ?? null, revoked_at: p.key_?.revokedAt ?? null })) };
+    rotate_by: p.key_?.rotateBy ?? null, key_created: p.key_?.createdAt ?? null, revoked_at: p.key_?.revokedAt ?? null,
+    checked_at: p.key_?.checkedAt ?? null, check_ok: p.key_?.checkOk ?? null, check_note: p.key_?.checkNote ?? null })) };
   const totalCost = r.rows.reduce((a, x) => a + Number(x.cost_cents), 0) || 1;
   const names = new Map(bizs.map((b) => [b.id, b.name]));
   // One after another: they share one connection, which runs one query at a time.
@@ -158,37 +172,48 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const revoked = !!x.revoked_at && new Date(x.revoked_at).getTime() <= Date.now();
     const uses = USES[x.key];
     const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
-    const status: Partner["status"] = x.paused ? "Paused" : health.errorRatePct >= 2 || x.status === "down" || x.status === "disconnected" ? "Errors" : x.status === "degraded" || health.latencyMs > 2000 ? "Slow" : "Healthy";
+    const takesKey = hasLiveAdapter(x.key) || takesAppSecret(x.key);
+    const hasKey = !!x.last4 && !revoked;
+    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: hasKey ? x.check_ok : null, live: h.live,
+      calls24h: Number(String(h.calls).replace(/[^0-9]/g, "")) || 0, errors24h: health.errors24h, latencyMs: health.latencyMs });
     return {
       key: x.key, name: x.display_name, pillar: x.pillar, seenAs: x.business_label, keyType: x.key_type, usedFor: x.used_for, backup: x.backup, paused: x.paused,
       status, mask: x.last4 ? `${x.prefix}••••${x.last4}` : x.key_type === "Customer sign-in" ? "Held by each business" : "Runs on our servers",
       rotates: x.rotate_by ? shortDate(x.rotate_by) : "—",
       capCents: x.spend_cap_cents ? Number(x.spend_cap_cents) : null, cost: Number(x.cost_cents) / 100, costShare: Number(x.cost_cents) / totalCost,
       businesses: using.map((b) => ({ id: b.id, name: b.name, used: b.used, role: uses?.(b.route) ?? "First choice" })),
-      health, live: h.live, liveAdapter: hasLiveAdapter(x.key) || takesAppSecret(x.key), appSecret: takesAppSecret(x.key), revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
+      keyCheck: hasKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
+      health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
     };
   });
 }
 
+/** Platform routing switches (failover, weekly rebalance). */
 export async function routingRules(q: Queryable): Promise<{ failover?: boolean; weekly?: boolean }> {
   return (await q.query("select value from admin.platform_settings where key = 'routing_rules'")).rows[0]?.value ?? {};
 }
+/** How many rows the audit log holds. */
 export async function auditCount(q: Queryable): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from platform.audit_log")).rows[0].n;
 }
+/** Job queues with their health and whether they're paused. */
 export async function jobQueues(q: Queryable) {
   return (await q.query<{ key: string; name: string; metric: string; detail: string; health: string; paused: boolean }>(
     "select key, name, metric, detail, health, paused from platform.queues order by sort")).rows;
 }
+/** Failed jobs not yet resolved, newest first. */
 export async function openFailedJobs(q: Queryable, limit = 100) {
   return (await q.query<{ id: string; tenant_id: string | null; provider_key: string; error: string; attempts: number; status: string }>(
     "select id, tenant_id, provider_key, error, attempts, status from platform.failed_jobs where status <> 'done' order by created_at desc limit $1", [limit])).rows;
 }
 export { providerNames } from "@/modules/integrations/registry";
+export { failingProviders, headerHealth };
 
+/** How many security alerts are open or being investigated. */
 export async function openAlertCount(q: Queryable) {
   return (await q.query<{ n: number }>("select count(*)::int n from admin.security_alerts where status in ('open','investigating')")).rows[0].n;
 }
+/** The most recent incident with its updates, or null. */
 export async function currentIncident(q: Queryable) {
   return incidentRow(q, (await q.query("select * from admin.incidents order by started_at desc limit 1")).rows[0]);
 }
@@ -204,10 +229,12 @@ async function incidentRow(q: Queryable, inc: Record<string, unknown> | undefine
     affected: inc.affected as { tenantId: string; waiting: number }[], startedAt: inc.started_at as Date, updates: ups.rows as { body: string; at: Date }[] };
 }
 
+/** A security alert as the console shows it, with its timeline. */
 export type Alert = { id: string; tenantId: string | null; kind: string; label: string; severity: "High" | "Medium" | "Low" | "Critical"; summary: string;
   status: "Open" | "Investigating" | "Closed"; who: string; ip: string; location: string; at: Date; timeline: [string, string][]; userId: string | null; signedOut: boolean };
 const SEV: Record<string, Alert["severity"]> = { high: "High", medium: "Medium", low: "Low", critical: "Critical" };
 const KIND_LABEL: Record<string, string> = { mass_export: "Mass export", unusual_login: "Unusual login", failed_permission_check: "Failed permission checks", brute_force: "Failed logins", key_leak: "Key leak", privacy_deadline: "Privacy deadline", email_delivery: "Email delivery" };
+/** Every security alert, newest first. */
 export async function alerts(q: Queryable): Promise<Alert[]> {
   const r = await q.query("select * from admin.security_alerts order by created_at desc");
   return r.rows.map((a) => ({
@@ -218,6 +245,7 @@ export async function alerts(q: Queryable): Promise<Alert[]> {
   }));
 }
 
+/** An audit log row prepared for the console: who, kind of actor, business, field changes and IP. */
 export type AuditRow = { id: string; at: Date; who: string; kind: "Staff" | "Business" | "System"; action: string; business: string; tenantId: string | null;
   reason: string; field: string; before: string; after: string; ip: string };
 
@@ -238,8 +266,10 @@ const ACTION_LABEL: Record<string, string> = {
   "audit.exported": "Audit log exported", "security.permission_denied": "Permission refused", "auth.signed_in": "Signed in", "auth.signed_out": "Signed out",
   "auth.mfa_enabled": "Sign-in codes set up", "action.undone": "Undone",
 };
+/** A readable label for an audit action key. */
 export const actionLabel = (a: string) => ACTION_LABEL[a] ?? a.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
+/** Audit rows, newest first, optionally for one business or one row. */
 export async function auditRows(q: Queryable, limit = 500, opts: { tenantId?: string; id?: string } = {}): Promise<AuditRow[]> {
   const r = await q.query(`
     select a.id, a.at, a.actor_role, a.actor_user_id, a.action, a.reason, a.ip, a.metadata, a.tenant_id from platform.audit_log a
@@ -274,7 +304,9 @@ export async function costByProvider(q: Queryable, from: Date, to: Date) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE_NAME: Record<string, string> = { owner: "Owner", marketing_lead: "Marketing lead", marketing_member: "Marketing member", sales: "Sales" };
+/** A business's team member as the console shows them. */
 export type Person = { id: string; name: string; role: string; lastSeen: Date | null; mfa: boolean; status: "Active" | "Invited" | "Signed out" | "Disabled" };
+/** Everything the console's business detail page shows. */
 export type BizDetail = { biz: Biz; people: Person[]; usage: { label: string; credits: number }[]; failedJobs: number; openAlerts: number; activity: AuditRow[] };
 
 /** One business for the console detail page. Returns null for an unknown or malformed id. */
@@ -324,6 +356,7 @@ export async function deliveries(q: Queryable, limit = 20) {
 }
 
 const ACCESS_STATUS: Record<string, string> = { waiting: "Waiting for consent", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Cancelled", refused: "Refused by owner" };
+/** A support access request (staff asking an owner for time-limited access). */
 export type AccessRequest = { id: string; tenantId: string; business: string; owner: string; reason: string; by: string; status: string; at: Date };
 
 /** Every support access request, newest first. An open session past its 60 minutes counts as ended. */

@@ -8,16 +8,23 @@ import type { Task } from "./schemas";
  * Contact emails and phone numbers are never sent to the model; a draft's recipient is set on the server.
  */
 export type Source = { id: string; label: string; kind: "lead" | "company" | "signal" | "activity" | "notes" | "meeting"; text: string; at?: string; outcome?: string | null };
+/** A warning shown next to an answer, like "notes had text that looked like an instruction". */
 export type Flag = { id: string; label: string };
+/** The cleaned lead facts and numbered sources the assistant may use. */
 export type Facts = {
   lead: { name: string; firstName: string; title: string; company: string; city: string; stage: string; stageLabel: string; nextStep: string; lastOutcome: string | null };
   sources: Source[];
 };
+/** What buildContext returns: the facts, warnings and the guarded prompt. */
 export type Built = { facts: Facts; flags: Flag[]; prompt: { system: string; user: string } };
 
 const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const usd = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
 
+/**
+ * Builds the guarded prompt for one lead and task from this business's own data, with every source numbered and
+ * fenced.
+ */
 export function buildContext(f: LeadFacts, task: Task, notes?: string, notesLabel = "Meeting notes you pasted"): Built {
   const l = f.lead;
   const raw: Omit<Source, "id">[] = [];

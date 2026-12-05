@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Console research engines view (client): engines on/off and rollback, usage and margin per business, and plan
+ * limits.
+ */
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

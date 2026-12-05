@@ -6,7 +6,7 @@ import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
-import { encryptVault, hashToken, newToken } from "@/shared/security/crypto";
+import { decryptVault, encryptVault, hashToken, newToken } from "@/shared/security/crypto";
 import { hasLiveAdapter, syncProvider, takesAppSecret } from "@/modules/integrations/live";
 import { revokeAllSessions } from "@/modules/identity/sessions";
 import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaults, type Capability, type RouteChoices } from "@/modules/integrations/routing";
@@ -17,7 +17,8 @@ import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
-import { RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
+import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
+import { checkProviderKey, checkResearchModelKey, recordKeyCheck, type KeyCheck } from "@/modules/integrations/live";
 import { matchAudit, type AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
 
@@ -425,26 +426,64 @@ const Secret = z.string().trim().min(16, "That doesn’t look like a full key. P
   .regex(/^[A-Za-z0-9_\-.~]+$/, "Keys only use letters, numbers, dashes, dots, tildes and underscores.");
 
 /**
- * Connects or replaces a live provider's key. The key is encrypted into the vault and only its last four characters
- * are kept in the clear. The previous key keeps working for 24 hours so in-flight calls finish. The key is never
- * returned, logged or put in the audit entry.
+ * Connects or replaces a live provider's key. The key is first checked with the provider (a free sign-in or balance read,
+ * never a paid lookup); a refused key, or one that couldn't be checked, is not saved. Then it is encrypted into the vault
+ * and only its last four characters are kept in the clear, with the check's result. The previous key keeps working for
+ * 24 hours so in-flight calls finish. The key is never returned, logged or put in the audit entry.
  */
-export function setProviderKey(actor: Actor, meta: Meta, input: { key: string; secret: string; reason: string }) {
-  return run(actor, "integrations.manage", async (q) => {
-    const p = z.object({ key: z.string(), secret: Secret, reason: Reason }).parse(input);
-    const pr = await provider(q, p.key);
-    // A platform API key, or the client secret of the OAuth app people sign in to (RingCentral, calendars).
-    if (!hasLiveAdapter(pr.key) && !takesAppSecret(pr.key)) refuse(`${pr.display_name} runs on built-in data for now. There is no key to connect yet.`);
+export async function setProviderKey(actor: Actor, meta: Meta, input: { key: string; secret: string; reason: string }): Promise<Result & { check?: KeyCheck }> {
+  assertCan(actor, "integrations.manage");
+  const parsed = z.object({ key: z.string().max(80), secret: Secret, reason: Reason }).safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  const p = parsed.data;
+  // Checked before the transaction: a provider call must not hold a database connection open.
+  const found = await withPlatform({ userId: actor.userId }, (q) => Reg.getProvider(q, p.key));
+  if (!found) return fail("That provider isn’t set up any more.");
+  if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to connect yet.`);
+  const check = await checkProviderKey(found.key, p.secret);
+  if (!check.ok) return { ...fail(`${check.reason} Nothing was saved.`), check };
+  const r = await run(actor, "integrations.manage", async (q) => {
+    const pr = await provider(q, found.key);
     const old = await Reg.latestKey(q, pr.id, { working: true });
     const last4 = p.secret.slice(-4);
     const ref = `vault://providers/${pr.key.toLowerCase()}/production/${Date.now()}`;
     await Reg.putSecret(q, ref, encryptVault(p.secret));
     await Reg.addKey(q, { providerId: pr.id, prefix: "", last4, vaultRef: ref });
+    await recordKeyCheck(q, pr.key, check);
     if (old) await Reg.setKeyRevokedAt(q, old.id, new Date(Date.now() + 24 * 3_600_000));
     await log(q, meta, { action: old ? "key.replaced" : "key.connected", reason: p.reason, field: pr.display_name, before: old ? `••••${old.last4}` : "—", after: `••••${last4}` });
     await publish(q, { type: "integration.key_rotated", tenantId: null, payload: { providerKey: pr.key, last4 } });
-    return ok(old ? `${pr.display_name} key replaced. The old one works for 24 more hours.` : `${pr.display_name} key connected`);
+    return ok(old ? `${pr.display_name} key works and is saved. The old one works for 24 more hours.` : `${pr.display_name} key works and is connected`);
   });
+  return { ...r, check };
+}
+
+/**
+ * Checks a key with the provider without saving it (the console's live check as the key is pasted), or, with no secret,
+ * re-checks the key in use and records the answer. Free: the adapter's sign-in or balance read. Nothing is sent to any
+ * business. Re-checking the saved key is audited; checking a pasted key changes nothing, so it isn't.
+ */
+export async function checkKey(actor: Actor, meta: Meta, input: { key: string; secret?: string }): Promise<Result & { check?: KeyCheck }> {
+  assertCan(actor, "integrations.manage");
+  const parsed = z.object({ key: z.string().max(80), secret: Secret.optional() }).safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  const { key, secret } = parsed.data;
+  const found = await withPlatform({ userId: actor.userId }, (q) => Reg.getProvider(q, key));
+  if (!found) return fail("That provider isn’t set up any more.");
+  if (found.key === RESEARCH_MODEL_KEY) return checkResearchModelSaved(actor, meta, found.name, secret);
+  if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to check.`);
+  if (secret) {
+    const check = await checkProviderKey(found.key, secret);
+    return check.ok ? { ...ok(`${found.name} accepted the key. ${check.note}`), check } : { ...fail(check.reason), check };
+  }
+  const ct = await withPlatform({ userId: actor.userId }, (q) => Reg.workingCiphertext(q, found.key));
+  if (!ct) return fail(`There is no ${found.name} key to check. Paste one first.`);
+  const check = await checkProviderKey(found.key, decryptVault(ct));
+  await withPlatform({ userId: actor.userId }, async (q) => {
+    await recordKeyCheck(q, found.key, check);
+    await log(q, meta, { action: "key.checked", reason: check.ok ? "Checked with the provider" : check.reason, field: found.name, before: "—", after: check.ok ? "Works" : check.refused ? "Refused" : "Couldn’t check" });
+  });
+  return check.ok ? { ...ok(`${found.name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
 }
 
 /**
@@ -452,9 +491,17 @@ export function setProviderKey(actor: Actor, meta: Meta, input: { key: string; s
  * encrypted into the vault with only its last four characters in the clear; the previous key works for 24 more hours.
  * The audit entry records the address, model names and ••••last4, never the key.
  */
-export function setResearchModel(actor: Actor, meta: Meta, input: { baseUrl: string; chatModel: string; embeddingModel: string; secret?: string; reason: string }) {
-  return run(actor, "integrations.manage", async (q) => {
-    const p = ResearchModelSettings.extend({ secret: Secret.optional().or(z.literal("")), reason: Reason }).parse(input);
+export async function setResearchModel(actor: Actor, meta: Meta, input: { baseUrl: string; chatModel: string; embeddingModel: string; secret?: string; reason: string }): Promise<Result & { check?: KeyCheck }> {
+  assertCan(actor, "integrations.manage");
+  const parsed = ResearchModelSettings.extend({ secret: Secret.optional().or(z.literal("")), reason: Reason }).safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  // The key (new, or the saved one) is checked at the address it will be used with, before anything is saved and outside
+  // the transaction. A refused key isn't saved; a provider without a model list is saved with a note.
+  const secret = parsed.data.secret || (await withPlatform({ userId: actor.userId }, async (q) => { const c = await Reg.workingCiphertext(q, RESEARCH_MODEL_KEY); return c ? decryptVault(c) : null; }));
+  const check = secret ? await checkResearchModelKey(parsed.data.baseUrl, parsed.data.chatModel, secret) : null;
+  if (check && !check.ok && check.refused) return { ...fail(`${check.reason} Nothing was saved.`), check };
+  const r = await run(actor, "integrations.manage", async (q) => {
+    const p = parsed.data;
     const pr = await provider(q, RESEARCH_MODEL_KEY);
     const before = await getResearchModelSettings(q);
     const old = await Reg.latestKey(q, pr.id, { working: true });
@@ -469,12 +516,31 @@ export function setResearchModel(actor: Actor, meta: Meta, input: { baseUrl: str
     }
     await saveResearchModelSettings(q, { baseUrl: p.baseUrl, chatModel: p.chatModel, embeddingModel: p.embeddingModel }, actor.userId);
     await Reg.setProviderStatus(q, pr.id, "connected");
+    if (check) await recordKeyCheck(q, RESEARCH_MODEL_KEY, check);
     const show = (s: { baseUrl: string; chatModel: string; embeddingModel: string } | null, k: string) =>
       s ? `${s.baseUrl} · ${s.chatModel} · ${s.embeddingModel || "no embeddings"} · ${k ? `••••${k}` : "no key"}` : "—";
     await log(q, meta, { action: "research_model.updated", reason: p.reason, field: pr.display_name, before: show(before, old?.last4 ?? ""), after: show(p, last4) });
     if (p.secret) await publish(q, { type: "integration.key_rotated", tenantId: null, payload: { providerKey: pr.key, last4 } });
-    return ok(p.secret && old ? "Research AI model saved. The old key works for 24 more hours." : "Research AI model saved");
+    const note = check?.ok ? ` ${check.note}.` : check ? ` The key couldn’t be checked: ${check.reason}` : "";
+    return ok((p.secret && old ? "Research AI model saved. The old key works for 24 more hours." : "Research AI model saved.") + note);
   });
+  return { ...r, ...(check ? { check } : {}) };
+}
+
+/** The research AI model: a pasted key, or the saved one, checked at the saved address. */
+async function checkResearchModelSaved(actor: Actor, meta: Meta, name: string, pasted?: string): Promise<Result & { check?: KeyCheck }> {
+  const saved = await withPlatform({ userId: actor.userId }, async (q) => {
+    const s = await getResearchModelSettings(q);
+    const c = await Reg.workingCiphertext(q, RESEARCH_MODEL_KEY);
+    return { s, secret: pasted ?? (c ? decryptVault(c) : null) };
+  });
+  if (!saved.secret) return fail(`There is no ${name} key to check. Paste one first.`);
+  const check = await checkResearchModelKey(saved.s?.baseUrl ?? RESEARCH_MODEL_DEFAULTS.baseUrl, saved.s?.chatModel ?? RESEARCH_MODEL_DEFAULTS.chatModel, saved.secret);
+  if (!pasted) await withPlatform({ userId: actor.userId }, async (q) => {
+    await recordKeyCheck(q, RESEARCH_MODEL_KEY, check);
+    await log(q, meta, { action: "key.checked", reason: check.ok ? "Checked with the provider" : check.reason, field: name, before: "—", after: check.ok ? "Works" : check.refused ? "Refused" : "Couldn’t check" });
+  });
+  return check.ok ? { ...ok(`${name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
 }
 
 const MailHookSecret = z.string().trim().regex(/^whsec_[A-Za-z0-9+/=]{22,200}$/, "Paste the signing secret from the email provider’s webhook page. It starts with whsec_.");

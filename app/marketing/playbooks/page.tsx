@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/playbooks`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { can } from "@/modules/identity/permissions";

@@ -9,6 +9,7 @@ import { requireActor, requestMeta } from "@/shared/security/request-context";
  */
 const who = () => requireActor("research.workspace");
 
+/** Saves a new experiment draft (research.workspace). */
 export async function saveExperiment(input: Parameters<typeof Research.createExperiment>[2]) {
   const r = await Research.createExperiment(await who(), await requestMeta(), input);
   revalidatePath("/marketing/experiments");
@@ -29,9 +30,11 @@ export async function prepareExperiment(id: string) {
   revalidatePath(`/marketing/experiments/${id}`);
   return r;
 }
+/** An experiment's status, for polling (research.workspace). */
 export async function experimentStatus(id: string) {
   return Research.getStatus(await who(), id);
 }
+/** An experiment's focus group (research.workspace). */
 export async function focusGroup(id: string) {
   return Research.focusGroupFor(await who(), id);
 }
@@ -41,6 +44,7 @@ export async function approveGroup(id: string) {
   revalidatePath(`/marketing/experiments/${id}`);
   return r;
 }
+/** A run's cost estimate (research.workspace). */
 export async function costEstimate(id: string) {
   return Research.estimateCost(await who(), id);
 }
@@ -50,6 +54,7 @@ export async function runExperiment(id: string, acceptedEstimateId: string) {
   revalidatePath(`/marketing/experiments/${id}`);
   return r;
 }
+/** Cancels an experiment (research.workspace). */
 export async function cancelExperiment(id: string) {
   const r = await Research.cancel(await who(), await requestMeta(), id);
   revalidatePath(`/marketing/experiments/${id}`);

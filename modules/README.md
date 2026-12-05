@@ -1,0 +1,36 @@
+# Modules
+
+Each folder is one module of the modular monolith. A module owns one Postgres schema (same name as the folder) and
+is the only code that runs SQL on it. Modules talk to each other in two ways only:
+
+1. **Exported functions** that take the caller's `Queryable`, so they run in the caller's transaction and RLS context.
+2. **Events** written to the transactional outbox (`shared/events/outbox.ts`) and delivered to registered consumers
+   (`shared/events/consume.ts`). Event types live in `shared/events/contracts.ts`.
+
+`tests/architecture/module-boundaries.test.ts` fails the build if a module's SQL names another module's schema.
+
+| Module | Owns schema | What it does |
+| --- | --- | --- |
+| [identity](identity/README.md) | `identity` | Businesses (tenants), users, sessions, sign-in, MFA, invitations, roles and permissions |
+| [admin](admin/README.md) | `admin` | Super admin console: plans and prices, alerts, incidents, support access, platform settings |
+| [business](business/README.md) | `business` | Owner screens: sign-up onboarding, team, settings, branding, plan changes |
+| [billing](billing/README.md) | `billing` | Stripe (one adapter), credit ledger, invoices, payment standing and receipts |
+| [integrations](integrations/README.md) | `integrations` | Every outside provider behind one contract per capability: data, outreach, calling, calendar, email |
+| [sales](sales/README.md) | `sales` | Prospect search, lists, leads, pipeline, activity, meetings, calls, sequences, setup |
+| [ai](ai/README.md) | `ai` | The AI sales assistant: call prep, follow-up drafts, summaries, hot leads |
+| [privacy](privacy/README.md) | `privacy` | Shared opt-out list and 30-day deletion requests |
+| [research](research/README.md) | `research` | Research models and engines, the shared research layer, results and desired outcomes |
+| [marketing](marketing/README.md) | `marketing` | Marketing department: approvals, monthly research budget, notifications |
+| [learning](learning/README.md) | `learning` | Closes the loop: real sales and ad results back to research predictions |
+| [ads](ads/README.md) | `ads` | Campaign drafts from winning research options (publishing not built yet) |
+| [disclaimer](disclaimer/README.md) | `disclaimer` | Per-person acceptance of the AI simulation disclaimer |
+
+## Conventions every module follows
+
+- **Permissions on the server.** Every command calls `assertCan()` (`identity/permissions.ts`) before doing anything.
+- **One transaction per command**, opened with `withTenant()`/`withPlatform()`/`withSystem()` (`shared/db/tenant.ts`).
+- **Audit in the same transaction** for every sensitive action (`shared/security/audit.ts`).
+- **Results, not throws, at the edge.** Commands return `{ ok: true, message, data }` or `{ ok: false, error, field? }`,
+  with messages a person can act on. Unexpected errors are logged without personal data and shown as a generic error.
+- **No provider names outside the console.** Only `admin` and the console screens may show which provider ran.
+- **Tests first.** Each module has a folder under `tests/` with isolation and permission tests.

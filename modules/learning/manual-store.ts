@@ -3,9 +3,13 @@ import type { Queryable } from "@/shared/db/client";
 
 /** Reads of learning.manual_signals, shared by the manual-signal command, calibration and the Learning page. */
 export const MANUAL_MODELS = ["reaction", "market"] as const;
+/** What a person can record by hand after launch. */
 export const MANUAL_DIMENSIONS = ["price_accepted", "best_market"] as const;
+/** A dimension that can be recorded by hand. */
 export type ManualDimension = (typeof MANUAL_DIMENSIONS)[number];
+/** How each manual dimension is shown. */
 export const MANUAL_DIMENSION_LABEL: Record<ManualDimension, string> = { price_accepted: "Price accepted", best_market: "Best market" };
+/** One manual post-launch observation. */
 export type ManualEntry = { id: string; dimension: ManualDimension; actual: string; observation: string; metric: string | null; value: number | null; observedAt: string; createdAt: Date };
 
 /** Entries for one experiment, newest first. Caller's business transaction (RLS decides). */

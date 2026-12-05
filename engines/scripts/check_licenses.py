@@ -18,11 +18,13 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
 
 
 def read_pinned(path: Path) -> dict[str, str]:
+    """Reads a PINNED file (key=value lines) into a dict."""
     pairs = (line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
     return {k.strip(): v.strip() for k, v in pairs}
 
 
 def license_problems(engines_dir: Path) -> list[str]:
+    """Checks each pinned upstream's licence file against the licence we expect; returns the problems found (empty when all match)."""
     problems: list[str] = []
     for engine, (name, phrases) in EXPECTED.items():
         lic = engines_dir / engine / "upstream" / name
@@ -38,6 +40,7 @@ def license_problems(engines_dir: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Command-line entry: exits non-zero when any engine's upstream licence doesn't match."""
     argv = sys.argv[1:] if argv is None else argv
     engines_dir = Path(argv[0]) if argv else Path(__file__).resolve().parents[1]
     problems = license_problems(engines_dir)

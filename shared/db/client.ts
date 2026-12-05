@@ -1,3 +1,9 @@
+/**
+ * The Postgres connection pool and the `Queryable` type every module function takes. One pool per process on Node;
+ * one small pool per request on Cloudflare Workers (see worker.ts). Never import this to run queries directly: go
+ * through `withTenant()`/`withPlatform()` in ./tenant.ts so row-level security applies.
+ */
+
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 
 let pool: Pool | null = null;
@@ -30,6 +36,10 @@ export function getPool(): Pool {
   return (pool ??= newPool(Number(process.env.DB_POOL_MAX ?? 10)));
 }
 
+/**
+ * The smallest query surface a module needs: a pool client or transaction. Module functions take one so the caller's
+ * transaction (and its signed tenant context) is reused.
+ */
 export type Queryable = {
   query<R extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<R>>;
 };

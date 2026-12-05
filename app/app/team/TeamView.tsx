@@ -1,11 +1,17 @@
 "use client";
+/**
+ * Owner team page view (client): members and open invitations, seats, and the invite / create-login dialogs.
+ */
+
 import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
+/** One team row: a member or an invitation. */
 export type Row = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: string; seen: string; status: "Active" | "Invited" | "Expired" };
 const FILTERS = ["Everyone", "Active", "Invited"] as const;
 type F = (typeof FILTERS)[number];
@@ -22,6 +28,7 @@ const okLogin = (v: string) => okMail(v) || /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(
 type Mode = "invite" | "login";
 const inF = (r: Row, f: F) => f === "Everyone" || (f === "Active" ? r.status === "Active" : r.status !== "Active");
 
+/** Renders the team table and its actions. Every action is checked again on the server. */
 export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats: number; used: number; openInvite: boolean }) {
   const { run, fire, pending } = useRun();
   const [q, setQ] = useState("");
@@ -133,7 +140,7 @@ export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats
             </div>
             {own && <>
               <label className="sr-only" htmlFor="ip">Temporary password</label>
-              <input id="ip" className="input" type="password" value={pw} onChange={(x) => { setPw(x.target.value); setEp(""); }} aria-invalid={!!ep} aria-describedby={ep ? "ipx" : "ipn"} autoComplete="new-password" maxLength={256} />
+              <PasswordInput id="ip" className="input" value={pw} onChange={(x) => { setPw(x.target.value); setEp(""); }} aria-invalid={!!ep} aria-describedby={ep ? "ipx" : "ipn"} autoComplete="new-password" maxLength={256} />
               {ep && <p className="ferr" id="ipx" role="alert">{ep}</p>}
             </>}
             <span className="small muted" id="ipn">They must choose their own password the first time they sign in. Two-step sign-in rules still apply.</span>

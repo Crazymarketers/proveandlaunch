@@ -1,3 +1,8 @@
+/**
+ * Rep continuity: moving one rep's open leads to another (when someone leaves, goes on leave or changes territory),
+ * with a 30-day undo. Owner only; every move is audited.
+ */
+
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -8,9 +13,11 @@ import * as R from "./repo";
 
 /** Reasons as drawn on the continuity screen. */
 export const TRANSFER_REASONS = ["resigned", "immediate", "leave", "territory"] as const;
+/** How each transfer reason is shown. */
 export const REASON_LABEL: Record<(typeof TRANSFER_REASONS)[number], string> = {
   resigned: "Resigned · working notice", immediate: "Leaving today (immediate)", leave: "Extended leave · temporary cover", territory: "Territory or role change",
 };
+/** How long a transfer can be undone. */
 export const UNDO_DAYS = 30;
 
 const Transfer = z.object({

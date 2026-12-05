@@ -1,3 +1,8 @@
+/**
+ * Evidence gathering for the research layer: each source turns the brief and audience into a few dated, linked items
+ * (web, papers, the business's own outcomes, public figures) that personas and engines cite as E1, E2...
+ */
+
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { data as Data } from "@/modules/integrations";
@@ -18,11 +23,16 @@ import type { Audience, ExperimentInputs, ModelType } from "./types";
  */
 
 export type EvidenceKind = "web" | "document" | "dataset" | "business_data";
+/** One evidence item before it's stored. */
 export type EvidenceDraft = { source: string; kind: EvidenceKind; title: string; url: string | null; snippet: string; publishedAt: string | null };
+/** What a source may use to gather evidence for one experiment. */
 export type GatherCtx = { q: Queryable; tenantId: string; modelType: ModelType; brief: string; audience: Audience; inputs: ExperimentInputs; competitors: string[] };
+/** A named evidence source. */
 export type EvidenceSource = { key: string; gather: (c: GatherCtx) => Promise<EvidenceDraft[]> };
 
+/** Most items kept from one source. */
 export const PER_SOURCE = 8;
+/** Most items kept for one experiment. */
 export const MAX_EVIDENCE = 40;
 
 const STOP = new Set("about after again against their there these those which while would could should other every where being having because without within through before under small large first think thing things people really business businesses company companies product products service services offer customers customer price prices".split(" "));
@@ -37,10 +47,12 @@ export function keywords(brief: string, n = 4): string[] {
   }
   return [...seen];
 }
+/** The web search query for market evidence, from the brief and audience. */
 export function marketQuery(c: Pick<GatherCtx, "brief" | "audience">): string {
   const a = c.audience;
   return cut([a.industries[0] ?? "", "market size trends", keywords(c.brief, 3).join(" "), a.locations[0] ?? ""].join(" "), 120);
 }
+/** The search query for research papers, from the brief and audience. */
 export function papersQuery(c: Pick<GatherCtx, "brief" | "audience">): string {
   const a = c.audience;
   return cut([keywords(c.brief, 3).join(" "), a.industries[0] ?? "", "adoption buyer behaviour"].join(" "), 120);
@@ -68,6 +80,7 @@ export function factsAsEvidence(f: AudienceFacts): EvidenceDraft[] {
   return out;
 }
 
+/** The built-in evidence sources. */
 export const BUILT_IN: EvidenceSource[] = [
   { key: "market", gather: async (c) => fromItems("market", "web", await Data.research(c.q, { kind: "web", query: marketQuery(c) })) },
   { key: "academic", gather: async (c) => fromItems("academic", "document", await Data.research(c.q, { kind: "papers", query: papersQuery(c) })) },
@@ -98,6 +111,7 @@ export function registerEvidenceSource(s: EvidenceSource): void {
 }
 /** Tests only: replace every source (null puts the normal list back). */
 export function setEvidenceSourcesForTests(s: EvidenceSource[] | null) { override = s; }
+/** Every evidence source: registered extras, then the built-in ones (or the test override). */
 export const evidenceSources = (): EvidenceSource[] => override ?? [...extra.values(), ...BUILT_IN];
 
 const safeUrl = (u: string | null) => { if (!u) return null; try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString().slice(0, 2000) : null; } catch { return null; } };

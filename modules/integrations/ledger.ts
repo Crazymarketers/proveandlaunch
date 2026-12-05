@@ -13,8 +13,10 @@ const Entry = z.object({
   servedFrom: z.enum(["provider", "store", "mock"]), costCents: z.number().int().min(0).max(1_000_000), creditsCharged: z.number().int().min(0).max(100_000),
   jobId: z.number().int().positive().nullish(),
 });
+/** One provider lookup to record: business, provider, operation, credits and cost. */
 export type LookupEntry = z.input<typeof Entry>;
 
+/** Records one provider lookup in the cost ledger (for cost per business and margins). */
 export async function recordLookup(q: Queryable, entry: LookupEntry): Promise<void> {
   const e = Entry.parse(entry);
   await q.query(`insert into integrations.lookup_ledger(tenant_id, user_id, operation, subject_ref, provider_key, served_from, cost_cents, credits_charged, job_id)

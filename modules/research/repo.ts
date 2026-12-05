@@ -33,21 +33,25 @@ const toRow = (r: Db): Experiment => ({
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Whether a string is a UUID. */
 export const isId = (id: string) => UUID.test(id);
 const ACTIVE_SQL = "('queued','building_personas','individual_evaluation','group_discussion','adversarial_review','interviews','synthesising')";
 
+/** Stores a new experiment. */
 export async function insert(q: Queryable, tenantId: string, e: { createdBy: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs; studyId?: string | null; competitors?: string[]; parentId?: string | null }): Promise<string> {
   return (await q.query<{ id: string }>(`insert into research.experiments(tenant_id, created_by, model_type, brief, audience, inputs, study_id, competitors, parent_id)
     values ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8::jsonb,$9) returning id`, [tenantId, e.createdBy, e.modelType, e.brief, JSON.stringify(e.audience), JSON.stringify(e.inputs),
     e.studyId ?? null, JSON.stringify(e.competitors ?? []), e.parentId ?? null])).rows[0].id;
 }
 
+/** One experiment, optionally locked. */
 export async function get(q: Queryable, tenantId: string, id: string, lock = false): Promise<Experiment | null> {
   if (!isId(id)) return null;
   const r = await q.query<Db>(`select * from research.experiments where tenant_id = $1 and id = $2${lock ? " for update" : ""}`, [tenantId, id]);
   return r.rows[0] ? toRow(r.rows[0]) : null;
 }
 
+/** The business's experiments, newest first (brief cut to a preview, no results). */
 export async function list(q: Queryable, tenantId: string, limit = 50): Promise<Experiment[]> {
   // The list never carries engine details or results; the brief is cut to a preview.
   return (await q.query<Db>(`select id, tenant_id, created_by, model_type, left(brief, 160) as brief, audience, inputs, status, percent, null as engine_key,
@@ -76,6 +80,7 @@ export async function countSince(q: Queryable, tenantId: string, since: Date | n
   return (await q.query<{ n: number }>("select count(*)::int n from research.experiments where tenant_id = $1 and ($2::timestamptz is null or created_at >= $2)", [tenantId, since])).rows[0].n;
 }
 
+/** Experiments currently running. */
 export async function countActive(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ n: number }>(`select count(*)::int n from research.experiments where tenant_id = $1 and status in ${ACTIVE_SQL}`, [tenantId])).rows[0].n;
 }
@@ -93,16 +98,19 @@ export async function saveEngineRef(q: Queryable, tenantId: string, id: string, 
   return (r.rowCount ?? 0) === 1;
 }
 
+/** Marks a queued experiment started. False if it wasn't queued. */
 export async function markStarted(q: Queryable, tenantId: string, id: string, status: Status, percent: number): Promise<boolean> {
   const r = await q.query(`update research.experiments set status = $3, percent = $4, started_at = now(), updated_at = now()
     where tenant_id = $1 and id = $2 and status = 'queued'`, [tenantId, id, status, percent]);
   return (r.rowCount ?? 0) === 1;
 }
 
+/** Records progress on a running experiment. */
 export async function progress(q: Queryable, tenantId: string, id: string, status: Status, percent: number): Promise<void> {
   await q.query("update research.experiments set status = $3, percent = $4, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, status, percent]);
 }
 
+/** Records how an experiment ended, with its result or error. */
 export async function finish(q: Queryable, tenantId: string, id: string, f: { status: "complete" | "failed" | "cancelled"; result?: ResearchResult; error?: string }): Promise<void> {
   await q.query(`update research.experiments set status = $3, percent = case when $3 = 'complete' then 100 else percent end, result = $4::jsonb, error = $5,
     finished_at = now(), updated_at = now() where tenant_id = $1 and id = $2`, [tenantId, id, f.status, f.result ? JSON.stringify(f.result) : null, f.error ?? null]);
@@ -110,9 +118,12 @@ export async function finish(q: Queryable, tenantId: string, id: string, f: { st
 
 // ---------- Jobs ----------
 
+/** A research job operation. */
 export type Operation = "prepare" | "start" | "poll" | "cancel" | "ask";
+/** A queued research job. */
 export type Job = { id: number; tenantId: string; experimentId: string; operation: Operation; attempts: number; maxAttempts: number; chatId: string | null };
 
+/** Queues a research job. */
 export async function enqueue(q: Queryable, tenantId: string, j: { experimentId: string; operation: Operation; afterMs?: number; maxAttempts: number }): Promise<void> {
   await q.query(`insert into research.jobs(tenant_id, experiment_id, operation, run_after, max_attempts)
     values ($1,$2,$3, now() + make_interval(secs => $4::double precision / 1000), $5)`, [tenantId, j.experimentId, j.operation, j.afterMs ?? 0, j.maxAttempts]);
@@ -129,6 +140,7 @@ export async function claim(q: Queryable, onlyTenants: string[] | null = null): 
   return j ? { id: Number(j.id), tenantId: j.tenant_id, experimentId: j.experiment_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts, chatId: j.chat_id } : null;
 }
 
+/** Marks a job done. */
 export async function jobDone(q: Queryable, id: number): Promise<void> {
   await q.query("update research.jobs set status = 'done', finished_at = now(), last_error = null where id = $1", [id]);
 }
@@ -139,6 +151,7 @@ export async function jobAgain(q: Queryable, id: number, afterMs: number): Promi
     run_after = now() + make_interval(secs => $2::double precision / 1000) where id = $1`, [id, afterMs]);
 }
 
+/** Experiments created since a time. */
 export async function createdSince(q: Queryable, tenantId: string, since: Date): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from research.experiments where tenant_id = $1 and created_at >= $2", [tenantId, since])).rows[0].n;
 }

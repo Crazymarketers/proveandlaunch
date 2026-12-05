@@ -19,6 +19,7 @@ import { modelName } from "./models";
  * Nothing here reads a business's brief, audience or results: only counts, durations, tokens and cost.
  */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
 
 class Refusal extends Error {}
@@ -41,7 +42,9 @@ async function command<T>(actor: Actor, fn: (q: Queryable) => Promise<Result<T>>
 
 // ---------- Engines ----------
 
+/** An engine service's health as the console shows it. */
 export type HealthState = "ok" | "down" | "not_connected";
+/** One research engine in the super admin console: switched on or off, pinned and previous versions, health. */
 export type EngineRow = {
   key: string; name: string; enabled: boolean; disabledReason: string | null; pinnedVersion: string | null; previousVersion: string | null;
   models: string[]; health: { state: HealthState; checkedAt: Date; detail: string }; queue: number; running: number;
@@ -143,6 +146,7 @@ export function rollbackEngine(actor: Actor, meta: Meta, input: { key: string; r
 
 // ---------- Usage and margin by business ----------
 
+/** One business's research usage this month: experiments, tokens, cost, credits, revenue and margin. */
 export type UsageRow = { tenantId: string; name: string; experiments: number; failed: number; tokens: number; costCents: number; credits: number; revenueCents: number; marginCents: number };
 
 /**
@@ -175,8 +179,10 @@ export async function usageByBusiness(actor: Actor, opts: { month?: string }): P
 
 // ---------- Plan limits ----------
 
+/** A plan's research limits. */
 export type PlanLimitRow = PlanLimits & { planKey: string; planName: string; isDefault: boolean };
 
+/** Research limits per plan (platform.research). */
 export async function planLimits(actor: Actor): Promise<PlanLimitRow[]> {
   return platform(actor, async (q) => {
     const plans = (await priceBook(q)).plans;
@@ -193,6 +199,7 @@ const Limits = z.object({
   maxAdsPerTest: z.number().int("Whole numbers only").min(1, "At least 1 ad per test").max(20, "Up to 20 ads per test"),
 }).strict();
 
+/** Sets a plan's research limits (platform.research), with an audit entry. */
 export function setPlanLimits(actor: Actor, meta: Meta, input: z.input<typeof Limits>): Promise<Result<undefined>> {
   return command(actor, async (q) => {
     const p = Limits.parse(input);

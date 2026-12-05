@@ -4,6 +4,10 @@
  */
 type Role = "owner" | "marketing_lead" | "marketing_member" | "sales";
 
+/**
+ * Every event type in the platform and its payload. Payloads carry ids and small facts, never personal data or
+ * secrets.
+ */
 export type EventPayloads = {
   "business.created": { businessId: string; name: string; planId: string | null };
   "business.updated": { businessId: string; fields: string[] };
@@ -91,6 +95,12 @@ export type EventPayloads = {
   "meeting.responded": { leadId: string; meetingId: string; response: "needs_action" | "accepted" | "declined" | "tentative" };
   "outcome.tagged": { leadId: string; tag: string };
   "deal.won": { dealId: string; value: number };
+  // Business payments: the business's own Stripe account and the invoices its team sends. Never a card or bank detail.
+  "payments.account_changed": { status: "onboarding" | "ready" | "restricted" | "disconnected" };
+  "payments.invoice_sent": { invoiceId: string; leadId: string | null; amountCents: number; currency: string };
+  "payments.invoice_paid": { invoiceId: string; leadId: string | null; amountCents: number; currency: string; number: string | null };
+  "payments.invoice_failed": { invoiceId: string; leadId: string | null };
+  "payments.invoice_voided": { invoiceId: string; leadId: string | null };
   "deal.lost": { dealId: string; reason: string };
   "leads.transferred": { transferId: string; from: string; to: string; count: number };
   "leads.transfer_undone": { transferId: string; count: number };
@@ -183,8 +193,10 @@ export type EventPayloads = {
   /** The ads module drafted copy and it waits for a marketing lead (marketing files the approval in submittedBy's name). */
   "ad.draft_created": { draftId: string; experimentId: string; optionLabel: string; submittedBy: string };
 };
+/** What the Marketing department can be asked to approve. */
 export type ApprovalKind = "ad_copy" | "buyer_profile" | "campaign_draft" | "extra_paid_round" | "over_budget_run";
 
+/** The name of any event, like `lead.created`. */
 export type EventType = keyof EventPayloads;
 
 /** What a module passes to publish(). Tenant and actor come from the signed request context. */
