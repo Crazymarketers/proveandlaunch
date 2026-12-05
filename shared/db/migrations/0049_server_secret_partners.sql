@@ -3,7 +3,7 @@
 -- with a status, the masked key and a live check, but the key itself is never stored in the database and can't be
 -- entered on the console: it stays where it is, outside the database, and is changed in Cloudflare.
 -- The research AI model moves to the "AI" partner type, next to the sales assistant's model.
--- Numbered 0049: 0047 is taken twice by open branches (key checks, business payments), so 0048 is left for the renumber.
+-- Numbered 0049, after 0047_payments and 0048_provider_key_checks.
 
 alter table integrations.providers drop constraint providers_key_type_check;
 alter table integrations.providers add constraint providers_key_type_check

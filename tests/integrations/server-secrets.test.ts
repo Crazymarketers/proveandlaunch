@@ -151,6 +151,13 @@ describe("research AI model options", () => {
     await db("delete from integrations.research_model_settings");
     await db("update integrations.provider_keys set revoked_at = now() where provider_id = (select id from integrations.providers where key = 'research_llm') and (revoked_at is null or revoked_at > now())");
   });
+  // Leave no research model key behind: other files count the research_llm keys from zero.
+  afterAll(async () => {
+    await db("delete from integrations.research_model_settings");
+    await db("delete from integrations.vault_secrets where ref in (select k.vault_ref from integrations.provider_keys k join integrations.providers p on p.id = k.provider_id where p.key = 'research_llm')");
+    await db("delete from integrations.provider_keys where provider_id = (select id from integrations.providers where key = 'research_llm')");
+    await db("update integrations.providers set status = 'disconnected' where key = 'research_llm'");
+  });
 
   it("lists the provider's models for a pasted key at the typed address, dropping names that aren't model names", async () => {
     const r = await C.researchModelOptions(admin, meta, { baseUrl: settings.baseUrl, secret: LLM_GOOD });
