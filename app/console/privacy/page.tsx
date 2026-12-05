@@ -1,3 +1,7 @@
+/**
+ * Page `/console/privacy`. Permission checked on the server: `privacy.manage`.
+ */
+
 import type { Metadata } from "next";
 import * as P from "@/modules/privacy";
 import { requireActor } from "@/shared/security/request-context";

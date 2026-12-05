@@ -1,3 +1,8 @@
+/**
+ * Privacy module public surface: the shared opt-out list, deletion requests with a 30-day deadline, and subject
+ * hashing. Other modules import from here, never from the files behind it.
+ */
+
 export {
   optOutList, addOptOut, removeOptOut, deletionRequests, logDeletionRequest, completeDeletion, cancelDeletion, myDeletionRequests, requestDeletion,
   publicOptOut, checkDeadlines, CHANNEL_LABEL, SOURCE_LABEL, WARN_DAYS, DEADLINE_DAYS,

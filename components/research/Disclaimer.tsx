@@ -17,6 +17,7 @@ export function SimulationNotice() {
   );
 }
 
+/** The footer every research page carries: results are simulated, not real people. */
 export function SimulationFooter() {
   return (
     <footer className="tiny stack" aria-label="AI simulation disclaimer" data-disclaimer-version={DISCLAIMER.version} style={{ gap: 8 }}>
@@ -25,10 +26,12 @@ export function SimulationFooter() {
   );
 }
 
+/** A small "simulated" label next to personas or sales figures. */
 export function SimulatedLabel({ kind }: { kind: "persona" | "sales" }) {
   return <Tag tone="ghost">{kind === "persona" ? DISCLAIMER.personaLabel : DISCLAIMER.salesLabel}</Tag>;
 }
 
+/** The caveat shown with desired-outcome results. */
 export function OutcomeCaveat() {
   return <p className="small" role="note">{DISCLAIMER.outcomeCaveat}</p>;
 }

@@ -47,6 +47,7 @@ function decode(ref: EngineRef): State {
   return s;
 }
 
+/** The Ad test engine isn't configured or can't be reached. */
 export class EngineUnavailable extends Error {}
 
 const text = (x: string | null | undefined, max: number) => (x ? neutralize(cleanText(x, max)).text : "");
@@ -76,6 +77,9 @@ type RunView = {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
 
+/**
+ * The Ad test engine adapter (TinyTroupe service over HTTP). Images are read from storage and sent with the request.
+ */
 export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; baseUrl?: string; token?: string; images?: ImageReader } = {}): ResearchEngine {
   const cfg = () => {
     const base = (o.baseUrl ?? process.env.RESEARCH_TINYTROUPE_URL ?? "").replace(/\/+$/, "");

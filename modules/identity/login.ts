@@ -1,3 +1,9 @@
+/**
+ * Sign-in: password check, lockout, MFA (TOTP or recovery code), first-time MFA setup and forced password change.
+ * Every outcome writes to the audit log; failed attempts count toward the lockout in
+ * ../../shared/security/rate-limit.ts.
+ */
+
 import "server-only";
 import { actAs, actAsPlatform, withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
@@ -12,6 +18,7 @@ import type { Role } from "./permissions";
 /** A temporary password (a login someone made for them) must be replaced before the person gets a session. */
 export type PasswordChangeRequired = { status: "password_change_required"; pendingToken: string; recoveryCodes?: string[] };
 
+/** Signed in, MFA needed (or needs setting up), password change required, or refused. */
 export type SignInResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null }
   | { status: "mfa_required" | "mfa_setup_required"; pendingToken: string }
@@ -21,6 +28,7 @@ export type SignInResult =
   | { status: "locked"; until: Date }
   | { status: "suspended" };
 
+/** Signed in (with recovery codes on first setup), password change required, a wrong code, or the attempt expired. */
 export type MfaResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null; recoveryCodes?: string[] }
   | PasswordChangeRequired
@@ -181,10 +189,12 @@ export function confirmMfa(userId: string, pendingToken: string, code: string, m
     s && s.user_id === userId ? checkCode(pendingToken, code, meta, false) : ({ status: "expired" } as const));
 }
 
+/** Finishes sign-in with a TOTP or recovery code for a pending (password-checked) attempt. */
 export function completeMfa(pendingToken: string, code: string, meta: Meta): Promise<MfaResult> {
   return checkCode(pendingToken, code, meta, true);
 }
 
+/** Signed in with the new password, a problem with it, or the attempt expired. */
 export type PasswordChangeResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null }
   | { status: "invalid"; error: string }

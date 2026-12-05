@@ -1,7 +1,15 @@
+/**
+ * The outreach contract: the business's own email sequencer (list sequences, enrol, pause, resume, remove, and
+ * activity). The platform never sends sales email itself.
+ */
+
 import type { CallOpts } from "./common";
 
+/** A prospect to enrol. */
 export type ProspectInput = { email: string; firstName: string; lastName: string; company: string; title?: string };
+/** What can happen to a prospect in a sequence. */
 export type OutreachActivityKind = "sent" | "opened" | "clicked" | "replied" | "bounced" | "unsubscribed" | "finished" | "paused";
+/** One sequence event. */
 export type OutreachActivity = { at: string; kind: OutreachActivityKind; threadId?: string; sequenceId?: string };
 /** A sequence the business built in its sequencer. `firstStepId` is where new prospects start. */
 export type Sequence = { id: string; name: string; active: boolean; firstStepId: string | null };

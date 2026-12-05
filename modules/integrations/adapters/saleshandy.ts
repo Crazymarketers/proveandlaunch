@@ -30,7 +30,9 @@ import type { Http } from "./apollo";
  */
 
 export const SALESHANDY_KEY = "saleshandy";
+/** The email sequence provider's API base URL. */
 export const SALESHANDY_BASE = "https://open-api.saleshandy.com/v1";
+/** Header carrying our secret webhook token. */
 export const WEBHOOK_TOKEN_HEADER = "x-proveandlaunch-token";
 /** The events we register for. prospect-finished closes the sequence on the lead; the rest are the brief's list. */
 export const SALESHANDY_EVENTS = ["email-sent", "email-opened", "email-link-clicked", "reply-received", "email-bounced", "prospect-unsubscribed", "prospect-outcome-updated",
@@ -69,6 +71,7 @@ const STATUS: Record<string, OutreachActivityKind> = { replied: "replied", bounc
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null; };
 const nonEmpty = (v: unknown) => typeof v === "string" && v.trim().length > 0;
 
+/** The email sequence adapter: list sequences, enrol, pause, resume and remove prospects. */
 export function saleshandyAdapter(d: { apiKey: () => Promise<string>; http?: Http; sleep?: (ms: number) => Promise<void> }): OutreachProvider {
   const http: Http = d.http ?? ((url, init) => fetch(url, init));
   const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -209,6 +212,7 @@ const Hook = z.object({
   openCount: z.coerce.string().max(12).optional(), clickCount: z.coerce.string().max(12).optional(),
 }).passthrough();
 
+/** How sequence webhooks are verified and read. */
 export const saleshandyWebhook: WebhookSpec = {
   /** Our secret token header, compared in constant time. The address it arrives on is secret too. */
   verify(_raw, headers, secret) {

@@ -12,10 +12,13 @@ import { hashSubject } from "@/modules/privacy";
  */
 
 export const REFRESH_DAYS = 31;
+/** Most numbers one do-not-call import may hold. */
 export const MAX_IMPORT = 250_000;
 
+/** The national do-not-call list's freshness and size. */
 export type DncStatus = { refreshedAt: Date | null; fresh: boolean; listed: number; areaCodes: number };
 
+/** How fresh the national do-not-call list is and how many numbers and area codes it covers. */
 export async function dncStatus(q: Queryable): Promise<DncStatus> {
   const r = (await q.query<{ at: Date | null; n: number; codes: number }>(`select (select max(imported_at) from integrations.dnc_imports) at,
     (select count(*)::int from integrations.national_dnc) n, (select count(distinct area_code)::int from integrations.national_dnc) codes`)).rows[0];

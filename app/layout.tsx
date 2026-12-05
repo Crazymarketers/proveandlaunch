@@ -1,3 +1,7 @@
+/**
+ * Root layout for every page: fonts and global styles. Renders per request so the CSP nonce reaches Next.js scripts.
+ */
+
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Anton, Inter, JetBrains_Mono } from "next/font/google";

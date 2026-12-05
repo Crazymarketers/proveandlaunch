@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Owner member page view (client): one person's role, access and accounts, with change role, reset access, remove and
+ * restore.
+ */
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,6 +15,7 @@ import * as A from "../../actions";
 
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
+/** Renders one member and their actions. The owner can't change their own role (the server refuses it too). */
 export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: { id: string; name: string; role: string }[] }) {
   const router = useRouter();
   const { run, fire, pending } = useRun();

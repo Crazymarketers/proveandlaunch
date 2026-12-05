@@ -36,10 +36,12 @@ export interface ResearchEngine {
   ask?(ref: EngineRef, personaIds: string[] | "all", question: string): Promise<{ personaId: string; answer: string }[]>;
 }
 
+/** What an engine returns when a run finishes: the result and the transcript. */
 export type EngineOutput = { result: ResearchResultInput; transcript: TranscriptInput };
 
 /** An engine's experiment id, always with the business it belongs to. */
 export type EngineRef = { tenantId: string; experimentId: string };
+/** Where a run is on the engine: queued or a stage with percent, finished, or failed. */
 export type EngineStatus =
   | { status: "queued" | Stage; percent: number }
   | { status: "complete"; percent: 100 }
@@ -51,6 +53,7 @@ export class EngineNotFound extends Error { constructor() { super("No such exper
 /** The engine service is reachable but not set up for this model (for example, no approved memory-graph service). Not retried. */
 export class EngineNotConfigured extends Error { constructor() { super("This research engine isn't set up"); } }
 
+/** Injected clock and fetch, for tests. */
 export type EngineOptions = {
   now?: () => number;
   /** HTTP adapters only: the fetch to use (tests pass a fake engine service). */
@@ -63,4 +66,5 @@ export type EngineOptions = {
 };
 /** The research AI model the super admin set on the console. Sent with each run's create call (engines in LLM_MODE=app). */
 export type RunLlm = { base_url: string; api_key: string; model: string; embedding_model: string };
+/** Makes an engine adapter. */
 export type EngineFactory = (o?: EngineOptions) => ResearchEngine;

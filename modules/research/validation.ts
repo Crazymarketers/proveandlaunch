@@ -7,6 +7,7 @@ import type { ModelType, ResearchResult } from "./types";
  */
 
 export type Dimension = "segment_fit" | "option_score" | "top_objection" | "price_acceptance" | "purchase_intent";
+/** One comparable finding from a result. */
 export type Finding = { dimension: Dimension; subject: string; value: number };
 
 /** A gap this big (out of 100) between two models is a conflict. */
@@ -27,6 +28,7 @@ export function findingsOf(r: ResearchResult): Finding[] {
   return [...out.values()].filter((f) => f.subject.length > 0);
 }
 
+/** How two models' findings compare. */
 export type Comparison = { dimension: Dimension; subject: string; value: number; otherValue: number; verdict: "agree" | "conflict" };
 
 /** Compares two results from different models. Only findings both models have are compared, except top objections. */
@@ -69,6 +71,7 @@ function optionScoresOf(r: ResearchResult): { label: string; score: number }[] {
   return options.length ? options : r.findings.filter((f) => f.dimension === "price_acceptance").map((f) => ({ label: f.subject, score: f.value }));
 }
 
+/** The prediction to record from a result, for checking against reality later. */
 export function predictionOf(modelType: string, r: ResearchResult): Prediction {
   return {
     modelType,

@@ -19,6 +19,7 @@ export { LEARNING_LABEL };
 const NOT_FOUND = "That experiment doesn’t exist.";
 const modelName = (m: string) => MODEL_LABELS[m as ModelType]?.name ?? "Research model";
 
+/** The loop map's stages in order. */
 export const STAGES = [
   { key: "test", label: "Test" }, { key: "buyers", label: "Buyers" }, { key: "outreach", label: "Campaign / Sales" },
   { key: "results", label: "Results" }, { key: "learned", label: "Learned" },
@@ -26,9 +27,11 @@ export const STAGES = [
 type StageKey = (typeof STAGES)[number]["key"];
 type StageState = "has_data" | "waiting" | "not_used";
 
+/** How each dimension is shown. */
 export const DIMENSION_LABEL: Record<Dimension, string> = {
   top_objection: "Top objection", best_segment: "Best segment", winning_ad: "Winning ad", ...MANUAL_DIMENSION_LABEL,
 };
+/** How each verdict is shown. */
 export const LABEL_TEXT: Record<Label, string> = {
   match: "Match", partial: "Partial", miss: "Miss", waiting: "Waiting for more results", not_used: "Not measured for this model",
 };
@@ -42,6 +45,7 @@ export function basedOnText(basedOn: { source: string; count: number }[]): strin
   return basedOn.map((b) => { const w = SOURCE_WORDS[b.source] ?? [b.source, b.source]; return `${b.count.toLocaleString("en-US")} ${b.count === 1 ? w[0] : w[1]}`; }).join(" · ");
 }
 
+/** How each signal source is shown. */
 export const SOURCE_LABEL: Record<SignalSource["source"], string> = {
   calls: "Calls", emails: "Emails", replies: "Replies", deals: "Deals", ad_results: "Ad results", manual: "Manual post-launch entries",
 };
@@ -52,6 +56,7 @@ export function confidenceLine(name: string, matched: number, total: number): st
   return `${name}: ${matched} of ${total} past prediction${total === 1 ? "" : "s"} matched`;
 }
 
+/** Everything the Learning page shows. */
 export type LearningPage = {
   label: string;
   canRecordSignal: boolean;
@@ -131,6 +136,7 @@ export async function learningPage(actor: Actor, opts: { experimentId?: string }
   }
 }
 
+/** The owner overview's Learning card. */
 export type OwnerCard = { label: string; experimentsRun: number; revenueInfluencedCents: number; trend: { month: string; rate: number | null }[]; direction: "up" | "down" | "flat" | null };
 /** The owner overview's Learning card (research.owner_summary). */
 export async function ownerCard(actor: Actor): Promise<Result<OwnerCard>> {

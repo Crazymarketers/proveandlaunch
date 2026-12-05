@@ -31,11 +31,14 @@ import type { Meta } from "./index";
 const MAX_ACTIVE = 3;
 const NOT_FOUND = "That target doesn’t exist.";
 
+/** One variant tried for a goal, with its measured result. */
 export type VariantView = {
   id: string; round: number; lever: Lever | null; leverLabel: string; change: string; proposal: string; included: boolean;
   experimentId: string | null; experimentStatus: Status | null; value: number | null; display: string | null; met: boolean | null; delta: number | null; best: boolean;
 };
+/** One round of a goal and its variants. */
 export type RoundView = { round: number; status: O.RoundStatus; estimateCredits: number; approvedAt: Date | null; variants: VariantView[] };
+/** A desired-outcome goal with every round, the best variant and where it stands. */
 export type GoalView = {
   goalId: string; experimentId: string; target: Target; targetText: string; status: O.GoalStatus; statusLabel: string; maxRounds: number;
   roundsDone: number; rounds: RoundView[]; pending: RoundView | null; best: VariantView | null; summary: ReturnType<typeof summarise> | null; finishedNote: string | null;

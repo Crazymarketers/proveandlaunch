@@ -1,3 +1,8 @@
+/**
+ * The transactional outbox: the only way a module announces something happened. Events are written in the caller's
+ * transaction, so they exist only if the change commits. Event types and payloads live in ./contracts.ts.
+ */
+
 import type { Queryable } from "@/shared/db/client";
 import type { ProveAndLaunchEvent } from "./contracts";
 

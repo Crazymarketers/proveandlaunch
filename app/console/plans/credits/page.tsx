@@ -1,3 +1,7 @@
+/**
+ * Page `/console/plans/credits`. Permission checked on the server: `plans.manage`.
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";

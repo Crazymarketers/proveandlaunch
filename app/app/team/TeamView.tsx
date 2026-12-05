@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Owner team page view (client): members and open invitations, seats, and the invite / create-login dialogs.
+ */
+
 import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";
@@ -7,6 +11,7 @@ import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
+/** One team row: a member or an invitation. */
 export type Row = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: string; seen: string; status: "Active" | "Invited" | "Expired" };
 const FILTERS = ["Everyone", "Active", "Invited"] as const;
 type F = (typeof FILTERS)[number];
@@ -23,6 +28,7 @@ const okLogin = (v: string) => okMail(v) || /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(
 type Mode = "invite" | "login";
 const inF = (r: Row, f: F) => f === "Everyone" || (f === "Active" ? r.status === "Active" : r.status !== "Active");
 
+/** Renders the team table and its actions. Every action is checked again on the server. */
 export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats: number; used: number; openInvite: boolean }) {
   const { run, fire, pending } = useRun();
   const [q, setQ] = useState("");

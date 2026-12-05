@@ -1,3 +1,7 @@
+/**
+ * The experiment status tag.
+ */
+
 import type { Status } from "@/modules/research";
 
 /** Status as the console's dot-and-label (`.st`): green done, amber working, red failed, grey not started or stopped. */

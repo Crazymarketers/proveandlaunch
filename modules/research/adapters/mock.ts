@@ -461,6 +461,7 @@ function transcript(s: State): TranscriptInput {
   };
 }
 
+/** The demo engine: deterministic, no network and no cost. Used until real engines are connected, and in tests. */
 export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): ResearchEngine {
   const now = o.now ?? Date.now;
   const durationMs = o.durationMs ?? MOCK_DURATION_MS;

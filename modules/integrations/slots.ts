@@ -6,6 +6,7 @@ import type { Busy } from "./ports";
  */
 
 export type SlotRules = { timeZone: string; durationMin: number; days?: number; dayStart?: number; dayEnd?: number; stepMin?: number; noticeMin?: number; max?: number };
+/** A free time slot. */
 export type Slot = { start: string; end: string };
 
 /** True for a time zone this runtime knows ("Europe/London"). Anything else is refused before it reaches a provider. */
@@ -36,6 +37,7 @@ export function zonedToUtc(y: number, m: number, d: number, h: number, min: numb
   return guess - offsetMin(first, tz) * 60_000;
 }
 
+/** Free slots of the meeting length inside working hours in the person's time zone, minus busy times. */
 export function freeSlots(busy: Busy[], rules: SlotRules, now = Date.now()): Slot[] {
   const { timeZone: tz, durationMin } = rules;
   const days = rules.days ?? 7, dayStart = rules.dayStart ?? 9, dayEnd = rules.dayEnd ?? 17, step = rules.stepMin ?? 30, notice = rules.noticeMin ?? 120, max = rules.max ?? 60;

@@ -19,6 +19,7 @@ const SYNONYMS: [RegExp, Industry][] = [
   [/med ?spa|aesthetic|cosmetic|skin ?care|botox/i, "Med spas"],
   [/software|saas|tech(nology)? compan|app developer|it services/i, "Software"],
 ];
+/** Maps a word from a buyer profile to one of our industries, or null. */
 export function mapIndustry(word: string): Industry | null {
   const w = word.trim().toLowerCase();
   const exact = INDUSTRIES.find((i) => i.toLowerCase() === w);
@@ -59,7 +60,9 @@ export function mapSize(s: BuyerProfile["companySize"]): SizeBand[] {
   return bands.length === SIZE_BANDS.length ? [] : bands;
 }
 
+/** The searches a buyer profile turns into, and words that matched nothing. */
 export type ProfilePlan = { searches: CompanyFilters[]; signalSearches: CompanyFilters[]; unmatched: string[] };
+/** Most searches one profile may run. */
 export const MAX_SEARCHES = 12;
 
 /** The searches a profile becomes. signalSearches are only run where the business may use the signals source. */

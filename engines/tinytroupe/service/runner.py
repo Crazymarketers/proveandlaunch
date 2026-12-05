@@ -27,6 +27,7 @@ LOGLEVEL=ERROR
 
 
 class Persona(BaseModel):
+    """One focus group persona as the app sends it."""
     name: str = Field(min_length=1, max_length=60)
     age: int | None = Field(default=None, ge=18, le=100)
     occupation: str = Field(default="", max_length=200)
@@ -34,6 +35,7 @@ class Persona(BaseModel):
 
 
 class FocusGroupInputs(BaseModel):
+    """Inputs for the focus group scenario: the pitch, the question and the personas."""
     pitch: str = Field(min_length=1, max_length=4000)
     question: str = Field(min_length=1, max_length=500)
     personas: list[Persona] = Field(min_length=2, max_length=5)
@@ -50,6 +52,7 @@ def _prepare(ctx: RunContext) -> None:
 
 
 def focus_group(inputs: FocusGroupInputs, ctx: RunContext) -> dict:
+    """Runs a TinyTroupe focus group on the pitch and returns each persona's answer."""
     _prepare(ctx)
     from tinytroupe.agent import TinyPerson  # noqa: PLC0415 (import after config is in place)
 

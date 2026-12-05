@@ -22,6 +22,7 @@ export const DISCLAIMER = {
   outcomeCaveat: "Reaching a target in a simulation doesn’t guarantee you’ll reach it with real buyers.",
 } as const;
 
+/** One section of the Terms page. Placeholder wording until a lawyer reviews it. */
 export type TermsSection = { title: string; body: string[]; placeholder: true };
 
 /** Terms of Service, as far as research goes. Placeholder wording: every section must be reviewed by a lawyer before launch. */
@@ -52,6 +53,7 @@ export const TERMS: { updated: string; sections: TermsSection[] } = {
 };
 
 const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+/** Escapes text for HTML. */
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ENTITIES[c]);
 }

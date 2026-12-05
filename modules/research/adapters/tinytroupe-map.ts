@@ -14,6 +14,7 @@ const S = (max: number) => z.string().max(max * 4).transform((s) => s.trim().sli
 const P100 = z.number().min(0).max(100);
 const Level = z.enum(["low", "medium", "high"]);
 
+/** The Ad test engine's raw answer. Everything is length-capped; nothing from it is trusted. */
 export const EngineAdResultSchema = z.object({
   llm_model: S(80).optional(),
   verdict: S(300).optional(),
@@ -42,6 +43,7 @@ export const EngineAdResultSchema = z.object({
   shortlist: z.array(z.object({ ad_id: S(40).optional(), rewrite_of: S(40).optional(), why: S(400), hypothesis: S(400), success_metric: S(200) })).max(3).default([]),
   partial: z.boolean().default(false),
 });
+/** A parsed Ad test engine answer. */
 export type EngineAdResult = z.output<typeof EngineAdResultSchema>;
 
 /** What the adapter knows about the run from its own records (never from the engine). */
