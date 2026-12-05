@@ -31,7 +31,9 @@ const API = "https://www.googleapis.com/calendar/v3";
 const ev = (id: string) => `${API}/calendars/primary/events/${encodeURIComponent(id)}`;
 
 /** clientIdEnv names the env var with the app's (public) client id; client() also reads the secret from the vault (oauthClient in catalog.ts). */
-export type OAuthDeps = { clientIdEnv: string; client: () => Promise<{ clientId: string; clientSecret: string }>; http?: Http };
+export type OAuthDeps = { clientIdEnv: string; client: () => Promise<{ clientId: string; clientSecret: string }>; http?: Http;
+  /** Another feature on the same OAuth app (the mailbox) asks for its own scopes; read per sign-in so a setting can add one. Default: calendar. */
+  scopes?: () => string[]; required?: () => string[] };
 /** Env var holding the Google OAuth client id. */
 export const GOOGLE_CLIENT_ID_ENV = "GOOGLE_CALENDAR_CLIENT_ID";
 
@@ -44,11 +46,12 @@ export function googleOAuth(d: OAuthDeps) {
     if (!r.success) throw new ProviderError("server", "Google sent an unreadable token answer");
     return r.data;
   };
+  const scopes = d.scopes ?? (() => GOOGLE_SCOPES);
   return {
-    requiredScopes: GOOGLE_REQUIRED,
+    get requiredScopes() { return d.required ? d.required() : GOOGLE_REQUIRED; },
     authorizeUrl(p: { state: string; codeChallenge: string; redirectUri: string }): string {
       const u = new URL(AUTH);
-      u.search = new URLSearchParams({ client_id: process.env[d.clientIdEnv] ?? "", redirect_uri: p.redirectUri, response_type: "code", scope: GOOGLE_SCOPES.join(" "), access_type: "offline",
+      u.search = new URLSearchParams({ client_id: process.env[d.clientIdEnv] ?? "", redirect_uri: p.redirectUri, response_type: "code", scope: scopes().join(" "), access_type: "offline",
         prompt: "consent", include_granted_scopes: "false", state: p.state, code_challenge: p.codeChallenge, code_challenge_method: "S256" }).toString();
       return u.toString();
     },

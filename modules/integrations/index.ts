@@ -270,6 +270,22 @@ for (const key of ["GoogleCalendar", "Microsoft365"]) {
   }));
 }
 
+// ---------- Each person's own mailbox (send from their own address, read replies) ----------
+import * as MB from "./mailbox";
+/** The signed-in person's mailbox: connect card, app-password connect, send, disconnect; the owner's team view; the reply job. */
+export const myMailbox = {
+  status: MB.myMailbox, connectWithPassword: MB.connectWithPassword, disconnect: MB.disconnectMailbox, send: MB.sendEmail, sentToday: MB.sentToday, lastThreadFor: MB.lastThreadFor,
+  team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP,
+};
+export { MailboxRefused, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
+/** After someone signs in to Gmail or Outlook: one mailbox per person, so any other mailbox they had is disconnected. */
+for (const key of ["Gmail", "Outlook"]) {
+  registerAfterConnect(key, async (actor) => withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, async (q) => {
+    await MB.onlyOneMailbox(q, actor, key);
+    return "ok" as const;
+  }));
+}
+
 // ---------- RingCentral (each rep's own) ----------
 import { asActor } from "@/shared/security/guard";
 import { registerUserWebhookHandler } from "./user-webhooks";

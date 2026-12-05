@@ -40,7 +40,7 @@ export type InvokeOpts<T> = {
 /** Which routing choice serves each contract (and data operation). */
 export function capabilityFor(port: Port, op: string): string {
   if (port === "data") return op === "getSignals" ? "sig" : "con";
-  return port === "outreach" ? "out" : port === "calling" ? "voice" : "cal";
+  return port === "outreach" ? "out" : port === "calling" ? "voice" : port === "mailbox" ? "mbx" : "cal";
 }
 
 /** "Apollo → Lusha", "TheirStack + Trigify", "Apollo only", "Customer RingCentral" → registry keys in order. */
@@ -118,6 +118,8 @@ export async function invoke<P extends Port, O extends OpsOf<P>>(q: Queryable, p
   if (stored !== null && stored !== undefined) return { value: stored, providerKey: keys[0], servedFrom: "store" };
   // A request the provider refused as wrong (a sequence that no longer exists) is the caller's to explain, not an outage.
   if (port === "outreach" && lastError?.kind === "bad_request") throw lastError;
+  // A person's own mailbox refusing their sign-in (they must reconnect) or the message (a bad recipient) is theirs to fix, not an outage.
+  if (port === "mailbox" && (lastError?.kind === "bad_request" || lastError?.kind === "auth")) throw lastError;
   throw new ProviderUnavailable(op);
 }
 
