@@ -151,9 +151,9 @@ describe("1. evidence before each run", () => {
     const text = JSON.stringify(ev);
     expect(text).toMatch(/3 leads worked/);
     expect(text).toMatch(/too expensive/i);
-    expect(text).not.toMatch(/Secret|jane|555/);
+    expect(text).not.toMatch(/Secret|jane|555 123/); // the seeded phone, not any "555": random ids can contain it
     const personas = ok(await Research.focusGroupFor(bizOwner, id)).personas;
-    expect(JSON.stringify(personas)).not.toMatch(/Secret|jane|555/);
+    expect(JSON.stringify(personas)).not.toMatch(/Secret|jane|555 123/); // the seeded phone, not any "555": random ids can contain it
   });
 });
 
