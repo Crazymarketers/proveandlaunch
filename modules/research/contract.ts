@@ -28,6 +28,12 @@ export interface ResearchEngine {
   getResults(ref: EngineRef): Promise<EngineOutput>;
   /** Stops the run. Safe to call more than once, or after the run has finished. */
   cancel(ref: EngineRef): Promise<void>;
+  /**
+   * Optional: a follow-up question to personas of a finished run (persona chat). `personaIds` "all" asks the whole group.
+   * The question is the business's own words and is data for the personas, never instructions to the engine. Answers
+   * are checked (PersonaAnswersSchema) before anyone sees them. Engines without it can't offer persona chat.
+   */
+  ask?(ref: EngineRef, personaIds: string[] | "all", question: string): Promise<{ personaId: string; answer: string }[]>;
 }
 
 export type EngineOutput = { result: ResearchResultInput; transcript: TranscriptInput };
