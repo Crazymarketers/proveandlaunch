@@ -14,6 +14,7 @@ EMBED_DIM = 256
 
 
 class BuyerConversationInputs(BaseModel):
+    """Inputs for the buyer conversation scenario: the product, the buyer profile and how long they talk."""
     product: str = Field(min_length=1, max_length=4000)
     buyer_profile: str = Field(min_length=1, max_length=2000)
     turns: int = Field(default=4, ge=1, le=6)
@@ -33,6 +34,7 @@ def hashed_embedder(text: str) -> np.ndarray:
 
 
 def buyer_conversation(inputs: BuyerConversationInputs, ctx: RunContext) -> dict:
+    """Runs a short Concordia conversation between a buyer persona and a seller and returns the transcript and the buyer's verdict."""
     import concordia.prefabs.entity as entity_prefabs  # noqa: PLC0415
     import concordia.prefabs.game_master as game_master_prefabs  # noqa: PLC0415
     from concordia.contrib.language_models.openai.gpt_model import GptLanguageModel  # noqa: PLC0415
