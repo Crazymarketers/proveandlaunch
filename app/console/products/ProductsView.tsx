@@ -67,7 +67,7 @@ export function ProductsView({ businesses, partners }: ProductsProps) {
             <input className="input" style={{ maxWidth: 260 }} type="search" autoComplete="off" placeholder="Search partners" aria-label="Search partners" value={pq} onChange={(e) => setPq(e.target.value)} />
           </div>
           {pts.length ? (
-            <div className="tbl-wrap" role="region" aria-label="Partners" tabIndex={0}><table className="tbl"><thead><tr><th>Partner</th><th>Used for</th><th>Businesses see</th><th>Access</th><th className="r">Calls, 30 days</th><th className="r">Cost</th><th>Status</th></tr></thead><tbody>
+            <div className="tbl-wrap" role="region" aria-label="Partners" tabIndex={0}><table className="tbl"><thead><tr><th>Partner</th><th>Used for</th><th>Businesses see</th><th>Access</th><th className="r">Calls, 24 h</th><th className="r">Cost</th><th>Status</th></tr></thead><tbody>
               {pts.map((p) => (
                 <tr key={p.key}><td><Link href={`/console/integrations/${p.key}`}>{p.name}</Link><small>{p.pillar}</small></td><td>{p.usedFor}</td><td><span className="tag ink">{p.seenAs}</span></td><td>{p.keyType}</td>
                   <td className="r num">{p.calls}</td><td className="r num">{p.cost ? money(p.cost) : "—"}</td><td><span className={partnerCls(p.status)}>{p.status}</span></td></tr>))}

@@ -109,7 +109,7 @@ export function ConsoleShell({ user, openAlerts, health, search, children }: {
             <span className="sp" />
             <div className="sr" role="search">
               {/* type=search and a plain name keep the browser from treating this as an address field and autofilling it. */}
-              <input type="search" name="console-find" id="console-find" autoComplete="off" autoCorrect="off" spellCheck={false}
+              <input type="search" name="console-find" id="console-find" autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
                 value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a business, partner or page" aria-label="Find a business, partner or page"
                 onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} />
               {q.trim() && (

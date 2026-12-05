@@ -15,6 +15,9 @@ import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
+// These tests are about routing and calls, not the console's key check (tests/integrations/key-check.test.ts covers that).
+vi.mock("@/modules/integrations/key-check", async (orig) => ({ ...(await orig<typeof import("@/modules/integrations/key-check")>()), checkProviderKey: async () => ({ ok: true, note: "Key works" }) }));
+
 /**
  * RingCentral, end to end against recorded copies of RingCentral's documented responses (developers.ringcentral.com,
  * read 2026-12-04). Nothing here reaches RingCentral: the HTTP layer is replaced and every request is checked.

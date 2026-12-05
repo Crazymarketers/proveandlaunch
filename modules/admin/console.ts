@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { hasLiveAdapter, providerHealth, takesAppSecret } from "@/modules/integrations/live";
+import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, takesAppSecret, type PartnerStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
@@ -135,8 +135,10 @@ export { monthRange };
  */
 export type Partner = {
   key: string; name: string; pillar: string; seenAs: string; keyType: string; usedFor: string; backup: string; paused: boolean; appSecret: boolean;
-  status: "Healthy" | "Slow" | "Paused" | "Errors"; mask: string; rotates: string; capCents: number | null; cost: number; costShare: number;
+  status: PartnerStatus; mask: string; rotates: string; capCents: number | null; cost: number; costShare: number;
   businesses: { id: string; name: string; used: number; role: "First choice" | "Backup" }[]; health: ProviderHealth; live: boolean; liveAdapter: boolean; revoked: boolean; rotatedRecently: boolean;
+  /** The last check of the key in use with the provider; null when there is no key or it was never checked. */
+  keyCheck: { ok: boolean; note: string; at: Date } | null;
 };
 
 const USES: Record<string, (r: RouteChoices) => "First choice" | "Backup" | null> = {
@@ -157,7 +159,8 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
   const provs = await listProviders(q, from, to);
   const r = { rows: provs.map((p) => ({ key: p.key, display_name: p.name, pillar: p.pillar, business_label: p.seenAs, key_type: p.keyType, used_for: p.usedFor, backup: p.backup,
     paused: p.paused, status: p.connection, spend_cap_cents: p.spendCapCents, cost_cents: p.costCents, prefix: p.key_?.prefix ?? "", last4: p.key_?.last4 ?? null,
-    rotate_by: p.key_?.rotateBy ?? null, key_created: p.key_?.createdAt ?? null, revoked_at: p.key_?.revokedAt ?? null })) };
+    rotate_by: p.key_?.rotateBy ?? null, key_created: p.key_?.createdAt ?? null, revoked_at: p.key_?.revokedAt ?? null,
+    checked_at: p.key_?.checkedAt ?? null, check_ok: p.key_?.checkOk ?? null, check_note: p.key_?.checkNote ?? null })) };
   const totalCost = r.rows.reduce((a, x) => a + Number(x.cost_cents), 0) || 1;
   const names = new Map(bizs.map((b) => [b.id, b.name]));
   // One after another: they share one connection, which runs one query at a time.
@@ -169,14 +172,18 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const revoked = !!x.revoked_at && new Date(x.revoked_at).getTime() <= Date.now();
     const uses = USES[x.key];
     const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
-    const status: Partner["status"] = x.paused ? "Paused" : health.errorRatePct >= 2 || x.status === "down" || x.status === "disconnected" ? "Errors" : x.status === "degraded" || health.latencyMs > 2000 ? "Slow" : "Healthy";
+    const takesKey = hasLiveAdapter(x.key) || takesAppSecret(x.key);
+    const hasKey = !!x.last4 && !revoked;
+    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: hasKey ? x.check_ok : null, live: h.live,
+      calls24h: Number(String(h.calls).replace(/[^0-9]/g, "")) || 0, errors24h: health.errors24h, latencyMs: health.latencyMs });
     return {
       key: x.key, name: x.display_name, pillar: x.pillar, seenAs: x.business_label, keyType: x.key_type, usedFor: x.used_for, backup: x.backup, paused: x.paused,
       status, mask: x.last4 ? `${x.prefix}••••${x.last4}` : x.key_type === "Customer sign-in" ? "Held by each business" : "Runs on our servers",
       rotates: x.rotate_by ? shortDate(x.rotate_by) : "—",
       capCents: x.spend_cap_cents ? Number(x.spend_cap_cents) : null, cost: Number(x.cost_cents) / 100, costShare: Number(x.cost_cents) / totalCost,
       businesses: using.map((b) => ({ id: b.id, name: b.name, used: b.used, role: uses?.(b.route) ?? "First choice" })),
-      health, live: h.live, liveAdapter: hasLiveAdapter(x.key) || takesAppSecret(x.key), appSecret: takesAppSecret(x.key), revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
+      keyCheck: hasKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
+      health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
     };
   });
 }
@@ -200,6 +207,7 @@ export async function openFailedJobs(q: Queryable, limit = 100) {
     "select id, tenant_id, provider_key, error, attempts, status from platform.failed_jobs where status <> 'done' order by created_at desc limit $1", [limit])).rows;
 }
 export { providerNames } from "@/modules/integrations/registry";
+export { failingProviders, headerHealth };
 
 /** How many security alerts are open or being investigated. */
 export async function openAlertCount(q: Queryable) {

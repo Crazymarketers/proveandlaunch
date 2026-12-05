@@ -307,3 +307,18 @@ export function parseTelnyx(raw: string): NormalizedWebhook[] {
 
 /** How calling webhooks are verified (Ed25519 signature with a timestamp) and read. */
 export const telnyxWebhook: WebhookSpec = { verify: (raw, headers, secret) => verifyTelnyx(raw, headers, secret), parse: parseTelnyx };
+
+const Balance = Data(z.object({ balance: z.union([z.string(), z.number()]).optional(), currency: z.string().max(5).optional() }).passthrough());
+/** Key check for the console: GET /balance (free; it only reads the account balance). Throws "auth" on a refused key. */
+export async function telnyxCheckKey(secret: string, signal: AbortSignal, http: Http = (url, init) => fetch(url, init)): Promise<string> {
+  let res;
+  try { res = await http(`${TELNYX_BASE}/balance`, { method: "GET", signal, headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" } }); }
+  catch { if (signal.aborted) throw new ProviderError("timeout", "Telnyx took too long to answer"); throw new ProviderError("network", "Could not reach Telnyx"); }
+  const text = await res.text();
+  if (res.status < 200 || res.status >= 300) throw failure(res.status, text, res.headers.get("retry-after"), secret);
+  const b = Balance.safeParse((() => { try { return JSON.parse(text); } catch { return null; } })());
+  if (!b.success) return "Key works";
+  const amount = Number(b.data.data.balance), cur = b.data.data.currency ?? "USD";
+  if (!Number.isFinite(amount)) return "Key works";
+  return cur === "USD" ? `Key works · balance $${amount.toFixed(2)}` : `Key works · balance ${amount.toFixed(2)} ${cur}`;
+}
