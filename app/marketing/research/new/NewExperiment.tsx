@@ -1,0 +1,126 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import type { ResearchModel } from "@/modules/research/models";
+import type { WorkspaceLimits } from "@/modules/research";
+import { saveExperiment } from "../actions";
+import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
+import { DEFAULTS, ModelInputs, blankInputs, checkInputs, toInputs, type Inputs } from "./ModelInputs";
+
+const STEPS = ["Brief", "Audience", "Inputs", "Personas", "Cost", "Run"] as const;
+type Step = 0 | 1 | 2 | 3 | 4 | 5;
+type Form = { brief: string; who: string; industries: string; sizes: string; locations: string; titles: string; inputs: string };
+const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+
+/**
+ * The new experiment wizard. Steps 1–3 are checked here as the person types (blur) and again on the server when the draft
+ * is saved; the draft is saved on leaving Inputs, so nothing is lost if they stop at the review steps.
+ * After that the shared research layer takes over (PrepareAndRun): build the focus group, review and approve it, see the
+ * most it will cost, run. The rail follows along: Personas while building and reviewing, Cost once approved.
+ */
+export function NewExperiment({ model: start, models, limits, consentPath, canApprove }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consentPath: string; canApprove: boolean }) {
+  const [model, setModel] = useState(start);
+  const [step, setStep] = useState<Step>(0);
+  const [f, setF] = useState<Form>({ brief: "", who: "", industries: "", sizes: "", locations: "", titles: "", inputs: "" });
+  const fresh = (k: ResearchModel["key"]): Inputs => ({ ...blankInputs(), personas: Math.min(DEFAULTS[k].personas, limits.maxPersonas), rounds: Math.min(DEFAULTS[k].rounds, limits.maxRounds) });
+  const [inp, setInp] = useState<Inputs>(() => fresh(start.key));
+  const caps = { personas: limits.maxPersonas, rounds: limits.maxRounds, ads: Math.min(20, limits.maxAdsPerTest) };
+  const [err, setErr] = useState<Partial<Record<keyof Form | "form", string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [id, setId] = useState<string | null>(null);
+  /** The person hasn't accepted the AI simulation notice yet (the research module refuses with field "consent"). */
+  const [needsConsent, setNeedsConsent] = useState(false);
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => { setF({ ...f, [k]: v }); setErr({ ...err, [k]: undefined, form: undefined }); if (id) setId(null); };
+  const left = Math.max(0, limits.maxExperimentsMonth - limits.usedThisMonth);
+  const onPhase = useCallback((p: Phase) => setStep(p === "cost" ? 4 : 3), []);
+
+  function check(s: Step): Partial<Record<keyof Form, string>> {
+    const e: Partial<Record<keyof Form, string>> = {};
+    if (s === 0 && f.brief.trim().length < 20) e.brief = "Describe what you want to find out in at least 20 characters.";
+    if (s === 1 && f.who.trim().length < 10) e.who = "Describe who the audience is in at least 10 characters.";
+    if (s === 2) { const m = checkInputs(model.key, inp, caps); if (m) e.inputs = m; }
+    return e;
+  }
+  /** Server field names (e.g. "inputs.personaCount") onto this form's fields. */
+  const FIELD: Record<string, [keyof Form, Step]> = { brief: ["brief", 0], "audience.description": ["who", 1], "audience.industries": ["industries", 1], "audience.locations": ["locations", 1],
+    "audience.jobTitles": ["titles", 1], "audience.companySizes": ["sizes", 1] };
+
+  async function next() {
+    const e = check(step);
+    if (Object.keys(e).length) { setErr(e); return; }
+    if (step === 2 && !id) {
+      setBusy(true);
+      const r = await saveExperiment({
+        modelType: model.modelType, brief: f.brief,
+        audience: { description: f.who, industries: lines(f.industries), companySizes: lines(f.sizes), locations: lines(f.locations), jobTitles: lines(f.titles) },
+        inputs: toInputs(model.key, inp),
+      } as Parameters<typeof saveExperiment>[0]).catch(() => ({ ok: false as const, error: "That didn’t go through. Nothing was saved. Try again." }));
+      setBusy(false);
+      if (!r.ok) {
+        const m = "field" in r && r.field ? (r.field.startsWith("inputs") ? (["inputs", 2] as [keyof Form, Step]) : FIELD[r.field]) : undefined;
+        if (m) { setStep(m[1]); setErr({ [m[0]]: r.error }); } else { setErr({ form: r.error }); setNeedsConsent("field" in r && r.field === "consent"); }
+        return;
+      }
+      setId(r.data.experimentId);
+    }
+    setStep((step + 1) as Step);
+  }
+  const field = (k: keyof Form, label: string, help: string, el: "input" | "textarea" = "input", required = false) => (
+    <div className="field">
+      <label htmlFor={`f-${k}`}>{label}{required ? "" : <span className="muted"> (optional)</span>}</label>
+      {el === "textarea"
+        ? <textarea id={`f-${k}`} className="input" rows={4} value={String(f[k])} onChange={(e) => set(k, e.target.value as never)} onBlur={() => setErr({ ...err, ...check(step) })}
+            aria-invalid={!!err[k]} aria-describedby={`f-${k}-h${err[k] ? ` f-${k}-e` : ""}`} maxLength={k === "brief" ? 4000 : 2000} />
+        : <input id={`f-${k}`} className="input" value={String(f[k])} onChange={(e) => set(k, e.target.value as never)} onBlur={() => setErr({ ...err, ...check(step) })}
+            aria-invalid={!!err[k]} aria-describedby={`f-${k}-h${err[k] ? ` f-${k}-e` : ""}`} maxLength={1000} autoComplete="off" />}
+      <span className="help" id={`f-${k}-h`}>{help}</span>
+      {err[k] && <p className="ferr" id={`f-${k}-e`} role="alert">{err[k]}</p>}
+    </div>
+  );
+  return (
+    <div className="stack s16">
+      <div className="ti-h">
+        <div><span className="eyebrow">New experiment · {model.name} model</span><h1>{model.question}</h1><p>{model.description}</p></div>
+        <Link className="btn" href="/marketing/research">Back to research</Link>
+      </div>
+      <div className="onb two">
+      <ol className="steps" aria-label="Steps" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {STEPS.map((l, i) => (
+          <li key={l} className={"stp" + (i === step ? " on" : i < step ? " done" : "")} aria-current={i === step ? "step" : undefined}>
+            <b aria-hidden="true">{i < step ? "✓" : i + 1}</b>{l}{i < step && <span className="sr-only"> (done)</span>}</li>))}
+      </ol>
+
+      <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
+        {step === 0 && <>
+          <h2 className="h2">What do you want to find out?</h2>
+          <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
+            <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
+          {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
+        </>}
+        {step === 1 && <>
+          <h2 className="h2">Who should react?</h2>
+          {field("who", "Audience", "Who they are, in a sentence, e.g. “Owners and office managers of independent dental clinics”.", "textarea", true)}
+          {field("industries", "Industries", "Separate with commas, e.g. Dental clinics, Physiotherapy")}
+          {field("sizes", "Company sizes", "e.g. 1-10, 11-50")}
+          {field("locations", "Locations", "Countries, states or cities, e.g. Texas, Ontario")}
+          {field("titles", "Job titles", "e.g. Practice owner, Office manager")}
+        </>}
+        {step === 2 && <>
+          <h2 className="h2">{model.key === "ad" ? "Which ads should they judge?" : model.key === "idea" ? "How will it be sold?" : model.key === "reaction" ? "Who hears it, and where?" : "Which markets, for what?"}</h2>
+          <ModelInputs model={model} i={inp} caps={caps} set={(p) => { setInp({ ...inp, ...p }); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
+          {err.inputs && <p className="ferr" role="alert">{err.inputs}</p>}
+        </>}
+        {step >= 3 && id && <PrepareAndRun id={id} status="draft" canApprove={canApprove} onPhase={onPhase} />}
+
+        {err.form && <p className="ferr" role="alert">{err.form}{needsConsent && <> <Link href={`${consentPath}?next=${encodeURIComponent("/marketing/research/new?model=" + model.key)}`}>Read and accept the simulation notice</Link>.</>}</p>}
+        {step < 3 && <div className="row">
+          {step > 0 && <button className="btn ghost" type="button" disabled={busy} onClick={() => { setErr({}); setStep((step - 1) as Step); }}>Back</button>}
+          <span className="sp" />
+          <span className="small muted">{left} of {limits.maxExperimentsMonth} experiments left this month</span>
+          <button className="btn lime" type="submit" disabled={busy}>{busy ? "Saving…" : step === 2 ? "Save and build focus group" : "Continue"}</button>
+        </div>}
+      </form>
+      </div>
+    </div>
+  );
+}

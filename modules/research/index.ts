@@ -19,7 +19,7 @@ import { EngineNotConfigured, EngineNotFound, type EngineRef } from "./contract"
 import { loadFigures, priceInUsd } from "./figures";
 import { checkAgainstInputs, traceMarket, withEnteredPrice } from "./checks";
 import { marketContext } from "./reaction-market";
-import { engineByKey, engineFor } from "./engine";
+import { engineByKey, engineFor, engineKeyFor } from "./engine";
 import "./ad-test"; // registers the Ad test profile with the shared layer
 import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAssets } from "./ad-images";
 import { gather } from "./evidence";
@@ -27,9 +27,14 @@ import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence 
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
 import { checkTranscript, traceClaims } from "./protocol";
-import { compare, predictionOf } from "./validation";
+import { compare as compareFindings, predictionOf } from "./validation";
 import * as R from "./repo";
 import * as L from "./layer-repo";
+import { raiseAlert } from "@/modules/admin/alerts";
+import { researchCredits } from "@/modules/billing/ledger";
+import { experimentsThisMonth, modelPaused, monthStart, planLimitsFor, type PlanLimits } from "./limits";
+import { modelByKey, modelName, RESEARCH_MODELS } from "./models";
+import { MODEL_TYPES, STAGES, STATUSES } from "./types";
 import {
   CreateExperimentSchema, MODEL_LABELS, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
@@ -82,6 +87,8 @@ let jobTenants: string[] | null = null;
 export function setJobTenantsForTests(ids: string[] | null) { jobTenants = ids; }
 
 const NOT_FOUND = "That experiment doesn’t exist.";
+/** The engine behind a model is turned off by the platform. Never names the engine. */
+const PAUSED = (t: ModelType) => `The ${modelName(t)} model is paused for maintenance. Your draft is saved; try again later.`;
 const NO_PERSONA = "That persona isn’t in your library.";
 const FAILED = "The research run couldn’t finish. Try running it again.";
 const INCOMPLETE = "The research run came back incomplete. Try running it again.";
@@ -116,14 +123,20 @@ function auditShape(p: z.output<typeof CreateExperimentSchema>): Record<string, 
 // ---------- Experiments ----------
 
 /** Saves a new experiment as a draft. Nothing is gathered or run until prepare(). Returns our experiment id. */
-export function createExperiment(actor: Actor, meta: Meta, input: z.input<typeof CreateExperimentSchema>): Promise<Result<{ experimentId: string }>> {
+export async function createExperiment(actor: Actor, meta: Meta, input: z.input<typeof CreateExperimentSchema>): Promise<Result<{ experimentId: string }>> {
+  const s = await settings();
   return tx(actor, async (c) => {
     const p = CreateExperimentSchema.parse(input);
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     await writable(c);
     if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) >= HOURLY_LIMIT)
       refuse(`Your business has set up ${HOURLY_LIMIT} experiments in the last hour. Try again later.`);
+    if (await modelPaused(c.q, p.modelType)) refuse(PAUSED(p.modelType));
+    const limits = await planLimitsFor(c.q, c.tenantId, s);
+    if ((await experimentsThisMonth(c.q, c.tenantId)) >= limits.maxExperimentsMonth)
+      refuse(`Your plan includes ${limits.maxExperimentsMonth} experiments a month, and you've used them all this month. They reset on the 1st, or change plan in Billing.`);
     if (p.modelType === "ad_test") {
+      if (p.inputs.ads.length > limits.maxAdsPerTest) refuse(`Your plan allows up to ${limits.maxAdsPerTest} ads per Ad test.`, "inputs.ads");
       const ids = p.inputs.ads.flatMap((a) => (a.imageAssetId ? [a.imageAssetId] : []));
       if (!(await assetsBelong(c.q, c.tenantId, ids))) refuse("One of the images isn’t available. Upload it again.", "inputs.ads");
       await touchAssets(c.q, c.tenantId, ids);
@@ -168,6 +181,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     const e = await mustGet(c, experimentId, true);
     if (e.status !== "draft" && !(e.status === "failed" && !e.startedAt) && e.status !== "awaiting_approval")
       refuse(e.status === "preparing" ? "This experiment is already being prepared." : "This experiment has already been run. Copy it to prepare it again.");
+    if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     await writable(c);
     const fee = s.prepareFeeCredits;
@@ -235,6 +249,93 @@ export function listExperiments(actor: Actor): Promise<Result<ExperimentSummary[
     id: e.id, modelType: e.modelType, modelName: MODEL_LABELS[e.modelType]?.name ?? e.modelType, briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
     percent: e.percent, createdBy: e.createdBy, createdAt: e.createdAt, finishedAt: e.finishedAt, studyId: e.studyId,
   }))));
+}
+
+// ---------- The research workspace screens ----------
+
+export type LibraryFilter = { search?: string; model?: string; status?: string };
+export type LibraryRow = ExperimentSummary & { verdict: string | null };
+/** The library: every experiment of the business, searchable by brief, filtered by model and status. */
+export function library(actor: Actor, f: LibraryFilter): Promise<Result<LibraryRow[]>> {
+  return tx(actor, async (c) => {
+    const text = (f.search ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 100) || undefined;
+    const modelType = MODEL_TYPES.find((m) => m === f.model) ?? modelByKey(f.model)?.modelType;
+    const status = STATUSES.find((x) => x === f.status);
+    return ok((await R.search(c.q, c.tenantId, { text, modelType, status })).map((e) => ({
+      id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
+      percent: e.percent, createdBy: e.createdBy, createdAt: e.createdAt, finishedAt: e.finishedAt, studyId: e.studyId, verdict: e.verdict,
+    })));
+  });
+}
+
+export type StageState = "done" | "now" | "next";
+export type Progress = ExperimentStatus & { id: string; modelType: ModelType; modelName: string; briefPreview: string; stages: { key: string; label: string; state: StageState }[]; resultsReady: boolean };
+/** Live progress through the run protocol: each stage done, current or still to come. */
+export function progress(actor: Actor, experimentId: string): Promise<Result<Progress>> {
+  return tx(actor, async (c) => {
+    const e = await mustGet(c, experimentId);
+    const at = statusOrder(e.status);
+    const stages = STAGES.map((k) => {
+      const i = statusOrder(k);
+      const state: StageState = e.status === "complete" ? "done" : isActive(e.status) && e.status !== "queued" ? (i < at ? "done" : i === at ? "now" : "next") : "next";
+      return { key: k, label: STATUS_LABELS[k], state };
+    });
+    return ok({ ...statusOf(e), id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief.slice(0, 160), stages, resultsReady: e.status === "complete" });
+  });
+}
+
+export type CompareRow = {
+  id: string; modelName: string; briefPreview: string; finishedAt: Date | null; verdict: string; confidence: "low" | "medium" | "high";
+  topOption: { label: string; score: number } | null; topObjection: string | null; bestSegment: string | null; topRecommendation: string | null; personas: number;
+};
+/** Two or three finished experiments side by side, the same fields for each. No engine, model id or cost. */
+export function compare(actor: Actor, ids: string[]): Promise<Result<CompareRow[]>> {
+  return tx(actor, async (c) => {
+    const unique = [...new Set(ids)];
+    if (ids.length < 2 || ids.length > 3 || unique.length !== ids.length) refuse("Pick two or three different experiments to compare.");
+    const rows: CompareRow[] = [];
+    for (const id of unique) {
+      const e = await mustGet(c, id);
+      if (e.status !== "complete" || !e.result) refuse("Only finished experiments can be compared.");
+      const r = businessView(e.result!);
+      const top = [...r.scores].sort((a, b) => b.score - a.score)[0];
+      rows.push({
+        id: e.id, modelName: modelName(e.modelType), briefPreview: e.brief.slice(0, 160), finishedAt: e.finishedAt, verdict: r.verdict, confidence: r.confidence.level,
+        topOption: top ? { label: top.label, score: top.score } : null, topObjection: r.objections[0]?.label ?? null,
+        bestSegment: r.segments.best[0]?.segment ?? null, topRecommendation: r.recommendations[0]?.change ?? null, personas: r.runMetadata.personaCount,
+      });
+    }
+    return ok(rows);
+  });
+}
+
+export type WorkspaceLimits = PlanLimits & { usedThisMonth: number };
+/** The plan's research limits and this month's experiments, for the wizard and the model picker. */
+export async function workspaceLimits(actor: Actor): Promise<Result<WorkspaceLimits>> {
+  const s = await settings();
+  return tx(actor, async (c) => ok({ ...(await planLimitsFor(c.q, c.tenantId, s)), usedThisMonth: await experimentsThisMonth(c.q, c.tenantId) }));
+}
+
+export type OwnerOverview = {
+  experimentsThisMonth: number; experimentsAllTime: number; creditsThisMonth: number; running: number;
+  byModel: { name: string; question: string; count: number }[]; recent: ExperimentSummary[];
+};
+/** The owner's research overview: how much research ran and what it cost. Revenue influenced comes from the learning module's ownerSummary. */
+export async function ownerOverview(actor: Actor): Promise<Result<OwnerOverview>> {
+  assertCan(actor, "research.owner_summary", { tenantId: actor.tenantId });
+  const tenantId = actor.tenantId!;
+  return withTenant({ tenantId, userId: actor.userId, role: "owner" }, async (q) => {
+    const all = await R.search(q, tenantId, {}, 1000);
+    const from = monthStart();
+    const credits = await researchCredits(q, tenantId, from, new Date(Date.now() + 60_000));
+    return ok({
+      experimentsThisMonth: all.filter((e) => e.createdAt >= from).length, experimentsAllTime: all.length, creditsThisMonth: credits,
+      running: all.filter((e) => isActive(e.status)).length,
+      byModel: RESEARCH_MODELS.map((m) => ({ name: m.name, question: m.question, count: all.filter((e) => e.modelType === m.modelType).length })),
+      recent: all.slice(0, 5).map((e) => ({ id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
+        percent: e.percent, createdBy: e.createdBy, createdAt: e.createdAt, finishedAt: e.finishedAt, studyId: e.studyId })),
+    });
+  });
 }
 
 // ---------- Evidence ----------
@@ -470,6 +571,7 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     const e = await mustGet(c, experimentId, true);
     if (isActive(e.status)) refuse("This experiment is already running.");
     if (e.status === "complete") refuse("This experiment has already finished. Copy it to run it again.");
+    if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     if (e.status === "draft" || e.status === "preparing") refuse("Prepare the experiment and approve its focus group first.");
     const g = await L.focusGroup(c.q, c.tenantId, e.id);
@@ -747,14 +849,28 @@ const log = (msg: string, f: Record<string, unknown>) => console.error(JSON.stri
 type Again = { againMs: number } | void;
 
 async function failRun(tenantId: string, id: string, error: string) {
-  await withSystem(tenantId, async (q) => {
+  const failed = await withSystem(tenantId, async (q) => {
     const e = await R.get(q, tenantId, id, true);
-    if (!e || isFinal(e.status)) return;
-    if (e.status === "preparing") { await L.failPrepare(q, tenantId, id, PREP_FAILED); await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } }); return; }
+    if (!e || isFinal(e.status)) return null;
+    if (e.status === "preparing") { await L.failPrepare(q, tenantId, id, PREP_FAILED); await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } }); return null; }
     await R.finish(q, tenantId, id, { status: "failed", error });
     await refundHeld(q, tenantId, id, "Research run failed: credits returned");
     await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } });
+    return e;
   });
+  if (failed) await alertFailure(failed.engineKey ?? engineKeyFor(failed.modelType), failed.modelType, error);
+}
+
+/**
+ * Failed runs alert the super admin: one open alert per engine per hour, however many runs fail in it. No brief,
+ * audience or business name in it, only the engine, the model and the reason we showed the business.
+ */
+async function alertFailure(engineKey: string, modelType: ModelType, reason: string) {
+  const hour = new Date().toISOString().slice(0, 13);
+  try {
+    await asPlatform((q) => raiseAlert(q, { kind: "research_failure", severity: "medium", ref: `research:${engineKey}:${hour}`,
+      summary: `Research runs are failing on the ${engineKey} engine (${MODEL_LABELS[modelType].name}): ${reason}`, label: "Research engines" }));
+  } catch (err) { log("research failure alert couldn't be raised", { engine: engineKey, error: clean(err) }); }
 }
 
 /** Gathers evidence, then refreshes and drafts personas and proposes the focus group. */
@@ -880,7 +996,7 @@ async function complete(e: R.Experiment, engineKey: string, raw: { result: unkno
     await publish(q, { type: "research.prediction_recorded", payload: { experimentId: e.id, predictionId, modelType: e.modelType } });
     // Cross-model validation against the other models in the same study.
     for (const peer of await L.studyPeers(q, e.tenantId, e.id)) {
-      const rows = compare({ modelType: e.modelType, result }, peer);
+      const rows = compareFindings({ modelType: e.modelType, result }, peer);
       await L.saveValidations(q, e.tenantId, e.id, peer.id, rows);
       const conflict = rows.find((r) => r.verdict === "conflict");
       if (conflict) await publish(q, { type: "research.validation_conflict", payload: { experimentId: e.id, otherExperimentId: peer.id, dimension: conflict.dimension } });

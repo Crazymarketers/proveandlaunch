@@ -1,4 +1,4 @@
-import type { ModelType } from "./types";
+import { MODEL_TYPES, type ModelType } from "./types";
 import type { EngineFactory, ResearchEngine } from "./contract";
 import { mockEngine } from "./adapters/mock";
 import { tinytroupeEngine } from "./adapters/tinytroupe";
@@ -46,6 +46,15 @@ export function routeFor(modelType: ModelType, env: Record<string, string | unde
   if (!s) return "mock";
   const configured = engineUrlOk(env[s.urlEnv] ?? "") && (env.ENGINE_SERVICE_TOKEN ?? "").length >= 32;
   return configured && (!s.liveEnv || env[s.liveEnv] === "true") ? s.key : "mock";
+}
+
+/** Which engine key runs a model right now (server and super admin only). */
+export const engineKeyFor = (modelType: ModelType): string => routeFor(modelType);
+/** The models each engine key runs right now, for the console. */
+export function modelsByEngine(): Map<string, ModelType[]> {
+  const m = new Map<string, ModelType[]>();
+  for (const t of MODEL_TYPES) { const k = routeFor(t); m.set(k, [...(m.get(k) ?? []), t]); }
+  return m;
 }
 
 const engines = new Map<string, ResearchEngine>();

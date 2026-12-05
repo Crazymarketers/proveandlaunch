@@ -129,6 +129,15 @@ describe("tenant isolation (row-level security)", () => {
     expect(rows.rowCount).toBe(0);
   });
 
+  it("a business can read research engines and plan limits but never change them", async () => {
+    await expect(withTenant(asA(), (q) =>
+      q.query("insert into research.plan_limits(plan_key, max_experiments_month, max_ads_per_test) values ('growth', 9999, 20)"))).rejects.toThrow(/row-level security/);
+    const upd = await withTenant(asA(), (q) => q.query("update research.engines set enabled = false"));
+    expect(upd.rowCount).toBe(0);
+    const read = await withTenant(asA(), (q) => q.query("select key from research.engines"));
+    expect(read.rowCount).toBeGreaterThan(0);
+  });
+
   it("a business can read the price book but never change it", async () => {
     await expect(withTenant(asA(), (q) =>
       q.query("insert into admin.price_book(version, unit_price_cents, note, starts) values (999, 1, 'x', 'now')"))).rejects.toThrow(/row-level security/);
@@ -236,6 +245,8 @@ describe("database roles and RLS coverage", () => {
             'platform.event_cursors',
             -- The national Do Not Call registry and its import log: platform-wide, fingerprints only (listed in PLATFORM_ONLY).
             'integrations.national_dnc','integrations.dnc_imports',
+            -- Research engine switches and plan limits: readable when signed in, written by the platform only (checked above).
+            'research.engines','research.plan_limits',
             -- World Bank figures per country (Market research): public data, readable by all, written only by the platform (checked above).
             'research.public_figures')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);

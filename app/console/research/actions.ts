@@ -1,0 +1,15 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import * as RC from "@/modules/research/console";
+import { requireActor, requestMeta } from "@/shared/security/request-context";
+
+/** Research console actions. Checked on the server here (requireActor) and again in the module, which audits each change. */
+async function act<I>(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: RC.Meta, i: I) => Promise<RC.Result>, input: I): Promise<RC.Result> {
+  const actor = await requireActor("platform.research");
+  const r = await fn(actor, await requestMeta(), input);
+  revalidatePath("/console/research");
+  return r;
+}
+export async function setEngineEnabled(i: { key: string; enabled: boolean; reason: string }) { return act(RC.setEngineEnabled, i); }
+export async function rollbackEngine(i: { key: string; reason: string }) { return act(RC.rollbackEngine, i); }
+export async function setPlanLimits(i: Parameters<typeof RC.setPlanLimits>[2]) { return act(RC.setPlanLimits, i); }

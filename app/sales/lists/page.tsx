@@ -5,9 +5,10 @@ import * as S from "@/modules/sales";
 import { ago } from "@/shared/format";
 import { data, salesPage } from "../page-guard";
 import { ListsView } from "./ListsView";
+import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
 
 export const metadata: Metadata = { title: "Prospect lists" };
-const SOURCE: Record<string, [string, string]> = { search: ["From search", "tag"], owner: ["Shared by owner", "tag"], ads: ["From ads", "tag ink"], idea: ["From idea test", "tag lime"] };
+const SOURCE: Record<string, [string, string]> = { search: ["From search", "tag"], owner: ["Shared by owner", "tag"], ads: ["From ads", "tag ink"], idea: ["From idea test", "tag lime"], research: ["From marketing", "tag lime"] };
 
 /** Design: Prospects-lists. People added from search, ads or the owner, with the reason each one matches. */
 export default async function Lists({ searchParams }: { searchParams: Promise<{ list?: string }> }) {
@@ -19,6 +20,10 @@ export default async function Lists({ searchParams }: { searchParams: Promise<{ 
   if (list && !cur) notFound();
   const so = await S.sequenceOptions(actor).catch(() => null);
   const seq = so?.ok ? { mode: so.data.status.mode, unreachable: so.data.unreachable, sequences: so.data.sequences, rules: so.data.rules, batch: S.LIST_BATCH } : null;
+  // The playbook for the list on screen; a list that didn't come from research shows every approved playbook.
+  let pb = cur ? await S.playbookPanel(actor, { listId: cur.list.id }).catch(() => null) : null;
+  if (!pb || (pb.ok && !pb.data.length)) pb = await S.playbookPanel(actor, {}).catch(() => null);
+  const playbooks = pb?.ok ? pb.data : null;
   const people = all.reduce((a, l) => a + l.people, 0);
   const members = cur?.members ?? [];
   const leads = members.filter((m) => m.leadId).length;
@@ -40,6 +45,7 @@ export default async function Lists({ searchParams }: { searchParams: Promise<{ 
         ]}
         seq={seq}
       />
+      {all.length > 0 && <PlaybookPanel playbooks={playbooks} where="lists" />}
       {!all.length && (
         <section className="panel empty">
           <span className="eyebrow">No lists yet</span>
