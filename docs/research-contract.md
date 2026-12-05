@@ -190,10 +190,16 @@ its credits are held and refunded like any run (`variantRunCredits`, `queueVaria
 department's budget gate. A persona-chat question costs one credit per persona asked, charged when asked and refunded
 if it can't be answered. Still a stand-in in `modules/research/ports.ts`: the plan's limit on rounds (3 for every plan).
 
+## Marketing budget
+
+`run` checks the marketing department's monthly budget (`marketing.checkRunBudget`). Over it, a member's run files an
+`over_budget_run` approval and returns `{ ok: false, field: "budget" }` without holding credits; once a lead approves, running
+again with the same estimate goes through. The owner is never stopped. Held credits are recorded as department spend and
+anything handed back (unused, failed, cancelled) comes off it.
+
 ## Not built yet
 
-The engine-side Reaction and Market scenarios (second PR, after the engine services exist), research screens, a live persona writer (the demo writer is deterministic), the Marketing
-department's budget gate in `run`, and mapping `buyerProfile` onto prospect search filters (the sales hand-off).
+The engine-side Reaction and Market scenarios (second PR, after the engine services exist), research screens, a live persona writer (the demo writer is deterministic), and mapping `buyerProfile` onto prospect search filters (the sales hand-off).
 
 ## AI simulation disclaimer
 
