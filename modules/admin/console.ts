@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { failingProviders, hasLiveAdapter, headerHealth, partnerStatus, providerHealth, takesAppSecret, type PartnerStatus } from "@/modules/integrations/live";
+import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, takesAppSecret, type PartnerStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
@@ -163,7 +163,7 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
     const takesKey = hasLiveAdapter(x.key) || takesAppSecret(x.key);
     const hasKey = !!x.last4 && !revoked;
-    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: takesKey, hasKey, checkOk: hasKey ? x.check_ok : null, live: h.live,
+    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: hasKey ? x.check_ok : null, live: h.live,
       calls24h: Number(String(h.calls).replace(/[^0-9]/g, "")) || 0, errors24h: health.errors24h, latencyMs: health.latencyMs });
     return {
       key: x.key, name: x.display_name, pillar: x.pillar, seenAs: x.business_label, keyType: x.key_type, usedFor: x.used_for, backup: x.backup, paused: x.paused,

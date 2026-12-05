@@ -119,9 +119,9 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
         <div className="stack" style={{ gap: 24 }}>
           <section className="panel"><div className="panel-h"><h2 className="h2">Key</h2><span className={partnerCls(p.status)}>{p.status}</span></div><div className="pad stack">
             {keyInfo.map(([l, v]) => <div className="kv" key={l}><span>{l}</span><b className="num" translate="no">{v}</b></div>)}
-            {researchModel ? <ResearchModel name={p.name} hasKey={p.hasKey} model={researchModel} /> : p.liveAdapter ? (<>
-              {p.hasKey && p.keyCheck && <div className="kv"><span>Last check</span><b><span className={"st " + (p.keyCheck.ok ? "ok" : "bad")}>{p.keyCheck.ok ? "Key works" : "Key refused"}</span></b></div>}
-              {p.hasKey && p.keyCheck && <span className="small muted">{p.keyCheck.note} · {p.keyCheck.when}</span>}
+            {p.hasKey && p.keyCheck && <div className="kv"><span>Last check</span><b><span className={"st " + (p.keyCheck.ok ? "ok" : "bad")}>{p.keyCheck.ok ? "Key works" : "Key refused"}</span></b></div>}
+            {p.hasKey && p.keyCheck && <span className="small muted">{p.keyCheck.note} · {p.keyCheck.when}</span>}
+            {researchModel ? <ResearchModel name={p.name} hasKey={p.hasKey} model={researchModel} onRecheck={recheck} /> : p.liveAdapter ? (<>
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
                 {/* Not a password: one-time-code and the ignore hints keep browsers and password managers from filling a saved login here. */}
                 <input id="secret" name="provider-key" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
@@ -162,7 +162,7 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
  * The research engines' AI model. One key, address and pair of model names for all four engines; the app sends them
  * with each run. The key field is empty after a save: the key can't be viewed again, only replaced.
  */
-function ResearchModel({ name, hasKey, model }: { name: string; hasKey: boolean; model: ResearchModelProps }) {
+function ResearchModel({ name, hasKey, model, onRecheck }: { name: string; hasKey: boolean; model: ResearchModelProps; onRecheck: () => void }) {
   const { run } = useRun();
   const { ask, dialog } = useConfirm();
   const [f, setF] = useState({ baseUrl: model.baseUrl, chatModel: model.chatModel, embeddingModel: model.embeddingModel, secret: "" });
@@ -197,8 +197,10 @@ function ResearchModel({ name, hasKey, model }: { name: string; hasKey: boolean;
       {field("baseUrl", "Address", "Any provider with the OpenAI API format.", { type: "url", inputMode: "url" })}
       {field("chatModel", "Model", null)}
       {field("embeddingModel", "Embedding model", "Leave empty if the provider has none. Some tests need one.")}
-      {field("secret", hasKey ? "Paste a new key" : "Paste the key", hasKey ? "Leave empty to keep the current key." : null, { type: "password" })}
+      {field("secret", hasKey ? "Paste a new key" : "Paste the key", hasKey ? "Leave empty to keep the current key. The key is checked with the provider when you save." : "It’s checked with the provider when you save.",
+        { type: "password", name: "research-model-key", autoComplete: "one-time-code", "data-1p-ignore": "true", "data-lpignore": "true", "data-bwignore": "true", "data-form-type": "other" } as React.InputHTMLAttributes<HTMLInputElement>)}
       <button type="button" className="btn lime" onClick={save}>Save model</button>
+      {hasKey && <button type="button" className="btn ghost" onClick={onRecheck}>Check saved key</button>}
       {dialog}
     </>
   );

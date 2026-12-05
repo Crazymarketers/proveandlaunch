@@ -122,6 +122,8 @@ let http: Http | undefined;
 const instances = new Map<string, unknown>();
 /** Tests and recorded fixtures replace the network here. */
 export function setCatalogHttp(h?: Http) { http = h; instances.clear(); }
+/** The test transport, when one is set (key checks outside the registry use it too). */
+export const getCatalogHttp = () => http;
 
 /** The platform key, read from the vault per call and decrypted only in memory. */
 const vaultKey = (key: string) => async () => {

@@ -1,9 +1,11 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { decryptVault } from "@/shared/security/crypto";
-import { checkKeyWith, getAdapter } from "./catalog";
+import { checkKeyWith, getAdapter, getCatalogHttp } from "./catalog";
 import { ProviderError } from "./errors";
 import { workingCiphertext } from "./registry";
+import { checkResearchModel } from "./research-model";
+
 
 /**
  * Checks provider keys with the provider itself, for the super admin console only (it names the provider). Each check is
@@ -29,22 +31,36 @@ export async function checkProviderKey(key: string, secret: string): Promise<Key
   }
 }
 
+/** The research AI model's key, at the address it will be used with (no adapter: any OpenAI-format provider). */
+export async function checkResearchModelKey(baseUrl: string, chatModel: string, secret: string): Promise<KeyCheck> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
+  try {
+    return { ok: true, note: clip(await checkResearchModel({ baseUrl, chatModel, secret: secret.trim(), signal: ac.signal, http: getCatalogHttp() })) };
+  } catch (e) {
+    return explain("the AI provider", e, secret);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Our plain words for a failed provider call, e.g. a sync refused with the saved key. */
 export const explainFailure = (key: string, e: unknown): KeyCheck => explain(getAdapter(key)?.displayName ?? key, e);
 
 function explain(name: string, e: unknown, secret?: string): KeyCheck {
   const raw = e instanceof ProviderError ? (secret ? e.message.split(secret).join("[key]") : e.message) : "";
   const kind = e instanceof ProviderError ? e.kind : "network";
+  const N = name.charAt(0).toUpperCase() + name.slice(1);
   if (kind === "auth") {
     // Apollo answers 403 to a real key that isn't a master key; searches and balance reads need a master key.
     if (name === "Apollo" && /\b403\b/.test(raw)) return { ok: false, refused: true, reason: "Apollo knows this key, but it isn’t a master key. Make a master key in Apollo’s API settings and paste that." };
-    if (/out of credits/i.test(raw)) return { ok: false, refused: true, reason: `${name} accepted the key, but the account is out of credits. Top it up, then check again.` };
-    return { ok: false, refused: true, reason: `${name} refused this key. Copy it again from ${name}’s API settings and check that it hasn’t been deleted.` };
+    if (/out of credits/i.test(raw)) return { ok: false, refused: true, reason: `${N} accepted the key, but the account is out of credits. Top it up, then check again.` };
+    return { ok: false, refused: true, reason: `${N} refused this key. Copy it again from ${name}’s API settings and check that it hasn’t been deleted.` };
   }
-  if (kind === "unsupported") return { ok: false, refused: false, reason: `${name} has no key check yet.` };
-  if (kind === "rate_limited") return { ok: false, refused: false, reason: `${name} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
+  if (kind === "unsupported") return { ok: false, refused: false, reason: `${N} has no key check yet.` };
+  if (kind === "rate_limited") return { ok: false, refused: false, reason: `${N} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
   if (kind === "bad_request" && raw && !/^\w+ (answered )?\d{3}/.test(raw)) return { ok: false, refused: false, reason: clip(`${raw.replace(/\.$/, "")}.`) };
-  if (kind === "timeout") return { ok: false, refused: false, reason: `${name} took too long to answer, so the key couldn’t be checked. Try again in a minute.` };
+  if (kind === "timeout") return { ok: false, refused: false, reason: `${N} took too long to answer, so the key couldn’t be checked. Try again in a minute.` };
   return { ok: false, refused: false, reason: `We couldn’t reach ${name} to check the key. Try again in a minute.` };
 }
 

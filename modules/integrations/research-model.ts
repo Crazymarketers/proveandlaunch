@@ -4,6 +4,8 @@ import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { decryptVault } from "@/shared/security/crypto";
 import { workingCiphertext } from "./registry";
+import { ProviderError } from "./errors";
+import type { Http } from "./adapters/apollo";
 
 /**
  * The one AI model every research engine uses (ad, idea, reaction and market tests). The super admin enters the key,
@@ -66,4 +68,25 @@ export async function researchModelCredentials(): Promise<ResearchModelCredentia
   if (!found) return null;
   const { settings, cipher } = found;
   return { base_url: settings.baseUrl, api_key: decryptVault(cipher), model: settings.chatModel, embedding_model: settings.embeddingModel };
+}
+
+/**
+ * Checks a research model key against an OpenAI-format address without spending anything: GET {address}/models, which
+ * every OpenAI-format provider answers for free. Says whether the chosen model is offered when the list names it.
+ * Throws ProviderError "auth" for a refused key (401 or 403).
+ */
+export async function checkResearchModel(p: { baseUrl: string; chatModel: string; secret: string; signal: AbortSignal; http?: Http }): Promise<string> {
+  const http: Http = p.http ?? ((url, init) => fetch(url, init));
+  let res;
+  try { res = await http(`${p.baseUrl.replace(/\/+$/, "")}/models`, { method: "GET", signal: p.signal, headers: { authorization: `Bearer ${p.secret}`, accept: "application/json" } }); }
+  catch { if (p.signal.aborted) throw new ProviderError("timeout", "The AI provider took too long to answer"); throw new ProviderError("network", "Could not reach the AI provider"); }
+  const text = await res.text();
+  if (res.status === 401 || res.status === 403) throw new ProviderError("auth", `AI provider answered ${res.status}`);
+  if (res.status === 429) throw new ProviderError("rate_limited", "AI provider is busy");
+  if (res.status >= 500) throw new ProviderError("server", `AI provider answered ${res.status}`);
+  if (res.status < 200 || res.status >= 300) throw new ProviderError("bad_request", `The AI provider has no model list at this address (answered ${res.status}). Check the address`);
+  let ids: string[] = [];
+  try { const j = JSON.parse(text) as { data?: { id?: unknown }[] }; ids = (j.data ?? []).map((m) => (typeof m?.id === "string" ? m.id : "")).filter(Boolean); } catch { /* not JSON */ }
+  if (!ids.length) return "Key works";
+  return ids.includes(p.chatModel) ? `Key works · ${p.chatModel} is available` : `Key works, but ${p.chatModel.slice(0, 100)} isn’t in this provider’s model list`;
 }

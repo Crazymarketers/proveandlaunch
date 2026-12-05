@@ -6,6 +6,7 @@ import type { Queryable } from "@/shared/db/client";
 import { ago } from "@/shared/format";
 import type { ProviderHealth } from "./contract";
 import { partnerStatus } from "./status";
+import { RESEARCH_MODEL_KEY } from "./research-model";
 import type { Http } from "./adapters/apollo";
 import { getAdapter, isSwitchedOn, listAdapters, resolve, setCatalogHttp } from "./catalog";
 import type { DataProvider } from "./ports";
@@ -191,8 +192,8 @@ export async function failingProviders(q: Queryable): Promise<string[]> {
     live: isLive(x.key), calls24h: x.n, errors24h: x.bad, latencyMs: x.ms ?? 0 }) === "Errors").map((x) => x.display_name);
 }
 /** It takes a platform key or an OAuth app secret on the console. */
-export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key);
+export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY;
 // Console-facing: the key check and the status rule (the console imports integrations only through live, registry, routing).
-export { checkProviderKey, recordKeyCheck, type KeyCheck } from "./key-check";
+export { checkProviderKey, checkResearchModelKey, recordKeyCheck, type KeyCheck } from "./key-check";
 import { explainFailure, recordKeyCheck } from "./key-check";
 export { headerHealth, partnerStatus, type PartnerStatus, type StatusInput } from "./status";

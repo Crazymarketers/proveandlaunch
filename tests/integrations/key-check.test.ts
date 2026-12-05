@@ -42,6 +42,8 @@ const http: Http = async (url, init) => {
   }
   if (url.startsWith("https://open-api.saleshandy.com/v1/sequences"))
     return key === GOOD ? reply(200, { payload: [{ id: "s1", title: "Intro", active: true, steps: [{ id: "st1" }] }] }) : reply(401, { message: "Unauthorized" });
+  if (url === "https://llm.example.test/v1/models")
+    return key === GOOD ? reply(200, { data: [{ id: "gpt-4o-mini" }, { id: "text-embedding-3-small" }] }) : reply(401, { error: { message: "Incorrect API key" } });
   if (url === "https://oauth2.googleapis.com/token") {
     const f = new URLSearchParams(init.body ?? "");
     return f.get("client_secret") === GOOD ? reply(400, { error: "invalid_grant", error_description: "Malformed auth code." }) : reply(401, { error: "invalid_client", error_description: "Unauthorized" });
@@ -172,6 +174,23 @@ describe("connecting a key on the console", () => {
   it("refuses a key for a provider that runs on built-in data", async () => {
     await db("insert into integrations.providers(key, display_name, category) values ('BuiltInOnly','BuiltInOnly','contacts') on conflict do nothing");
     expect(await C.checkKey(admin, meta, { key: "BuiltInOnly", secret: GOOD })).toMatchObject({ ok: false, error: expect.stringMatching(/built-in data/) });
+  });
+});
+
+describe("the research AI model key", () => {
+  const base = { baseUrl: "https://llm.example.test/v1", chatModel: "gpt-4o-mini", embeddingModel: "text-embedding-3-small" };
+  it("doesn't save a refused key, and saves a working one with its green check", async () => {
+    const r = await C.setResearchModel(admin, meta, { ...base, secret: BAD, reason: "Trying a key" });
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/refused this key.*Nothing was saved/), check: { refused: true } });
+    expect((await keysFor("research_llm")).length).toBe(0);
+    const ok = await C.setResearchModel(admin, meta, { ...base, secret: GOOD, reason: "Research key" });
+    expect(ok).toMatchObject({ ok: true, check: { ok: true, note: "Key works · gpt-4o-mini is available" } });
+    expect((await keysFor("research_llm"))[0]).toMatchObject({ check_ok: true });
+    expect(seen.every((s) => s.method === "GET" && s.url.endsWith("/models"))).toBe(true);
+  });
+  it("re-checks the saved key at the saved address, and says when the model isn't offered", async () => {
+    expect(await C.checkKey(admin, meta, { key: "research_llm" })).toMatchObject({ ok: true });
+    expect(await C.setResearchModel(admin, meta, { ...base, chatModel: "made-up-model", reason: "Other model" })).toMatchObject({ ok: true, check: { note: expect.stringMatching(/isn’t in this provider’s model list/) } });
   });
 });
 
