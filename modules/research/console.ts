@@ -177,6 +177,63 @@ export async function usageByBusiness(actor: Actor, opts: { month?: string }): P
   });
 }
 
+// ---------- Seeing and listening (the media service) ----------
+
+/** Why files were refused, by the media service's reason codes (counted from the plain message we keep). */
+const REFUSAL_KINDS = { virus: /virus/i, type: /type|kind|isn’t a/i, size: /size|large/i, length: /long|minutes/i, unreadable: /read|damaged|open/i } as const;
+/** One business's use of seeing and listening in a month. */
+export type MediaUsageRow = { tenantId: string; name: string; ready: number; refused: number; waiting: number; voice: number; minutes: number; briefs: number; tokens: number; storageBytes: number };
+/** The console's "Seeing and listening" card. */
+export type MediaOverview = {
+  health: EngineRow["health"]; ready: number; refused: number; waiting: number; minutes: number; tokens: number; storageBytes: number;
+  refusedBy: Record<keyof typeof REFUSAL_KINDS | "other", number>; businesses: MediaUsageRow[];
+};
+
+/**
+ * The media service (pictures, video and sound) for the month: its health, files looked at, refused (by reason) and
+ * waiting, minutes watched and heard, smart briefs suggested, AI tokens used, and storage held, per business.
+ * Counts only: no file, transcript or brief text. Seeing uses the chat model on the Research AI model card (it must
+ * accept pictures); speech-to-text runs inside the service.
+ */
+export async function seeingAndListening(actor: Actor, opts: { month?: string }): Promise<MediaOverview> {
+  const data = await platform(actor, async (q) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(opts.month ?? "");
+    const from = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)) : monthStart();
+    const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
+    const files = (await q.query<{ tenant_id: string; ready: number; refused: number; waiting: number; voice: number; seconds: string; tokens: string }>(`select a.tenant_id,
+        count(*) filter (where a.purpose = 'research' and a.status = 'ready')::int ready,
+        count(*) filter (where a.status = 'refused')::int refused,
+        count(*) filter (where a.purpose = 'research' and a.status in ('uploaded','checking'))::int waiting,
+        count(*) filter (where a.purpose = 'voice')::int voice,
+        coalesce(sum(e.duration_ms), 0) / 1000.0 seconds, coalesce(sum(e.tokens), 0) tokens
+      from research.media_assets a left join research.creative_evidence e on e.tenant_id = a.tenant_id and e.asset_id = a.id
+      where a.created_at >= $1 and a.created_at < $2 group by 1`, [from, to])).rows;
+    const briefs = (await q.query<{ tenant_id: string; n: number; tokens: string }>(`select tenant_id, count(*)::int n, coalesce(sum(tokens), 0) tokens from research.briefs
+      where suggested_at >= $1 and suggested_at < $2 group by 1`, [from, to])).rows;
+    // Storage is what is held now, whatever month is shown.
+    const storage = (await q.query<{ tenant_id: string; bytes: string }>("select tenant_id, coalesce(sum(bytes), 0) bytes from research.media_assets where status <> 'uploading' group by 1")).rows;
+    const refusals = (await q.query<{ refusal: string | null; n: number }>("select refusal, count(*)::int n from research.media_assets where status = 'refused' and created_at >= $1 and created_at < $2 group by 1", [from, to])).rows;
+    const ids = [...new Set([...files.map((r) => r.tenant_id), ...briefs.map((r) => r.tenant_id)])];
+    return { files, briefs, storage, refusals, names: await tenantNames(q, ids), ids };
+  });
+  const businesses = data.ids.map((id): MediaUsageRow => {
+    const f = data.files.find((x) => x.tenant_id === id), b = data.briefs.find((x) => x.tenant_id === id);
+    return { tenantId: id, name: data.names.get(id) ?? "Unknown business", ready: f?.ready ?? 0, refused: f?.refused ?? 0, waiting: f?.waiting ?? 0, voice: f?.voice ?? 0,
+      minutes: Math.round(Number(f?.seconds ?? 0) / 60), briefs: b?.n ?? 0, tokens: Number(f?.tokens ?? 0) + Number(b?.tokens ?? 0),
+      storageBytes: Number(data.storage.find((x) => x.tenant_id === id)?.bytes ?? 0) };
+  }).sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  const refusedBy = { virus: 0, type: 0, size: 0, length: 0, unreadable: 0, other: 0 };
+  for (const r of data.refusals) {
+    const k = (Object.keys(REFUSAL_KINDS) as (keyof typeof REFUSAL_KINDS)[]).find((x) => REFUSAL_KINDS[x].test(r.refusal ?? ""));
+    refusedBy[k ?? "other"] += r.n;
+  }
+  const sum = (k: keyof MediaUsageRow) => businesses.reduce((a, x) => a + (x[k] as number), 0);
+  return {
+    health: await health("media"), ready: sum("ready"), refused: sum("refused"), waiting: sum("waiting"), minutes: sum("minutes"), tokens: sum("tokens"),
+    storageBytes: data.storage.reduce((a, x) => a + Number(x.bytes), 0), refusedBy, businesses,
+  };
+}
+
 // ---------- Plan limits ----------
 
 /** A plan's research limits. */

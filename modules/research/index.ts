@@ -67,7 +67,7 @@ export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, 
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
 export { mediaSummaryFor, type MediaSummary } from "./media/evidence-source";
 export { type MediaAsset, type MediaStatus } from "./media/store";
-export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, type MediaKind, type MediaMime } from "./media/formats";
+export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, BUSINESS_MEDIA_QUOTA, type MediaKind, type MediaMime } from "./media/formats";
 export { startBrief, updateBrief, addTextTurn, addSpokenTurn, suggestBrief, briefFor, listBriefs, setBriefField, briefPrefill, type BriefView } from "./brief/actions";
 export { runBriefJobs } from "./brief/jobs";
 export { BRIEF_FIELDS, FIELD_LABELS, type BriefField } from "./brief/fields";
