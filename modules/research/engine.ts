@@ -5,6 +5,8 @@ import { tinytroupeEngine } from "./adapters/tinytroupe";
 import { concordiaEngine, concordiaConfigured } from "./adapters/concordia";
 import { mirofishEngine } from "./adapters/mirofish";
 import { agentsocietyEngine } from "./adapters/agentsociety";
+import { mesaEngine } from "./adapters/mesa";
+import { registryEntry } from "./engine-registry";
 import { engineUrlOk } from "./adapters/http";
 
 /** Picks the engine adapter for each research model. Server-side only: which engine ran is never shown to a business. */
@@ -19,6 +21,7 @@ export const ENGINE_FACTORIES: Record<string, EngineFactory> = {
   tinytroupe: (o) => tinytroupeEngine(o),
   mirofish: (o) => mirofishEngine(o),
   agentsociety: (o) => agentsocietyEngine(o),
+  mesa: (o) => mesaEngine(o),
 };
 
 /** Reaction and Market: their engine service, once configured. */
@@ -38,6 +41,29 @@ export function tinytroupeConfigured(env: Record<string, string | undefined> = p
  * need no code change.
  */
 export function routeFor(modelType: ModelType, env: Record<string, string | undefined> = process.env): string {
+  const preferred = preferredEngine(modelType, env);
+  if (preferred) return preferred;
+  return defaultRoute(modelType, env);
+}
+
+/**
+ * A secondary engine the super admin picked for a model (RESEARCH_ENGINE_<MODEL>, e.g. RESEARCH_ENGINE_MARKET=mesa).
+ * Honoured only when the registry says that engine runs the model, it has an adapter, and its service is configured;
+ * otherwise the default route stands. Engines are never run all at once: one engine per run.
+ */
+export function preferredEngine(modelType: ModelType, env: Record<string, string | undefined> = process.env): string | null {
+  const key = (env[`RESEARCH_ENGINE_${modelType.toUpperCase()}`] ?? "").trim().toLowerCase();
+  if (!key || key === "mock") return null;
+  const entry = registryEntry(key);
+  if (!entry || entry.role === "blocked" || !entry.runs.includes(modelType) || !ENGINE_FACTORIES[key] || !entry.urlEnv) return null;
+  const configured = engineUrlOk(env[entry.urlEnv] ?? "") && (env.ENGINE_SERVICE_TOKEN ?? "").length >= 32;
+  if (!configured) return null;
+  // The Reaction safety switch applies to every Reaction engine.
+  if (modelType === "reaction" && env.RESEARCH_REACTION_LIVE !== "true") return null;
+  return key;
+}
+
+function defaultRoute(modelType: ModelType, env: Record<string, string | undefined>): string {
   if (modelType === "idea_test" && concordiaConfigured(env)) return "concordia";
   if (modelType === "ad_test" && tinytroupeConfigured(env)) return "tinytroupe";
   // Reaction and Market need their service URL and a service token of 32+ characters; Reaction also needs
