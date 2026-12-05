@@ -39,7 +39,7 @@ begin
     'sales.activities', 'sales.contacts', 'sales.leads', 'sales.list_members', 'sales.lists', 'sales.meetings',
     'sales.playbooks', 'sales.saved_searches', 'sales.saved_search_matches', 'sales.notifications',
     'ai.suggestions',
-    'integrations.call_recordings', 'integrations.texts',
+    'integrations.call_recordings', 'integrations.texts', 'integrations.mailbox_messages',
     'marketing.approvals', 'marketing.approval_events',
     'ads.campaign_drafts',
     'payments.customers', 'payments.invoices'
