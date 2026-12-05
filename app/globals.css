@@ -3,6 +3,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "../styles/proveandlaunch.css";
+@import "../styles/research.css";
 
 /* Small detail fixes on top of the generated design CSS. Never restyle here: only layout fixes the design needs at phone width. */
 @media (max-width:760px){

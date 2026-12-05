@@ -1,0 +1,24 @@
+/* Research screens. Copied from the design canvas's "Research department" (flow-client-05-ideas / Ideas.dc.html): the page
+   head, the four model cards and the two-column "why" block. Do not restyle: change the canvas first. */
+.pc .ti-h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pc .ti-h h1{font:400 40px/1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.3px;margin:6px 0 0}
+.pc .ti-h p{margin:8px 0 0;color:#66665e;max-width:640px}
+.pc .models{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pc .model{border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:#fff;background:#111;min-height:170px}
+.pc .model.m-idea{background:#EFEEE9;color:#111}
+.pc .model.m-market{background:#D5F500;color:#111}
+.pc .model strong{font:900 italic 26px/1 'Arial Black',Arial,sans-serif;letter-spacing:-1px}
+.pc .model span{font-size:13px;line-height:1.35}
+.pc .model em{margin-top:auto;font-style:normal;font-weight:700;font-size:13px}
+.pc .model:focus-visible{outline:3px solid #111;outline-offset:3px}
+.pc .model.on{box-shadow:0 0 0 3px #111 inset}
+.pc .why{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pc .why ul{margin:6px 0 0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+@media (max-width:760px){
+  .pc .models{grid-template-columns:1fr 1fr}
+  .pc .why{grid-template-columns:1fr}
+}
+
+/* New experiment wizard: the console's .onb step rail without the third (summary) column. */
+.pc .onb.two{grid-template-columns:220px minmax(0,1fr)}
+@media (max-width:1100px){.pc .onb.two{grid-template-columns:minmax(0,1fr)}.pc .onb.two .steps{flex-direction:row;overflow-x:auto}.pc .onb.two .stp{white-space:nowrap}}

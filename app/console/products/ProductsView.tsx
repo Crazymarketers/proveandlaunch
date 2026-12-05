@@ -56,7 +56,7 @@ export function ProductsView({ businesses, partners }: ProductsProps) {
         <div className="stack">
           <div className="row between">
             <div className="seg" role="group" aria-label="Partner type">{PILLARS.map((p) => <button key={p} type="button" className={pf === p ? "on" : ""} aria-pressed={pf === p} onClick={() => setPf(p)}>{p}</button>)}</div>
-            <input className="input" style={{ maxWidth: 260 }} type="search" placeholder="Search partners" aria-label="Search partners" value={pq} onChange={(e) => setPq(e.target.value)} />
+            <input className="input" style={{ maxWidth: 260 }} type="search" autoComplete="off" placeholder="Search partners" aria-label="Search partners" value={pq} onChange={(e) => setPq(e.target.value)} />
           </div>
           {pts.length ? (
             <div className="tbl-wrap" role="region" aria-label="Partners" tabIndex={0}><table className="tbl"><thead><tr><th>Partner</th><th>Used for</th><th>Businesses see</th><th>Access</th><th className="r">Calls, 30 days</th><th className="r">Cost</th><th>Status</th></tr></thead><tbody>

@@ -30,7 +30,7 @@ export function BusinessesView({ rows }: { rows: BizRow[] }) {
       {header}
       <div className="row between">
         <div className="row">
-          <input className="input" style={{ width: 260, maxWidth: "100%" }} type="search" placeholder="Search business or owner" aria-label="Search business or owner" value={cq} onChange={(e) => setCq(e.target.value)} />
+          <input className="input" style={{ width: 260, maxWidth: "100%" }} type="search" autoComplete="off" placeholder="Search business or owner" aria-label="Search business or owner" value={cq} onChange={(e) => setCq(e.target.value)} />
           <div className="seg" role="group" aria-label="Status">
             {FILTERS.map((f) => <button key={f} type="button" className={fil === f ? "on" : ""} aria-pressed={fil === f} onClick={() => setFil(f)}>{f} {f === "All" ? rows.length : rows.filter((r) => r.status === f).length}</button>)}
           </div>

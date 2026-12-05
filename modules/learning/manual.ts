@@ -9,7 +9,7 @@ import { recalibrate } from "./calibrate";
 import { MANUAL_DIMENSIONS, MANUAL_MODELS } from "./manual-store";
 
 /**
- * Manual signals: what a marketing lead saw after launch, logged by hand for Social reaction and Market simulation
+ * Manual signals: what a marketing lead saw after launch, logged by hand for Reaction and Market
  * experiments when no integration reports it (the price buyers accepted, the market that took up the offer best).
  *
  * - Marketing lead and owner only (learning.record_signal), checked here on the server.
@@ -45,7 +45,7 @@ export const ManualSignalSchema = z.object({
 /** Entries per business per hour: plenty for a person, a ceiling for a script. */
 export const HOURLY_LIMIT = 30;
 const NOT_FOUND = "That experiment doesn’t exist.";
-const WRONG_MODEL = "Manual signals are for Social reaction and Market simulation experiments. Sales and ad results feed the others automatically.";
+const WRONG_MODEL = "Manual signals are for Reaction and Market experiments. Sales and ad results feed the others automatically.";
 
 /** Logs one observation, audits it and tells the learning loop, all in one transaction; then recalibrates the experiment. */
 export async function recordManualSignal(actor: Actor, meta: Meta, input: z.input<typeof ManualSignalSchema>): Promise<Result<{ id: string }>> {

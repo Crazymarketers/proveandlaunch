@@ -1,5 +1,6 @@
 import "server-only";
 import { can, type Actor } from "@/modules/identity/permissions";
+import { forbidden } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 
 /**
@@ -16,4 +17,14 @@ export async function marketingPage(): Promise<Actor | null> {
 export function data<T>(r: { ok: true; data: T } | { ok: false; error: string }): T {
   if (!r.ok) throw new Error(r.error);
   return r.data;
+}
+
+/**
+ * Research pages: the marketing guard, then research.workspace. Anyone else gets a 403 from the server (the layout
+ * already shows them the restricted state, so this only stops the page's own reads).
+ */
+export async function researchPage(): Promise<Actor> {
+  const actor = await marketingPage();
+  if (!actor || !can(actor, "research.workspace", { tenantId: actor.tenantId })) forbidden();
+  return actor;
 }

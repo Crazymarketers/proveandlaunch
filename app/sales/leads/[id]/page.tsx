@@ -52,6 +52,8 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
   const cs = ai?.callSummary;
   const callSummary: CallSummaryView = cs ? { id: cs.id, status: cs.status as NonNullable<CallSummaryView>["status"], when: whenWithTime(cs.createdAt),
     points: (cs.content as AI.Summary).points ?? [], outcome: (cs.content as AI.Summary).outcome ?? null, nextStep: (cs.content as AI.Summary).nextStep ?? "" } : null;
+  const pb = await S.playbookPanel(actor, { leadId: id }).catch(() => null); // a playbook failure shows in its panel
+  const playbooks = pb?.ok ? pb.data : null;
   const insight = ai?.brief ? (ai.brief.content as AI.Brief).research[0]?.text ?? "" : "";
   return (
     <LeadView
@@ -69,6 +71,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
       calls={calls}
       callSummary={d.optedOut ? null : callSummary}
       isOwner={actor.role === "owner"}
+      playbooks={playbooks}
     />
   );
 }

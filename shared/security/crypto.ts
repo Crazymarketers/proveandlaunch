@@ -93,3 +93,6 @@ export function decryptBytes(enc: Uint8Array, key: Buffer, aad: string): Buffer 
 }
 export const encryptRecording = (bytes: Uint8Array, tenantId: string, callId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${callId}:recording`);
 export const decryptRecording = (enc: Uint8Array, tenantId: string, callId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${callId}:recording`);
+/** Ad images businesses upload for research: the business's own key, bound to the image's id. */
+export const encryptAdImage = (bytes: Uint8Array, tenantId: string, assetId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${assetId}:ad-image`);
+export const decryptAdImage = (enc: Uint8Array, tenantId: string, assetId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${assetId}:ad-image`);

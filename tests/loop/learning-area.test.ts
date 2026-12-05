@@ -41,11 +41,20 @@ async function business(label: string) {
   const id = await makeTenant(`${label} ${randomUUID().slice(0, 4)}`);
   await db("insert into billing.accounts(tenant_id) values ($1)", [id]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason) values ($1, 5000, 'seed')", [id]);
+  // Reaction runs at least 3 rounds: the enterprise plan allows 5.
+  await db("update identity.tenants set plan_key = 'enterprise' where id = $1", [id]);
   return id;
 }
 async function drain() { for (let i = 0; i < 20; i++) { const r = await dispatchEvents(500); if (!r.applied && !r.failed) return; } }
+/** Reaction and Market take their own inputs. */
+const OWN_INPUTS: Record<string, unknown> = {
+  reaction: { announcementType: "price_rise", rounds: 3, personaCount: 20, stakeholders: [{ kind: "customers", label: "Clinic owners" }, { kind: "media", label: "Dental press" }] },
+  market: { product: { name: "Desk AI", category: "AI receptionist", sells: "b2b", price: { amount: 99, currency: "USD", period: "monthly" } },
+    markets: [{ name: "Texas", kind: "state", countryCode: "US" }, { name: "Ontario", kind: "state", countryCode: "CA" }], personaCount: 20, horizonMonths: 12 },
+};
 async function completed(actor: Actor, modelType: string) {
-  const id = ok(await Research.createExperiment(actor, meta, { ...BASE, modelType } as never)).experimentId;
+  const input = OWN_INPUTS[modelType] ? { ...BASE, modelType, inputs: OWN_INPUTS[modelType] } : { ...BASE, modelType };
+  const id = ok(await Research.createExperiment(actor, meta, input as never)).experimentId;
   await runToComplete(actor, meta, id, clock);
   await drain();
   return id;
@@ -87,8 +96,8 @@ beforeAll(async () => {
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   await acceptDisclaimer(owner, mlead, otherOwner, otherLead);
   panel = await completed(mlead, "buyer_panel");
-  reaction = await completed(mlead, "social_reaction");
-  market = await completed(mlead, "market_simulation");
+  reaction = await completed(mlead, "reaction");
+  market = await completed(mlead, "market");
   other = await completed(otherLead, "buyer_panel");
   leadsA = await soldFrom(panel, rep, 8);
 });
@@ -173,7 +182,7 @@ describe("manual signals", () => {
   const good = (experimentId: string, over: Record<string, unknown> = {}) => ({ experimentId, dimension: "price_accepted" as const, actual: "$99 a month",
     observation: "Most sign-ups after launch chose the monthly plan; nobody asked for the yearly one.", metric: "sign-ups", value: 42, observedAt: "2026-11-30", ...over });
 
-  it("a marketing lead logs a post-launch observation for a Reaction experiment: stored, audited, published without the text, scored", async () => {
+  it("a marketing lead logs a post-launch observation for a Reaction experiment: stored, audited, published without the text", async () => {
     const id = ok(await recordManualSignal(mlead, meta, good(reaction))).id;
     const audit = await db<{ action: string; metadata: Record<string, unknown> }>("select action, metadata from platform.audit_log where tenant_id = $1 and target_id = $2", [t, id]);
     expect(audit.map((a) => a.action)).toContain("learning.manual_signal_recorded");
@@ -183,14 +192,19 @@ describe("manual signals", () => {
     expect(ev[0].payload).toEqual({ experimentId: reaction, dimension: "price_accepted", metric: "sign-ups", value: 42, observedAt: "2026-11-30" });
     await dispatchEvents();
     const s = ok(await learningPage(mlead, { experimentId: reaction })).selected!;
-    const price = s.rows.find((r) => r.dimension === "price_accepted")!;
-    expect(price.actual).toBe("$99 a month");
-    expect(price.predicted).toBeTruthy();
-    expect(["match", "partial", "miss"]).toContain(price.label);
-    expect(price.basedOn).toMatch(/1 manual entry/);
+    // A Reaction run tests an announcement, not a price, so there is no predicted price to score against.
+    expect(s.rows.find((r) => r.dimension === "price_accepted")!.label).toBe("not_used");
     expect(s.manual.allowed).toBe(true);
     expect(s.manual.entries[0]).toMatchObject({ dimension: "price_accepted", actual: "$99 a month", value: 42 });
     expect(ok(await learningPage(mlead, {})).sources.find((x) => x.source === "manual")!.count).toBeGreaterThanOrEqual(1);
+  });
+
+  it("the accepted price for a Market experiment is scored against the price the run tested", async () => {
+    ok(await recordManualSignal(mlead, meta, good(market, { actual: "USD 99 monthly" })));
+    await dispatchEvents();
+    const price = ok(await learningPage(mlead, { experimentId: market })).selected!.rows.find((r) => r.dimension === "price_accepted")!;
+    expect(price).toMatchObject({ predicted: "USD 99 monthly", actual: "USD 99 monthly", label: "match" });
+    expect(price.basedOn).toMatch(/1 manual entry/);
   });
 
   it("best market for a Market experiment matches the predicted best segment when they agree", async () => {
@@ -202,7 +216,7 @@ describe("manual signals", () => {
   });
 
   it("only Reaction and Market experiments take manual signals; bad input is explained", async () => {
-    expect(err(await recordManualSignal(mlead, meta, good(panel)))).toMatch(/Social reaction and Market simulation/);
+    expect(err(await recordManualSignal(mlead, meta, good(panel)))).toMatch(/Reaction and Market/);
     expect(ok(await learningPage(mlead, { experimentId: panel })).selected!.manual.allowed).toBe(false);
     expect(err(await recordManualSignal(mlead, meta, good(reaction, { observation: "short" })))).toMatch(/at least 10/);
     expect(err(await recordManualSignal(mlead, meta, good(reaction, { observedAt: "2999-01-01" })))).toMatch(/future/);

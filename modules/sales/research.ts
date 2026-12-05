@@ -85,8 +85,11 @@ async function buildDraft(q: Queryable, e: DeliveredEvent<"research.buyer_profil
     answer: (recs.find((r) => r.change.toLowerCase().includes(o.label.toLowerCase().slice(0, 12)))?.change ?? recs[i]?.change ?? o.detail).slice(0, 600),
   }));
   const messaging = recs.slice(0, 4).map((r) => r.change.slice(0, 300));
-  await q.query(`insert into sales.playbooks(tenant_id, experiment_id, list_id, title, objections, messaging) values ($1,$2,$3,$4,$5,$6)`,
-    [tenantId, experimentId, listId, `Playbook for ${name}`.slice(0, 120), JSON.stringify(objections), JSON.stringify(messaging)]);
+  // Who to target, for the sales Playbook panel: plain words only (no signals, scores or anything about the research run).
+  const buyer: BuyerProfile = { industries: profile.industries.slice(0, 10), companySize: profile.companySize.label.slice(0, 40),
+    locations: profile.locations.slice(0, 10), jobTitles: profile.jobTitles.slice(0, 15) };
+  await q.query(`insert into sales.playbooks(tenant_id, experiment_id, list_id, title, objections, messaging, buyer_profile) values ($1,$2,$3,$4,$5,$6,$7)`,
+    [tenantId, experimentId, listId, `Playbook for ${name}`.slice(0, 120), JSON.stringify(objections), JSON.stringify(messaging), JSON.stringify(buyer)]);
   await publish(q, { type: "prospect_list.drafted", payload: { listId, experimentId, companies: rows.length, people } });
 }
 
@@ -207,6 +210,36 @@ export function approvedPlaybooks(actor: Actor): Promise<Result<ApprovedPlaybook
     from sales.playbooks p join sales.lists l on l.id = p.list_id
     where p.tenant_id = $1 and p.status = 'approved' and l.status = 'approved' order by p.approved_at desc nulls last`, [c.tenantId])).rows
     .map((r) => ({ id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, objections: r.objections, messaging: r.messaging, approvedAt: r.approved_at }))));
+}
+
+export type BuyerProfile = { industries: string[]; companySize: string; locations: string[]; jobTitles: string[] };
+export type PanelPlaybook = { id: string; listId: string; listName: string; title: string; buyerProfile: BuyerProfile; objections: PlaybookEntry[]; messaging: string[]; approvedAt: Date | null };
+const EMPTY_PROFILE: BuyerProfile = { industries: [], companySize: "", locations: [], jobTitles: [] };
+
+/**
+ * The Playbook panel on a lead and on the lists page: who to target, top objections with suggested answers, and approved
+ * messaging, from approved playbooks only. A lead or list that came from research shows its own playbook; otherwise every
+ * approved playbook. Nothing about the research itself (experiment, model, scores) is returned. Salespeople see only their
+ * own leads (row-level security), so a lead id they don't own finds nothing.
+ */
+export function playbookPanel(actor: Actor, at: { leadId?: string; listId?: string }): Promise<Result<PanelPlaybook[]>> {
+  return run(actor, "playbooks.read", async (c) => {
+    const isId = (x?: string) => !!x && /^[0-9a-f-]{36}$/i.test(x);
+    if ((at.leadId && !isId(at.leadId)) || (at.listId && !isId(at.listId))) return ok([]);
+    let filter = "", args: unknown[] = [c.tenantId];
+    if (at.listId) { filter = "and p.list_id = $2"; args = [c.tenantId, at.listId]; }
+    else if (at.leadId) {
+      const e = (await c.q.query<{ e: string | null }>("select experiment_id e from sales.leads where tenant_id = $1 and id = $2", [c.tenantId, at.leadId])).rows[0];
+      if (!e) return ok([]);
+      if (e.e) { filter = "and p.experiment_id = $2"; args = [c.tenantId, e.e]; }
+    }
+    const rows = (await c.q.query<PlaybookDb & { list_name: string; buyer_profile: Partial<BuyerProfile> }>(`
+      select p.id, p.status, p.objections, p.messaging, p.list_id, p.title, p.approved_at, p.buyer_profile, l.name list_name
+      from sales.playbooks p join sales.lists l on l.id = p.list_id
+      where p.tenant_id = $1 and p.status = 'approved' and l.status = 'approved' ${filter} order by p.approved_at desc nulls last limit 20`, args)).rows;
+    return ok(rows.map((r) => ({ id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, buyerProfile: { ...EMPTY_PROFILE, ...r.buyer_profile },
+      objections: r.objections, messaging: r.messaging, approvedAt: r.approved_at })));
+  });
 }
 
 // ---------- Sales → learning (event consumer) ----------

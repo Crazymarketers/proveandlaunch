@@ -65,7 +65,7 @@ export function RouteEdit({ id, name, current, options, slots, prices }: RouteEd
           </div></section>
           <section className="panel pad stack">
             <div className="field"><label htmlFor="rw">Reason (saved in the audit log)</label>
-              <input id="rw" className="input" maxLength={500} value={why} aria-invalid={!!re} aria-describedby={re ? "rwe" : undefined} onChange={(e) => { setWhy(e.target.value); setRe(""); }} />
+              <input id="rw" className="input" autoComplete="off" maxLength={500} value={why} aria-invalid={!!re} aria-describedby={re ? "rwe" : undefined} onChange={(e) => { setWhy(e.target.value); setRe(""); }} />
               {re && <p className="ferr" id="rwe" role="alert">{re}</p>}</div>
             <div className="row"><button type="button" className="btn lime" onClick={save}>Save routing</button><button type="button" className="btn ghost" onClick={reset}>Reset choices</button></div>
             <span className="small muted">Goes live straight away.</span>

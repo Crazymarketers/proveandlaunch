@@ -52,4 +52,5 @@ engines/.env
 .superpowers/
 engines/.ca.pem
 __pycache__/
+engines/**/tinytroupe.*.log
 .pytest_cache/

@@ -63,7 +63,7 @@ function Requests({ open, closed, formRef }: { open: Open[]; closed: PrivacyProp
         </div>
         <div className="split even" style={{ gap: 16 }}>
           <Field id="dr-c" label="How it arrived">{(p) => <select {...p} className="select" value={v.channel} onChange={(e) => setV({ ...v, channel: e.target.value })}>{CHANNELS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>
-          <Field id="dr-n" label="Note (optional)">{(p) => <input {...p} className="input" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Emailed privacy@ on 2 Dec" maxLength={500} />}</Field>
+          <Field id="dr-n" label="Note (optional)">{(p) => <input {...p} className="input" autoComplete="off" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} placeholder="Emailed privacy@ on 2 Dec" maxLength={500} />}</Field>
         </div>
         {err && !err.field && <p className="ferr" role="alert">{err.msg}</p>}
         <button type="submit" className="btn" style={{ alignSelf: "flex-start" }} disabled={pending}>{pending ? "Logging…" : "Log request"}</button>
@@ -117,14 +117,14 @@ function OptOuts({ rows }: { rows: PrivacyProps["optOuts"] }) {
         <h2 className="h2" id="oo-h">Add someone to the opt-out list</h2>
         <div className="split even" style={{ gap: 16 }}>
           <Field id="oo-v" label="Email or phone" error={err ?? undefined}>{(p) => <input {...p} className="input" value={value} onChange={(e) => { setValue(e.target.value); setErr(null); }} placeholder="name@company.com or +1 512 555 0100" autoComplete="off" spellCheck={false} maxLength={320} />}</Field>
-          <Field id="oo-n" label="Note (optional)">{(p) => <input {...p} className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Replied “stop” to a business" maxLength={300} />}</Field>
+          <Field id="oo-n" label="Note (optional)">{(p) => <input {...p} className="input" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Replied “stop” to a business" maxLength={300} />}</Field>
         </div>
         <button type="submit" className="btn" style={{ alignSelf: "flex-start" }} disabled={pending}>{pending ? "Adding…" : "Add to the list"}</button>
         <span className="tiny muted">Only a fingerprint and a masked label are kept, never the full email or number.</span>
       </form>
       <section className="panel" aria-labelledby="ool-h">
         <div className="panel-h"><h2 className="h2" id="ool-h">Opt-out list · {rows.length}</h2>
-          {rows.length > 5 && <input className="input" style={{ maxWidth: 240 }} placeholder="Search" aria-label="Search the opt-out list" value={q} onChange={(e) => setQ(e.target.value)} />}</div>
+          {rows.length > 5 && <input className="input" style={{ maxWidth: 240 }} type="search" autoComplete="off" placeholder="Search" aria-label="Search the opt-out list" value={q} onChange={(e) => setQ(e.target.value)} />}</div>
         {shown.length ? (
           <div className="tbl-wrap" role="region" aria-label="Opt-out list" tabIndex={0} style={{ border: 0 }}><table className="tbl"><thead><tr><th>Who</th><th>Type</th><th>Added by</th><th>When</th><th><span className="sr-only">Remove</span></th></tr></thead>
             <tbody>{shown.map((r) => <tr key={r.id}><td className="nm">{r.masked}{r.note && <span className="tiny muted" style={{ display: "block" }}>{r.note}</span>}</td><td className="small">{r.kind}</td>

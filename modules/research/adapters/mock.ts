@@ -1,6 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { EngineNotFound, type EngineOptions, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
-import { MODEL_TYPES, MODEL_LABELS, PROTOCOL, panelView, type ModelType, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
+import { overallScore } from "../ad-test";
+import {
+  AD_DIMENSIONS, DIMENSIONS, MODEL_TYPES, MODEL_LABELS, PROTOCOL, isAdTestInputs, panelView,
+  type AdDimension, type AdGoal, type MarketInputs, type ModelType, type ReactionInputs, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput,
+} from "../types";
 import { isIdeaTestInputs, priceLabel } from "../models/idea-test/inputs";
 import { demoIdeaTest, type IdeaDemoState } from "../models/idea-test/demo";
 
@@ -24,8 +28,14 @@ type State = {
   a: { i: string[]; z: string[]; l: string[]; j: string[] };
   /** Evidence refs the run may cite (up to 6), and persona objections by key (shortened). */
   e: string[];
+  /** Ad test only: the goal and each ad's id and format (names are in o). No ad copy is kept in the id. */
+  ad?: { g: AdGoal; ids: string[]; f: string[] };
   /** Idea test only: what the demo Idea test section needs. */
   x?: IdeaDemoState;
+  /** Reaction: announcement type, groups (kind, label), competitor names. Seed documents are never carried here. */
+  rx?: { at: string; st: { k: string; l: string }[]; cp: string[] };
+  /** Market: product price and who it sells to, horizon, markets (name, kind, country). */
+  y?: { pr: { amount: number; currency: string; period: string }; b2b: boolean; h: number; mk: { n: string; k: string; c: string }[] };
 };
 
 const encode = (s: State) => "rx_" + Buffer.from(JSON.stringify(s)).toString("base64url");
@@ -105,7 +115,156 @@ function companySize(sizes: string[]) {
   return { minEmployees: Math.max(1, Math.min(lo, hi)), maxEmployees: Math.max(lo, hi), label: `${Math.min(lo, hi)}–${Math.max(lo, hi)}` };
 }
 
+type Shifty = { initialStance: (typeof STANCES)[number]; finalStance: (typeof STANCES)[number] };
+const countOf = (xs: (typeof STANCES)[number][]) => ({ strong_yes: 0, yes: 0, neutral: 0, no: 0, strong_no: 0, ...Object.fromEntries(
+  ["strong_yes", "yes", "neutral", "no", "strong_no"].map((k) => [k, xs.filter((x) => x === k).length])) });
+/** Reaction: a timeline across rounds (each persona moves one step at a time). Others: before and after. */
+function shift(m: ModelType, rounds: number, ps: Shifty[]) {
+  const order = ["strong_no", "no", "neutral", "yes", "strong_yes"] as const;
+  const before = { round: 0, label: "Before discussion", counts: countOf(ps.map((p) => p.initialStance)) };
+  const after = (round: number, label: string) => ({ round, label, counts: countOf(ps.map((p) => p.finalStance)) });
+  if (m !== "reaction" || rounds < 2) return [before, after(1, "After discussion")];
+  const mid = Array.from({ length: rounds - 1 }, (_, i) => ({ round: i + 1, label: `Round ${i + 1}`, counts: countOf(ps.map((p) => {
+    const a = order.indexOf(p.initialStance as never), b = order.indexOf(p.finalStance as never);
+    const step = Math.round(a + ((b - a) * (i + 1)) / rounds);
+    return order[step];
+  })) }));
+  return [before, ...mid, after(rounds, `Round ${rounds}`)];
+}
+
 function build(s: State, durationMs: number): ResearchResultInput {
+  const r = buildCommon(s, durationMs);
+  if (s.m === "reaction" && s.rx) return withReaction(r, s);
+  if (s.m === "market" && s.y) return withMarket(r, s);
+  return r;
+}
+
+const GROUP_ACTIONS: Record<string, string[]> = {
+  customers: ["Ask for a discount or a price lock", "Compare alternatives", "Post about it in local groups"],
+  employees: ["Ask how to explain it to clients", "Share it with friends in the trade"],
+  competitors: ["Undercut the new price", "Target your clients with a switching offer"],
+  media: ["Write a short local story", "Ask for a comment"],
+  communities: ["Discuss it in neighbourhood groups"],
+  investors: ["Ask about the effect on churn"],
+  partners: ["Ask whether their terms change"],
+  other: ["Watch and wait"],
+};
+const NARRATIVES = [
+  { label: "Bad timing", detail: "People connect the announcement to a moment when they feel squeezed." },
+  { label: "Fair if explained", detail: "Those who saw the reasons say it is reasonable." },
+  { label: "Loyal customers pay for new ones", detail: "Long-standing customers feel they fund growth they don't benefit from." },
+  { label: "Still better than the alternatives", detail: "Comparisons with competitors calm part of the conversation." },
+  { label: "Quality worries", detail: "Some read the change as a sign that service will slip." },
+];
+
+/** Reaction demo: groups, a timeline per round, narratives and messaging, all clearly demo data. */
+function withReaction(base: ResearchResultInput, s: State): ResearchResultInput {
+  const r = rng(s.s ^ 0x5eed);
+  const x = s.rx!;
+  const groups = x.st.map((g) => {
+    const start = r.int(-30, 30), end = Math.max(-100, Math.min(100, start + r.int(-40, 25)));
+    const neg = Math.round(Math.min(0.9, Math.max(0.05, (50 - end) / 150)) * 100) / 100;
+    const pos = Math.round(Math.min(0.9 - neg, Math.max(0.05, (end + 50) / 200)) * 100) / 100;
+    return {
+      label: g.l, kind: g.k as never, startSentiment: start, endSentiment: end,
+      shares: { positive: pos, neutral: Math.round((1 - pos - neg) * 100) / 100, negative: neg },
+      summary: end < start ? `${g.l} grew more negative as the conversation spread.` : `${g.l} warmed up once the reasons were shared.`,
+      topConcerns: r.shuffle(OBJECTIONS).slice(0, 2).map((o) => o.label),
+      likelyActions: (GROUP_ACTIONS[g.k] ?? GROUP_ACTIONS.other).slice(0, 2),
+    };
+  });
+  const timeline = Array.from({ length: s.r + 1 }, (_, i) => {
+    const f = s.r ? i / s.r : 1;
+    const per = groups.map((g) => ({ group: g.label, sentiment: Math.round(g.startSentiment + (g.endSentiment - g.startSentiment) * f) }));
+    return {
+      round: i, label: i === 0 ? "First reactions" : `Round ${i}`,
+      sentiment: Math.round(per.reduce((n, p) => n + p.sentiment, 0) / per.length),
+      groups: per, volume: Math.min(100, 20 + Math.round(60 * Math.sin(Math.PI * Math.min(1, f + 0.15)))),
+      event: i === 0 ? "Each person reacts alone, before talking to anyone." : `Round ${i}: reactions spread between groups (demo data).`,
+    };
+  });
+  const worst = [...groups].sort((a, b) => a.endSentiment - b.endSentiment)[0];
+  const avgEnd = groups.reduce((n, g) => n + g.endSentiment, 0) / groups.length;
+  const risk = avgEnd < -40 ? "critical" : avgEnd < -15 ? "high" : avgEnd < 10 ? "medium" : "low";
+  const narratives = r.shuffle(NARRATIVES).slice(0, 3).map((n, i) => ({
+    rank: i + 1, label: n.label, detail: n.detail, originGroup: r.pick(groups).label, reach: Math.round(r.int(20, 80)) / 100,
+    sentiment: r.int(-60, 30), trend: r.pick(["rising", "steady", "fading"] as const), exampleQuote: r.pick(QUOTES),
+  }));
+  const toScore = (v: number) => Math.round((v + 100) / 2);
+  const ordered = [...groups].sort((a, b) => b.endSentiment - a.endSentiment);
+  return {
+    ...base,
+    verdict: `In this demo reaction, opinion ends ${avgEnd < 0 ? "negative" : "positive"} overall, with ${worst.label} the least supportive group.`,
+    scores: groups.map((g) => ({ kind: "segment" as const, label: g.label, score: toScore(g.endSentiment), n: s.pc })),
+    segments: {
+      best: ordered.slice(0, 1).map((g) => ({ segment: g.label, score: toScore(g.endSentiment), why: "Ended the most supportive of all groups." })),
+      worst: ordered.slice(-1).map((g) => ({ segment: g.label, score: toScore(g.endSentiment), why: "Ended the least supportive and spread the most criticism." })),
+    },
+    suggestedTests: [
+      { name: "Tell one group first", method: "survey" as const, hypothesis: `Sharing the reasons with ${plain(worst.label, 60)} first softens the reaction.`, successMetric: "Fewer than 1 in 10 ask to cancel in the first week", effort: "low" as const },
+      { name: "Message test", method: "cold_email" as const, hypothesis: "Leading with what stays the same beats leading with the change.", successMetric: "Replies are mostly neutral or positive", effort: "low" as const },
+    ],
+    buyerProfile: null,
+    reaction: {
+      announcementType: x.at as never,
+      riskLevel: risk,
+      riskReasons: [`${worst.label} ended at ${worst.endSentiment} out of 100.`, "Demo data from the test engine, not a real simulation."],
+      groups,
+      timeline,
+      narratives,
+      influencers: groups.slice(0, 3).map((g, i) => ({
+        rank: i + 1, group: g.label, role: `A well-connected member of ${plain(g.label, 60).toLowerCase()}`, influence: 80 - i * 15,
+        stance: g.endSentiment > 10 ? "positive" as const : g.endSentiment < -10 ? "negative" as const : "neutral" as const, why: "Others in the group repeat what they say.",
+      })),
+      backlash: { level: risk, triggers: ["Learning about it from someone else first"], earlyWarningSigns: ["Questions about cancelling", "Screenshots shared in groups"] },
+      competitorResponses: x.cp.map((c) => ({ competitor: c, move: "Offer a switching discount to your customers", likelihood: "medium" as const, counter: "Thank loyal customers before competitors can approach them" })),
+      messaging: groups.slice(0, 3).map((g, i) => ({
+        rank: i + 1, group: g.label, message: `Explain what ${plain(g.label, 40).toLowerCase()} keep, then what changes and why.`, why: "Leading with what stays the same reduced the spread of criticism.", avoid: ["unfortunately"],
+      })),
+    },
+  };
+}
+
+const ENTRY_MODES = ["direct", "partner", "distributor", "online_only", "pilot_city"] as const;
+
+/** Market demo: every input market ranked. Every reason is AI judgement, so the demo can never pass for real figures. */
+function withMarket(base: ResearchResultInput, s: State): ResearchResultInput {
+  const r = rng(s.s ^ 0xbeef);
+  const y = s.y!;
+  const scored = y.mk.map((m) => ({ m, score: r.int(30, 85) })).sort((a, b) => b.score - a.score);
+  const yearlyUsd = y.pr.currency === "USD" ? y.pr.amount * (y.pr.period === "monthly" ? 12 : 1) : null;
+  const markets = scored.map(({ m, score }, i) => ({
+    rank: i + 1, name: m.n, kind: m.k as never, countryCode: m.c, score,
+    verdict: score >= 65 ? "enter_now" as const : score >= 45 ? "enter_later" as const : "avoid" as const,
+    reasons: [
+      { text: `Simulated demand in ${plain(m.n, 40)} is ${score >= 65 ? "strong" : score >= 45 ? "moderate" : "weak"} at this price (demo).`, basis: "ai_judgement" as const },
+      { text: "Demo data from the test engine, not real figures.", basis: "ai_judgement" as const },
+    ],
+    dimensions: Object.fromEntries(DIMENSIONS.map((d) => [d, { score: Math.max(0, Math.min(100, score + r.int(-15, 15))), basis: "ai_judgement" as const }])) as never,
+    adoption: Array.from({ length: y.h / 3 }, (_, q) => ({ month: (q + 1) * 3, percent: Math.round(score / 10 * (1 - Math.exp(-(q + 1) / 3)) * 10) / 10 })),
+    entryStrategy: { mode: r.pick(ENTRY_MODES), firstSteps: ["Run a small pilot with five local customers", "Find one local partner"], channels: ["Online", "Partners"], pricingAdvice: "Offer a local-currency price close to your current one." },
+    prioritySegments: [{ segment: plain(base.buyerProfile?.jobTitles[0] ?? "Early adopters", 100), why: "Moved first in the simulated market (demo)." }],
+    localisation: [{ area: "payments" as const, need: "Accept the local payment methods people use most." }],
+    economicRisks: [{ risk: "Currency swings change your real price", level: "medium" as const, basis: "ai_judgement" as const }],
+    figures: [],
+  }));
+  const top = markets[0];
+  const enterNow = markets.filter((m) => m.verdict === "enter_now").map((m) => m.name);
+  const bp = base.buyerProfile && y.b2b && s.a.j.length ? { ...base.buyerProfile, locations: (enterNow.length ? enterNow : [top.name]).slice(0, 10) } : null;
+  return {
+    ...base,
+    verdict: `In this demo market comparison, ${plain(top.name, 40)} ranks first with a score of ${top.score} out of 100.`,
+    scores: markets.map((m) => ({ kind: "segment" as const, label: m.name, score: m.score, n: Math.round(s.pc / y.mk.length) })),
+    segments: {
+      best: markets.slice(0, 1).map((m) => ({ segment: m.name, score: m.score, why: "Highest simulated uptake at this price (demo)." })),
+      worst: markets.slice(-1).map((m) => ({ segment: m.name, score: m.score, why: "Lowest simulated uptake at this price (demo)." })),
+    },
+    buyerProfile: bp,
+    market: { horizonMonths: y.h as 12 | 24 | 36, price: { ...y.pr, period: y.pr.period as never, yearlyUsd }, markets, crossMarketNotes: ["Demo data: rankings are made up to build and test screens."] },
+  };
+}
+
+function buildCommon(s: State, durationMs: number): ResearchResultInput {
   const r = rng(s.s);
   const titles = s.a.j.length ? s.a.j : DEFAULT_TITLES;
   const where = s.a.l.length ? s.a.l : ["your main market"];
@@ -120,14 +279,24 @@ function build(s: State, durationMs: number): ResearchResultInput {
 
   // Personas: up to 12 shown, whatever the panel size.
   const objectionPool = r.shuffle(OBJECTIONS).slice(0, 5);
+  const personaSegs = s.g.length ? s.g : titles;
   const personaReactions = Array.from({ length: Math.min(s.pc, 12) }, (_, i) => {
     const stance = r.pick(STANCES);
     const objs = r.shuffle(objectionPool).slice(0, r.int(1, 3));
     const title = titles[i % titles.length];
+    const initial = r.pick(STANCES);
+    const first = r.pick(FIRST);
     return {
+      segment: personaSegs[i % personaSegs.length],
+      initialStance: initial,
+      reasoning: `Demo reasoning. Started at "${initial.replace("_", " ")}": ${first} After hearing the group, ended at "${stance.replace("_", " ")}". Main concern: ${objs[0].label.toLowerCase()}.`,
+      interview: [
+        { question: "What would make you say yes today?", answer: `Seeing ${objs[0].label.toLowerCase().replace(/^worried /, "")} handled, ideally by a business like mine.` },
+        { question: "What did the group change for you?", answer: stance === initial ? "Not much; I held my view." : "Hearing how others use it moved me." },
+      ],
       personaId: `P${String(i + 1).padStart(2, "0")}`,
       summary: `${title} at a ${r.pick(["small", "growing", "busy", "two-site", "family-run"])} ${industry.toLowerCase()} business in ${r.pick(where)}.`,
-      firstReaction: r.pick(FIRST),
+      firstReaction: first,
       finalStance: stance,
       finalPosition: POSITION[stance],
       quote: r.pick(QUOTES),
@@ -153,6 +322,11 @@ function build(s: State, durationMs: number): ResearchResultInput {
   const topObjection = objections[0]?.label.toLowerCase() ?? "price";
 
   // Stays under the token cap the business accepted, as a real engine must.
+  const adTest = s.ad ? buildAdTest(s, r, segs) : undefined;
+  if (adTest) {
+    // One overall score per ad, the same numbers as the ad block.
+    for (const sc of scores) sc.score = Math.round(adTest.ads.find((x) => x.name === sc.label)?.overall ?? sc.score);
+  }
   const prompt = Math.floor(s.mt * (0.35 + r.next() * 0.15)), completion = Math.floor(s.mt * (0.1 + r.next() * 0.05));
   const cite = (k: number) => (s.e.length ? [s.e[k % s.e.length]] : []);
   const ideaTest = s.x ? demoIdeaTest(s.x, r, { personaCount: s.pc, segments: ordered.map((g) => g.segment), topObjection: objections[0]?.label ?? "Price" }) : undefined;
@@ -183,11 +357,16 @@ function build(s: State, durationMs: number): ResearchResultInput {
       worst: ordered.slice(-Math.min(2, ordered.length - half || 1)).reverse().map((g) => ({ ...g, why: `Raised ${topObjection} most often and wanted proof first.` })),
     },
     recommendations: [
-      { rank: 1, change: `Answer "${objections[0]?.label ?? "price"}" on the first screen, with a number.`, why: "It was the most serious objection and came up early in most conversations.", expectedImpact: "high" as const, evidenceIds: cite(1) },
-      { rank: 2, change: "Add one short case study from a business of the same size and type.", why: "Personas who heard proof from a peer moved towards yes in the group round.", expectedImpact: "high" as const },
-      { rank: 3, change: "Offer a monthly plan with no long contract for the first three months.", why: "Commitment worries stopped several otherwise positive buyers.", expectedImpact: "medium" as const },
-      { rank: 4, change: "Show the setup steps and how long each takes.", why: "Setup time was a quiet worry for managers rather than owners.", expectedImpact: "low" as const },
+      { rank: 1, change: `Answer "${objections[0]?.label ?? "price"}" on the first screen, with a number.`, why: "It was the most serious objection and came up early in most conversations.", expectedImpact: "high" as const, evidenceIds: cite(1),
+        lever: "message" as const, proposal: `Lead with a plain answer to "${objections[0]?.label ?? "price"}", backed by one number.` },
+      { rank: 2, change: "Add one short case study from a business of the same size and type.", why: "Personas who heard proof from a peer moved towards yes in the group round.", expectedImpact: "high" as const,
+        lever: "message" as const, proposal: "Add a three-line case study from a business of the same size and type." },
+      { rank: 3, change: "Offer a monthly plan with no long contract for the first three months.", why: "Commitment worries stopped several otherwise positive buyers.", expectedImpact: "medium" as const,
+        lever: "offer" as const, proposal: "Monthly plan, cancel any time, for the first three months." },
+      { rank: 4, change: "Show the setup steps and how long each takes.", why: "Setup time was a quiet worry for managers rather than owners.", expectedImpact: "low" as const,
+        lever: "feature" as const, proposal: "Show the setup steps, with how long each one takes." },
     ],
+    opinionShift: shift(s.m, s.r, personaReactions),
     suggestedTests: [
       { name: "Headline test", method: "landing_page" as const, hypothesis: `Leading with "${plain(best.label, 60)}" lifts sign-ups against the current page.`, successMetric: "Sign-up rate up by a fifth or more over two weeks", effort: "low" as const },
       { name: "Objection-first email", method: "cold_email" as const, hypothesis: `Naming "${plain(objections[0]?.label ?? "price", 60)}" in line one raises replies.`, successMetric: "Reply rate up by a quarter on 200 sends", effort: "low" as const },
@@ -220,7 +399,47 @@ function build(s: State, durationMs: number): ResearchResultInput {
       cost: { amountCents: 0, currency: "USD" },
       durationMs,
     },
+    ...(adTest ? { adTest } : {}),
   };
+}
+
+const STRENGTHS = ["Stops the scroll with a clear promise", "Speaks to a pain the buyer feels today", "Easy to understand in two seconds",
+  "The offer feels low-risk", "Sounds like a business they would trust", "Stands apart from what competitors say"];
+const WEAKNESSES = ["The benefit is buried below the fold", "Feels generic next to competitors", "No proof behind the claim",
+  "The call to action is vague", "Too much text for a feed", "The offer is easy to forget"];
+const AD_OBJECTIONS = ["Sounds too good to be true", "Not clear what it costs", "I've seen this claim before", "Doesn't say who it's for", "Worried about the setup"];
+
+/** Demo ad block: seeded dimension scores, goal-weighted overall, rewrites of the top 3, a shortlist of 2 or 3. */
+function buildAdTest(s: State, r: ReturnType<typeof rng>, segs: string[]) {
+  const ad = s.ad!;
+  const scored = ad.ids.map((id, i) => {
+    const dims = Object.fromEntries(AD_DIMENSIONS.map((d) => [d, r.int(30, 92)])) as Record<AdDimension, number>;
+    return { adId: id, name: s.o[i], format: ad.f[i], dims, overall: overallScore(dims, ad.g), objectionRate: Math.round(r.int(10, 70)) / 100 };
+  }).sort((a, b) => b.overall - a.overall);
+  const ads = scored.map((x, i) => ({
+    rank: i + 1, adId: x.adId, name: plain(x.name, 80) || x.adId, overall: x.overall, dimensions: { ...x.dims, objectionRate: x.objectionRate },
+    strengths: r.shuffle(STRENGTHS).slice(0, 2), weaknesses: r.shuffle(WEAKNESSES).slice(0, 2), topObjections: r.shuffle(AD_OBJECTIONS).slice(0, 2),
+    movedInDiscussion: r.pick(["up", "down", "none"] as const),
+  }));
+  const top = ads.slice(0, Math.min(3, ads.length));
+  const rewrites = top.map((a) => ({
+    ofAdId: a.adId,
+    headline: `Demo rewrite of ${plain(a.name, 60)}: lead with the result, not the feature`,
+    body: "Demo rewrite: name the problem in the first line, add one number as proof, then a single clear action.",
+    cta: "See how it works",
+    whatChanged: [`Fixes the weakest point: ${a.weaknesses[0].toLowerCase()}`, `Answers "${a.topObjections[0]}"`],
+  }));
+  const metric = { clicks: "Click-through rate", sign_ups: "Sign-up rate", purchases: "Purchase rate" }[ad.g];
+  const shortlist = [
+    { adId: top[0].adId, why: "Highest overall score in the simulation.", hypothesis: `"${plain(top[0].name, 60)}" beats the others on ${metric.toLowerCase()}.`, successMetric: `${metric} over 1,000 impressions` },
+    { rewriteOf: top[0].adId, why: "The rewrite fixes the top ad's weakest point, so it tests whether that fix matters.", hypothesis: "The rewrite lifts results over the original.", successMetric: `${metric} over 1,000 impressions` },
+    ...(top[1] ? [{ adId: top[1].adId, why: "A different angle from the leader, so the test teaches you something either way.", hypothesis: `"${plain(top[1].name, 60)}" wins with a different segment.`, successMetric: `${metric} by segment` }] : []),
+  ];
+  const segmentDifferences = segs.slice(0, 4).map((g) => {
+    const order = r.shuffle(ads);
+    return { segment: g, bestAdId: order[0].adId, worstAdId: order[order.length - 1].adId, note: `Demo data: ${plain(g, 40)} reacted most to ${plain(order[0].name, 40)}.` };
+  });
+  return { goal: ad.g, ads, segmentDifferences, rewrites, shortlist };
 }
 
 /** The protocol as it happened in the demo: every persona alone, then each round, the critic, the interviews, synthesis. */
@@ -262,7 +481,9 @@ export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): Res
       // Seeded by the brief plus a random part, so two runs of the same brief differ a little, like real simulations.
       const seed = createHash("sha256").update(plan.brief).update(randomBytes(8)).digest().readUInt32BE(0);
       const a = plan.audience;
-      return encode({
+      if ((plan.modelType === "ad_test") !== isAdTestInputs(inputs)) throw new Error("These inputs are for another research model");
+      const st: State = {
+        ...(isAdTestInputs(inputs) ? { ad: { g: inputs.goal, ids: inputs.ads.map((x) => x.id), f: inputs.ads.map((x) => x.format) } } : {}),
         v: 2, t: plan.tenantId, m: plan.modelType, s: seed, c: now(), o: panelView(inputs).options, g: plan.focusGroup.groups.map((g) => g.name).slice(0, 8),
         pc: plan.focusGroup.personas.length, r: plan.protocol.rounds, iv: plan.protocol.interviews, mt: Math.max(1000, plan.limits.maxTokens),
         a: { i: a.industries, z: a.companySizes, l: a.locations, j: a.jobTitles }, e: plan.evidence.slice(0, 6).map((x) => x.ref),
@@ -270,7 +491,16 @@ export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): Res
           mk: inputs.market, cur: inputs.pricing.currency, pm: inputs.pricing.model, u: inputs.pricing.unit, pp: inputs.pricing.proposedPrice,
           pts: inputs.pricing.pricePoints, h: inputs.horizonMonths, f: inputs.features, alt: inputs.alternatives.map((a) => a.name),
         } : undefined,
-      });
+      };
+      if (plan.modelType === "reaction") {
+        const x = inputs as ReactionInputs;
+        st.rx = { at: x.announcementType, st: x.stakeholders.map((g) => ({ k: g.kind, l: g.label })), cp: x.competitors.map((c) => c.name) };
+      }
+      if (plan.modelType === "market") {
+        const y = inputs as MarketInputs;
+        st.y = { pr: y.product.price, b2b: y.product.sells === "b2b", h: y.horizonMonths, mk: y.markets.map((m) => ({ n: m.name, k: m.kind, c: m.countryCode })) };
+      }
+      return encode(st);
     },
     async run(ref) { decode(ref); },
     async getStatus(ref) { return status(decode(ref)); },
@@ -280,5 +510,17 @@ export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): Res
       return { result: build(s, durationMs), transcript: transcript(s) };
     },
     async cancel() { /* nothing is running anywhere: the research module records the cancel */ },
+    async ask(ref, personaIds, question) {
+      const st = decode(ref);
+      if (status(st).status !== "complete") throw new Error("The run hasn't finished yet");
+      const people = build(st, durationMs).personaReactions;
+      const chosen = personaIds === "all" ? people.slice(0, 6) : people.filter((p) => personaIds.includes(p.personaId));
+      // Demo answers built from each persona's own stance and concern; the question is only echoed as a short topic.
+      const topic = plain(question, 60).toLowerCase();
+      return chosen.map((p) => ({
+        personaId: p.personaId,
+        answer: `Demo answer. On "${topic}": ${POSITION[p.finalStance]} My main concern is still ${p.objections[0].toLowerCase()}.`,
+      }));
+    },
   };
 }

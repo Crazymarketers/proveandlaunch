@@ -9,7 +9,7 @@ import "@/modules/sales"; // registers the sales timeline consumer
 import "@/modules/billing/receipts"; // registers the receipt email consumer
 import "@/modules/marketing"; // registers the ad-copy approval consumer
 import * as AI from "@/modules/ai"; // registers the call-summary consumer
-import { runResearchJobs } from "@/modules/research";
+import { purgeAdImages, runResearchJobs } from "@/modules/research";
 import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
 
@@ -42,9 +42,10 @@ export async function POST(req: Request) {
     if (summaries.written) await dispatchEvents(50);
     // Research runs: engines are only ever called from here, never while a person's request waits.
     const research = await runResearchJobs(20).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research jobs failed", error: e.message.slice(0, 200) })); return { done: 0, failed: 1 }; });
+    const adImagesPurged = await purgeAdImages().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "ad image purge failed", error: e.message.slice(0, 200) })); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ adImagesPurged, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
     return new Response("Try again", { status: 500 });

@@ -86,3 +86,18 @@ export const USAGE_KINDS: Record<string, { label: string; unit: string; units: s
   other: { label: "Other", unit: "item", units: "items" },
 };
 export const usageKind = (op: string) => USAGE_KINDS[op] ?? USAGE_KINDS.other;
+
+/**
+ * Research credits charged per business in a period (super admin console: usage and margin by business). Research
+ * operations are the price-book keys that start with "research" (e.g. research_tokens).
+ */
+export async function researchCreditsByTenant(q: Queryable, from: Date, to: Date): Promise<Map<string, number>> {
+  const r = await q.query<{ tenant_id: string; credits: number }>(`select tenant_id, coalesce(-sum(delta), 0)::int credits from billing.credit_ledger
+    where kind = 'usage' and op like 'research%' and created_at >= $1 and created_at < $2 group by 1`, [from, to]);
+  return new Map(r.rows.map((x) => [x.tenant_id, Number(x.credits)]));
+}
+/** One business's research credits in a period (its research overview). RLS keeps it to the caller's business. */
+export async function researchCredits(q: Queryable, tenantId: string, from: Date, to: Date): Promise<number> {
+  return (await q.query<{ c: number }>(`select coalesce(-sum(delta), 0)::int c from billing.credit_ledger
+    where tenant_id = $1 and kind = 'usage' and op like 'research%' and created_at >= $2 and created_at < $3`, [tenantId, from, to])).rows[0].c;
+}

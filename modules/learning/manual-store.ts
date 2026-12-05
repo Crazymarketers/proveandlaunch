@@ -2,7 +2,7 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
 /** Reads of learning.manual_signals, shared by the manual-signal command, calibration and the Learning page. */
-export const MANUAL_MODELS = ["social_reaction", "market_simulation"] as const;
+export const MANUAL_MODELS = ["reaction", "market"] as const;
 export const MANUAL_DIMENSIONS = ["price_accepted", "best_market"] as const;
 export type ManualDimension = (typeof MANUAL_DIMENSIONS)[number];
 export const MANUAL_DIMENSION_LABEL: Record<ManualDimension, string> = { price_accepted: "Price accepted", best_market: "Best market" };

@@ -17,6 +17,9 @@
   //   npx wrangler hyperdrive create proveandlaunch-db --connection-string="postgres://proveandlaunch_app.<ref>:…@aws-1-us-west-2.pooler.supabase.com:5432/postgres"
   // then put its id here. Without the binding, DATABASE_URL (a secret) is used directly.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "83bd9002011f49b5bbf61765975d29be", "localConnectionString": "postgres://proveandlaunch_app:app-test-pw@localhost:54329/proveandlaunch_dev" }],
+  // Ad test images, encrypted per business before they are stored. Private bucket with a 90-day delete rule (created 2026-12-05).
+  // Bound here, not in the dashboard: a dashboard binding is wiped by the next Workers Builds deploy.
+  "r2_buckets": [{ "binding": "AD_IMAGES", "bucket_name": "proveandlaunch-ad-images" }],
   // Plain settings only. Secrets (CONTEXT_SIGNING_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DATABASE_URL,
   // VAULT_ENCRYPTION_KEY, JOBS_SECRET)
   // go in with `npx wrangler secret put NAME`, never in this file.

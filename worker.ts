@@ -29,6 +29,8 @@ async function serve(request: Request, env: Env, ctx: Ctx, linger: number): Prom
   if (env.HYPERDRIVE) process.env.DATABASE_URL = env.HYPERDRIVE.connectionString;
   // Call recordings go to R2 when the bucket is bound (encrypted per business before upload); otherwise to Postgres.
   if (env.RECORDINGS) (globalThis as { __recordingsBucket?: unknown }).__recordingsBucket = env.RECORDINGS;
+  // Ad test images go to their own private R2 bucket (encrypted per business before upload); otherwise to Postgres.
+  if (env.AD_IMAGES) (globalThis as { __adImagesBucket?: unknown }).__adImagesBucket = env.AD_IMAGES;
   const store: Store = {};
   const res: Response = await scope.run(store, () => handler.fetch(request, env, ctx));
   if (!linger) {

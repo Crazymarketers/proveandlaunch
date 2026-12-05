@@ -59,7 +59,7 @@ function adVerdict(p: Prediction, a: Awaited<ReturnType<typeof adStats>>): Verdi
 }
 
 /**
- * Manual-signal dimensions (Social reaction and Market simulation): the latest entry a marketing lead logged on the
+ * Manual-signal dimensions (Reaction and Market): the latest entry a marketing lead logged on the
  * Learning page is the "actual". Accepted price is compared with the option the model scored highest (second best =
  * partial); best market with the predicted best segments. Other models, or no entry yet: waiting / not used.
  */

@@ -19,6 +19,6 @@ export { saveSignalSearch, signalSearches, searchMatches, addMatchesToList, setS
 export { myCalendar, freeTimes, bookMeeting, moveMeeting, cancelMeeting, syncMeetings, syncDueMeetings, meetingTime, DURATIONS, RESPONSE_LABEL, type Meeting } from "./meetings";
 export { sequencePanel, sequenceOptions, listSequenceReadiness, sequenceReadiness, startSequence, startSequenceForList, changeSequence, applySequenceEvent, STATUS_LABEL, SEND_RULES, LIST_BATCH, type SequencePanel } from "./sequences";
 export { callPanel, startCall, hangUp, callStatus, sendText, callRecording, callTranscript, applyCallEvent, toE164, CALL_CONSUMER, type CallPanel } from "./calls";
-export { pendingResearchLists, researchListDetail, updatePlaybook, removeFromResearchList, approveResearchList, approvedPlaybooks, canReviewResearchLists,
-  RESEARCH_LIST_CONSUMER, SIGNAL_CONSUMER, type ResearchListSummary, type ResearchListDetail, type ApprovedPlaybook, type PlaybookEntry } from "./research";
+export { pendingResearchLists, researchListDetail, updatePlaybook, removeFromResearchList, approveResearchList, approvedPlaybooks, playbookPanel, canReviewResearchLists,
+  RESEARCH_LIST_CONSUMER, SIGNAL_CONSUMER, type ResearchListSummary, type ResearchListDetail, type ApprovedPlaybook, type PlaybookEntry, type PanelPlaybook, type BuyerProfile } from "./research";
 export { cleanPhrase } from "./phrases";

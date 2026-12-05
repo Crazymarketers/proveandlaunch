@@ -14,6 +14,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { publish } from "@/shared/events/outbox";
 import { dispatchEvents } from "@/shared/events/consume";
+import * as Marketing from "@/modules/marketing";
 import { PLATFORM_ACTOR, acceptDisclaimer, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
@@ -327,14 +328,14 @@ describe("4. the run protocol and claim tracing", () => {
 });
 
 describe("5. cross-model validation", () => {
-  it("flags conflicts between two models in the same study, and agreements", async () => {
+  it("flags conflicts between two models in the same study", async () => {
     const study = randomUUID();
     const scored = (score: number): ResearchEngine => {
       const base = mockEngine({ now: () => clock.t });
       return { ...base, createExperiment: async (p) => base.createExperiment(p), getResults: async (ref) => {
         const out = await base.getResults(ref);
         const result = structuredClone(out.result) as Research.ResearchResultInput;
-        result.scores = result.scores.map((s, i) => ({ ...s, score: i === 0 ? score : 50 }));
+        result.scores = result.scores.map((s) => ({ ...s, score: s.label === "$99 a month" ? score : 50 }));
         result.findings = [{ dimension: "price_acceptance", subject: "$99 a month", value: score }];
         return { ...out, result };
       } };
@@ -343,11 +344,16 @@ describe("5. cross-model validation", () => {
     const a = await approved(owner, { ...INPUT, studyId: study });
     await runToEnd(owner, a);
     setEngineForTests(scored(30));
-    const b = await approved(owner, { ...INPUT, modelType: "market_simulation", studyId: study });
+    // The second model is an Idea test: its tested prices are its options, so "$99 a month" lines up with the panel's.
+    const b = await approved(owner, { ...INPUT, modelType: "idea_test", studyId: study, inputs: {
+      problem: "Dental clinics lose bookings when nobody answers the phone during busy hours.", market: "b2b",
+      pricing: { proposedPrice: 99, model: "subscription_monthly", pricePoints: [79, 99, 119] }, alternatives: [{ name: "Answering service", kind: "competitor" }],
+      features: ["Books straight into the calendar"], personaCount: 12,
+    } });
     await runToEnd(owner, b);
     const v = ok(await Research.validationsFor(owner, b));
     expect(v.find((x) => x.dimension === "price_acceptance")).toMatchObject({ verdict: "conflict", value: 30, otherValue: 80, otherModelName: "Buyer panel" });
-    expect(v.find((x) => x.dimension === "option_score" && x.subject === "$899 a year")).toMatchObject({ verdict: "agree" });
+    expect(v.find((x) => x.dimension === "option_score" && x.subject === "$99 a month")).toMatchObject({ verdict: "conflict", value: 30, otherValue: 80 });
     expect(ok(await Research.validationsFor(owner, a)).find((x) => x.dimension === "price_acceptance")).toMatchObject({ value: 80, otherValue: 30 });
     const ev = await db("select 1 from platform.events_outbox where type = 'research.validation_conflict' and payload->>'experimentId' = $1", [b]);
     expect(ev.length).toBe(1);
@@ -431,6 +437,68 @@ describe("7. cost control", () => {
     } finally {
       await setResearchSettings(admin, meta, DEFAULT_RESEARCH_SETTINGS);
     }
+  });
+});
+
+describe("7b. the marketing department's monthly budget", () => {
+  async function team() {
+    const biz = await business("Budget Co");
+    const bOwner: Actor = { userId: await makeUser(biz, "owner"), tenantId: biz, role: "owner" };
+    const lead: Actor = { userId: await makeUser(biz, "marketing_lead"), tenantId: biz, role: "marketing_lead" };
+    const member: Actor = { userId: await makeUser(biz, "marketing_member"), tenantId: biz, role: "marketing_member" };
+    await acceptDisclaimer(bOwner, lead, member);
+    return { biz, bOwner, lead, member };
+  }
+  const spent = async (biz: string) => (await db<{ n: number }>("select coalesce(sum(credits),0)::int n from marketing.spend where tenant_id = $1", [biz]))[0].n;
+
+  it("a member runs within budget; the run's net charge is counted against the month", async () => {
+    const { biz, bOwner, lead, member } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 100_000 }));
+    const id = await prepared(member);
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    const before = await balance(biz);
+    await runToEnd(member, id);
+    expect(ok(await Research.getStatus(member, id)).status).toBe("complete");
+    const charged = before - (await balance(biz));
+    expect(charged).toBeGreaterThan(0);
+    expect(await spent(biz)).toBe(charged); // held, then the unused part handed back
+  });
+
+  it("over budget, a member's run waits for a lead: nothing is held, and it goes through once approved", async () => {
+    const { biz, bOwner, lead, member } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));
+    const id = await prepared(member);
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    const est = ok(await Research.estimateCost(member, id));
+    const before = await balance(biz);
+    const r = await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId });
+    expect(r).toMatchObject({ ok: false, field: "budget" });
+    expect(err(r)).toMatch(/budget/i);
+    expect(await balance(biz)).toBe(before);
+    expect(ok(await Research.getStatus(member, id)).status).toBe("awaiting_approval");
+    const waiting = ok(await Marketing.inbox(lead));
+    const a = waiting.find((x) => x.experimentId === id)!;
+    expect(a).toMatchObject({ kind: "over_budget_run", credits: est.credits, status: "pending" });
+    // Pressing run again files nothing new.
+    expect(await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId })).toMatchObject({ ok: false, field: "budget" });
+    expect(ok(await Marketing.inbox(lead)).filter((x) => x.experimentId === id)).toHaveLength(1);
+    ok(await Marketing.decide(lead, meta, { approvalId: a.id, decision: "approve" }));
+    ok(await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId }));
+    expect(await balance(biz)).toBe(before - est.credits);
+    const rows = await db<{ credits: number; approval_id: string | null }>("select credits, approval_id from marketing.spend where tenant_id = $1", [biz]);
+    expect(rows).toEqual([{ credits: est.credits, approval_id: a.id }]);
+  });
+
+  it("the owner is never stopped by the budget, and a cancelled run gives its budget back", async () => {
+    const { biz, bOwner } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));
+    const id = await prepared(bOwner);
+    ok(await Research.approveFocusGroup(bOwner, meta, id));
+    const est = ok(await Research.estimateCost(bOwner, id));
+    ok(await Research.run(bOwner, meta, id, { acceptedEstimateId: est.estimateId }));
+    expect(await spent(biz)).toBe(est.credits);
+    ok(await Research.cancel(bOwner, meta, id));
+    expect(await spent(biz)).toBe(0);
   });
 });
 
