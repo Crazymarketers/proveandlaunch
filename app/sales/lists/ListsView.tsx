@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Prospect lists view (client): lists, the chosen list's people and "add this list to a sequence".
+ */
+
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -11,6 +15,7 @@ export type ListSequences = { mode: "own" | "platform" | "demo" | "none"; unreac
 type List = { id: string; name: string; why: string; src: string; srcCls: string; people: number; companies: number; ref: string; on: boolean };
 type Row = { contactId: string; name: string; title: string; company: string; why: string; contact: string; leadId: string | null; needsReview: boolean };
 
+/** Renders prospect lists and the chosen list's people, with "add this list to a sequence". */
 export function ListsView({ lists, cur, rows, companiesOnly, kpis, seq }: {
   lists: List[]; cur: { id: string; name: string; why: string } | null; rows: Row[]; companiesOnly: { id: string; name: string; city: string; why: string }[]; kpis: [string, string, string][];
   seq: ListSequences;

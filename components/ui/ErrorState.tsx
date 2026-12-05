@@ -1,4 +1,8 @@
 "use client";
+/**
+ * The design's error state: what couldn't load, that nothing was lost, Try again and Copy error details.
+ */
+
 import { Button } from "./Button";
 import { useToast } from "./Toast";
 

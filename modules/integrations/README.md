@@ -1,0 +1,52 @@
+# integrations
+
+Every outside provider lives here, behind one contract per capability. Feature code imports from `index.ts` only and
+gets our own data back: never a provider name, key or token.
+
+## Contracts (`ports/`)
+
+| Port | Operations | Adapters |
+| --- | --- | --- |
+| `data` | company search, people at a company, contact reveals, signals | Apollo, Lusha, Treg, TheirStack, demo |
+| `outreach` | list sequences, enrol, pause, resume, remove, activity | Saleshandy (the business's own account), demo |
+| `calling` | calls, numbers, texts, recordings, 10DLC registration | Telnyx (platform account), RingCentral (rep's own line), demo |
+| `calendar` | free/busy, book, move, cancel, watch | Google, Microsoft 365 (each person's own calendar), demo |
+
+Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
+
+## How a call runs
+
+`call.ts` `invoke()` picks providers in the routing order the super admin set (`routing.ts`, `integrations.route_for`),
+then `runtime.ts` runs each attempt as a job with a deadline, retries with backoff, a rate limit and a circuit breaker.
+If every provider fails it falls back to stored data (`store.ts`, only where the provider's terms allow keeping it,
+`terms.ts`), then to the demo adapter. Every call is recorded in the cost ledger (`ledger.ts`, `call-ledger.ts`).
+
+## Other files
+
+`catalog.ts` (adapter registry and switch flags), `registry.ts` (provider/key/routing tables), `connections.ts` and
+`user-connections.ts` (a business's or a person's own OAuth accounts, tokens encrypted), `oauth.ts` (PKCE),
+`webhooks.ts` and `user-webhooks.ts` (verify, de-duplicate, handle), `prospects.ts` (what sales calls), `telephony.ts`,
+`numbers.ts`, `texting.ts`, `dnc.ts`, `ringcentral.ts`, `calendar.ts`, `slots.ts`, `outreach.ts`, `outreach-poll.ts`,
+`live.ts` (console health), `models.ts`, `profile-search.ts`, `errors.ts`.
+
+## Tables (`integrations` schema)
+
+Providers and keys (`providers`, `provider_keys`, `vault_secrets`, `provider_state`, `routing`), jobs and logs (`jobs`,
+`provider_calls`, `lookup_ledger`, `query_cache`, `records`, `external_refs`, `webhook_receipts`), connections
+(`tenant_connections`, `user_connections`, `agent_credentials`, `calendar_channels`), calling (`calls`,
+`call_recordings`, `phone_numbers`, `phone_requests`, `telephony_accounts`, `texts`, `texting_registrations`,
+`ringcentral_*`, `national_dnc`, `dnc_imports`), outreach (`outreach_enrolments`, `outreach_platform_access`) and
+platform email (`mail_messages`, `mail_events`).
+
+## Events
+
+Publishes call, text, email, sequence and connection events (`call.*`, `text.*`, `email.*`, `sequence.*`,
+`phone_number.*`, `texting.registration_changed`, `prospect.unsubscribed`, `integration.*`). Consumes none.
+
+## Rules
+
+- Keys are only ever shown as prefix + last four, and only in the super admin console. Secrets stay in the vault.
+- Business and personal tokens are encrypted with keys bound to the business and provider (`shared/security/crypto.ts`).
+- Webhooks are verified (HMAC, Ed25519 or a constant-time token) and size-capped before they are parsed.
+
+Tests: `tests/integrations/`.

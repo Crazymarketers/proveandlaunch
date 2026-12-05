@@ -32,6 +32,7 @@ import { IMAP_SMTP_KEY, imapSmtp } from "./adapters/imap-smtp";
 
 export type Deps = { apiKey: () => Promise<string>; http?: Http; sleep?: (ms: number) => Promise<void> };
 
+/** Kinds of webhook event an adapter can produce. */
 export type WebhookKind = "call.completed" | "email.replied" | "prospect.unsubscribed" | "email.sent" | "email.opened" | "email.clicked" | "email.bounced"
   | "sequence.outcome_changed" | "sequence.finished"
   // Call control and texts on the platform's voice account (handled by telephony.ts, not published as they come).
@@ -51,6 +52,7 @@ export type WebhookSpec = {
   /** Providers that check an address before sending to it (RingCentral): headers to echo back, or null when this isn't that check. */
   handshake?(headers: Headers): Record<string, string> | null;
 };
+/** Everything the platform knows about one provider adapter: contracts, flag, limits, webhooks and OAuth. */
 export type AdapterDef = {
   key: string;                       // matches integrations.providers.key
   /** The provider's name, shown only where a business connects its own account (Company settings) and in the console. */
@@ -91,6 +93,7 @@ export type AdapterDef = {
 /** What a provider hands back after a sign-in or a refresh. External ids let webhooks find the connection. */
 export type OAuthTokens = { accessToken: string; refreshToken?: string; expiresAt: Date; refreshExpiresAt?: Date; scopes?: string[];
   accountLabel?: string; externalAccountId?: string; externalUserId?: string };
+/** How a business connects its own account with the provider (PKCE). */
 export type OAuthSpec = {
   /** The provider's sign-in page (PKCE S256). Only for accounts people connect themselves. */
   authorizeUrl?(p: { state: string; codeChallenge: string; redirectUri: string }): string;
@@ -103,14 +106,18 @@ export type OAuthSpec = {
   requiredScopes?: string[];
 };
 
+/** Rate limit, timeout, retries and circuit-breaker settings unless an adapter sets its own. */
 export const DEFAULT_LIMITS: Limits = { perMinute: 60, timeoutMs: 8000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 15_000 };
 
 const defs = new Map<string, AdapterDef>();
+/** Registers a provider adapter once, at import time. */
 export function registerAdapter(def: AdapterDef): void {
   if (defs.has(def.key)) throw new Error(`Adapter ${def.key} is already registered`);
   defs.set(def.key, def);
 }
+/** A registered adapter by key, or null. */
 export const getAdapter = (key: string) => defs.get(key) ?? null;
+/** Every registered adapter. */
 export const listAdapters = () => [...defs.values()];
 /** For tests: drop an adapter registered by the test. */
 export function unregisterAdapter(key: string) { defs.delete(key); instances.clear(); }
@@ -137,6 +144,7 @@ export async function oauthClient(providerKey: string, clientIdEnv: string): Pro
   return { clientId, clientSecret: await vaultKey(providerKey)() };
 }
 
+/** Whether an adapter's env flag is "live" (or it has no flag). */
 export const isSwitchedOn = (def: AdapterDef) => def.flag === null || process.env[def.flag] === "live";
 
 /** The live adapter for a provider and contract, or null when it isn't registered, doesn't offer the contract, or is switched off. */
@@ -173,12 +181,15 @@ export function unbound<P extends Port>(port: P, key: string): PortImpl<P> | nul
   return make ? make({ apiKey: async () => { throw new ProviderError("auth", "No platform key here"); }, http }) : null;
 }
 
+/** Whether a provider offers an operation on a port. */
 export function supports(key: string, port: Port, op: string): boolean {
   const def = defs.get(key);
   return !!def?.ports[port] && !(def.unsupported ?? []).includes(op);
 }
 
+/** The demo implementation of each port. */
 const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox };
+/** The demo implementation of a port. */
 export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 
 // ---------- Registered providers ----------
@@ -295,6 +306,7 @@ registerAdapter({
  * Limits are per rep and app at RingCentral (RingOut is in the Heavy group, 10 a minute per rep); ours is the app-wide cap.
  */
 const rcServer = () => { const v = process.env.RINGCENTRAL_SERVER_URL ?? ""; return /^https:\/\/[a-z0-9.-]+\.ringcentral\.com$/.test(v) ? v : RC_SERVER; };
+/** The RingCentral adapter's dependencies. */
 export const rcDeps = (): RcDeps => ({ http: http ?? ((url, init) => fetch(url, init)), client: () => oauthClient(RC_KEY, RC_CLIENT_ID_ENV), server: rcServer() });
 const rcOAuth = () => ringcentralOAuth(rcDeps(), () => process.env[RC_CLIENT_ID_ENV] ?? "");
 registerAdapter({

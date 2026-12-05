@@ -1,4 +1,10 @@
 "use client";
+/**
+ * Console business detail view (client): profile, plan, people, usage, alerts and activity, with the admin actions
+ * (suspend, reactivate, delete, restore, adjust credits, change plan, create logins). Each action is checked and
+ * audited on the server.
+ */
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +17,7 @@ import * as A from "../../actions";
 import { statusCls } from "../BusinessesView";
 
 type KV = readonly [string, string];
+/** What the business detail page passes in. */
 export type DetailProps = {
   b: {
     id: string; name: string; city: string; plan: string; planKey: string; owner: string; ownerId: string | null; initials: string; status: BizStatus;
@@ -33,6 +40,7 @@ const TABS: [Tab, string][] = [["sum", "Summary"], ["plan", "Plan & seats"], ["u
 const UNDO = "Undo within 8 seconds";
 const personCls = (s: string) => "st " + (s === "Active" ? "ok" : s === "Invited" ? "warn" : "off");
 
+/** Renders one business and its admin actions. */
 export function BusinessView(p: DetailProps) {
   const { b } = p;
   const router = useRouter();

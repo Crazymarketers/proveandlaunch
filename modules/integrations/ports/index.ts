@@ -1,3 +1,7 @@
+/**
+ * All integration contracts in one place, plus helpers that tie a port to its operations for typed routing.
+ */
+
 import type { DataProvider } from "./data";
 import type { OutreachProvider } from "./outreach";
 import type { FullCallingProvider } from "./calling";
@@ -12,7 +16,9 @@ export * from "./calling";
 export * from "./calendar";
 export * from "./mailbox";
 
+/** The contract type for a port. */
 export type PortImpl<P extends Port> = { data: DataProvider; outreach: OutreachProvider; calling: FullCallingProvider; calendar: CalendarProvider; mailbox: MailboxProvider }[P];
+/** The operations a port offers. */
 export type OpsOf<P extends Port> = Exclude<keyof PortImpl<P>, "sync"> & string;
 
 /** Every required operation of each contract, for runtime checks (an adapter must implement all of a port it declares). */

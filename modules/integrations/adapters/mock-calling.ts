@@ -13,6 +13,7 @@ export const mockLegs = legs;
 /** A short silent MP3 frame header, so stored "recordings" are real bytes. */
 const FAKE_AUDIO = new Uint8Array([0xff, 0xfb, 0x90, 0x64, ...new Array(60).fill(0)]);
 
+/** The demo calling adapter: fictional calls kept in memory. */
 export const mockCalling: FullCallingProvider = {
   async startCall(p) { const callId = "mc-" + randomUUID(); calls.set(callId, { record: p.record, ended: false }); return { callId }; },
   async endCall(callId) { const c = calls.get(callId); if (c) c.ended = true; },

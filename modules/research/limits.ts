@@ -21,6 +21,7 @@ const merge = (own: Own, s: ResearchSettings, planKey: string | null): PlanLimit
   return { ...own, maxPersonas: cap.maxPersonas, maxRounds: cap.maxRounds };
 };
 
+/** The research limits for a plan, with the platform's focus group caps. */
 export async function limitsForPlan(q: Queryable, planKey: string | null, s: ResearchSettings): Promise<PlanLimits> {
   const r = planKey ? (await q.query<Row>("select plan_key, max_experiments_month, max_ads_per_test from research.plan_limits where plan_key = $1", [planKey])).rows[0] : undefined;
   return merge(r ? toOwn(r) : DEFAULT_LIMITS, s, planKey);
@@ -40,6 +41,7 @@ export async function allPlanLimits(q: Queryable, planKeys: string[], s: Researc
 /** Start of the calendar month (UTC), for experiments per month. */
 export const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 
+/** Experiments the business started this month. */
 export async function experimentsThisMonth(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from research.experiments where tenant_id = $1 and created_at >= $2", [tenantId, monthStart()])).rows[0].n;
 }

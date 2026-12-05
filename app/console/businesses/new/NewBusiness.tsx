@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Console "Create a business" form (client): name, plan, products, routing preset and the owner's details.
+ */
+
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -11,6 +15,7 @@ const STEPS = ["Business", "Owner", "Plan and products", "Wallet and routing", "
 const COUNTRIES = ["Nigeria", "Kenya", "Ghana", "Uganda", "United States", "United Kingdom"];
 const blank = (plans: Plan[]) => ({ name: "", website: "", country: "Nigeria", industry: "", owner: "", email: "", plan: plans.find((p) => p.key === "growth")?.key ?? plans[0]?.key ?? "", ideas: false, sales: true, units: "5000", route: "Standard" as Route });
 
+/** Renders the create-a-business form. */
 export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name: string; description: string }[] }) {
   const { run } = useRun();
   const [step, setStep] = useState(1);

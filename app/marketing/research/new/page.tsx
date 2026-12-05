@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/research/new`. Permission checked on the server: `research.workspace` (via researchPage, after marketing.workspace).
+ */
+
 import { can } from "@/modules/identity/permissions";
 import type { Metadata } from "next";
 import * as Research from "@/modules/research";

@@ -21,6 +21,7 @@ VIABILITY_THRESHOLDS = (("strong", 75), ("promising", 60), ("needs_changes", 45)
 
 
 def r2(v: float) -> float:
+  """Rounds to two decimals, turning -0.0 into 0.0."""
   return round(float(v) + 0.0, 2)
 
 
@@ -142,4 +143,5 @@ def elasticity_note(points: Sequence[dict], label) -> str:
 
 
 def ranked(counter: Counter, n: int) -> list[tuple[str, int]]:
+  """The n most common items, most frequent first, ties broken alphabetically."""
   return sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))[:n]

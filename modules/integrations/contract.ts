@@ -15,6 +15,7 @@ export type ProviderHealth = {
   recentErrors: { at: string; error: string; business: string; count: number; action: string }[];
 };
 
+/** The live-data surface every partner adapter offers the console. */
 export interface ProviderAdapter {
   key: string;
   health(): Promise<ProviderHealth>;
@@ -26,13 +27,20 @@ export const DEMO = true;
 // ---------- Prospect data (Phase 3) ----------
 // Results never carry a provider name: businesses and salespeople only ever see the data.
 
+/** Industries prospect search offers. */
 export const INDUSTRIES = ["Dental clinics", "Property management", "Freight & logistics", "Med spas", "Software"] as const;
+/** Company size bands. */
 export const SIZE_BANDS = ["1–10", "11–50", "51–200", "201–1,000"] as const;
+/** Company signals prospect search can filter on. */
 export const SIGNALS = ["hiring", "expanding", "website", "tech"] as const;
+/** An industry. */
 export type Industry = (typeof INDUSTRIES)[number];
+/** A company size band. */
 export type SizeBand = (typeof SIZE_BANDS)[number];
+/** A company signal. */
 export type SignalKind = (typeof SIGNALS)[number];
 
+/** Prospect search filters. */
 export type CompanyFilters = {
   industry: Industry;
   /** A state ("TX") or a city ("Austin, TX"). Empty means anywhere. */
@@ -54,6 +62,7 @@ export type CompanyFilters = {
 export const isSignalSearch = (f: Partial<CompanyFilters>) =>
   !!(f.hiringFor?.length || f.technologies?.length || f.postedWithinDays || f.signals?.some((s) => s === "hiring" || s === "tech"));
 
+/** A company result in our terms. The ref is opaque. */
 export type CompanyHit = {
   ref: string;                 // opaque id for this company at the data source
   name: string;
@@ -69,6 +78,7 @@ export type CompanyHit = {
   peopleFound: number;
 };
 
+/** A person at a company, with masked contact details. */
 export type ContactHit = {
   ref: string;
   companyRef: string;
@@ -78,6 +88,7 @@ export type ContactHit = {
   phoneMasked: string | null;
 };
 
+/** A revealed contact. */
 export type EnrichedContact = { ref: string; email: string | null; phone: string | null; verified: boolean };
 
 /** The prospect functions every contact or signal adapter implements. */

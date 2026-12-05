@@ -1,3 +1,8 @@
+/**
+ * Self-serve business sign-up: email code verification, then creating the business and its owner. Never reveals
+ * whether an email already has an account (that address gets a different email instead of a code).
+ */
+
 import "server-only";
 import { randomInt } from "node:crypto";
 import { withAnonymous } from "@/shared/db/tenant";
@@ -10,17 +15,20 @@ import { hashPassword, validateNewPassword } from "./passwords";
 /** Self sign-up: an email code proves the address before the business exists. */
 export const SIGNUP = { codeMinutes: 15, flowHours: 2, maxAttempts: 5, maxSends: 5, cooldownSeconds: 30, maxPerIpHour: 10, trialDays: 14 } as const;
 
+/** A light shape check for an email address (and at most 320 characters). */
 export const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim()) && e.trim().length <= 320;
 
 const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 // The code is hashed with the browser's token, so a code is useless without the cookie it belongs to.
 const codeHash = (token: string, code: string) => hashToken(`${token}:${code}`);
 
+/** Code sent, rate limited, or field errors. */
 export type StartResult =
   | { status: "code_sent"; token: string; mailFailed?: boolean }
   | { status: "limited" }
   | { status: "invalid"; errors: { name?: string; email?: string; password?: string } };
 
+/** Starts a sign-up: validates the fields, hashes the password and emails a 6-digit code. */
 export async function startSignup(input: { name: string; email: string; password: string; ip: string }): Promise<StartResult> {
   const name = String(input.name ?? "").trim().slice(0, 200);
   const email = String(input.email ?? "").trim().toLowerCase();
@@ -65,6 +73,7 @@ function mailCode(email: string, code: string) {
   return sendMail({ to: email, template: "signup_code", data: { code, minutes: SIGNUP.codeMinutes } });
 }
 
+/** Where a sign-up is (verified, completed, still live), from the browser's token. Null for unknown tokens. */
 export async function signupState(token: string | undefined) {
   if (!token || token.length > 200) return null;
   const r = await withAnonymous((q) => q.query<{ id: string; email: string; name: string; verified: boolean; completed: boolean; live: boolean }>(
@@ -73,7 +82,9 @@ export async function signupState(token: string | undefined) {
   return s && s.live && !s.completed ? s : null;
 }
 
+/** Outcome of checking a sign-up code. */
 export type VerifyResult = "ok" | "wrong" | "locked" | "expired" | "gone" | "invalid";
+/** Checks the 6-digit code for this browser's sign-up. Too many wrong codes lock it. */
 export async function verifySignupCode(token: string, code: string): Promise<VerifyResult> {
   const c = String(code ?? "").replace(/\s/g, "");
   if (!/^\d{6}$/.test(c) || !token || token.length > 200) return "invalid";
@@ -82,7 +93,9 @@ export async function verifySignupCode(token: string, code: string): Promise<Ver
   return r.rows[0].s;
 }
 
+/** Outcome of asking for a new code. */
 export type ResendResult = "ok" | "wait" | "limit" | "gone" | "verified" | "mail_failed";
+/** Sends a fresh code, with a wait between codes and a daily limit. */
 export async function resendSignupCode(token: string): Promise<ResendResult> {
   if (!token || token.length > 200) return "gone";
   const code = newCode();
@@ -98,6 +111,7 @@ export async function resendSignupCode(token: string): Promise<ResendResult> {
   return s;
 }
 
+/** The business and owner that were created, or why not. */
 export type CreatedBusiness =
   | { status: "ok"; tenantId: string; userId: string; email: string; invitationId: string | null; inviteToken: string | null }
   | { status: "gone" | "name_taken" | "email_taken" };

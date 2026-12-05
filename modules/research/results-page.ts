@@ -19,6 +19,7 @@ export type ResultsPage = {
   can: { followUp: boolean; outcome: boolean; chat: boolean; sendToSales: boolean; approveAdCopy: boolean };
 };
 
+/** Everything the experiment results page shows (research workspace permission). */
 export function resultsPage(actor: Actor, experimentId: string): Promise<Result<ResultsPage>> {
   return tx(actor, async (c) => {
     const e = (await R.get(c.q, c.tenantId, experimentId)) ?? refuse("That experiment doesn’t exist.");

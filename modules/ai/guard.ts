@@ -13,6 +13,7 @@ export function cleanText(s: string, max: number): string {
   return String(s ?? "").normalize("NFKC").replace(INVISIBLE, "").replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, max).trim();
 }
 
+/** What replaces text that looked like an instruction to the model. */
 export const REDACTED = "[removed: looked like an instruction]";
 
 const PATTERNS: RegExp[] = [
@@ -48,6 +49,7 @@ export function neutralize(text: string): { text: string; hits: string[] } {
 
 const esc = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›").replace(/"/g, "”");
 
+/** One source to fence: its id, label and text. */
 export type FenceSource = { id: string; label: string; text: string };
 
 /** Wraps each source in a tag with a random name, after escaping angle brackets, so imported text can't close it. */
@@ -57,6 +59,7 @@ export function fenceSources(sources: FenceSource[]): { tag: string; text: strin
   return { tag, text };
 }
 
+/** One answer point and the source ids it cites. */
 export type Point = { text: string; sources: string[] };
 
 /** Keeps only points that cite at least one real source, with the unknown ids dropped. */
@@ -66,6 +69,7 @@ export function keepCited(items: Point[], known: Set<string>): Point[] {
     .filter((p) => p.text.trim() && p.sources.length > 0);
 }
 
+/** Contact details and links that really are in the lead's data; anything else is removed from answers. */
 export type Allowed = { emails: string[]; urls: string[]; phones: string[] };
 const digits = (s: string) => s.replace(/\D/g, "");
 const host = (u: string) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#:]/)[0].toLowerCase();

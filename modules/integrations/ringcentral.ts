@@ -26,9 +26,13 @@ import { callBlock } from "./telephony";
  */
 
 export const DIAL_MATCH_MS = 10 * 60_000;
+/** Renew a webhook subscription this long before it expires. */
 export const RENEW_BEFORE_MS = 7 * 86400_000;
+/** Wait after hang-up before reading the call log (it lags a little). */
 export const CALL_LOG_DELAY_MS = 90_000;      // RingCentral's call log lags the hang-up a little
+/** Wait after the recording before asking for call insights. */
 export const INSIGHTS_DELAY_MS = 10 * 60_000; // RingSense needs a few minutes after the recording is ready
+/** How many times to ask for call insights. */
 export const INSIGHTS_TRIES = 6;
 
 const calling = () => ringcentralCalling(rcDeps());
@@ -43,6 +47,7 @@ function job<T>(ctx: { tenantId: string; userId: string }, op: string, fn: (sign
 
 // ---------- The rep's line ----------
 
+/** A rep's own RingCentral line: connected or not, which number rings, and whether calls are being listened for. */
 export type MyLine = { connected: false; available: boolean } | { connected: true; available: boolean; status: UserConnectionSummary["status"]; accountLabel: string;
   ringFrom: string | null; ringOptions: string[]; listening: boolean; setupError: string | null };
 
@@ -151,6 +156,7 @@ export async function renewSubscriptions(limit = 50): Promise<{ renewed: number;
 
 // ---------- Recording announcement (Rulebook 3) ----------
 
+/** Whether RingCentral is on for the business and the recording announcement confirmed. */
 export type AnnouncementStatus = { available: boolean; enabled: boolean; confirmedAt: Date | null };
 /** The business's RingCentral settings: whether the owner turned it on, and whether they confirmed the recording announcement. */
 export async function announcementStatus(q: Queryable): Promise<AnnouncementStatus> {
@@ -205,6 +211,7 @@ export async function placeCall(q: Queryable, actor: Actor, p: { leadId: string;
   return { callRef: r.callId };
 }
 
+/** The person asked not to be contacted; no call was placed. */
 export class OptedOutError extends Error {
   constructor() { super("This person has asked not to be contacted."); this.name = "OptedOut"; }
 }

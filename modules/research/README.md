@@ -1,0 +1,55 @@
+# research
+
+A business runs a brief past one of the research models and gets back one standard `ResearchResult`, whichever engine
+ran it. The engines themselves run as separate services (see `engines/README.md`); this module is the app side.
+
+## The flow (same for every model)
+
+`createExperiment` (draft) → `prepare` (evidence gathered, personas drafted, focus group proposed) → a person edits and
+approves the focus group → `estimateCost` → run with the accepted estimate (credits held) → the engine runs the protocol
+→ the result is validated (schema, protocol, citations), stored, saved as a prediction, compared with other models in
+the same study, and unused credits are returned.
+
+## Models and engines
+
+| Model (what a business sees) | Model type | Engine adapter |
+| --- | --- | --- |
+| Ad | `ad_test` | `adapters/tinytroupe.ts` |
+| Idea | `idea_test` | `adapters/concordia.ts` (+ `models/idea-test/`) |
+| Reaction | `reaction` | `adapters/mirofish.ts` (over `adapters/http.ts`) |
+| Market | `market` | `adapters/agentsociety.ts` (over `adapters/http.ts`) |
+| (not offered to businesses) | `buyer_panel` | demo engine `adapters/mock.ts` |
+
+Any model whose engine service isn't configured (URL and service token) runs on the demo engine. `engine.ts` picks the adapter. Which engine ran is never shown to a business (`ports.ts` scrubs engine names).
+
+## The shared research layer
+
+`evidence.ts` (dated, linked evidence E1, E2...), `personas.ts` (persona writer), `profiles.ts` (cost estimate and focus
+group size per model), `protocol.ts` (stages every run follows), `checks.ts` and `validation.ts` (result checks and
+cross-model comparison), `limits.ts` (plan limits), `figures.ts` (public country figures), `outcomes.ts` and
+`outcome-target.ts` (desired-outcome rounds), `chat.ts` (ask personas a question after a run), `ad-images.ts` and
+`ad-guard.ts` (ad test inputs, images encrypted per business), `results-page.ts`, `results-view.ts`, `exports.ts`,
+`console.ts` (super admin engine console). Data access is in `repo.ts`, `layer-repo.ts` and `repo-outcomes.ts`.
+
+## Tables (`research` schema)
+
+`experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
+`validations`, `grounding`, `plan_limits`, `engines`, `outcome_goals`, `outcome_rounds`, `outcome_variants`,
+`persona_chats`, `ad_assets`, `public_figures`.
+
+## Events
+
+Publishes `research.experiment_*`, `research.focus_group_*`, `research.buyer_profile.approved`,
+`research.prediction_recorded`, `research.validation_conflict`, `research.personas_refreshed`,
+`research.outcome_*`, `research.persona_chat_*`, `research.followup_created`.
+Consumes `learning.grounding_updated` (`research.grounding`) to refresh personas with real customer language.
+
+## Access
+
+`research.workspace` (owner, marketing lead and member) to view, prepare and run within budget; `research.approve` to
+change and approve a focus group; `research.results.view`, `research.chat`, `research.outcome.*`,
+`research.ad_copy.approve` for the results tools; `platform.research` for the console. Runs need the person's current
+disclaimer consent (`disclaimer`) and the marketing budget check (`marketing`). Engine answers are outside our trust
+boundary and are validated before anything is stored.
+
+Tests: `tests/research/`.

@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Console products and partners view: which businesses use which products, and each partner's health. Partner names
+ * appear here because this is the platform console only.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -8,13 +13,16 @@ import { money } from "@/shared/format";
 import { setProduct } from "../actions";
 import { statusCls } from "../businesses/BusinessesView";
 
+/** What the products page passes in. */
 export type ProductsProps = {
   businesses: { id: string; name: string; owner: string; plan: string; status: BizStatus; ideas: boolean; sales: boolean }[];
   partners: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; keyType: string; calls: string; cost: number; status: string }[];
 };
 const PILLARS = ["All", "Sales data", "Voice", "AI", "Marketing", "Research engine"];
+/** The status dot class for a partner's health. */
 export const partnerCls = (s: string) => "st " + (s === "Healthy" ? "ok" : s === "Paused" ? "off" : s === "Errors" ? "bad" : "warn");
 
+/** Renders products and partners. */
 export function ProductsView({ businesses, partners }: ProductsProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();

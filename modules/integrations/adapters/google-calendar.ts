@@ -19,6 +19,7 @@ import { call, clean, defaultHttp, emailOrNull, idTokenClaims, iso, response, sa
  */
 
 export const GOOGLE_CALENDAR_KEY = "GoogleCalendar";
+/** Scopes requested on Google's consent screen: identity, free/busy and events the app creates. */
 export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.freebusy", "https://www.googleapis.com/auth/calendar.events.owned"];
 /** The scopes without which booking can't work. Google lets people untick scopes on the consent screen. */
 export const GOOGLE_REQUIRED = GOOGLE_SCOPES.slice(2);
@@ -32,8 +33,10 @@ const ev = (id: string) => `${API}/calendars/primary/events/${encodeURIComponent
 export type OAuthDeps = { clientIdEnv: string; client: () => Promise<{ clientId: string; clientSecret: string }>; http?: Http;
   /** Another feature on the same OAuth app (the mailbox) asks for its own scopes; read per sign-in so a setting can add one. Default: calendar. */
   scopes?: () => string[]; required?: () => string[] };
+/** Env var holding the Google OAuth client id. */
 export const GOOGLE_CLIENT_ID_ENV = "GOOGLE_CALENDAR_CLIENT_ID";
 
+/** Google sign-in for a person's own calendar (PKCE): the consent URL, code exchange and token refresh. */
 export function googleOAuth(d: OAuthDeps) {
   const http = d.http ?? defaultHttp;
   const token = async (form: Record<string, string>, signal: AbortSignal) => {
@@ -77,6 +80,7 @@ const GEvent = z.object({
 
 const allDay = (w: z.infer<typeof When>) => (w.dateTime ?? (w.date && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? new Date(`${w.date}T00:00:00Z`).toISOString() : null));
 
+/** Reads a Google event into our event state, or a removed/unknown state when it doesn't parse. */
 export function toState(raw: unknown): CalendarEventState {
   const r = GEvent.safeParse(raw);
   if (!r.success) throw new ProviderError("server", "The calendar sent an unreadable event");
@@ -100,6 +104,7 @@ function body(e: Partial<CalendarEventInput>) {
 
 const need = (t?: string) => { if (!t) throw new ProviderError("auth", "No calendar sign-in"); return t; };
 
+/** The Google Calendar adapter: free/busy, create, move and cancel events on a person's own calendar. */
 export function googleCalendar(d: { http?: Http }): CalendarProvider {
   const http = d.http ?? defaultHttp;
   const g = (url: string, r: Parameters<typeof call>[3], signal: AbortSignal) => call(http, "Google", url, r, signal);

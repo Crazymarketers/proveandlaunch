@@ -10,10 +10,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Strict(BaseModel):
+    """A model that refuses unknown fields."""
     model_config = ConfigDict(extra="forbid")
 
 
 class Ad(Strict):
+    """One ad to test."""
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
     name: str = Field(min_length=1, max_length=80)
     format: Literal["image", "video_script", "text"]
@@ -34,6 +36,7 @@ class Ad(Strict):
 
 
 class Audience(Strict):
+    """Who the ads are for."""
     description: str = Field(min_length=1, max_length=1000)
     industries: list[str] = Field(default_factory=list, max_length=10)
     company_sizes: list[str] = Field(default_factory=list, max_length=6)
@@ -42,6 +45,7 @@ class Audience(Strict):
 
 
 class Demographics(Strict):
+    """A persona's demographics."""
     age_band: Optional[str] = Field(default=None, max_length=40)
     location: Optional[str] = Field(default=None, max_length=120)
     company_size: Optional[str] = Field(default=None, max_length=40)
@@ -72,6 +76,7 @@ class Evidence(Strict):
 
 
 class AdTestInputs(Strict):
+    """Everything the Ad test scenario needs. Unknown fields are refused."""
     brief: str = Field(max_length=4000)
     audience: Audience
     goal: Literal["clicks", "sign_ups", "purchases"]

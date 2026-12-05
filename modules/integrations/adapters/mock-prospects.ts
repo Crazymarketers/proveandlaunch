@@ -68,8 +68,10 @@ const toContact = (p: Person): ContactHit => ({
 
 /** For tests: make the next calls fail as if the data source were down. */
 let failing = false;
+/** Tests only: makes the demo prospect source fail, to exercise fallbacks. */
 export function setMockProspectsDown(down: boolean) { failing = down; }
 
+/** The demo prospect adapter: fictional companies and people. */
 export const mockProspects: ProspectAdapter = {
   async findCompanies(f: CompanyFilters) {
     if (failing) throw new ProviderUnavailable("findCompanies");

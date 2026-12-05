@@ -1,3 +1,8 @@
+/**
+ * Logins created directly by an owner or super admin (no email needed): an email or username plus a temporary
+ * password that must be changed at first sign-in.
+ */
+
 import { randomInt } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
 import { okEmail } from "./signup";
@@ -16,6 +21,7 @@ export const TEMP_PASSWORD_DAYS = 7;
 export const NO_EMAIL_DOMAIN = "no-email.invalid";
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 
+/** A sign-in name: an email or a username. */
 export type Login = { kind: "email" | "username"; value: string };
 
 /** An email (lower-cased) or a username: 3 to 40 letters, numbers, dots, dashes or underscores. */
@@ -37,6 +43,7 @@ export function generateTempPassword(): string {
   return raw.match(/.{4}/g)!.join("-");
 }
 
+/** A checked (or generated) temporary password and its hash, or why it was refused. */
 export type TempPassword = { ok: true; password: string; generated: boolean; hash: string } | { ok: false; error: string };
 
 /** Checks the creator's password (or makes one) and hashes it. Run before opening the transaction: hashing is slow. */

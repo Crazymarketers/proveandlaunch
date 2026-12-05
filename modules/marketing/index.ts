@@ -19,13 +19,17 @@ import * as R from "./repo";
  */
 export { KINDS, type ApprovalRow, type SourceRef, type Status } from "./repo";
 export type { ApprovalKind } from "@/shared/events/contracts";
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** What every marketing action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, data });
 
+/** A refusal the screen shows to the person (with the field it belongs to). */
 export class UserError extends Error { constructor(msg: string, public field?: string) { super(msg); } }
 const refuse = (msg: string, field?: string): never => { throw new UserError(msg, field); };
 
+/** How each approval kind is shown. */
 export const KIND_LABEL: Record<ApprovalKind, string> = {
   ad_copy: "Ad copy", buyer_profile: "Buyer profile for sales", campaign_draft: "Campaign draft", extra_paid_round: "Extra paid round", over_budget_run: "Run over budget",
 };
@@ -74,6 +78,7 @@ const sources = new Map<string, Source>();
 export function registerApprovalSource(module: string, source: Source): void { sources.set(module, source); }
 
 // ---------- Submitting ----------
+/** Something a marketing member sends for approval. */
 export type SubmitInput = { kind: ApprovalKind; title: string; payload: Record<string, unknown>; experimentId?: string | null; credits?: number | null; sourceRef?: R.SourceRef | null };
 const Submit = z.object({
   kind: z.enum(R.KINDS, { message: "Pick what you're sending." }),
@@ -99,6 +104,7 @@ export async function submitForApproval(q: Queryable, actor: Actor, input: Submi
   return id;
 }
 
+/** Sends something for approval (marketing.submit). Leads are notified. */
 export function submit(actor: Actor, meta: Meta, input: SubmitInput) {
   return run(actor, "marketing.submit", async ({ q }) => {
     const id = await submitForApproval(q, actor, input, actor.userId, meta);
@@ -108,6 +114,7 @@ export function submit(actor: Actor, meta: Meta, input: SubmitInput) {
 }
 
 // ---------- Deciding ----------
+/** A lead's decision on an approval, with an optional note or edited payload. */
 export type DecideInput = { approvalId: string; decision: "approve" | "reject" | "edit_approve"; note?: string | null; editedPayload?: Record<string, unknown> | null };
 const Decide = z.object({
   approvalId: Id,
@@ -187,6 +194,7 @@ export function decided(actor: Actor) {
 export function mySubmissions(actor: Actor) {
   return run(actor, "marketing.submit", async ({ q, userId }) => ok(await withNames(q, await R.listApprovals(q, { submittedBy: userId }))));
 }
+/** How many approvals are waiting for this person (0 for people who can't approve). */
 export function inboxCount(actor: Actor) {
   return run(actor, "marketing.workspace", async ({ q, userId }) => ok(can(actor, "marketing.approve", { tenantId: actor.tenantId }) ? await R.countPendingFor(q, userId) : 0));
 }
@@ -208,9 +216,11 @@ export function approvalDetail(actor: Actor, id: string) {
 }
 
 // ---------- Notifications ----------
+/** This person's marketing notifications. */
 export function notifications(actor: Actor) {
   return run(actor, "marketing.workspace", async ({ q, userId }) => ok(await R.notificationsFor(q, userId)));
 }
+/** Marks this person's notifications as read. */
 export function markNotificationsRead(actor: Actor) {
   return run(actor, "marketing.workspace", async ({ q, userId }) => { await R.markRead(q, userId); return ok(undefined); });
 }
@@ -222,6 +232,7 @@ async function budgetIn(q: Queryable, tenantId: string) {
   const spent = await R.spentSince(q, tenantId, monthStart());
   return { limit, spent, left: limit === null ? null : Math.max(0, limit - spent), resetsOn: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)) };
 }
+/** This month's marketing budget and spend (marketing.budget.read). */
 export function budget(actor: Actor) {
   return run(actor, "marketing.budget.read", async ({ q, tenantId }) => ok(await budgetIn(q, tenantId)));
 }
@@ -239,6 +250,7 @@ export function setBudget(actor: Actor, meta: Meta, input: { monthlyCredits: num
   });
 }
 
+/** Whether a run fits the budget, or needs an over-budget approval. */
 export type BudgetCheck = { ok: true } | { ok: false; needsApproval: true; left: number };
 /**
  * Called by research before a run starts. Within this month's budget: go ahead. Over it: file an over_budget_run
@@ -277,6 +289,7 @@ export function salesInsight(actor: Actor, input: { days?: number } = {}) {
 }
 
 // ---------- Events: ad copy drafted in the ads module ----------
+/** Consumer name for turning ad drafts into approvals. */
 export const AD_DRAFT_CONSUMER = "marketing.ad-drafts";
 async function onAdDraft(q: Queryable, e: DeliveredEvent) {
   const p = (e as DeliveredEvent<"ad.draft_created">).payload;
@@ -290,6 +303,7 @@ async function onAdDraft(q: Queryable, e: DeliveredEvent) {
   await submitForApproval(q, drafter, { kind: "ad_copy", title: `Ad copy · ${String(p.optionLabel ?? "").slice(0, 150) || "Draft"}`, payload: copy ?? {},
     experimentId: p.experimentId ?? null, sourceRef: { module: "ads", id: String(p.draftId).slice(0, 100) } }, who.id);
 }
+/** Registers the marketing module's event consumers. */
 export function registerMarketingConsumers(): void {
   registerConsumer({ name: AD_DRAFT_CONSUMER, types: ["ad.draft_created"], handle: onAdDraft });
 }

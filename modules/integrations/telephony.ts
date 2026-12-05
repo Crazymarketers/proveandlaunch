@@ -30,6 +30,7 @@ import type { LegState } from "./ports";
 
 export const CONSENT_MESSAGE = "Hello. This call may be recorded and transcribed for quality and training.";
 
+/** Why a call can't be placed, with the message and when it next can be. */
 export type CallBlock = { code: "not_us" | "opted_out" | "dnc" | "dnc_stale" | "hours" | "no_number" | "credits"; message: string; nextAllowedAt: string | null };
 
 const isLiveVoice = (key: string) => { const d = getAdapter(key); return !!d && key !== "mock" && isSwitchedOn(d); };
@@ -64,6 +65,7 @@ type CallRow = {
 const getCall = async (q: Queryable, id: string, lock = false) =>
   (await q.query<CallRow>(`select * from integrations.calls where id = $1${lock ? " for update" : ""}`, [id])).rows[0] ?? null;
 
+/** A started call, whether it's a demo, and the browser login for it. */
 export type StartedCall = { callId: string; demo: boolean; login: { token: string; sipUsername: string } | null };
 
 /**
@@ -259,6 +261,7 @@ export async function saveTranscript(q: Queryable, p: { callId: string; text: st
   await publish(q, { type: "call.transcribed", payload: { callId: c.id, leadId: c.lead_id } });
 }
 
+/** A call's transcript, decrypted, with its lead and rep. */
 export async function transcriptFor(q: Queryable, callId: string): Promise<{ text: string; leadId: string | null; userId: string | null } | null> {
   const c = await getCall(q, callId);
   if (!c?.transcript_ct) return null;
@@ -268,8 +271,10 @@ export async function transcriptFor(q: Queryable, callId: string): Promise<{ tex
 /** Recordings kept by a business's own phone system ("provider"): fetched on playback by the provider that holds them. */
 type ProviderRecording = (q: Queryable, ref: string) => Promise<{ body: ArrayBuffer; contentType: string } | null>;
 const providerRecordings = new Map<string, ProviderRecording>();
+/** Registers how to fetch recordings a provider keeps itself. */
 export function registerProviderRecording(providerKey: string, fetch: ProviderRecording) { providerRecordings.set(providerKey, fetch); }
 
+/** A call's recording bytes, decrypted (or fetched from the provider). */
 export async function recordingFor(q: Queryable, callId: string): Promise<{ bytes: Buffer; contentType: string } | null> {
   const c = await getCall(q, callId);
   if (c?.recording_status === "provider" && c.recording_ref) {
@@ -285,14 +290,17 @@ export async function recordingFor(q: Queryable, callId: string): Promise<{ byte
   return r ? { bytes: decryptRecording(r.ciphertext, c.tenant_id, c.id), contentType: r.content_type } : null;
 }
 
+/** A call as the lead page shows it. */
 export type CallView = { id: string; leadId: string | null; userId: string | null; direction: "outbound" | "inbound"; status: string; peer: string | null; recorded: boolean;
   consent: boolean; startedAt: Date; durationSec: number | null; outcome: string | null; recording: "none" | "pending" | "stored" | "provider" | "failed" | "deleted"; transcript: boolean };
+/** A lead's calls, newest first. */
 export async function callsForLead(q: Queryable, leadId: string, limit = 20): Promise<CallView[]> {
   const r = await q.query<CallRow & { transcript_at: Date | null }>("select * from integrations.calls where lead_id = $1 order by started_at desc limit $2", [leadId, limit]);
   return r.rows.map((c) => ({ id: c.id, leadId: c.lead_id, userId: c.user_id, direction: c.direction, status: c.status, peer: c.peer_masked, recorded: c.recorded,
     consent: !!c.consent_source, startedAt: c.started_at, durationSec: c.duration_sec, outcome: c.status === "completed" || c.status === "failed" ? OUTCOME(c, c.end_reason ?? undefined) : null,
     recording: c.recording_status as CallView["recording"], transcript: !!c.transcript_ct }));
 }
+/** One call, or null. */
 export async function callById(q: Queryable, callId: string): Promise<CallView | null> {
   const c = await getCall(q, callId);
   if (!c) return null;

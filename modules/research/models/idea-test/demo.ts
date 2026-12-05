@@ -34,6 +34,7 @@ function shares(r: Rng, n: number, lead: number): number[] {
   return s;
 }
 
+/** Builds a plausible Idea test result for the demo engine, from a seeded random source. */
 export function demoIdeaTest(x: IdeaDemoState, r: Rng, ctx: { personaCount: number; segments: string[]; topObjection: string }): IdeaTestBlockInput {
   // Willingness to pay centred near the proposed price, with demand falling as price rises.
   const centre = x.pp * (0.8 + r.next() * 0.7);

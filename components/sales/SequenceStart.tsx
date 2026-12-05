@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 export type Readiness = { mailboxes: number; dailyLimit: number | null; remainingToday: number | null; unsubscribeLink: boolean };
 type Res = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 
+/** Pick a sequence, check readiness, confirm and start (for one lead or a whole list). */
 export function SequenceStart({ id, sequences, rules, demo, load, start, pending, verb, note, secondary }: {
   id: string; sequences: { id: string; name: string; active: boolean }[]; rules: readonly string[]; demo: boolean;
   load: (sequenceId: string) => Promise<Res>; start: (sequenceId: string) => Promise<string | void>; pending: boolean; verb: string; note?: string;

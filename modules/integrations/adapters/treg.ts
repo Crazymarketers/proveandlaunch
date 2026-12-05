@@ -29,6 +29,7 @@ import type { Http, HttpResponse } from "./apollo";
  */
 
 export const TREG_BASE = "https://treg.to";
+/** Source name stored with data that came from this provider. */
 export const TREG_SOURCE = "treg";
 /** One unit = one cent of Treg spend (Treg reports micro-dollars; we round each call up to whole cents). */
 export const TREG_CREDIT_CENTS = 1;
@@ -45,6 +46,7 @@ const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 const PHONE = /^\+?[0-9]{7,15}$/;
 const CALL_ID = /^[a-f0-9]{32}$|^[0-9]{1,18}$/;
+/** The bare domain from a website or URL, or null. */
 export const domainOf = (raw: string | null | undefined): string | null => {
   const d = clean(raw, 400).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0];
   return DOMAIN.test(d) && d.length <= 253 ? d : null;
@@ -168,6 +170,7 @@ export const centsOf = (micro: string | null | undefined): number => { const n =
 type Answer = { status: number; json: Record<string, unknown> | null; units: number };
 const keyFor = (tool: string, body: unknown) => createHash("sha256").update(`${tool}\n${JSON.stringify(body)}\n${new Date().toISOString().slice(0, 13)}`).digest("hex").slice(0, 48);
 
+/** Low-level Treg API client. The key is read on the server per call. */
 export function tregClient(o: { apiKey: () => Promise<string>; http?: Http }) {
   const http: Http = o.http ?? ((url, init) => fetch(url, { ...init, body: init.method === "GET" ? undefined : init.body }));
 
@@ -275,6 +278,7 @@ export function tregClient(o: { apiKey: () => Promise<string>; http?: Http }) {
     },
   };
 }
+/** A Treg API client. */
 export type TregClient = ReturnType<typeof tregClient>;
 
 /**

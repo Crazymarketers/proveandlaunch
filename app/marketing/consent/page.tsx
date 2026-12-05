@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/consent`. Permission checked on the server: `business.read_own`, then `research.workspace` to accept.
+ */
+
 import type { Metadata } from "next";
 import { ConsentScreen } from "@/components/research/ConsentScreen";
 import { can } from "@/modules/identity/permissions";

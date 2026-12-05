@@ -29,6 +29,7 @@ function h(calls: string, err: number, ms: number, rl: number, bal: [string, num
   };
 }
 
+/** A demo adapter for a partner key, with the design's figures. */
 export function mockAdapter(key: string): ProviderAdapter {
   return {
     key,

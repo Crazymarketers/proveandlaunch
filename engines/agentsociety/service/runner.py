@@ -20,6 +20,7 @@ MULTIPLIER = 1.6
 
 
 class PublicGoodsInputs(BaseModel):
+    """Inputs for the public goods smoke scenario: how many agents and rounds."""
     agents: int = Field(default=2, ge=2, le=8)
     rounds: int = Field(default=2, ge=1, le=5)
     framing: str = Field(default="", max_length=2000)
@@ -45,6 +46,7 @@ def _history(run_dir: Path) -> list:
 
 
 def public_goods(inputs: PublicGoodsInputs, ctx: RunContext) -> dict:
+    """Runs the AgentSociety public goods game, a small scenario that proves the engine and model key work end to end."""
     _prepare(ctx)
     from agentsociety2.env import create_env_router_proxy  # noqa: PLC0415
     from agentsociety2.society import AgentSociety  # noqa: PLC0415

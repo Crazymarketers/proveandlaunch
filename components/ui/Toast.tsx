@@ -1,10 +1,15 @@
 "use client";
+/**
+ * Toasts (client): a provider, `useToast()`, and toasts with an optional undo.
+ */
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** An undo returns false (or throws) when it didn’t go through, so the toast never says “Undone” for a failed undo. */
 type Undo = () => void | boolean | Promise<void | boolean>;
 type Flash = (message: string, undo?: Undo) => void;
 const Ctx = createContext<Flash>(() => {});
+/** The toast API: show a message, optionally with an undo. */
 export const useToast = () => useContext(Ctx);
 
 /**
