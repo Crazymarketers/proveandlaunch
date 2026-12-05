@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Console audit log view (client): filters, the entries table and the CSV export link.
+ */
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -8,6 +12,7 @@ import { badRange, matchAudit, type AuditFilter, type AuditKind, type AuditPerio
 import { num } from "@/shared/format";
 import { exportAudit } from "../actions";
 
+/** What the audit page passes in. */
 export type AuditProps = {
   total: number;
   orgs: { id: string; name: string }[];
@@ -16,6 +21,7 @@ export type AuditProps = {
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
+/** Renders the audit log with its filters. */
 export function AuditView({ total, orgs, rows }: AuditProps) {
   const { run } = useRun();
   const toast = useToast();

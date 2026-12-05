@@ -1,3 +1,7 @@
+/**
+ * Design buttons: `Button` and `ButtonLink` with the lime, ghost, quiet, danger and default variants.
+ */
+
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -13,6 +17,7 @@ export function Button({ variant, size, wide, className, children, ...rest }: Co
   return <button type="button" className={cls({ variant, size, wide, className })} {...rest}>{children}</button>;
 }
 
+/** A link styled as a button. */
 export function ButtonLink({ variant, size, wide, className, children, ...rest }: Common & Omit<ComponentProps<typeof Link>, "className">) {
   return <Link className={cls({ variant, size, wide, className })} {...rest}>{children}</Link>;
 }

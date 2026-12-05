@@ -1,10 +1,15 @@
 "use client";
+/**
+ * Console customer-data oversight view: live, ready and past support sessions.
+ */
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { updateAccess } from "../actions";
 
 type Table = { heads: string[]; rows: string[][] };
+/** What the oversight page passes in. */
 export type OversightProps = {
   live: { id: string; business: string; reason: string; endsAt: string; tabs: Record<"leads" | "jobs" | "use" | "qual", Table> } | null;
   ready: { id: string; business: string; line: string }[];
@@ -15,6 +20,7 @@ const EMPTY: Record<string, string> = { leads: "This business has no leads yet."
 const LEVELS = [["Totals and health", "Balances, usage, failed jobs", "Always", "tag ok"], ["Business activity", "Leads, jobs and data quality, names hidden", "With consent", "tag lime"],
   ["Recordings and contact details", "Needs a separate compliance request", "Compliance only", "tag"], ["Passwords and card numbers", "Not stored where staff can reach them", "Never", "tag ink"]];
 
+/** Renders the oversight tables. */
 export function OversightView({ live, ready, past }: OversightProps) {
   const { fire } = useRun();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("leads");

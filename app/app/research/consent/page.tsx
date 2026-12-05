@@ -1,3 +1,7 @@
+/**
+ * Page `/app/research/consent`. Permission checked on the server: `research.workspace` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
+ */
+
 import type { Metadata } from "next";
 import { ConsentScreen } from "@/components/research/ConsentScreen";
 import { ownerPage } from "../../owner";

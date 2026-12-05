@@ -26,10 +26,15 @@ async function act(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: M.Meta) 
   }
 }
 
+/** Sends a campaign draft for approval (marketing.submit). */
 export async function submitCampaignDraft(i: { title: string; audience: string; message: string }) {
   return act((a, m) => M.submit(a, m, { kind: "campaign_draft", title: i.title, payload: { audience: String(i.audience ?? "").slice(0, 2000), message: String(i.message ?? "").slice(0, 8000) } }));
 }
+/** A lead's decision on an approval (marketing.approve). Nobody decides their own work; the module refuses it. */
 export async function decide(i: M.DecideInput) { return act((a, m) => M.decide(a, m, i)); }
+/** Withdraws your own pending approval. */
 export async function withdraw(i: { approvalId: string }) { return act((a, m) => M.withdraw(a, m, i)); }
+/** Sets this month's research budget (owner only, checked in the module). */
 export async function setBudget(i: { monthlyCredits: number | null }) { return act((a, m) => M.setBudget(a, m, i)); }
+/** Marks your marketing notifications as read. */
 export async function markNotificationsRead() { return act((a) => M.markNotificationsRead(a)); }

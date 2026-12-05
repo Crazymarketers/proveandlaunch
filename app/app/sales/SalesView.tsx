@@ -1,9 +1,14 @@
 "use client";
+/**
+ * Owner sales page view: who is moving the pipeline, what buyers say (outcome tags) and every deal.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 
 type Deal = { id: string; name: string; company: string; owner: string; ownerId: string; stage: string; closes: string; value: string };
 
+/** Renders the team table, outcome tags and deals. */
 export function SalesView({ team, tags, deals, stages }: { team: { id: string; name: string; accounts: number; open: number; value: string; won: number }[]; tags: { label: string; count: number }[]; deals: Deal[]; stages: string[] }) {
   const [p, setP] = useState("All");
   const [g, setG] = useState("All");

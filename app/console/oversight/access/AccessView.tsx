@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Console support access view (client): request time-limited, read-only access to a business (the owner approves).
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -11,6 +15,7 @@ type Props = {
 };
 const cls = (s: string) => "st " + (s === "Approved" || s === "Open" ? "ok" : s === "Waiting for consent" ? "warn" : "off");
 
+/** Renders support access requests and the request form. */
 export function AccessView({ initial, canSimulate, businesses, requests }: Props) {
   const { run, fire } = useRun();
   const [co, setCo] = useState(initial);

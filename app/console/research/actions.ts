@@ -10,6 +10,9 @@ async function act<I>(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: RC.Me
   revalidatePath("/console/research");
   return r;
 }
+/** Switches a research engine on or off, with a reason (platform.research). */
 export async function setEngineEnabled(i: { key: string; enabled: boolean; reason: string }) { return act(RC.setEngineEnabled, i); }
+/** Rolls an engine back to its previous pinned version, with a reason (platform.research). */
 export async function rollbackEngine(i: { key: string; reason: string }) { return act(RC.rollbackEngine, i); }
+/** Sets a plan's research limits (platform.research). */
 export async function setPlanLimits(i: Parameters<typeof RC.setPlanLimits>[2]) { return act(RC.setPlanLimits, i); }

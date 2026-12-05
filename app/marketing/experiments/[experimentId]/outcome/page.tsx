@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/experiments/[experimentId]/outcome`. Permission checked on the server: `research.results.view` (via experimentPage), then the experiment must belong to this business.
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { resultsPage } from "@/modules/research/results-page";

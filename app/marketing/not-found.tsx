@@ -1,3 +1,7 @@
+/**
+ * Not-found state for `/marketing`.
+ */
+
 import Link from "next/link";
 
 /** A marketing page that doesn't exist (yet): research, experiments, personas and learning arrive with their own screens. */

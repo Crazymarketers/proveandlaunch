@@ -1,10 +1,17 @@
 "use client";
+/**
+ * "Create a login" dialog (client), used by the console and the owner team page: name, email or username, role and an
+ * optional temporary password. The server checks every value and shows the password once.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 
 type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Run = (p: Promise<Result>, opts?: { onOk?: (r: Extract<Result, { ok: true }>) => void }) => Promise<string | void>;
+/** A role a new login can get. */
 export type LoginRole = "owner" | "sales" | "marketing_lead" | "marketing_member";
+/** What the dialog sends. */
 export type CreateLoginInput = { name: string; login: string; role?: LoginRole; password?: string; reason: string };
 
 const okMail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
