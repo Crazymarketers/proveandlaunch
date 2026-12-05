@@ -1,0 +1,936 @@
+{
+ "research": {
+  "verdict": "Simulated opinion ends negative overall at -25, with Local press the least supportive group.",
+  "confidence": {
+   "level": "low",
+   "reasons": [
+    "10 simulated people over 3 round(s); these are synthetic research hypotheses, not real people's behaviour.",
+    "The simulated people may overreact compared to real customers."
+   ],
+   "evidenceIds": [],
+   "basis": "simulated_opinion"
+  },
+  "scores": [
+   {
+    "kind": "segment",
+    "label": "Existing clients",
+    "score": 43.6,
+    "n": 6
+   },
+   {
+    "kind": "segment",
+    "label": "Local press",
+    "score": 28.5,
+    "n": 4
+   }
+  ],
+  "personaReactions": [
+   {
+    "personaId": "P01",
+    "summary": "Persona 1, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Seeing others' posts",
+    "finalStance": "strong_no",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "strong_no"
+   },
+   {
+    "personaId": "P02",
+    "summary": "Persona 2, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is fine for loyal customers.",
+    "finalStance": "no",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "neutral"
+   },
+   {
+    "personaId": "P03",
+    "summary": "Persona 3, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is unfair for loyal customers.",
+    "finalStance": "neutral",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "no"
+   },
+   {
+    "personaId": "P04",
+    "summary": "Persona 4, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Seeing others' posts",
+    "finalStance": "neutral",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "No warning for existing customers",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "no"
+   },
+   {
+    "personaId": "P05",
+    "summary": "Persona 5, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is fine for loyal customers.",
+    "finalStance": "neutral",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "No warning for existing customers",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "strong_yes"
+   },
+   {
+    "personaId": "P06",
+    "summary": "Persona 6, Owner (Existing clients). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is unfair for loyal customers.",
+    "finalStance": "yes",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Existing clients",
+    "initialStance": "strong_no",
+    "interview": [
+     {
+      "question": "What would change your mind about this?",
+      "answer": "A clear reason and some notice would change my mind."
+     },
+     {
+      "question": "What would you tell people you know about it?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P07",
+    "summary": "Persona 7, Owner (Local press). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is unfair for loyal customers.",
+    "finalStance": "neutral",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Local press",
+    "initialStance": "no",
+    "interview": [
+     {
+      "question": "What would change your mind about this?",
+      "answer": "A clear reason and some notice would change my mind."
+     },
+     {
+      "question": "What would you tell people you know about it?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P08",
+    "summary": "Persona 8, Owner (Local press). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is fine for loyal customers.",
+    "finalStance": "strong_no",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "No warning for existing customers",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Local press",
+    "initialStance": "strong_yes",
+    "interview": [
+     {
+      "question": "What would change your mind about this?",
+      "answer": "A clear reason and some notice would change my mind."
+     },
+     {
+      "question": "What would you tell people you know about it?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P09",
+    "summary": "Persona 9, Owner (Local press). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "I think the price change is fine for loyal customers.",
+    "finalStance": "no",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "No warning for existing customers",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Local press",
+    "initialStance": "strong_yes"
+   },
+   {
+    "personaId": "P10",
+    "summary": "Persona 10, Owner (Local press). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Seeing others' posts",
+    "finalStance": "strong_no",
+    "finalPosition": "Seeing others' posts",
+    "quote": "Others are saying it's unfair, I agree.",
+    "objections": [
+     "The price is too expensive now",
+     "Fairness to loyal customers"
+    ],
+    "segment": "Local press",
+    "initialStance": "neutral"
+   }
+  ],
+  "themes": [
+   {
+    "rank": 1,
+    "label": "Other concerns",
+    "detail": "1 participant(s) raised this. For example: \"Seeing others' posts\"",
+    "frequency": 0.1,
+    "severity": "high",
+    "evidenceIds": [
+     "E1"
+    ],
+    "basis": "evidence"
+   }
+  ],
+  "objections": [
+   {
+    "rank": 1,
+    "label": "Fairness",
+    "detail": "10 participant(s) raised this. For example: \"Fairness to loyal customers\"",
+    "frequency": 1.0,
+    "severity": "high",
+    "evidenceIds": [
+     "E1"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "rank": 2,
+    "label": "Price and value",
+    "detail": "10 participant(s) raised this. For example: \"The price is too expensive now\"",
+    "frequency": 1.0,
+    "severity": "high",
+    "evidenceIds": [
+     "E1"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "rank": 3,
+    "label": "Switching and lock-in",
+    "detail": "4 participant(s) raised this. For example: \"No warning for existing customers\"",
+    "frequency": 0.4,
+    "severity": "high",
+    "evidenceIds": [
+     "E1"
+    ],
+    "basis": "evidence"
+   }
+  ],
+  "segments": {
+   "best": [
+    {
+     "segment": "Existing clients",
+     "score": 43.6,
+     "why": "6 simulated people. Main concern: Fairness.",
+     "evidenceIds": [],
+     "basis": "simulated_opinion"
+    },
+    {
+     "segment": "Local press",
+     "score": 28.5,
+     "why": "4 simulated people. Main concern: Fairness.",
+     "evidenceIds": [],
+     "basis": "simulated_opinion"
+    }
+   ],
+   "worst": [
+    {
+     "segment": "Local press",
+     "score": 28.5,
+     "why": "4 simulated people. Main concern: Fairness.",
+     "evidenceIds": [],
+     "basis": "simulated_opinion"
+    },
+    {
+     "segment": "Existing clients",
+     "score": 43.6,
+     "why": "6 simulated people. Main concern: Fairness.",
+     "evidenceIds": [],
+     "basis": "simulated_opinion"
+    }
+   ]
+  },
+  "recommendations": [
+   {
+    "rank": 1,
+    "change": "For Local press: Explain what the extra money pays for, and give 60 days' notice.",
+    "why": "Their concern is fairness.",
+    "expectedImpact": "high",
+    "lever": "message",
+    "proposal": "Explain what the extra money pays for, and give 60 days' notice.",
+    "evidenceIds": [],
+    "basis": "simulated_opinion"
+   },
+   {
+    "rank": 2,
+    "change": "For Existing clients: Explain what the extra money pays for, and give 60 days' notice.",
+    "why": "Their concern is fairness.",
+    "expectedImpact": "medium",
+    "lever": "message",
+    "proposal": "Explain what the extra money pays for, and give 60 days' notice.",
+    "evidenceIds": [],
+    "basis": "simulated_opinion"
+   }
+  ],
+  "opinionShift": [
+   {
+    "round": 0,
+    "label": "First reactions",
+    "counts": {
+     "strong_yes": 3,
+     "yes": 0,
+     "neutral": 2,
+     "no": 3,
+     "strong_no": 2
+    }
+   },
+   {
+    "round": 1,
+    "label": "Round 1",
+    "counts": {
+     "strong_yes": 0,
+     "yes": 2,
+     "neutral": 4,
+     "no": 2,
+     "strong_no": 2
+    }
+   },
+   {
+    "round": 2,
+    "label": "Round 2",
+    "counts": {
+     "strong_yes": 0,
+     "yes": 2,
+     "neutral": 3,
+     "no": 2,
+     "strong_no": 3
+    }
+   },
+   {
+    "round": 3,
+    "label": "Round 3",
+    "counts": {
+     "strong_yes": 0,
+     "yes": 1,
+     "neutral": 4,
+     "no": 2,
+     "strong_no": 3
+    }
+   }
+  ],
+  "suggestedTests": [
+   {
+    "name": "Message test with Local press",
+    "method": "survey",
+    "hypothesis": "Leading with \"Explain what the extra money pays for, and give 60 days' notice.\" lowers the share of Local press who react negatively.",
+    "successMetric": "Fewer negative replies than the current wording, in a real sample",
+    "effort": "low"
+   }
+  ],
+  "buyerProfile": null,
+  "evidence": [
+   {
+    "id": "E1",
+    "title": "World Bank, World Development Indicators: Kenya",
+    "url": null,
+    "kind": "dataset"
+   }
+  ],
+  "findings": [
+   {
+    "dimension": "segment_fit",
+    "subject": "Existing clients",
+    "value": 43.6,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "segment_fit",
+    "subject": "Local press",
+    "value": 28.5,
+    "evidenceIds": []
+   }
+  ],
+  "reaction": {
+   "announcementType": "price_rise",
+   "riskLevel": "high",
+   "riskReasons": [
+    "50% of simulated people end negative.",
+    "Media pick-up"
+   ],
+   "groups": [
+    {
+     "label": "Existing clients",
+     "kind": "customers",
+     "startSentiment": -19.7,
+     "endSentiment": -12.7,
+     "shares": {
+      "positive": 0.167,
+      "neutral": 0.5,
+      "negative": 0.333
+     },
+     "summary": "6 simulated people. Main concern: Fairness.",
+     "topConcerns": [
+      "Fairness",
+      "Price and value",
+      "Switching and lock-in"
+     ],
+     "likelyActions": [
+      "Ask for a discount",
+      "Keep using it"
+     ]
+    },
+    {
+     "label": "Local press",
+     "kind": "media",
+     "startSentiment": 17.0,
+     "endSentiment": -43.0,
+     "shares": {
+      "positive": 0.0,
+      "neutral": 0.25,
+      "negative": 0.75
+     },
+     "summary": "4 simulated people. Main concern: Fairness.",
+     "topConcerns": [
+      "Fairness",
+      "Price and value",
+      "Switching and lock-in"
+     ],
+     "likelyActions": [
+      "Ask for a discount",
+      "Keep using it"
+     ]
+    }
+   ],
+   "timeline": [
+    {
+     "round": 0,
+     "label": "First reactions",
+     "sentiment": -5.0,
+     "groups": [
+      {
+       "group": "Existing clients",
+       "sentiment": -19.7
+      },
+      {
+       "group": "Local press",
+       "sentiment": 17.0
+      }
+     ],
+     "volume": 70,
+     "event": "Each person reacts alone, before talking to anyone."
+    },
+    {
+     "round": 1,
+     "label": "Round 1",
+     "sentiment": -14.9,
+     "groups": [
+      {
+       "group": "Existing clients",
+       "sentiment": -15.8
+      },
+      {
+       "group": "Local press",
+       "sentiment": -13.5
+      }
+     ],
+     "volume": 60,
+     "event": "Round 1: 6 people posted; most talked about: Price and value."
+    },
+    {
+     "round": 2,
+     "label": "Round 2",
+     "sentiment": -21.2,
+     "groups": [
+      {
+       "group": "Existing clients",
+       "sentiment": -25.7
+      },
+      {
+       "group": "Local press",
+       "sentiment": -14.5
+      }
+     ],
+     "volume": 60,
+     "event": "Round 2: 6 people posted; most talked about: Price and value."
+    },
+    {
+     "round": 3,
+     "label": "Round 3",
+     "sentiment": -24.8,
+     "groups": [
+      {
+       "group": "Existing clients",
+       "sentiment": -12.7
+      },
+      {
+       "group": "Local press",
+       "sentiment": -43.0
+      }
+     ],
+     "volume": 70,
+     "event": "Round 3: 7 people posted; most talked about: Price and value."
+    }
+   ],
+   "narratives": [
+    {
+     "rank": 1,
+     "label": "Fairness",
+     "detail": "19 post(s) by 10 people.",
+     "originGroup": "Existing clients",
+     "reach": 1.0,
+     "sentiment": -27.6,
+     "trend": "rising",
+     "exampleQuote": "Others are saying it's unfair, I agree."
+    },
+    {
+     "rank": 2,
+     "label": "Price and value",
+     "detail": "7 post(s) by 7 people.",
+     "originGroup": "Existing clients",
+     "reach": 1.0,
+     "sentiment": -15.6,
+     "trend": "fading",
+     "exampleQuote": "I think the price change is fine for loyal customers."
+    }
+   ],
+   "influencers": [
+    {
+     "rank": 1,
+     "group": "Local press",
+     "role": "Owner",
+     "influence": 100,
+     "stance": "neutral",
+     "why": "Followed by 8 of 10 simulated people; posted 3 time(s)."
+    },
+    {
+     "rank": 2,
+     "group": "Existing clients",
+     "role": "Owner",
+     "influence": 88,
+     "stance": "neutral",
+     "why": "Followed by 7 of 10 simulated people; posted 4 time(s)."
+    },
+    {
+     "rank": 3,
+     "group": "Existing clients",
+     "role": "Owner",
+     "influence": 88,
+     "stance": "neutral",
+     "why": "Followed by 7 of 10 simulated people; posted 1 time(s)."
+    },
+    {
+     "rank": 4,
+     "group": "Local press",
+     "role": "Owner",
+     "influence": 88,
+     "stance": "negative",
+     "why": "Followed by 7 of 10 simulated people; posted 3 time(s)."
+    },
+    {
+     "rank": 5,
+     "group": "Existing clients",
+     "role": "Owner",
+     "influence": 75,
+     "stance": "negative",
+     "why": "Followed by 6 of 10 simulated people; posted 4 time(s)."
+    },
+    {
+     "rank": 6,
+     "group": "Existing clients",
+     "role": "Owner",
+     "influence": 75,
+     "stance": "positive",
+     "why": "Followed by 6 of 10 simulated people; posted 2 time(s)."
+    },
+    {
+     "rank": 7,
+     "group": "Local press",
+     "role": "Owner",
+     "influence": 75,
+     "stance": "negative",
+     "why": "Followed by 6 of 10 simulated people; posted 2 time(s)."
+    },
+    {
+     "rank": 8,
+     "group": "Existing clients",
+     "role": "Owner",
+     "influence": 62,
+     "stance": "negative",
+     "why": "Followed by 5 of 10 simulated people; posted 2 time(s)."
+    }
+   ],
+   "backlash": {
+    "level": "high",
+    "triggers": [
+     "No notice period"
+    ],
+    "earlyWarningSigns": [
+     "Cancellation requests"
+    ]
+   },
+   "competitorResponses": [
+    {
+     "competitor": "Ledgerly",
+     "move": "Offers a price freeze",
+     "likelihood": "medium",
+     "counter": "Lock prices for a year"
+    }
+   ],
+   "messaging": [
+    {
+     "rank": 1,
+     "group": "Local press",
+     "message": "Explain what the extra money pays for, and give 60 days' notice.",
+     "why": "Their concern is fairness.",
+     "avoid": [
+      "inflation"
+     ]
+    },
+    {
+     "rank": 2,
+     "group": "Existing clients",
+     "message": "Explain what the extra money pays for, and give 60 days' notice.",
+     "why": "Their concern is fairness.",
+     "avoid": [
+      "inflation"
+     ]
+    }
+   ]
+  }
+ },
+ "transcript": {
+  "stages": [
+   {
+    "stage": "individual_evaluation",
+    "entries": [
+     {
+      "speaker": "P01",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P02",
+      "text": "I think the price change is fine for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P03",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P04",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P05",
+      "text": "I think the price change is fine for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P06",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P07",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P08",
+      "text": "I think the price change is fine for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P09",
+      "text": "I think the price change is fine for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P10",
+      "text": "I think the price change is unfair for loyal customers.",
+      "cites": [
+       "E1"
+      ]
+     }
+    ]
+   },
+   {
+    "stage": "group_discussion",
+    "entries": [
+     {
+      "speaker": "P02",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P03",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P05",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P06",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P07",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P10",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P01",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P02",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P03",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P08",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P09",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P10",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P01",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P02",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P03",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P04",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P05",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P07",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     },
+     {
+      "speaker": "P09",
+      "text": "Others are saying it's unfair, I agree.",
+      "cites": [],
+      "round": 3
+     }
+    ]
+   },
+   {
+    "stage": "adversarial_review",
+    "entries": [
+     {
+      "speaker": "critic",
+      "text": "The simulated people may overreact compared to real customers.",
+      "cites": []
+     },
+     {
+      "speaker": "critic",
+      "text": "Media pick-up",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "interviews",
+    "entries": [
+     {
+      "speaker": "P08",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P08",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P06",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P06",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P07",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P07",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "synthesising",
+    "entries": [
+     {
+      "speaker": "moderator",
+      "text": "Local press: Explain what the extra money pays for, and give 60 days' notice.",
+      "cites": []
+     },
+     {
+      "speaker": "moderator",
+      "text": "Existing clients: Explain what the extra money pays for, and give 60 days' notice.",
+      "cites": []
+     }
+    ]
+   }
+  ]
+ },
+ "meta": {
+  "model_type": "reaction",
+  "engine_commit": "unknown",
+  "llm_model": "fake-model",
+  "persona_count": 10,
+  "rounds": 3,
+  "duration_ms": 27
+ },
+ "diagnostics": {
+  "engine": "test",
+  "graph": {
+   "node_count": 3
+  },
+  "events": [
+   {
+    "round": 0,
+    "event": "Each person reacts alone, before talking to anyone.",
+    "posts": 7
+   },
+   {
+    "round": 1,
+    "posts": 6,
+    "event": "Round 1: 6 people posted; most talked about: Price and value."
+   },
+   {
+    "round": 2,
+    "posts": 6,
+    "event": "Round 2: 6 people posted; most talked about: Price and value."
+   },
+   {
+    "round": 3,
+    "posts": 7,
+    "event": "Round 3: 7 people posted; most talked about: Price and value."
+   }
+  ],
+  "network": {
+   "participants": 10,
+   "links": 60
+  }
+ }
+}

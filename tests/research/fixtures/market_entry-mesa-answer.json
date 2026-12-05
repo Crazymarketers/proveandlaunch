@@ -1,0 +1,1055 @@
+{
+ "research": {
+  "verdict": "In this simulated comparison Lagos ranks first with 40 out of 100 and Ghana last with 38.",
+  "confidence": {
+   "level": "low",
+   "reasons": [
+    "12 simulated people across 3 markets; simulated uptake is a hypothesis under stated assumptions, not a sales forecast.",
+    "Simulated people may overstate interest at this price."
+   ],
+   "evidenceIds": [],
+   "basis": "simulated_opinion"
+  },
+  "scores": [
+   {
+    "kind": "segment",
+    "label": "Lagos",
+    "score": 40.2,
+    "n": 4
+   },
+   {
+    "kind": "segment",
+    "label": "Kenya",
+    "score": 39.9,
+    "n": 4
+   },
+   {
+    "kind": "segment",
+    "label": "Ghana",
+    "score": 38.1,
+    "n": 4
+   }
+  ],
+  "personaReactions": [
+   {
+    "personaId": "P05",
+    "summary": "Persona 5, Owner (Lagos). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.66.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Lagos",
+    "initialStance": "neutral"
+   },
+   {
+    "personaId": "P06",
+    "summary": "Persona 6, Owner (Lagos). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.58.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income",
+     "Payment options"
+    ],
+    "segment": "Lagos",
+    "initialStance": "no"
+   },
+   {
+    "personaId": "P07",
+    "summary": "Persona 7, Owner (Lagos). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.61.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Lagos",
+    "initialStance": "no"
+   },
+   {
+    "personaId": "P08",
+    "summary": "Persona 8, Owner (Lagos). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.62.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Lagos",
+    "initialStance": "strong_no",
+    "interview": [
+     {
+      "question": "What would make you buy it sooner?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P01",
+    "summary": "Persona 1, Owner (Kenya). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "no",
+    "finalPosition": "Likelihood to buy within a year: 0.26.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Kenya",
+    "initialStance": "strong_no"
+   },
+   {
+    "personaId": "P02",
+    "summary": "Persona 2, Owner (Kenya). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.62.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income",
+     "Payment options"
+    ],
+    "segment": "Kenya",
+    "initialStance": "no",
+    "interview": [
+     {
+      "question": "What would make you buy it sooner?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P03",
+    "summary": "Persona 3, Owner (Kenya). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "neutral",
+    "finalPosition": "Likelihood to buy within a year: 0.51.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Kenya",
+    "initialStance": "neutral"
+   },
+   {
+    "personaId": "P04",
+    "summary": "Persona 4, Owner (Kenya). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "yes",
+    "finalPosition": "Likelihood to buy within a year: 0.60.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Kenya",
+    "initialStance": "strong_no",
+    "interview": [
+     {
+      "question": "What would make you buy it sooner?",
+      "answer": "A clear reason and some notice would change my mind."
+     }
+    ]
+   },
+   {
+    "personaId": "P09",
+    "summary": "Persona 9, Owner (Ghana). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "no",
+    "finalPosition": "Likelihood to buy within a year: 0.30.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income",
+     "Payment options"
+    ],
+    "segment": "Ghana",
+    "initialStance": "strong_no"
+   },
+   {
+    "personaId": "P10",
+    "summary": "Persona 10, Owner (Ghana). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "no",
+    "finalPosition": "Likelihood to buy within a year: 0.29.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income",
+     "Payment options"
+    ],
+    "segment": "Ghana",
+    "initialStance": "neutral"
+   },
+   {
+    "personaId": "P11",
+    "summary": "Persona 11, Owner (Ghana). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "strong_no",
+    "finalPosition": "Likelihood to buy within a year: 0.12.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income"
+    ],
+    "segment": "Ghana",
+    "initialStance": "neutral"
+   },
+   {
+    "personaId": "P12",
+    "summary": "Persona 12, Owner (Ghana). Nairobi, Professional services, company size 11\u201350, age 35\u201350. income $70k\u2013$110k a year. needs: Fewer surprises. habits: Asks peers. usual objections: Price",
+    "firstReaction": "Affordable for my business compared to what I pay now.",
+    "finalStance": "no",
+    "finalPosition": "Likelihood to buy within a year: 0.28.",
+    "quote": "Affordable for my business compared to what I pay now.",
+    "objections": [
+     "Price versus local income",
+     "Payment options"
+    ],
+    "segment": "Ghana",
+    "initialStance": "neutral"
+   }
+  ],
+  "themes": [
+   {
+    "rank": 1,
+    "label": "Price and value",
+    "detail": "7 participant(s) raised this. For example: \"Affordable for my business compared to what I pay now.\"",
+    "frequency": 0.583,
+    "severity": "high",
+    "evidenceIds": [],
+    "basis": "simulated_opinion"
+   }
+  ],
+  "objections": [
+   {
+    "rank": 1,
+    "label": "Price and value",
+    "detail": "12 participant(s) raised this. For example: \"Price versus local income\"",
+    "frequency": 1.0,
+    "severity": "high",
+    "evidenceIds": [
+     "E1"
+    ],
+    "basis": "evidence"
+   }
+  ],
+  "segments": {
+   "best": [
+    {
+     "segment": "Lagos",
+     "score": 40.2,
+     "why": "Internet users: 45 % of population (2023).",
+     "evidenceIds": [
+      "E2"
+     ],
+     "basis": "evidence"
+    },
+    {
+     "segment": "Kenya",
+     "score": 39.9,
+     "why": "Internet users: 40 % of population (2023).",
+     "evidenceIds": [
+      "E1"
+     ],
+     "basis": "evidence"
+    }
+   ],
+   "worst": [
+    {
+     "segment": "Ghana",
+     "score": 38.1,
+     "why": "Small firms here already pay for software monthly.",
+     "evidenceIds": [],
+     "basis": "simulated_opinion"
+    },
+    {
+     "segment": "Kenya",
+     "score": 39.9,
+     "why": "Internet users: 40 % of population (2023).",
+     "evidenceIds": [
+      "E1"
+     ],
+     "basis": "evidence"
+    }
+   ]
+  },
+  "recommendations": [
+   {
+    "rank": 1,
+    "change": "Lagos: Partner with a local accountants' association",
+    "why": "Offer local-currency pricing.",
+    "expectedImpact": "high",
+    "lever": "audience",
+    "evidenceIds": [],
+    "basis": "simulated_opinion"
+   }
+  ],
+  "opinionShift": [
+   {
+    "round": 0,
+    "label": "Before discussion",
+    "counts": {
+     "strong_yes": 0,
+     "yes": 0,
+     "neutral": 5,
+     "no": 3,
+     "strong_no": 4
+    }
+   },
+   {
+    "round": 1,
+    "label": "After discussion",
+    "counts": {
+     "strong_yes": 0,
+     "yes": 6,
+     "neutral": 1,
+     "no": 4,
+     "strong_no": 1
+    }
+   }
+  ],
+  "suggestedTests": [
+   {
+    "name": "Pilot in Lagos",
+    "method": "landing_page",
+    "hypothesis": "Real visitors in Lagos sign up at the tested price at a higher rate than in Ghana.",
+    "successMetric": "Sign-up rate per market from the same ad spend",
+    "effort": "medium"
+   }
+  ],
+  "buyerProfile": {
+   "industries": [
+    "Professional services"
+   ],
+   "companySize": {
+    "minEmployees": 1,
+    "maxEmployees": null,
+    "label": "Any size"
+   },
+   "locations": [
+    "Lagos"
+   ],
+   "jobTitles": [
+    "Owner"
+   ],
+   "signals": []
+  },
+  "evidence": [
+   {
+    "id": "E1",
+    "title": "World Bank, World Development Indicators: Kenya",
+    "url": null,
+    "kind": "dataset"
+   },
+   {
+    "id": "E2",
+    "title": "World Bank, World Development Indicators: Nigeria",
+    "url": null,
+    "kind": "dataset"
+   }
+  ],
+  "findings": [
+   {
+    "dimension": "segment_fit",
+    "subject": "Lagos",
+    "value": 40.2,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "segment_fit",
+    "subject": "Kenya",
+    "value": 39.9,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "segment_fit",
+    "subject": "Ghana",
+    "value": 38.1,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "price_acceptance",
+    "subject": "Lagos",
+    "value": 61.7,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "price_acceptance",
+    "subject": "Kenya",
+    "value": 49.8,
+    "evidenceIds": []
+   },
+   {
+    "dimension": "price_acceptance",
+    "subject": "Ghana",
+    "value": 24.8,
+    "evidenceIds": []
+   }
+  ],
+  "market": {
+   "horizonMonths": 12,
+   "price": {
+    "amount": 49.0,
+    "currency": "USD",
+    "period": "monthly",
+    "yearlyUsd": 588.0
+   },
+   "markets": [
+    {
+     "name": "Lagos",
+     "kind": "city",
+     "countryCode": "NG",
+     "score": 40.2,
+     "verdict": "enter_later",
+     "reasons": [
+      {
+       "text": "Internet users: 45 % of population (2023).",
+       "basis": "figure",
+       "evidenceId": "E2"
+      },
+      {
+       "text": "Small firms here already pay for software monthly.",
+       "basis": "ai_judgement"
+      },
+      {
+       "text": "Simulated uptake reaches 6.4% after 12 months under the stated assumptions.",
+       "basis": "simulation"
+      }
+     ],
+     "dimensions": {
+      "purchasing": {
+       "score": 61.7,
+       "basis": "simulation"
+      },
+      "affordability": {
+       "score": 50.0,
+       "basis": "figure"
+      },
+      "culturalFit": {
+       "score": 77,
+       "basis": "ai_judgement"
+      },
+      "techReadiness": {
+       "score": 45.0,
+       "basis": "figure"
+      },
+      "distribution": {
+       "score": 46,
+       "basis": "ai_judgement"
+      },
+      "regulation": {
+       "score": 77,
+       "basis": "ai_judgement"
+      },
+      "growth": {
+       "score": 52,
+       "basis": "ai_judgement"
+      }
+     },
+     "adoption": [
+      {
+       "month": 0,
+       "percent": 0
+      },
+      {
+       "month": 3,
+       "percent": 2.1
+      },
+      {
+       "month": 6,
+       "percent": 3.3
+      },
+      {
+       "month": 9,
+       "percent": 5.2
+      },
+      {
+       "month": 12,
+       "percent": 6.4
+      }
+     ],
+     "entryStrategy": {
+      "mode": "online_only",
+      "firstSteps": [
+       "Partner with a local accountants' association"
+      ],
+      "channels": [
+       "Accountant referrals"
+      ],
+      "pricingAdvice": "Offer local-currency pricing."
+     },
+     "prioritySegments": [
+      {
+       "segment": "Price and value",
+       "why": "The barrier participants raised most: 4 participant(s) raised this. For example: \"Price versus local income\""
+      }
+     ],
+     "localisation": [
+      {
+       "area": "payments",
+       "need": "Mobile money"
+      }
+     ],
+     "economicRisks": [
+      {
+       "risk": "Currency swings",
+       "level": "medium",
+       "basis": "ai_judgement"
+      }
+     ],
+     "figures": [
+      {
+       "indicator": "IT.NET.USER.ZS",
+       "label": "Internet users",
+       "value": 45.0,
+       "unit": "% of population",
+       "year": 2023,
+       "evidenceId": "E2",
+       "countryLevel": false
+      }
+     ],
+     "rank": 1
+    },
+    {
+     "name": "Kenya",
+     "kind": "country",
+     "countryCode": "KE",
+     "score": 39.9,
+     "verdict": "avoid",
+     "reasons": [
+      {
+       "text": "Internet users: 40 % of population (2023).",
+       "basis": "figure",
+       "evidenceId": "E1"
+      },
+      {
+       "text": "Small firms here already pay for software monthly.",
+       "basis": "ai_judgement"
+      },
+      {
+       "text": "Simulated uptake reaches 5.2% after 12 months under the stated assumptions.",
+       "basis": "simulation"
+      }
+     ],
+     "dimensions": {
+      "purchasing": {
+       "score": 49.8,
+       "basis": "simulation"
+      },
+      "affordability": {
+       "score": 51.0,
+       "basis": "figure"
+      },
+      "culturalFit": {
+       "score": 78,
+       "basis": "ai_judgement"
+      },
+      "techReadiness": {
+       "score": 40.0,
+       "basis": "figure"
+      },
+      "distribution": {
+       "score": 49,
+       "basis": "ai_judgement"
+      },
+      "regulation": {
+       "score": 89,
+       "basis": "ai_judgement"
+      },
+      "growth": {
+       "score": 60,
+       "basis": "ai_judgement"
+      }
+     },
+     "adoption": [
+      {
+       "month": 0,
+       "percent": 0
+      },
+      {
+       "month": 3,
+       "percent": 1.3
+      },
+      {
+       "month": 6,
+       "percent": 2.8
+      },
+      {
+       "month": 9,
+       "percent": 3.5
+      },
+      {
+       "month": 12,
+       "percent": 5.2
+      }
+     ],
+     "entryStrategy": {
+      "mode": "online_only",
+      "firstSteps": [
+       "Partner with a local accountants' association"
+      ],
+      "channels": [
+       "Accountant referrals"
+      ],
+      "pricingAdvice": "Offer local-currency pricing."
+     },
+     "prioritySegments": [
+      {
+       "segment": "Price and value",
+       "why": "The barrier participants raised most: 4 participant(s) raised this. For example: \"Price versus local income\""
+      }
+     ],
+     "localisation": [
+      {
+       "area": "payments",
+       "need": "Mobile money"
+      }
+     ],
+     "economicRisks": [
+      {
+       "risk": "Currency swings",
+       "level": "medium",
+       "basis": "ai_judgement"
+      }
+     ],
+     "figures": [
+      {
+       "indicator": "IT.NET.USER.ZS",
+       "label": "Internet users",
+       "value": 40.0,
+       "unit": "% of population",
+       "year": 2023,
+       "evidenceId": "E1",
+       "countryLevel": true
+      }
+     ],
+     "rank": 2
+    },
+    {
+     "name": "Ghana",
+     "kind": "country",
+     "countryCode": "GH",
+     "score": 38.1,
+     "verdict": "avoid",
+     "reasons": [
+      {
+       "text": "Small firms here already pay for software monthly.",
+       "basis": "ai_judgement"
+      },
+      {
+       "text": "Simulated uptake reaches 8.3% after 12 months under the stated assumptions.",
+       "basis": "simulation"
+      }
+     ],
+     "dimensions": {
+      "purchasing": {
+       "score": 24.8,
+       "basis": "simulation"
+      },
+      "affordability": {
+       "score": 24.8,
+       "basis": "simulation"
+      },
+      "culturalFit": {
+       "score": 50,
+       "basis": "ai_judgement"
+      },
+      "techReadiness": {
+       "score": 50,
+       "basis": "ai_judgement"
+      },
+      "distribution": {
+       "score": 80,
+       "basis": "ai_judgement"
+      },
+      "regulation": {
+       "score": 57,
+       "basis": "ai_judgement"
+      },
+      "growth": {
+       "score": 80,
+       "basis": "ai_judgement"
+      }
+     },
+     "adoption": [
+      {
+       "month": 0,
+       "percent": 0
+      },
+      {
+       "month": 3,
+       "percent": 1.6
+      },
+      {
+       "month": 6,
+       "percent": 3.1
+      },
+      {
+       "month": 9,
+       "percent": 5.6
+      },
+      {
+       "month": 12,
+       "percent": 8.3
+      }
+     ],
+     "entryStrategy": {
+      "mode": "online_only",
+      "firstSteps": [
+       "Partner with a local accountants' association"
+      ],
+      "channels": [
+       "Accountant referrals"
+      ],
+      "pricingAdvice": "Offer local-currency pricing."
+     },
+     "prioritySegments": [
+      {
+       "segment": "Price and value",
+       "why": "The barrier participants raised most: 4 participant(s) raised this. For example: \"Price versus local income\""
+      }
+     ],
+     "localisation": [
+      {
+       "area": "payments",
+       "need": "Mobile money"
+      }
+     ],
+     "economicRisks": [
+      {
+       "risk": "Currency swings",
+       "level": "medium",
+       "basis": "ai_judgement"
+      }
+     ],
+     "figures": [],
+     "rank": 3
+    }
+   ],
+   "crossMarketNotes": [
+    "Prices compared in USD."
+   ]
+  }
+ },
+ "transcript": {
+  "stages": [
+   {
+    "stage": "individual_evaluation",
+    "entries": [
+     {
+      "speaker": "P01",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P02",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P03",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P04",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P05",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P06",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P07",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P08",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P09",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P10",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P11",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P12",
+      "text": "Affordable for my business compared to what I pay now.",
+      "cites": [
+       "E1"
+      ]
+     }
+    ]
+   },
+   {
+    "stage": "group_discussion",
+    "entries": [
+     {
+      "speaker": "P01",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P02",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P03",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P04",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P05",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P06",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P07",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P08",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P09",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P10",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P11",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P12",
+      "text": "If others like me use it, I would try it.",
+      "cites": [],
+      "round": 1
+     }
+    ]
+   },
+   {
+    "stage": "adversarial_review",
+    "entries": [
+     {
+      "speaker": "critic",
+      "text": "Simulated people may overstate interest at this price.",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "interviews",
+    "entries": [
+     {
+      "speaker": "P04",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P02",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     },
+     {
+      "speaker": "P08",
+      "text": "A clear reason and some notice would change my mind.",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "synthesising",
+    "entries": [
+     {
+      "speaker": "moderator",
+      "text": "Kenya: simulated uptake 5.2% after 12 months.",
+      "cites": []
+     },
+     {
+      "speaker": "moderator",
+      "text": "Lagos: simulated uptake 6.4% after 12 months.",
+      "cites": []
+     },
+     {
+      "speaker": "moderator",
+      "text": "Ghana: simulated uptake 8.3% after 12 months.",
+      "cites": []
+     }
+    ]
+   }
+  ]
+ },
+ "meta": {
+  "model_type": "market",
+  "engine_commit": "unknown",
+  "llm_model": "fake-model",
+  "persona_count": 12,
+  "rounds": 1,
+  "duration_ms": 585
+ },
+ "diagnostics": {
+  "engine": "mesa",
+  "assumptions": {
+   "Kenya": {
+    "population": 1000,
+    "intent_discount": 0.3,
+    "imitation_per_year": 0.38,
+    "contacts": 8,
+    "reach": 0.4,
+    "affordability_factor": 0.755,
+    "seed": 505,
+    "basis": {
+     "reach": "internet users figure",
+     "affordability_factor": "price share of income"
+    }
+   },
+   "Lagos": {
+    "population": 1000,
+    "intent_discount": 0.3,
+    "imitation_per_year": 0.38,
+    "contacts": 8,
+    "reach": 0.45,
+    "affordability_factor": 0.75,
+    "seed": 503,
+    "basis": {
+     "reach": "internet users figure",
+     "affordability_factor": "price share of income"
+    }
+   },
+   "Ghana": {
+    "population": 1000,
+    "intent_discount": 0.3,
+    "imitation_per_year": 0.38,
+    "contacts": 8,
+    "reach": 1.0,
+    "affordability_factor": 1.0,
+    "seed": 480,
+    "basis": {
+     "reach": "assumed 1.0 (no figure)",
+     "affordability_factor": "assumed 1.0 (no figure)"
+    }
+   }
+  },
+  "sensitivity": {
+   "Kenya": {
+    "base": 5.2,
+    "intent_discount": {
+     "0.15": 2.4,
+     "0.45": 8.0
+    },
+    "imitation_per_year": {
+     "0.19": 4.9,
+     "0.57": 5.1
+    },
+    "reach": {
+     "0.2": 3.0,
+     "0.6": 6.8
+    }
+   },
+   "Lagos": {
+    "base": 6.4,
+    "intent_discount": {
+     "0.15": 3.0,
+     "0.45": 9.9
+    },
+    "imitation_per_year": {
+     "0.19": 6.2,
+     "0.57": 6.4
+    },
+    "reach": {
+     "0.25": 3.2,
+     "0.65": 10.6
+    }
+   },
+   "Ghana": {
+    "base": 8.3,
+    "intent_discount": {
+     "0.15": 4.5,
+     "0.45": 11.8
+    },
+    "imitation_per_year": {
+     "0.19": 7.6,
+     "0.57": 9.3
+    },
+    "reach": {
+     "0.8": 4.9,
+     "1.0": 8.3
+    }
+   }
+  }
+ }
+}
