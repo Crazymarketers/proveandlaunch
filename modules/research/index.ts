@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { onApproved } from "@/modules/marketing";
+import { checkRunBudget, onApproved, recordResearchSpend, submitForApproval } from "@/modules/marketing";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import * as Ledger from "@/modules/billing/ledger";
 import { priceBook } from "@/modules/admin/console";
@@ -551,7 +551,11 @@ export async function estimateCost(actor: Actor, experimentId: string): Promise<
 async function refundHeld(q: Queryable, tenantId: string, id: string, reason: string, charged = 0): Promise<number> {
   const held = await L.settle(q, tenantId, id, charged);
   const back = held - Math.min(charged, held);
-  if (back > 0) await Ledger.addEntry(q, { tenantId, delta: back, reason, kind: "refund", actorUserId: null, op: TOKEN_OP });
+  if (back > 0) {
+    await Ledger.addEntry(q, { tenantId, delta: back, reason, kind: "refund", actorUserId: null, op: TOKEN_OP });
+    // What comes back also comes off the marketing department's month. Background work acts for the business as the system.
+    await recordResearchSpend(q, { userId: SYSTEM_USER_ID, tenantId, role: "owner" }, { experimentId: id, credits: -back });
+  }
   return back;
 }
 
@@ -581,14 +585,27 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
       await L.saveEstimate(c.q, c.tenantId, e.id, est);
       refuse(`The cost has changed. This run will cost up to ${est.credits} credits. Check it and run again.`);
     }
-    // The Marketing department's budget gate plugs in here (the Marketing thread wires it): marketing.checkRunBudget(q, actor,
-    // est.credits, { approvalId }); over budget → marketing.submitForApproval and stop; after the hold,
-    // marketing.recordResearchSpend (negative credits on refunds). Members may run; only over-budget runs need a lead.
+    // The marketing department's monthly budget. Members may run within it; over it, a lead approves first (the owner
+    // sets the budget and is never stopped). The approval is kept with this estimate, so pressing run again after the
+    // decision goes through, and a changed cost needs a new approval.
+    const prior = e.estimate?.estimateId === est.estimateId ? e.estimate.approvalId : undefined;
+    const budget = await checkRunBudget(c.q, c.actor, est.credits, { approvalId: prior });
+    if (!budget.ok) {
+      const approvalId = prior ?? (await submitForApproval(c.q, c.actor, {
+        kind: "over_budget_run", title: `Research run over budget (${est.credits} credits)`, experimentId: e.id, credits: est.credits,
+        payload: { modelType: e.modelType, credits: est.credits, leftThisMonth: budget.left, personas: est.personas, rounds: est.rounds },
+        sourceRef: { module: "research", id: `${e.id}:${est.estimateId}` },
+      }, c.userId, meta)) ?? undefined;
+      await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId });
+      // Not thrown: the approval request is kept.
+      return { ok: false, field: "budget", error: `This run needs up to ${est.credits} credits and your marketing budget has ${budget.left} left this month. We've asked a marketing lead to approve it. Run it again once it's approved.` };
+    }
     if ((await Ledger.balance(c.q, c.tenantId)) < est.credits) refuse(`This run needs up to ${est.credits} credits and your business doesn’t have enough. Top up and try again.`);
     await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -est.credits, reason: "Research run (held; unused credits come back)", kind: "usage", actorUserId: c.userId,
       op: TOKEN_OP, units: Math.ceil(est.tokens / 1000) });
-    await L.saveEstimate(c.q, c.tenantId, e.id, est);
+    await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId: prior });
     await L.hold(c.q, c.tenantId, e.id, est.credits);
+    await recordResearchSpend(c.q, c.actor, { experimentId: e.id, credits: est.credits, approvalId: prior ?? null });
     await R.markQueued(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "start", maxAttempts: MAX_ATTEMPTS });
     await audit(c.q, { action: "research.experiment_run", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent,
@@ -637,6 +654,7 @@ export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experi
     op: TOKEN_OP, units: Math.ceil(est.tokens / 1000) });
   await L.saveEstimate(q, tenantId, id, est);
   await L.hold(q, tenantId, id, est.credits);
+  await recordResearchSpend(q, actor, { experimentId: id, credits: est.credits });
   await R.markQueued(q, tenantId, id);
   await R.enqueue(q, tenantId, { experimentId: id, operation: "start", maxAttempts: MAX_ATTEMPTS });
   await publish(q, { type: "research.experiment_created", payload: { experimentId: id, modelType: base.modelType } });

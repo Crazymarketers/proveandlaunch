@@ -15,7 +15,8 @@ export type Experiment = {
   studyId: string | null; competitors: string[]; estimate: Estimate | null; creditsHeld: number; creditsCharged: number | null; prepareFee: number;
 };
 /** Stored with the experiment. The business only ever sees credits. */
-export type Estimate = { estimateId: string; tokens: number; llmCalls: number; credits: number; costCents: number; personas: number; rounds: number };
+/** approvalId: the marketing approval filed when this estimate went over the department's monthly budget. */
+export type Estimate = { estimateId: string; tokens: number; llmCalls: number; credits: number; costCents: number; personas: number; rounds: number; approvalId?: string };
 type Db = {
   id: string; tenant_id: string; created_by: string; model_type: ModelType; brief: string; audience: Audience; inputs: Inputs; status: Status; percent: number;
   engine_key: string | null; engine_ref: string | null; result: ResearchResult | null; error: string | null; queued_at: Date | null; started_at: Date | null;
