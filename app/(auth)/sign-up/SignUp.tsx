@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { sendNewCode, submitCode, submitSignup, type SignupStep } from "./actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
@@ -49,7 +50,7 @@ export function SignUp({ start }: { start: SignupStep }) {
             <input id="e" className="input" value={e} onChange={(x) => { setE(x.target.value); setErr({ ...err, ee: "" }); setS({ step: "f" }); }} aria-invalid={!!f.ee} aria-describedby={f.ee ? "ex" : undefined} type="email" autoComplete="email" spellCheck={false} maxLength={320} onBlur={() => e && setErr({ ...err, ee: ve() })} />
             {f.ee && <p className="ferr" id="ex" role="alert">{f.ee}</p>}</div>
           <div className="field"><label htmlFor="p">Password</label>
-            <input id="p" className="input" value={p} onChange={(x) => { setP(x.target.value); setErr({ ...err, ep: "" }); setS({ step: "f" }); }} aria-invalid={!!f.ep} aria-describedby={f.ep ? "px" : "ph"} type="password" autoComplete="new-password" maxLength={256} onBlur={() => p && setErr({ ...err, ep: vp() })} />
+            <PasswordInput id="p" className="input" value={p} onChange={(x) => { setP(x.target.value); setErr({ ...err, ep: "" }); setS({ step: "f" }); }} aria-invalid={!!f.ep} aria-describedby={f.ep ? "px" : "ph"} autoComplete="new-password" maxLength={256} onBlur={() => p && setErr({ ...err, ep: vp() })} />
             {f.ep && <p className="ferr" id="px" role="alert">{f.ep}</p>}</div>
           <span className="small muted" id="ph">At least 12 characters.</span>
           <button className="btn lime wide" type="submit" disabled={busy}>Create account</button>
