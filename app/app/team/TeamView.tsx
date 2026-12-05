@@ -5,6 +5,7 @@ import { Drawer } from "@/components/business/Drawer";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export type Row = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: string; seen: string; status: "Active" | "Invited" | "Expired" };
 const FILTERS = ["Everyone", "Active", "Invited"] as const;
@@ -133,7 +134,7 @@ export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats
             </div>
             {own && <>
               <label className="sr-only" htmlFor="ip">Temporary password</label>
-              <input id="ip" className="input" type="password" value={pw} onChange={(x) => { setPw(x.target.value); setEp(""); }} aria-invalid={!!ep} aria-describedby={ep ? "ipx" : "ipn"} autoComplete="new-password" maxLength={256} />
+              <PasswordInput id="ip" className="input" value={pw} onChange={(x) => { setPw(x.target.value); setEp(""); }} aria-invalid={!!ep} aria-describedby={ep ? "ipx" : "ipn"} autoComplete="new-password" maxLength={256} />
               {ep && <p className="ferr" id="ipx" role="alert">{ep}</p>}
             </>}
             <span className="small muted" id="ipn">They must choose their own password the first time they sign in. Two-step sign-in rules still apply.</span>
