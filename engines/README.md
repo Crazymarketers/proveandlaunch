@@ -37,7 +37,9 @@ calls with our own store: [Graphiti](https://github.com/getzep/graphiti) (Apache
 Community container (`neo4j` in docker-compose, internal network, no host port). The one engine change is in
 `get_zep_client()`, listed in `mirofish/CHANGES.md`.
 
-- Every graph is stored under the tenant's namespace, so a run can't reach another business's graph.
+- Every graph is stored under the tenant's namespace, so a run can't reach another business's graph. That check
+  is in our memory layer, not in Neo4j: the engine process holds the Neo4j password. Fine for the MiroFish engine,
+  which runs no model-written code; revisit before hosting (one Neo4j database per tenant is the stronger option).
 - The `graph` scenario builds the engine's knowledge graph from the seed text, returns the entities and facts, and
   deletes the graph before the run ends.
 - Graphiti's anonymous telemetry is switched off (`GRAPHITI_TELEMETRY_ENABLED=false`, set in code and in the image).
