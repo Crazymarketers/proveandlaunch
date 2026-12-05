@@ -6,8 +6,10 @@ import type { Permission } from "@/modules/identity/permissions";
  * plug in here by key.
  */
 export type NavKey = "research" | "experiments" | "personas" | "campaigns" | "approvals" | "learning" | "playbooks";
+/** One marketing sidebar item and the permission it needs. */
 export type NavItem = { key: NavKey; label: string; href: string; perm: Permission; icon: string };
 
+/** The marketing sidebar, in order. Items are shown only when the server says the person has the permission. */
 export const MARKETING_NAV: readonly NavItem[] = [
   { key: "research", label: "Research", href: "/marketing/research", perm: "research.workspace", icon: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5" },
   { key: "experiments", label: "Experiments", href: "/marketing/experiments", perm: "research.workspace", icon: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" },

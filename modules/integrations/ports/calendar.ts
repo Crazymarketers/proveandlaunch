@@ -1,5 +1,11 @@
+/**
+ * The calendar contract: free/busy, booking, moving and cancelling events on a person's own calendar, and watching it
+ * for changes. Google and Microsoft adapters implement it; the demo calendar does too.
+ */
+
 import type { CallOpts } from "./common";
 
+/** An event to create or move. */
 export type CalendarEventInput = {
   title: string; start: string; end: string; attendees: string[]; description?: string;
   /** IANA zone the meeting is shown in ("America/Chicago"). Times stay ISO 8601 with an offset. */
@@ -7,13 +13,16 @@ export type CalendarEventInput = {
   /** Add the calendar's own video link (Meet or Teams) and invite the attendees by email. */
   video?: boolean;
 };
+/** An attendee's answer. */
 export type AttendeeResponse = "needs_action" | "accepted" | "declined" | "tentative";
 /** One event as the calendar holds it now, in our own terms. */
 export type CalendarEventState = {
   eventId: string; status: "confirmed" | "cancelled"; start: string; end: string; title: string;
   joinUrl: string | null; attendees: { email: string; response: AttendeeResponse }[];
 };
+/** A busy period. */
 export type Busy = { start: string; end: string };
+/** A change subscription on a calendar. */
 export type Watch = { channelId: string; resourceId: string | null; expiresAt: string };
 
 /**

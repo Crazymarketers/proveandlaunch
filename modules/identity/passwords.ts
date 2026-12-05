@@ -1,3 +1,7 @@
+/**
+ * Password hashing with Argon2id (WASM, so it runs on Cloudflare Workers) and the new-password rules.
+ */
+
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import setupWasm, { type computeHash } from "argon2id/lib/setup.js";
 
@@ -46,6 +50,7 @@ export async function hashPassword(password: string): Promise<string> {
   return ["", "argon2id", "v=19", `m=${PARAMS.m},t=${PARAMS.t},p=${PARAMS.p}`, b64(salt), b64(tag)].join("$");
 }
 
+/** Checks a password against a stored Argon2id hash in constant time. False for any malformed hash. */
 export async function verifyPassword(stored: string, password: string): Promise<boolean> {
   try {
     const [empty, alg, ver, params, saltS, hashS, ...rest] = stored.split("$");
@@ -80,6 +85,7 @@ export async function hibpBreached(password: string): Promise<boolean> {
   });
 }
 
+/** Shortest password we accept (ASVS L2 asks for at least 12). */
 export const MIN_PASSWORD_LENGTH = 12;
 
 /** Returns the problems with a new password; an empty list means it's fine. */

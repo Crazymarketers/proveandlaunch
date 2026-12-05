@@ -6,11 +6,16 @@ import { STANCE_VALUES, type BusinessResult, type Stance } from "./types";
  */
 
 export type Sentiment = "positive" | "neutral" | "negative";
+/** Sentiments in display order. */
 export const SENTIMENTS: readonly Sentiment[] = ["positive", "neutral", "negative"];
+/** The sentiment of each stance. */
 export const SENTIMENT_OF: Record<Stance, Sentiment> = { strong_yes: "positive", yes: "positive", neutral: "neutral", no: "negative", strong_no: "negative" };
+/** How each stance is shown. */
 export const STANCE_LABELS: Record<Stance, string> = { strong_yes: "Strong yes", yes: "Yes", neutral: "Unsure", no: "No", strong_no: "Strong no" };
+/** How each sentiment is shown. */
 export const SENTIMENT_LABELS: Record<Sentiment, string> = { positive: "Positive", neutral: "Unsure", negative: "Negative" };
 
+/** The results page's persona filters. */
 export type Filters = { segment?: string; sentiment?: Sentiment; objection?: string };
 type Persona = BusinessResult["personaReactions"][number];
 
@@ -34,6 +39,7 @@ export function parseFilters(r: BusinessResult, sp: Record<string, string | stri
   };
 }
 
+/** Persona reactions that pass the filters. */
 export function filterPersonas(r: BusinessResult, f: Filters): Persona[] {
   return r.personaReactions.filter((p) =>
     (!f.segment || p.segment === f.segment) &&
@@ -58,6 +64,7 @@ export function byImpact(r: BusinessResult) {
   return [...r.recommendations].sort((a, b) => IMPACT[b.expectedImpact] - IMPACT[a.expectedImpact] || a.rank - b.rank);
 }
 
+/** How stances were spread in one discussion round. */
 export type ShiftRound = { round: number; label: string; counts: Record<Stance, number>; total: number };
 const zero = (): Record<Stance, number> => ({ strong_yes: 0, yes: 0, neutral: 0, no: 0, strong_no: 0 });
 const total = (c: Record<Stance, number>) => STANCE_VALUES.reduce((n, s) => n + c[s], 0);

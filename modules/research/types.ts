@@ -18,6 +18,7 @@ import { IdeaTestBlockSchema } from "./models/idea-test/result";
  * Scenario simulation never ran in production, so nothing was migrated. ad_test added 2026-12-05.
  */
 export const MODEL_TYPES = ["buyer_panel", "idea_test", "reaction", "market", "ad_test"] as const;
+/** A research model's type. */
 export type ModelType = (typeof MODEL_TYPES)[number];
 
 /** What each model is called and does, in the words a business sees. */
@@ -33,6 +34,7 @@ export const MODEL_LABELS: Record<ModelType, { name: string; summary: string }> 
 
 /** The working stages, in order. A model may skip stages it doesn't use, but never goes back. */
 export const STAGES = ["building_personas", "individual_evaluation", "group_discussion", "adversarial_review", "interviews", "synthesising"] as const;
+/** A running stage. */
 export type Stage = (typeof STAGES)[number];
 
 /**
@@ -41,6 +43,7 @@ export type Stage = (typeof STAGES)[number];
  * engine synthesises the ResearchResult. building_personas is now done by the app while preparing, before approval.
  */
 export const PROTOCOL = ["individual_evaluation", "group_discussion", "adversarial_review", "interviews", "synthesising"] as const;
+/** A stage of the run protocol. */
 export type ProtocolStage = (typeof PROTOCOL)[number];
 
 /**
@@ -51,20 +54,27 @@ export type ProtocolStage = (typeof PROTOCOL)[number];
  * person who stops a run should see "cancelled", not "failed".
  */
 export const STATUSES = ["draft", "preparing", "awaiting_approval", "queued", ...STAGES, "complete", "failed", "cancelled"] as const;
+/** An experiment's status. */
 export type Status = (typeof STATUSES)[number];
+/** Statuses an experiment never leaves. */
 export const FINAL: readonly Status[] = ["complete", "failed", "cancelled"];
+/** Statuses of a running experiment. */
 export const ACTIVE: readonly Status[] = ["queued", ...STAGES];
+/** Whether a status is final. */
 export const isFinal = (s: Status) => FINAL.includes(s);
+/** Whether a status means running. */
 export const isActive = (s: Status) => ACTIVE.includes(s);
 /** Position in the run, so a later report can never move an experiment backwards. */
 export const statusOrder = (s: Status) => STATUSES.indexOf(s);
 
+/** How each status is shown. */
 export const STATUS_LABELS: Record<Status, string> = {
   draft: "Not started", preparing: "Gathering evidence and building personas", awaiting_approval: "Waiting for focus group approval", queued: "Queued", building_personas: "Building personas", individual_evaluation: "Individual evaluation",
   group_discussion: "Group discussion", adversarial_review: "Adversarial review", interviews: "Interviews", synthesising: "Synthesising",
   complete: "Complete", failed: "Failed", cancelled: "Cancelled",
 };
 
+/** An experiment's status as screens show it. */
 export type ExperimentStatus = { status: Status; label: string; percent: number; error: string | null; updatedAt: Date };
 
 // ---------- What a business sends in ----------
@@ -76,8 +86,10 @@ const text = (min: number, max: number, what: string) =>
   z.string().transform(clean).pipe(z.string().min(min, `${what} needs at least ${min} characters`).max(max, `${what} can be up to ${max} characters`));
 const list = (max: number, len: number, what: string) => z.array(text(1, len, what)).max(max, `Up to ${max} ${what.toLowerCase()}`);
 
+/** Validates the brief (20 to 4000 characters, cleaned). */
 export const BriefSchema = text(20, 4000, "The brief");
 
+/** Validates the audience. */
 export const AudienceSchema = z.object({
   description: text(10, 1000, "The audience description"),
   industries: list(10, 80, "Industries").default([]),
@@ -86,6 +98,7 @@ export const AudienceSchema = z.object({
   jobTitles: list(15, 80, "Job titles").default([]),
 }).strict();
 
+/** Validates the panel models' inputs. */
 export const InputsSchema = z.object({
   /** What to compare: offers, prices, headlines or messages. Scores come back per option. */
   options: list(6, 300, "Options").default([]),
@@ -97,19 +110,26 @@ export const InputsSchema = z.object({
   rounds: z.number().int().min(1, "At least 1 round").max(5, "Up to 5 rounds").default(2),
 }).strict();
 
+/** A validated audience. */
 export type Audience = z.output<typeof AudienceSchema>;
+/** Validated panel inputs. */
 export type Inputs = z.output<typeof InputsSchema>;
 
 // ---------- Ad test inputs ----------
 
+/** What an ad test optimises for. */
 export const AD_GOALS = ["clicks", "sign_ups", "purchases"] as const;
+/** An ad test goal. */
 export type AdGoal = (typeof AD_GOALS)[number];
+/** Ad formats an ad test accepts. */
 export const AD_FORMATS = ["image", "video_script", "text"] as const;
+/** Most ads in one ad test. */
 export const MAX_ADS = 20;
 
 const optText = (max: number, what: string) => z.string().transform(clean).pipe(z.string().max(max, `${what} can be up to ${max} characters`))
   .transform((s) => s || undefined).optional();
 
+/** Validates one ad. */
 export const AdSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/i, "Ad ids are letters, numbers, - and _"),
   name: text(1, 80, "The ad name"),
@@ -124,8 +144,10 @@ export const AdSchema = z.object({
   .refine((a) => a.format !== "image" || !!a.imageAssetId, { message: "An image ad needs its image", path: ["imageAssetId"] })
   .refine((a) => a.format !== "video_script" || !!a.script, { message: "A video ad needs its script", path: ["script"] })
   .refine((a) => !!(a.headline || a.body || a.script || a.imageAssetId), { message: "Each ad needs a headline, body copy, a script or an image" });
+/** A validated ad. */
 export type Ad = z.output<typeof AdSchema>;
 
+/** Validates the Ad test form. */
 export const AdTestInputsSchema = z.object({
   goal: z.enum(AD_GOALS, { message: "Pick clicks, sign-ups or purchases" }),
   ads: z.array(AdSchema).min(2, "Add at least 2 ads").max(MAX_ADS, `Up to ${MAX_ADS} ads per experiment`)
@@ -140,12 +162,16 @@ export const AdTestInputsSchema = z.object({
   /** Specific questions the interviews should ask. */
   questions: list(8, 300, "Questions").default([]),
 }).strict();
+/** Validated Ad test inputs. */
 export type AdTestInputs = z.output<typeof AdTestInputsSchema>;
 
 // ---------- Reaction inputs ----------
 
+/** Kinds of announcement the Reaction model tests. */
 export const ANNOUNCEMENT_TYPES = ["launch", "price_rise", "pr_campaign", "crisis_statement", "policy", "other"] as const;
+/** Stakeholder groups the Reaction model simulates. */
 export const STAKEHOLDER_KINDS = ["customers", "employees", "competitors", "media", "communities", "investors", "partners", "other"] as const;
+/** Channels an announcement can go out on. */
 export const CHANNELS = ["press", "social", "email", "website", "in_store", "internal"] as const;
 const WEIGHTS = ["low", "medium", "high"] as const;
 /** Seed documents are the business's own text: capped per document and in total, and never logged, audited or sent in events. */
@@ -153,6 +179,7 @@ export const SEED_TOTAL_MAX = 60_000;
 
 const uniqueBy = <T>(key: (x: T) => string) => (xs: T[]) => new Set(xs.map(key)).size === xs.length;
 
+/** Validates the Reaction form. */
 export const ReactionInputsSchema = z.object({
   announcementType: z.enum(ANNOUNCEMENT_TYPES, { message: "Pick what kind of announcement this is" }),
   channels: z.array(z.enum(CHANNELS)).min(1).max(4, "Up to 4 channels").refine(uniqueBy((c: string) => c), "Each channel once").default(["social"]),
@@ -175,10 +202,13 @@ export const ReactionInputsSchema = z.object({
 
 // ---------- Market inputs ----------
 
+/** Market granularity for the Market model. */
 export const MARKET_KINDS = ["country", "state", "city"] as const;
+/** How often a price is paid. */
 export const PRICE_PERIODS = ["one_time", "monthly", "yearly"] as const;
 const Currency = z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like USD");
 
+/** Validates the Market form. */
 export const MarketInputsSchema = z.object({
   product: z.object({
     name: text(1, 80, "The product name"),
@@ -196,14 +226,19 @@ export const MarketInputsSchema = z.object({
   personaCount: z.number().int().min(20, "At least 20 people per market").max(100, "Up to 100 people per market").default(40),
 }).strict();
 
+/** Validated Reaction inputs. */
 export type ReactionInputs = z.output<typeof ReactionInputsSchema>;
+/** Validated Market inputs. */
 export type MarketInputs = z.output<typeof MarketInputsSchema>;
 /** Inputs as stored: the panel shape, or a model's own shape for models that have one (Idea test, Reaction, Market, Ad test). */
 export type ExperimentInputs = Inputs | IdeaTestInputs | ReactionInputs | MarketInputs | AdTestInputs;
 export type { IdeaTestInputs };
 export { isIdeaTestInputs };
+/** Whether stored inputs are the Reaction model's shape. */
 export const isReactionInputs = (i: unknown): i is ReactionInputs => !!i && typeof i === "object" && "stakeholders" in i && "announcementType" in i;
+/** Whether stored inputs are the Ad test's shape. */
 export const isAdTestInputs = (i: unknown): i is AdTestInputs => !!i && typeof i === "object" && "ads" in i && "goal" in i;
+/** Whether stored inputs are the Market model's shape. */
 export const isMarketInputs = (i: unknown): i is MarketInputs => !!i && typeof i === "object" && "markets" in i && "product" in i;
 /** Market focus groups: one per market, named by the market (with its country code when two markets share a name). */
 export function marketGroupNames(i: MarketInputs): string[] {
@@ -255,6 +290,7 @@ const AdTestExperiment = z.object({ modelType: z.literal("ad_test"), inputs: AdT
 const ReactionExperiment = z.object({ modelType: z.literal("reaction"), inputs: ReactionInputsSchema, ...experimentCommon }).strict();
 const MarketExperiment = z.object({ modelType: z.literal("market"), inputs: MarketInputsSchema, ...experimentCommon }).strict();
 
+/** Validates a new experiment for any model. */
 export const CreateExperimentSchema = z.discriminatedUnion("modelType", [PanelExperiment, IdeaTestExperiment, ReactionExperiment, MarketExperiment, AdTestExperiment],
   { error: (i) => (i.code === "invalid_union" ? "Pick a research model" : undefined) });
 
@@ -275,12 +311,15 @@ const WebLink = z.string().max(2000).refine((u) => { try { const x = new URL(u);
 const Cites = z.array(z.string().regex(/^E[0-9]{1,3}$/)).max(10).default([]);
 /** Set by the app after checking citations: an item with no valid citation is labelled simulated opinion. */
 const Basis = z.enum(["evidence", "simulated_opinion"]).optional();
+/** How a finding's basis is shown. */
 export const BASIS_LABELS = { evidence: "Backed by evidence", simulated_opinion: "Simulated opinion" } as const;
 
 /** Ranked lists come back best first, numbered 1, 2, 3... with no gaps. */
 const ranked = <T extends { rank: number }>(items: T[]) => items.every((x, i) => x.rank === i + 1);
 
+/** Stances a persona can take. */
 export const STANCE_VALUES = ["strong_yes", "yes", "neutral", "no", "strong_no"] as const;
+/** A persona's stance. */
 export type Stance = (typeof STANCE_VALUES)[number];
 const StanceEnum = z.enum(STANCE_VALUES);
 
@@ -305,6 +344,7 @@ const Persona = z.object({
 
 /** The levers desired-outcome mode can pull. */
 export const LEVERS = ["message", "offer", "price", "feature", "audience", "timing"] as const;
+/** Something that can be changed between rounds. */
 export type Lever = (typeof LEVERS)[number];
 const StanceCounts = z.object(Object.fromEntries(STANCE_VALUES.map((s) => [s, z.number().int().min(0)])) as Record<Stance, z.ZodNumber>);
 
@@ -322,7 +362,9 @@ const Theme = z.object({
 // ---------- The Ad test block (only on ad_test results) ----------
 
 const Score = z.number().min(0).max(100);
+/** What an ad is scored on. */
 export const AD_DIMENSIONS = ["attention", "emotion", "trust", "intent", "memorability", "differentiation"] as const;
+/** An ad scoring dimension. */
 export type AdDimension = (typeof AD_DIMENSIONS)[number];
 
 const Rewrite = z.object({
@@ -334,8 +376,10 @@ const Rewrite = z.object({
   script: Short(4000).optional(),
   whatChanged: z.array(Short(200)).min(1).max(5),
 });
+/** A suggested rewrite of an ad. */
 export type AdRewrite = z.output<typeof Rewrite>;
 
+/** The Ad test's own section of a result. */
 export const AdTestBlockSchema = z.object({
   goal: z.enum(AD_GOALS),
   ads: z.array(z.object({
@@ -371,11 +415,13 @@ export const AdTestBlockSchema = z.object({
     if (s.rewriteOf && !rewritten.has(s.rewriteOf)) ctx.addIssue({ code: "custom", message: "Shortlist names a missing rewrite", path: ["shortlist", i] });
   });
 });
+/** A validated Ad test section. */
 export type AdTestBlock = z.output<typeof AdTestBlockSchema>;
 
 const Sentiment = z.number().min(-100).max(100);
 const Pct = z.number().min(0).max(100);
 
+/** The Reaction model's own section of a result. */
 export const ReactionBlockSchema = z.object({
   announcementType: z.enum(ANNOUNCEMENT_TYPES),
   riskLevel: z.enum(["low", "medium", "high", "critical"]),
@@ -414,13 +460,16 @@ export const ReactionBlockSchema = z.object({
     .max(6).refine(ranked, "Messages must be ranked 1, 2, 3..."),
 }).strict();
 
+/** What a Market score is based on. */
 export const BASES = ["figure", "simulation", "ai_judgement"] as const;
 /** An evidence id (E1, E2...) as the app numbers the gathered evidence. */
 const Ref = z.string().regex(/^E[0-9]{1,3}$/);
 const MarketBasis = z.enum(BASES);
+/** Dimensions a market is scored on. */
 export const DIMENSIONS = ["purchasing", "affordability", "culturalFit", "techReadiness", "distribution", "regulation", "growth"] as const;
 const Dim = z.object({ score: Pct, basis: MarketBasis }).strict();
 
+/** The Market model's own section of a result. */
 export const MarketBlockSchema = z.object({
   horizonMonths: z.union([z.literal(12), z.literal(24), z.literal(36)]),
   price: z.object({ amount: z.number().positive(), currency: z.string().regex(/^[A-Z]{3}$/), period: z.enum(PRICE_PERIODS), yearlyUsd: z.number().min(0).nullable() }).strict(),
@@ -449,6 +498,7 @@ export const MarketBlockSchema = z.object({
   crossMarketNotes: z.array(Short(400)).max(3),
 }).strict();
 
+/** The research result contract every engine's answer must pass before it is stored. */
 export const ResearchResultSchema = z.object({
   /** One sentence. */
   verdict: Short(300).refine((v) => (v.match(/[.!?](\s|$)/g) ?? []).length <= 1, "The verdict must be one sentence"),
@@ -558,7 +608,9 @@ export const ResearchResultSchema = z.object({
   if ((m === "ad_test") !== !!r.adTest) issue(["adTest"], r.adTest ? "Only an Ad test result has an ad block" : "An Ad test result needs its ad block");
 });
 
+/** A validated research result. */
 export type ResearchResult = z.output<typeof ResearchResultSchema>;
+/** A research result before validation. */
 export type ResearchResultInput = z.input<typeof ResearchResultSchema>;
 
 /** Checks an engine's answer. Engines are outside our trust boundary, so every result is checked before it is stored. */
@@ -573,6 +625,7 @@ export function validateResult(raw: unknown): { ok: true; result: ResearchResult
  * (rule 4: provider names only in the super admin console; a business pays in credits, not our cost price).
  */
 export type BusinessResult = Omit<ResearchResult, "runMetadata"> & { runMetadata: Omit<ResearchResult["runMetadata"], "engine" | "engineCommit" | "llmModel" | "cost"> };
+/** The parts of a result a business sees (engine details removed). */
 export function businessView(r: ResearchResult): BusinessResult {
   const m = r.runMetadata;
   return { ...r, runMetadata: { modelType: m.modelType, personaCount: m.personaCount, rounds: m.rounds, tokens: m.tokens, durationMs: m.durationMs } };
@@ -591,6 +644,7 @@ export const PersonaEvidenceSchema = z.object({
   kind: z.enum(["web", "document", "dataset", "business_data", "customer_words", "added_by_person"]),
   note: Short(300).optional(),
 });
+/** The evidence a persona rests on. */
 export type PersonaEvidence = z.output<typeof PersonaEvidenceSchema>;
 
 /** The fields of a persona a person can edit or add. Same limits for people and for the builder. */
@@ -604,7 +658,9 @@ export const PersonaFieldsSchema = z.object({
   habits: Words(8, 200),
   objections: Words(8, 200),
 }).strict();
+/** Persona fields a person can edit. */
 export type PersonaFields = z.output<typeof PersonaFieldsSchema>;
+/** A stored persona. */
 export type Persona = PersonaFields & {
   id: string; evidence: PersonaEvidence[]; origin: "built" | "edited" | "added"; status: "active" | "archived"; groundingVersion: number;
   createdAt: Date; updatedAt: Date;
@@ -618,6 +674,7 @@ export const PersonaRecordSchema = PersonaFieldsSchema.extend({
   key: z.string().regex(/^P[0-9]{2,3}$/),
   evidenceRefs: z.array(z.string().regex(/^E[0-9]{1,3}$/)).max(20),
 });
+/** A persona as sent to an engine. */
 export type PersonaRecord = z.output<typeof PersonaRecordSchema>;
 
 /** One evidence item as the engine sees it: no links, only what the item says and when. */
@@ -663,5 +720,7 @@ export const TranscriptSchema = z.object({
     })).max(2000),
   })).min(1).max(10),
 });
+/** A validated run transcript. */
 export type Transcript = z.output<typeof TranscriptSchema>;
+/** A transcript before validation. */
 export type TranscriptInput = z.input<typeof TranscriptSchema>;

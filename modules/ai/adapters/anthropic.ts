@@ -1,3 +1,8 @@
+/**
+ * The AI assistant's live writer adapter (Anthropic Messages API). Only the ai module's model port uses it; the key
+ * stays on the server and the provider is never named to businesses.
+ */
+
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { AssistantModel } from "../model";

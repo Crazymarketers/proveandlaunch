@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ChooseOwnPassword } from "../ChooseOwnPassword";
 import { submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 /** Design: flow-sa-01-staffsignin. Setup and recovery-code steps are added in the same style. */
 export function StaffSignIn({ domain }: { domain: string }) {
@@ -42,7 +43,7 @@ export function StaffSignIn({ domain }: { domain: string }) {
             <div className="field"><label htmlFor="em">Work email</label><input id="em" className="input" type="email" name="email" autoComplete="username" spellCheck={false} aria-invalid={!!e1} aria-describedby={e1 ? "x1" : undefined} value={em}
               onChange={(e) => { setEm(e.target.value); setBlurErr(""); if (s.e1) setS({ ...s, e1: undefined }); }}
               onBlur={() => { if (em && !re.test(em.trim())) setBlurErr(`Enter an email like name@${domain}.`); }} />{e1 && <p className="ferr" id="x1" role="alert">{e1}</p>}</div>
-            <div className="field"><label htmlFor="pw">Password</label><input id="pw" className="input" type="password" name="password" autoComplete="current-password" aria-invalid={!!e2} aria-describedby={e2 ? "x2" : undefined} value={pw}
+            <div className="field"><label htmlFor="pw">Password</label><PasswordInput id="pw" className="input" name="password" autoComplete="current-password" aria-invalid={!!e2} aria-describedby={e2 ? "x2" : undefined} value={pw}
               onChange={(e) => { setPw(e.target.value); if (s.e2) setS({ ...s, e2: undefined }); }} />{e2 && <p className="ferr" id="x2" role="alert">{e2}</p>}</div>
             <button className="btn lime wide" type="submit" disabled={busy}>Sign in</button>
           </form>

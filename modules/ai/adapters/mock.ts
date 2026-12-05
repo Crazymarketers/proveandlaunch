@@ -70,6 +70,7 @@ function summary(r: ModelRequest): RawAnswer<"summary"> {
   return { points: parts.filter((_, i) => i !== nextIdx).slice(0, 6).map((p) => ({ text: short(p, 200), sources: [notes.id] })), outcome, nextStep: nextStep.charAt(0).toUpperCase() + nextStep.slice(1) };
 }
 
+/** The demo writer. */
 export const mockModel: AssistantModel = {
   engine: "demo",
   async generate(r) {

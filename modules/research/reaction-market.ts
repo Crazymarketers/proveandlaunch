@@ -53,6 +53,7 @@ export async function gatherPublicFigures(inputs: MarketInputs): Promise<Evidenc
   }));
 }
 
+/** Evidence source for public country figures, used by the Market model. */
 export const PUBLIC_FIGURES_SOURCE: EvidenceSource = {
   key: "public_figures",
   gather: async (c) => (c.modelType === "market" ? gatherPublicFigures(c.inputs as MarketInputs) : []),

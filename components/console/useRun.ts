@@ -1,4 +1,8 @@
 "use client";
+/**
+ * `useRun()`: runs a server action from a client component and shows its result as a toast, with a pending flag.
+ */
+
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useToast } from "@/components/ui/Toast";

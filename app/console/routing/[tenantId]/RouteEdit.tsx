@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Console route editor (client): choose a provider per capability for one business, with the estimated cost and
+ * margin.
+ */
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -6,6 +11,7 @@ import { useRun } from "@/components/console/useRun";
 import type { Capability, RouteChoices } from "@/modules/integrations/routing";
 import { changeRouting } from "../../actions";
 
+/** What the route editor page passes in. */
 export type RouteEditProps = {
   id: string; name: string; current: RouteChoices; options: { id: string; name: string }[];
   slots: { key: Capability; label: string; seenAs: string; options: { name: string; note: string }[] }[];
@@ -13,6 +19,7 @@ export type RouteEditProps = {
   prices: { cost: Record<string, number>; match: Record<string, number>; leadPrice: number };
 };
 
+/** Renders the route editor. */
 export function RouteEdit({ id, name, current, options, slots, prices }: RouteEditProps) {
   const matchRate = (r: RouteChoices) => prices.match[r.con] ?? 0.8;
   const costPerLead = (r: RouteChoices) => (prices.cost[r.sig] + prices.cost[r.con] + prices.cost[r.ver] + prices.cost[r.ai]) / matchRate(r);

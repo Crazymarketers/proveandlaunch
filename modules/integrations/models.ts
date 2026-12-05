@@ -8,7 +8,9 @@ import { INDUSTRIES, SIGNALS, SIZE_BANDS, type CompanyHit, type ContactHit } fro
  */
 
 export type Provenance = { source: string; retrievedAt: string; lastVerifiedAt: string | null };
+/** A company with where and when it came from. */
 export type Company = CompanyHit & Provenance;
+/** A contact with where and when it came from. */
 export type Contact = ContactHit & { email: string | null; phone: string | null } & Provenance;
 
 const text = (max: number) => z.string().transform((s) => s.replace(/<[^>]*>/g, "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, max));
@@ -41,6 +43,7 @@ const stamp = (source: string, p?: Partial<Provenance>): Provenance => {
 export function normaliseCompany(raw: unknown, source: string, p?: Partial<Provenance>): Company {
   return { ...(CompanySchema.parse(raw) as CompanyHit), ...stamp(source, p) };
 }
+/** Validates and cleans a provider's contact and stamps its provenance. */
 export function normaliseContact(raw: unknown, source: string, p?: Partial<Provenance>): Contact {
   return { ...ContactSchema.parse(raw), ...stamp(source, p) };
 }

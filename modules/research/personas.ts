@@ -13,12 +13,16 @@ import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence,
  */
 
 export type StoredEvidence = { ref: string; source: string; kind: "web" | "document" | "dataset" | "business_data"; title: string; url: string | null; publishedAt: string | null; snippet: string };
+/** A real phrase from results, its category and share. */
 export type GroundingPhrase = { text: string; category: string; share: number };
+/** What a persona writer gets for one persona. */
 export type WriterInput = {
   tenantId: string; brief: string; audience: Audience; inputs: ExperimentInputs; segment: string; index: number;
   facts: AudienceFacts | null; evidence: StoredEvidence[]; grounding: GroundingPhrase[];
 };
+/** A drafted persona with the evidence it rests on. */
 export type DraftPersona = PersonaFields & { evidence: PersonaEvidence[] };
+/** Writes personas from evidence: the demo writer or a live model. */
 export interface PersonaWriter { readonly engine: "demo" | "live"; write(i: WriterInput): Promise<DraftPersona> }
 
 /** Learning categories (price, timing, fit, trust, competitor, authority, need, other): all but "other" are objections. */
@@ -39,6 +43,7 @@ const at = <T>(xs: readonly T[], i: number, fallback: T) => (xs.length ? xs[i % 
 const cap = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 const ev = (e: StoredEvidence, note?: string): PersonaEvidence => ({ title: cap(e.title, 300), url: e.url, publishedAt: e.publishedAt, kind: e.kind, ...(note ? { note: cap(note, 300) } : {}) });
 
+/** The demo persona writer: builds personas from the evidence and audience with no model. */
 export const demoWriter: PersonaWriter = {
   engine: "demo",
   async write(i) {
@@ -104,6 +109,7 @@ export const demoWriter: PersonaWriter = {
 };
 
 let writer: PersonaWriter = demoWriter;
+/** The persona writer in use. */
 export const personaWriter = () => writer;
 /** Tests only (null puts the demo writer back). */
 export function setPersonaWriterForTests(w: PersonaWriter | null) { writer = w ?? demoWriter; }

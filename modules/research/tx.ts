@@ -9,10 +9,14 @@ import type { Queryable } from "@/shared/db/client";
 /** Shared by the research module's files: one checked business transaction, and refusals the person can act on. */
 
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** A checked business transaction: the query handle, business, user and role. */
 export type Ctx = { q: Queryable; tenantId: string; userId: string; role: Actor["role"]; actor: Actor };
 
+/** A refusal the screen shows to the person (with the field it belongs to). */
 export class Refusal extends Error { constructor(msg: string, public field?: string) { super(msg); } }
+/** Throws a Refusal. */
 export const refuse = (msg: string, field?: string): never => { throw new Refusal(msg, field); };
+/** A successful result with a message. */
 export const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, data });
 
 /**

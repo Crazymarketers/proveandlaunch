@@ -1,4 +1,8 @@
 "use client";
+/**
+ * The business owner workspace shell: sidebar navigation, business name and the signed-in person.
+ */
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";

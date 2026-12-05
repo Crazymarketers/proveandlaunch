@@ -16,6 +16,7 @@ import { ProviderError, type FailureKind } from "./errors";
  */
 
 export type ConnectionStatus = "active" | "needs_reconnect" | "disconnected";
+/** A business's connected account for a provider: label, status, expiry and scopes. Never the tokens. */
 export type ConnectionSummary = { id: string; providerKey: string; accountLabel: string; status: ConnectionStatus; expiresAt: Date | null; scopes: string[] };
 
 /** Refresh when the token has less than this left. */
@@ -34,6 +35,7 @@ function tenantAdapter(providerKey: string) {
   return def;
 }
 
+/** A connected account to store (tokens are encrypted before storage). */
 export type ConnectionInput = { providerKey: string; accountLabel: string; accessToken: string; refreshToken?: string; expiresAt?: Date; scopes: string[] };
 
 /** Stores (or replaces) the business's account for a provider. Owners only; audited in the same transaction. */

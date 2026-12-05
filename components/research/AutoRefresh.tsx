@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Auto-refresh (client) for pages that show something still running.
+ */
+
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 

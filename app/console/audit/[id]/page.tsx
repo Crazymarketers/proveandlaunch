@@ -1,3 +1,7 @@
+/**
+ * Page `/console/audit/[id]`. Permission checked on the server: `audit.read_all`.
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";

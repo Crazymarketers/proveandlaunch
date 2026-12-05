@@ -1,3 +1,7 @@
+/**
+ * The standard label shown wherever learning is shown.
+ */
+
 import { LEARNING_LABEL } from "@/modules/learning/labels";
 
 /** The line shown wherever learning is shown: what the platform changes from real results, and what it doesn't. */

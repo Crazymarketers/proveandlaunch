@@ -1,10 +1,18 @@
 "use client";
+/**
+ * "Create a login" dialog (client), used by the console and the owner team page: name, email or username, role and an
+ * optional temporary password. The server checks every value and shows the password once.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Run = (p: Promise<Result>, opts?: { onOk?: (r: Extract<Result, { ok: true }>) => void }) => Promise<string | void>;
+/** A role a new login can get. */
 export type LoginRole = "owner" | "sales" | "marketing_lead" | "marketing_member";
+/** What the dialog sends. */
 export type CreateLoginInput = { name: string; login: string; role?: LoginRole; password?: string; reason: string };
 
 const okMail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
@@ -76,7 +84,7 @@ export function CreateLoginDialog({ title, eyebrow, staffDomain, run, submit, on
               <button type="button" className={!own ? "on" : ""} aria-pressed={!own} onClick={() => { setOwn(false); setErr({ ...err, pw: undefined }); }}>Make one for me</button>
               <button type="button" className={own ? "on" : ""} aria-pressed={own} onClick={() => { setOwn(true); setTimeout(() => document.getElementById("cl-p")?.focus(), 30); }}>I’ll type one</button></div>
             {own && <><label className="sr-only" htmlFor="cl-p">Temporary password</label>
-              <input {...field("cl-p", "pw")} className="input" type="password" autoComplete="new-password" maxLength={256} value={pw} onChange={(e) => { setPw(e.target.value); setErr({ ...err, pw: undefined }); }} />{msg("cl-p", "pw")}</>}
+              <PasswordInput {...field("cl-p", "pw")} className="input" autoComplete="new-password" maxLength={256} value={pw} onChange={(e) => { setPw(e.target.value); setErr({ ...err, pw: undefined }); }} />{msg("cl-p", "pw")}</>}
             <span className="small muted">{staff ? "They set up two-step sign-in, then choose their own password." : "They choose their own password the first time they sign in. Two-step sign-in rules still apply."}</span></div>
           <div className="field"><label htmlFor="cl-w">Reason for the audit log</label>
             <input {...field("cl-w", "why")} className="input" autoComplete="off" maxLength={500} value={why} onChange={(e) => { setWhy(e.target.value); setErr({ ...err, why: undefined }); }} />{msg("cl-w", "why")}</div>

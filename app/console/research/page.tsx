@@ -1,3 +1,7 @@
+/**
+ * Page `/console/research`. Permission checked on the server: `platform.research`.
+ */
+
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { engines, planLimits, usageByBusiness } from "@/modules/research/console";

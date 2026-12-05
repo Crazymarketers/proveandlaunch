@@ -1,3 +1,7 @@
+/**
+ * Layout for `/marketing`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ */
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/MarketingShell";

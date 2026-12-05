@@ -19,6 +19,7 @@ import { listUserConnections } from "./user-connections";
  */
 
 export type CalendarChoice = { key: string; label: string };
+/** The signed-in person's calendar state: demo, connected, needs reconnect or not connected. */
 export type MyCalendar =
   | { state: "demo" }
   | { state: "connected"; account: string; label: string; key: string }
@@ -55,6 +56,7 @@ async function using(q: Queryable): Promise<Using | MyCalendar> {
 }
 const isUsing = (u: Using | MyCalendar): u is Using => "key" in u;
 
+/** Thrown when booking needs a connected calendar that isn't there. */
 export class CalendarNotConnected extends Error {
   constructor(public status: MyCalendar) { super(status.state === "needs_reconnect" ? "Your calendar sign-in expired. Connect it again." : "Connect your calendar first."); this.name = "CalendarNotConnected"; }
 }
@@ -64,6 +66,7 @@ async function need(q: Queryable): Promise<Using> {
   return u;
 }
 
+/** The signed-in person's calendar state. */
 export async function status(q: Queryable): Promise<MyCalendar> {
   const u = await using(q);
   if (!isUsing(u)) return u;
@@ -112,10 +115,12 @@ export async function unbook(q: Queryable, meetingId: string): Promise<void> {
   try { await cancel(q, meetingId); } catch { /* the event stays; the rep sees it in their calendar */ }
 }
 
+/** Moves a booked meeting's calendar event. */
 export async function move(q: Queryable, meetingId: string, p: { start: string; end: string; timeZone?: string }): Promise<void> {
   const ref = await eventRef(q, meetingId);
   await invoke(q, "calendar", "updateEvent", [ref.external_id, p], { only: ref.provider_key, payload: { meetingId } });
 }
+/** Cancels a booked meeting's calendar event. */
 export async function cancel(q: Queryable, meetingId: string): Promise<void> {
   const ref = await eventRef(q, meetingId);
   await invoke(q, "calendar", "cancelEvent", [ref.external_id], { only: ref.provider_key, payload: { meetingId } });
@@ -180,6 +185,7 @@ export async function stopWatch(q: Queryable, providerKey: string): Promise<void
   if (row?.channel_id) await invoke(q, "calendar", "stopWatch", [{ channelId: row.channel_id, resourceId: row.resource_id }], { only: providerKey }).catch(() => {});
 }
 
+/** How the calendar webhook handler answers, and whose calendar to sync. */
 export type Notified = { status: 200 | 202 | 401 | 404 | 413; body?: string; contentType?: string; sync?: { tenantId: string; userId: string } };
 
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };

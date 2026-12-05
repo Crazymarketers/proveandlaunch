@@ -23,6 +23,7 @@ import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./opt
 
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
 export type Meta = { ip: string; userAgent: string };
+/** What every owner command returns: a message (and data), or an error with the field it belongs to. */
 export type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 const ok = (message: string, data?: Record<string, unknown>): Result => ({ ok: true, message, data });
 
@@ -70,9 +71,14 @@ async function mailed(send: () => Promise<void>): Promise<boolean> {
 
 /** Roles an owner can invite or assign. Owners are made only by ProveAndLaunch. */
 export const TEAM_ROLES = ["sales", "marketing_lead", "marketing_member"] as const;
+/** A role an owner may give a team member. */
 export type TeamRole = (typeof TEAM_ROLES)[number];
 const isTeamRole = (r: unknown): r is TeamRole => (TEAM_ROLES as readonly unknown[]).includes(r);
 
+/**
+ * Invites someone to the business by email with a role (team.manage). Checks seats and the allowed email domain; the
+ * email goes out after commit.
+ */
 export function inviteMember(actor: Actor, meta: Meta, input: { name: string; email: string; role: TeamRole }) {
   let mailOut: (() => Promise<void>) | null = null;
   return run(actor, "team.manage", async (q, tenantId) => {
@@ -136,6 +142,7 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
   });
 }
 
+/** Sends an open invitation again with a fresh link and expiry (team.manage). */
 export function resendInvite(actor: Actor, meta: Meta, input: { id: string }) {
   let mailOut: (() => Promise<void>) | null = null;
   return run(actor, "team.manage", async (q, tenantId) => {
@@ -156,6 +163,7 @@ export function resendInvite(actor: Actor, meta: Meta, input: { id: string }) {
   });
 }
 
+/** Withdraws an open invitation (team.manage). */
 export function withdrawInvite(actor: Actor, meta: Meta, input: { id: string }) {
   return run(actor, "team.manage", async (q, tenantId) => {
     const inv = await Dir.getInvitation(q, Id.parse(input.id));
@@ -223,6 +231,7 @@ export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: 
   });
 }
 
+/** Gives a removed member their access back, if a seat is free (team.manage). */
 export function restoreMember(actor: Actor, meta: Meta, input: { id: string }) {
   return run(actor, "team.manage", async (q, tenantId) => {
     await assertWritable(q, tenantId, "owner");
@@ -269,10 +278,12 @@ export function resetAccess(actor: Actor, meta: Meta, input: { id: string }) {
 
 // ---------- Settings ----------
 
+/** Business settings an owner can change from the settings screen. */
 export type SettingsPatch = Partial<{ name: string; website: string; industry: string; logo: string; accent: string; allowedDomain: string; signOutAfter: string; keepRecordings: string }>;
 const LABEL: Record<keyof SettingsPatch, string> = { name: "Name", website: "Website", industry: "Industry", logo: "Logo", accent: "Colour",
   signOutAfter: "Sign-out time", keepRecordings: "Recordings", allowedDomain: "Email domain" };
 
+/** Saves the changed business settings and audits each field's before and after (business.settings). */
 export function saveSettings(actor: Actor, meta: Meta, patch: SettingsPatch) {
   return run(actor, "business.settings", async (q, tenantId) => {
     await assertWritable(q, tenantId, "owner");
@@ -312,6 +323,7 @@ export function saveSettings(actor: Actor, meta: Meta, patch: SettingsPatch) {
   });
 }
 
+/** Turns two-step sign-in on or off for everyone in the business (business.settings). */
 export function setRequireMfa(actor: Actor, meta: Meta, input: { on: boolean; typed?: string }) {
   return run(actor, "business.settings", async (q, tenantId) => {
     const on = z.boolean().parse(input.on);
@@ -337,6 +349,7 @@ export function exportData(actor: Actor, meta: Meta, input: { typed: string }) {
   });
 }
 
+/** Asks the platform to close the business; the owner must type its name (business.settings). */
 export function requestClosing(actor: Actor, meta: Meta, input: { typed: string }) {
   return run(actor, "business.settings", async (q, tenantId) => {
     const name = await typedName(q, tenantId, input.typed);
@@ -351,6 +364,7 @@ export function requestClosing(actor: Actor, meta: Meta, input: { typed: string 
 
 // ---------- Billing ----------
 
+/** Moves the business to another published plan (billing.manage). */
 export function changePlan(actor: Actor, meta: Meta, input: { planKey: string }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
     const pb = await priceBook(q);
@@ -373,6 +387,9 @@ export function changePlan(actor: Actor, meta: Meta, input: { planKey: string })
   });
 }
 
+/**
+ * Opens a Stripe Checkout session to add a card or buy credits (billing.manage). Refused when Stripe isn't connected.
+ */
 export function startCheckout(actor: Actor, meta: Meta, input: { kind: "card" } | { kind: "credits"; credits: number }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
     if (!Pay.stripeConnected()) throw new Pay.NotConnected();

@@ -1,9 +1,14 @@
 "use client";
+/**
+ * Console incident view (client): the incident's timeline, affected services and the post-update / resolve actions.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { advanceIncident, postIncidentUpdate, setIncidentNotify } from "../../actions";
 
+/** What the incident page passes in. */
 export type IncidentProps = {
   id: string; title: string; summary: string; started: string; status: string; notify: boolean;
   kpis: (readonly [string, string, string])[];
@@ -13,6 +18,7 @@ export type IncidentProps = {
 
 const STAGES = ["Investigating", "Monitoring", "Resolved"];
 
+/** Renders one incident. */
 export function IncidentView({ id, title, summary, started, status, notify, kpis, updates, affected }: IncidentProps) {
   const { run, fire } = useRun();
   const [body, setBody] = useState("");

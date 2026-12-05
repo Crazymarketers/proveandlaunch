@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Keeps the active setup tab in view (client).
+ */
+
 import { useEffect } from "react";
 
 /** Keeps the current screen's tab in view when the tab row scrolls sideways. */

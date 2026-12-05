@@ -37,6 +37,9 @@ function clean(f: FieldDef, v: unknown): { ok: true; v: unknown } | { ok: false;
   }
 }
 
+/**
+ * Saves one sales setup section (business.settings; continuity needs team.manage). Values are checked on the server.
+ */
 export async function saveSection(input: { section: string; data: Record<string, unknown> }) {
   const def = sectionOf(String(input?.section));
   if (!def || !def.fields.length) return { ok: false as const, error: "Unknown section." };
@@ -53,10 +56,15 @@ export async function saveSection(input: { section: string; data: Record<string,
   return owner("business.settings", (a, m) => S.saveSetup(a, m, { section: def.key as S.Section, data }));
 }
 
+/** Adds an email or domain to the do-not-contact list (business.settings). */
 export async function addSuppression(i: { value: string; reason: string; optedOut: boolean }) { return owner("business.settings", (a, m) => S.addSuppression(a, m, i)); }
+/** Removes an entry from the do-not-contact list (business.settings). */
 export async function removeSuppression(i: { id: string }) { return owner("business.settings", (a, m) => S.removeSuppression(a, m, i)); }
+/** Moves one rep's open leads to another (team.manage). */
 export async function transferBook(i: { from: string; to: string; reason: string; lastDay?: string }) { return owner("team.manage", (a, m) => S.transferBook(a, m, i)); }
+/** Undoes a lead transfer within 30 days (team.manage). */
 export async function undoTransfer(i: { id: string }) { return owner("team.manage", (a, m) => S.undoTransfer(a, m, i)); }
 
 // Deletion requests a business passes on. The privacy module checks business.settings again and audits.
+/** Asks the platform to delete a person's data everywhere (business.settings). */
 export async function requestDeletion(i: { email: string; phone: string; note: string }) { return owner("business.settings", (a, m) => P.requestDeletion(a, m, i)); }

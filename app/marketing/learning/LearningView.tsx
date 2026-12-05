@@ -1,3 +1,7 @@
+/**
+ * Learning page view: the loop map, prediction vs reality, track record, signal sources and what changed.
+ */
+
 import Link from "next/link";
 import type { LearningPage } from "@/modules/learning/view";
 import { num, shortDate, when } from "@/shared/format";

@@ -1,9 +1,16 @@
+/**
+ * The data contract: company search, people at a company, contact reveals and buying signals. Every data adapter
+ * implements it; the app never calls a provider any other way.
+ */
+
 import type { CompanyFilters, CompanyHit, ContactHit, SignalKind } from "../contract";
 import type { CallOpts, Metered } from "./common";
 
 export type { CompanyFilters, CompanyHit, ContactHit, SignalKind } from "../contract";
 
+/** A buying signal on a company. */
 export type Signal = { kind: SignalKind; text: string; when: string };
+/** A revealed contact from a live provider, with when it was verified. */
 export type LiveEnriched = {
   ref: string; email: string | null; phone: string | null; verified: boolean; name: string | null;
   /** Lookup hints for the next provider when this one has no email or phone. Never shown to anyone. */
@@ -28,6 +35,7 @@ export type ResearchAsk = { kind: "news"; domain: string } | { kind: "social"; l
   | { kind: "web"; query: string } | { kind: "papers"; query: string };
 /** One plain row of research: an article or post (title, link, date) or a point of a trends series (date, value). */
 export type ResearchItem = { kind: ResearchAsk["kind"]; title: string; url: string | null; at: string | null; value: number | null; snippet?: string };
+/** A provider's credit balance and rate-limit use. */
 export type Sync = { balance: number | null; balanceLabel: string; rateLimitPct: number | null };
 
 /** Company and contact data: search, people at a company, reveals, and buying signals. */

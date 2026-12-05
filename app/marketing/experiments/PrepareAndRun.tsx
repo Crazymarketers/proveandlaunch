@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Experiment preparation steps (client): build the focus group, wait while evidence and personas are prepared,
+ * review, then accept the cost and run.
+ */
+
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
@@ -6,6 +11,7 @@ import { SimulatedLabel } from "@/components/research/Disclaimer";
 import { num } from "@/shared/format";
 import { approveGroup, costEstimate, experimentStatus, focusGroup, prepareExperiment, runExperiment } from "../research/actions";
 
+/** Which preparation step the experiment is on. */
 export type Phase = "build" | "preparing" | "review" | "cost";
 const POLL_MS = 4000;
 const FAILED = "That didn’t go through. Nothing was lost; try again.";

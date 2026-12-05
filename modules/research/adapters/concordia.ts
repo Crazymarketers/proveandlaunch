@@ -24,6 +24,7 @@ export const SCENARIOS: Partial<Record<ModelType, string>> = { idea_test: "idea_
 const MAX_SECONDS = 2 * 3600;
 const TIMEOUT_MS = 10_000;
 
+/** Options for the Idea test engine adapter: base URL and service token (default from env). */
 export type ConcordiaOptions = EngineOptions & { url?: string; token?: string };
 type Ref = {
   v: 1; r: string; t: string; m: ModelType; c: number;
@@ -94,6 +95,9 @@ function transcriptOf(result: unknown, allowed: Set<string>): TranscriptInput {
   };
 }
 
+/**
+ * The Idea test engine adapter (Concordia service over HTTP). Answers are mapped and validated before they're stored.
+ */
 export function concordiaEngine(o: ConcordiaOptions = {}): ResearchEngine {
   const now = o.now ?? Date.now;
   const doFetch = o.fetch ?? fetch;

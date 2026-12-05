@@ -1,3 +1,9 @@
+/**
+ * Shared plumbing for the sales module's commands: the Result shape, refusals the person can act on, and `run`/`read`
+ * wrappers that check a permission on the server, open the business's RLS transaction and refuse writes when the
+ * account is read-only.
+ */
+
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
@@ -7,13 +13,19 @@ import { audit } from "@/shared/security/audit";
 import { ProviderUnavailable } from "@/modules/integrations/prospects";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** What every sales command returns: data and a message, or an error with the field it belongs to. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** A successful result with a message. */
 export const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, data });
 
+/** A refusal the screen shows to the person. */
 export class UserError extends Error { constructor(msg: string, public field?: string) { super(msg); } }
+/** Throws a UserError. */
 export const refuse = (msg: string, field?: string): never => { throw new UserError(msg, field); };
 
+/** A checked business transaction: query handle, business, user and whether they're the owner. */
 export type Ctx = { q: Queryable; tenantId: string; userId: string; isOwner: boolean };
 
 /**
@@ -50,8 +62,10 @@ export function read<T>(actor: Actor, fn: (c: Ctx) => Promise<T>): Promise<Resul
   return run(actor, "sales.workspace", async (c) => ok(await fn(c)));
 }
 
+/** Writes an audit entry for a sales action in the current transaction. */
 export const log = (c: Ctx, meta: Meta, e: { action: string; targetType: string; targetId: string; label: string; field?: string; before?: string; after?: string }) =>
   audit(c.q, { action: e.action, targetType: e.targetType, targetId: e.targetId, reason: null, ip: meta.ip, userAgent: meta.userAgent,
     metadata: { label: e.label, field: e.field ?? "—", before: e.before ?? "—", after: e.after ?? "—" } });
 
+/** A UUID field with a message naming what it is. */
 export const Id = (what: string) => z.string().uuid(what);

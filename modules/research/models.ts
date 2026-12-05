@@ -15,6 +15,7 @@ export type ResearchModel = {
   cls: string;
 };
 
+/** The research models a business can pick, in the words they see. */
 export const RESEARCH_MODELS: readonly ResearchModel[] = [
   { key: "ad", modelType: "ad_test", name: "Ad", question: "What should we say?", description: "Find out which ad, headline or creative will win.", cls: "model" },
   { key: "idea", modelType: "idea_test", name: "Idea", question: "What should we build?", description: "Validate and refine a product, feature or business idea.", cls: "model m-idea" },
@@ -22,7 +23,9 @@ export const RESEARCH_MODELS: readonly ResearchModel[] = [
   { key: "market", modelType: "market", name: "Market", question: "Where should we grow?", description: "Compare markets, audiences and growth opportunities.", cls: "model" },
 ];
 
+/** A model by its key, or null. */
 export const modelByKey = (key: string | null | undefined) => RESEARCH_MODELS.find((m) => m.key === key) ?? null;
+/** A model by its model type, or null. */
 export const modelByType = (t: string) => RESEARCH_MODELS.find((m) => m.modelType === t) ?? null;
 /** The model's business name for any research module id, falling back to the module's own label. */
 export const modelName = (t: string) => modelByType(t)?.name ?? MODEL_LABELS[t as ModelType]?.name ?? t;

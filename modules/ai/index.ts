@@ -29,11 +29,18 @@ import * as R from "./repo";
 export type { Brief, FollowUp, Summary, HotLead };
 export type { Point } from "./guard";
 export { setModelForTests } from "./model";
+/** What every assistant action returns: a message and data, or an error (with the field it belongs to). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/**
+ * An assistant answer for a lead: its kind, state, content, sources, warnings and whether it came from the demo or
+ * live writer.
+ */
 export type Suggestion = { id: string; leadId: string; kind: R.Kind; status: R.Status; content: Brief | FollowUp | Summary; sources: R.SourceRef[]; flags: Flag[];
   engine: "demo" | "live"; createdAt: Date };
 
+/** How many assistant requests one rep may make per hour. */
 export const HOURLY_LIMIT = 30;
 const TRY_AGAIN = "The assistant couldn’t answer just now. Nothing was charged. Try again in a minute.";
 const KIND_LABEL: Record<R.Kind, string> = { brief: "call prep", follow_up: "follow-up draft", summary: "meeting summary", call_summary: "call summary" };
@@ -240,6 +247,7 @@ export function waiting(actor: Actor) {
 
 // ---------- Call summaries (after each recorded call, whichever provider carried it) ----------
 
+/** Consumer name for queueing summaries of transcribed calls. */
 export const CALL_SUMMARY_CONSUMER = "ai.call-summaries";
 
 /** A call's transcript is in: queue its summary for the rep who made the call. Runs in the business's transaction. */

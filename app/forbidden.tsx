@@ -1,3 +1,7 @@
+/**
+ * The app-wide permission-denied (403) page.
+ */
+
 import Link from "next/link";
 import { PermissionDenied } from "@/components/ui/States";
 import { getSession } from "@/modules/identity/sessions";
