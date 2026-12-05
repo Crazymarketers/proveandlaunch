@@ -9,6 +9,7 @@ import { alertKeysDue } from "@/modules/integrations/live";
 import { registerAdapter, unregisterAdapter, DEFAULT_LIMITS } from "@/modules/integrations/catalog";
 import { mockOutreach } from "@/modules/integrations/adapters/mock-outreach";
 import type { Http } from "@/modules/integrations/adapters/apollo";
+import { setMailDialer, type Dialer } from "@/modules/integrations/adapters/mail-socket";
 import type { CallOpts, OutreachProvider } from "@/modules/integrations/ports";
 import { hashSubject, recordOptOut } from "@/modules/privacy";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
@@ -46,6 +47,19 @@ const WHO = { name: "Maria Lopez", companyName: "Bright Smile Dental", companyDo
 const sig = () => new AbortController().signal;
 const opts = (): CallOpts => ({ signal: sig(), token: "test-access-token", account: { clientId: null } });
 
+const MAIL = { from: "dana@clinic-mail.com", fromName: "Dana", to: "lee@acme-prospect.com", subject: "Hi", text: "Hi", messageId: "<rulebook@clinic-mail.com>" };
+const IMAP_TOKEN = JSON.stringify({ v: 1, preset: "yahoo", address: "dana@clinic-mail.com", username: "dana@clinic-mail.com", password: "app pass word",
+  imap: { host: "imap.mail.yahoo.com", port: 993 }, smtp: { host: "smtp.mail.yahoo.com", port: 465 } });
+/**
+ * Mail servers have no HTTP status: the same outage is a server that greets with "451 temporary failure", and "slow down"
+ * is "421 4.7.0 try again later". Each connection counts as one call.
+ */
+const mailDialer: Dialer = async (host) => {
+  hits.push(`smtp://${host}`);
+  const greeting = reply.status === 429 ? "421 4.7.0 Too many connections, try again later\r\n" : "451 4.3.0 Temporary server failure\r\n";
+  return { readable: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(greeting)); } }), writable: new WritableStream(), close: () => {} };
+};
+
 /** One representative call per provider, through its real adapter. */
 type PortOrMail = keyof AdapterDef["ports"] | "mail";
 const CASES: { key: string; port: PortOrMail; op: string; call: (impl: Record<string, (...a: unknown[]) => Promise<unknown>>, o: CallOpts) => Promise<unknown> }[] = [
@@ -58,6 +72,9 @@ const CASES: { key: string; port: PortOrMail; op: string; call: (impl: Record<st
   { key: "RingCentral", port: "calling", op: "startCall", call: (a, o) => a.startCall({ to: "+15125550199", from: "+15125550100", record: false }, o) },
   { key: "GoogleCalendar", port: "calendar", op: "listBusy", call: (a, o) => a.listBusy({ from: "2026-12-07T09:00:00Z", to: "2026-12-07T17:00:00Z" }, o) },
   { key: "Microsoft365", port: "calendar", op: "listBusy", call: (a, o) => a.listBusy({ from: "2026-12-07T09:00:00Z", to: "2026-12-07T17:00:00Z" }, o) },
+  { key: "Gmail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
+  { key: "Outlook", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
+  { key: "ImapSmtp", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: IMAP_TOKEN }) },
   { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "ProveAndLaunch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
     html: "<p>Test</p>", text: "Test", template: "invite", idempotencyKey: "invite:rulebook" }, o.signal) },
 ];
@@ -75,17 +92,18 @@ const reset = (key: string) => db(`update integrations.provider_state set breake
 let t: string;
 const ctx = () => ({ tenantId: t, userId: null });
 const flags: Record<string, string | undefined> = {};
-const FLAGS = ["RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER"];
+const FLAGS = ["GMAIL_ADAPTER", "OUTLOOK_MAIL_ADAPTER", "IMAP_SMTP_ADAPTER", "RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER"];
 
 beforeAll(async () => {
   t = await makeTenant();
   for (const c of CASES) await db("insert into integrations.providers(key, display_name, category) values ($1,$1,'contacts') on conflict do nothing", [c.key]);
   for (const f of FLAGS) { flags[f] = process.env[f]; process.env[f] = "live"; }
   setCatalogHttp(fetchLike as unknown as Http);
+  setMailDialer(mailDialer);
 });
 afterAll(async () => {
   for (const f of FLAGS) process.env[f] = flags[f];
-  setCatalogHttp(); setRuntimeClock();
+  setCatalogHttp(); setRuntimeClock(); setMailDialer(null);
   for (const c of CASES) { await reset(c.key); await db("update integrations.providers set status = 'connected', last_error = null where key = $1", [c.key]); }
   await db("update admin.incidents set status = 'resolved' where title like any($1)", [CASES.map((c) => `${c.key} %`)]);
 });
@@ -145,6 +163,7 @@ describe("a simulated outage, provider by provider", () => {
     expect(affectedBy("Telnyx")).toEqual(["Calls and texts"]);
     expect(affectedBy("GoogleCalendar")).toEqual(["Calendar booking"]);
     expect(affectedBy("Resend")).toEqual(["Platform email"]);
+    expect(affectedBy("Gmail")).toEqual(["Mailboxes"]);
   });
 });
 

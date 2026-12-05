@@ -22,3 +22,4 @@ export { callPanel, startCall, hangUp, callStatus, sendText, callRecording, call
 export { pendingResearchLists, researchListDetail, updatePlaybook, removeFromResearchList, approveResearchList, approvedPlaybooks, playbookPanel, canReviewResearchLists,
   RESEARCH_LIST_CONSUMER, SIGNAL_CONSUMER, type ResearchListSummary, type ResearchListDetail, type ApprovedPlaybook, type PlaybookEntry, type PanelPlaybook, type BuyerProfile } from "./research";
 export { cleanPhrase } from "./phrases";
+export { emailPanel, myMailboxStatus, sendLeadEmail, sendTestEmail, connectMailbox, disconnectMailbox, teamMailboxes, withFooter, DAILY_LIMITS, DEFAULT_DAILY_LIMIT, type EmailPanel } from "./email";
