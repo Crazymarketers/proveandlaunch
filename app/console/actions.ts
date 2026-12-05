@@ -36,6 +36,7 @@ export async function publishPrices(i: Parameters<typeof C.publishPrices>[2]) { 
 export async function setProviderPaused(i: Parameters<typeof C.setProviderPaused>[2]) { return action("integrations.manage", C.setProviderPaused)(i); }
 export async function rotateKey(i: Parameters<typeof C.rotateKey>[2]) { return action("integrations.manage", C.rotateKey)(i); }
 export async function setKeyRevoked(i: Parameters<typeof C.setKeyRevoked>[2]) { return action("integrations.manage", C.setKeyRevoked)(i); }
+export async function setResearchModel(i: Parameters<typeof C.setResearchModel>[2]) { return action("integrations.manage", C.setResearchModel)(i); }
 export async function setProviderKey(i: Parameters<typeof C.setProviderKey>[2]) { return action("integrations.manage", C.setProviderKey)(i); }
 export async function syncProviderNow(i: Parameters<typeof C.syncProviderNow>[2]) { return action("integrations.manage", C.syncProviderNow)(i); }
 export async function setSpendCap(i: Parameters<typeof C.setSpendCap>[2]) { return action("integrations.manage", C.setSpendCap)(i); }

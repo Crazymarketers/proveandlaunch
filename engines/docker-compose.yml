@@ -45,6 +45,38 @@ services:
     ports: ["127.0.0.1:8103:8000"]
     # The engine writes logs and uploads next to its code; keep them in memory so nothing outlives the container.
     tmpfs: ["/tmp", "/app/upstream/backend/logs:uid=10001", "/app/upstream/backend/uploads:uid=10001"]
+    # Our own memory (replaces Zep Cloud): Graphiti on the neo4j service below, reachable from this engine only.
+    environment:
+      MIROFISH_MEMORY: graphiti
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?set NEO4J_PASSWORD in engines/.env (any long random string)}
+    networks: [default, memory]
+    depends_on:
+      neo4j: { condition: service_healthy }
+
+  # Graph store for the MiroFish engine's memory. Neo4j Community (GPL-3.0), run unmodified as its own service.
+  # No ports on the host; only the mirofish service can reach it, on the internal "memory" network.
+  neo4j:
+    image: neo4j:5.26-community
+    user: "7474:7474"
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in engines/.env (any long random string)}
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+      NEO4J_dbms_usage__report_enabled: "false"
+    volumes: ["neo4j-data:/data"]
+    tmpfs: ["/logs:uid=7474"]
+    networks: [memory]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 10
 
   agentsociety:
     <<: *engine
@@ -64,5 +96,10 @@ secrets:
   ca:
     file: ${EXTRA_CA_CERT:-./scripts/no-ca.pem}  # keep it inside engines/: newer Docker refuses build secrets outside the project
 
+networks:
+  memory:
+    internal: true
+
 volumes:
   ollama:
+  neo4j-data:
