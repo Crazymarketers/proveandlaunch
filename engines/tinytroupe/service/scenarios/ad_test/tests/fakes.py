@@ -52,6 +52,8 @@ class FakeAgents:
         self.groups: list[list[str]] = []
         self.images: list[str] = []
         self.interviewed: list[tuple[str, str]] = []
+        self.critiqued: list[tuple[str, str, str | None]] = []
+        self.critique_answer: dict[str, Any] | None = None
 
     def make(self, record: dict) -> dict:
         return {"id": record["key"], "segment": record.get("segment") or "All buyers", "role": record["role"]}
@@ -68,6 +70,9 @@ class FakeAgents:
             "trust": min(10, (base + bonus) // 11), "intent": min(10, (base + bonus) // 10), "differentiation": min(10, base // 12),
             "objections": ["Price unclear"] if base < 60 else [], "reject": base < 50, "strength": "Clear promise", "weakness": "No proof",
             "first_reaction": "Caught my eye.",
+            **({"stop_in_first_3s": base >= 60, "sound_off_sense": 4, "brand_recognised_at": 2 + _h(agent["id"], ad_id, "b") % 3,
+                "voice_matches_visuals": 7, "stop_watching_at": None if base >= 70 else 3 + _h(agent["id"], ad_id, "s") % 2,
+                "why_stop": "Lost me after the logo"} if "stop_watching_at" in prompt else {}),
         }
 
     def recall(self, agent: dict, ad_names: dict[str, str]) -> list[str]:
@@ -93,3 +98,11 @@ class FakeAgents:
     def rewrite(self, ad_id: str, prompt: str) -> dict[str, Any]:
         self.prompts.append(prompt)
         return {"headline": f"Better {ad_id}", "body": "Leads with the result.", "cta": "See how", "what_changed": ["Led with the result"]}
+
+    def critique(self, ad_id: str, prompt: str, image_path: str | None) -> dict[str, Any]:
+        self.critiqued.append((ad_id, prompt, image_path))
+        if self.critique_answer is not None:
+            return self.critique_answer
+        keys = ("hook", "relevance", "clarity", "offer", "trust", "differentiation", "cta", "execution")
+        return {"scores": {k: {"score": 3 + (i % 3 == 0), "why": f"{k} is fine", "evidence": ["0:00", "headline", "measured:cta_missing", "9:59"]} for i, k in enumerate(keys)},
+                "top_fixes": ["Show the price in the first 3 seconds"]}

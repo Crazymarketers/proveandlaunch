@@ -1,0 +1,10 @@
+{
+  "hook": 0.15,
+  "relevance": 0.15,
+  "clarity": 0.15,
+  "offer": 0.15,
+  "trust": 0.1,
+  "differentiation": 0.1,
+  "cta": 0.1,
+  "execution": 0.1
+}

@@ -36,7 +36,15 @@ cross-model comparison), `limits.ts` (plan limits), `figures.ts` (public country
 `media/formats.ts` (accepted types by real bytes, size limits, refused formats with a clear message),
 `media/store.ts` (uploads in encrypted 8 MB parts, R2 or database, 90-day delete, abandoned uploads cleared after a
 day) and `media/actions.ts` (permission-checked, audited actor functions). The media service (step 2) checks each file
-again in a sandbox, then writes `creative_evidence`. Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
+again in a sandbox, then writes `creative_evidence` (`media/analysis.ts`, run by the scheduled jobs route).
+`media/facts.ts` shapes that record for an engine: text only, guarded like ad copy, no pictures, no tool names.
+
+Ad test with video and audio (step 3): `video` and `audio` ads carry `mediaAssetId`. `createExperiment` checks the file
+is the business's own and of the right kind; `run` waits until every file is ready (or names why one was refused).
+The TinyTroupe adapter sends a video's storyboard as its picture plus what was seen and heard; personas answer extra
+questions (first 3 seconds, sound off, brand recognition, where they'd stop) and an expert critic scores every ad on
+the 0-5 rubric (`CRITIQUE_WEIGHTS` in `ad-test.ts`). Results carry `adTest.ads[].critique` and `.media` (timestamp
+feedback), both optional so older results still read. Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
 
 ## Tables (`research` schema)
 

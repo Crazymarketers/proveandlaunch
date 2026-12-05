@@ -121,8 +121,14 @@ export type Inputs = z.output<typeof InputsSchema>;
 export const AD_GOALS = ["clicks", "sign_ups", "purchases"] as const;
 /** An ad test goal. */
 export type AdGoal = (typeof AD_GOALS)[number];
-/** Ad formats an ad test accepts. */
-export const AD_FORMATS = ["image", "video_script", "text"] as const;
+/** Ad formats an ad test accepts. Video and audio ads are uploaded files, seen and heard by the media service first. */
+export const AD_FORMATS = ["image", "video_script", "text", "video", "audio"] as const;
+/** The expert critique's criteria, in the order they are shown (weights in ad-test.ts CRITIQUE_WEIGHTS). */
+export const AD_RUBRIC = ["hook", "relevance", "clarity", "offer", "trust", "differentiation", "cta", "execution"] as const;
+/** One expert critique criterion. */
+export type AdRubricKey = (typeof AD_RUBRIC)[number];
+/** An ad format. */
+export type AdFormat = (typeof AD_FORMATS)[number];
 /** Most ads in one ad test. */
 export const MAX_ADS = 20;
 
@@ -133,17 +139,23 @@ const optText = (max: number, what: string) => z.string().transform(clean).pipe(
 export const AdSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/i, "Ad ids are letters, numbers, - and _"),
   name: text(1, 80, "The ad name"),
-  format: z.enum(AD_FORMATS, { message: "Pick image, video script or text" }),
+  format: z.enum(AD_FORMATS, { message: "Pick image, video, audio, video script or text" }),
   headline: optText(150, "A headline"),
   body: optText(1500, "Body copy"),
   offer: optText(300, "An offer"),
   cta: optText(60, "A call to action"),
   script: optText(4000, "A video script"),
   imageAssetId: z.uuid("Upload the image again").optional(),
+  /** A video or sound file from the research media store (modules/research/media), for video and audio ads. */
+  mediaAssetId: z.uuid("Upload the file again").optional(),
 }).strict()
   .refine((a) => a.format !== "image" || !!a.imageAssetId, { message: "An image ad needs its image", path: ["imageAssetId"] })
   .refine((a) => a.format !== "video_script" || !!a.script, { message: "A video ad needs its script", path: ["script"] })
-  .refine((a) => !!(a.headline || a.body || a.script || a.imageAssetId), { message: "Each ad needs a headline, body copy, a script or an image" });
+  .refine((a) => a.format !== "video" || !!a.mediaAssetId, { message: "A video ad needs its video", path: ["mediaAssetId"] })
+  .refine((a) => a.format !== "audio" || !!a.mediaAssetId, { message: "An audio ad needs its sound file", path: ["mediaAssetId"] })
+  .refine((a) => !a.mediaAssetId || a.format === "video" || a.format === "audio", { message: "Only video and audio ads take a video or sound file", path: ["mediaAssetId"] })
+  .refine((a) => !a.imageAssetId || (a.format !== "video" && a.format !== "audio"), { message: "Video and audio ads don’t take an image", path: ["imageAssetId"] })
+  .refine((a) => !!(a.headline || a.body || a.script || a.imageAssetId || a.mediaAssetId), { message: "Each ad needs a headline, body copy, a script, an image, a video or a sound file" });
 /** A validated ad. */
 export type Ad = z.output<typeof AdSchema>;
 
@@ -379,6 +391,44 @@ const Rewrite = z.object({
 /** A suggested rewrite of an ad. */
 export type AdRewrite = z.output<typeof Rewrite>;
 
+/** A citation the critic may make: a time ("0:03"), speech ("said 0:05"), a measured problem or a part of the ad's text. */
+export const CRITIQUE_EVIDENCE = /^(?:(?:said )?\d{1,2}:\d{2}|measured:[a-z_]{2,40}|headline|body|offer|cta|script)$/;
+
+/** The expert critique of one ad. */
+export const AdCritiqueSchema = z.object({
+  score: Score,
+  criteria: z.array(z.object({
+    key: z.enum(AD_RUBRIC), score: z.number().int().min(0).max(5), why: Short(200),
+    evidence: z.array(z.string().regex(CRITIQUE_EVIDENCE)).max(4),
+  })).length(AD_RUBRIC.length).refine((xs) => xs.every((x, i) => x.key === AD_RUBRIC[i]), "Criteria in rubric order"),
+  topFixes: z.array(Short(200)).max(3),
+});
+/** A validated expert critique. */
+export type AdCritique = z.output<typeof AdCritiqueSchema>;
+
+/** Where people stopped watching or listening, and the ad's first-3-seconds, sound-off and brand facts. */
+export const AdMediaFeedbackSchema = z.object({
+  kind: z.enum(["video", "audio"]),
+  durationSeconds: z.number().min(0).max(600).nullable(),
+  /** Share of personas the first 3 seconds held. */
+  hookHold: z.number().min(0).max(1),
+  /** Makes sense with the sound off, 0-100 (video with sound only). */
+  soundOff: Score.nullable(),
+  /** Voice matches the pictures, 0-100 (video with sound only). */
+  voiceMatch: Score.nullable(),
+  /** Median second the brand was recognised, and the share who recognised it at all. */
+  brandAt: z.number().min(0).max(600).nullable(),
+  brandShare: z.number().min(0).max(1),
+  watchedThrough: z.number().min(0).max(1),
+  moments: z.array(z.object({
+    at: z.number().min(0).max(600), range: Short(20), stopped: z.number().min(0).max(1),
+    reasons: z.array(Short(120)).max(3), seen: z.string().max(200), said: z.string().max(200),
+  })).max(5),
+  coverage: z.enum(["complete", "partial"]),
+});
+/** Validated timestamp feedback. */
+export type AdMediaFeedback = z.output<typeof AdMediaFeedbackSchema>;
+
 /** The Ad test's own section of a result. */
 export const AdTestBlockSchema = z.object({
   goal: z.enum(AD_GOALS),
@@ -394,6 +444,10 @@ export const AdTestBlockSchema = z.object({
     weaknesses: z.array(Short(200)).max(5),
     topObjections: z.array(Short(200)).max(5),
     movedInDiscussion: z.enum(["up", "down", "none"]),
+    /** The expert critique (0-5 per criterion, weighted to 0-100), kept apart from the simulated audience's scores. */
+    critique: AdCritiqueSchema.optional(),
+    /** Timestamp feedback for a video or audio ad. */
+    media: AdMediaFeedbackSchema.optional(),
   })).min(2).max(MAX_ADS).refine(ranked, "Ads must be ranked 1, 2, 3..."),
   segmentDifferences: z.array(z.object({ segment: Short(120), bestAdId: Short(40), worstAdId: Short(40), note: Short(400) })).max(8),
   rewrites: z.array(Rewrite).max(3),

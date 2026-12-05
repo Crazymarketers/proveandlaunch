@@ -22,6 +22,7 @@ import { marketContext } from "./reaction-market";
 import { engineByKey, engineFor, engineKeyFor } from "./engine";
 import "./ad-test"; // registers the Ad test profile with the shared layer
 import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAssets } from "./ad-images";
+import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
 import { gather } from "./evidence";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
@@ -36,7 +37,7 @@ import { experimentsThisMonth, modelPaused, monthStart, planLimitsFor, type Plan
 import { modelByKey, modelName, RESEARCH_MODELS } from "./models";
 import { MODEL_TYPES, STAGES, STATUSES } from "./types";
 import {
-  CreateExperimentSchema, MODEL_LABELS, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
+  CreateExperimentSchema, MODEL_LABELS, isAdTestInputs, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
 } from "./types";
 
@@ -146,6 +147,12 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
       const ids = p.inputs.ads.flatMap((a) => (a.imageAssetId ? [a.imageAssetId] : []));
       if (!(await assetsBelong(c.q, c.tenantId, ids))) refuse("One of the images isn’t available. Upload it again.", "inputs.ads");
       await touchAssets(c.q, c.tenantId, ids);
+      // Video and audio ads use the business's own files, of the right kind, not yet refused or deleted.
+      const videos = p.inputs.ads.flatMap((a) => (a.format === "video" && a.mediaAssetId ? [a.mediaAssetId] : []));
+      const sounds = p.inputs.ads.flatMap((a) => (a.format === "audio" && a.mediaAssetId ? [a.mediaAssetId] : []));
+      if (!(await mediaBelongs(c.q, c.tenantId, videos, ["video"]))) refuse("One of the videos isn’t available. Upload it again.", "inputs.ads");
+      if (!(await mediaBelongs(c.q, c.tenantId, sounds, ["audio"]))) refuse("One of the sound files isn’t available. Upload it again.", "inputs.ads");
+      await touchMedia(c.q, c.tenantId, [...videos, ...sounds]);
     }
     const id = await R.insert(c.q, c.tenantId, { createdBy: c.userId, modelType: p.modelType, brief: p.brief, audience: p.audience, inputs: p.inputs, studyId: p.studyId, competitors: p.competitors });
     // The brief and audience are the business's own words: kept out of the audit log and events.
@@ -593,6 +600,7 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     if (e.status === "draft" || e.status === "preparing") refuse("Prepare the experiment and approve its focus group first.");
     const g = await L.focusGroup(c.q, c.tenantId, e.id);
     if (!g || g.status !== "approved") refuse("Nothing runs until the focus group is approved.");
+    await mediaReady(c, e.inputs);
     await writable(c);
     // Serialise per business, so two clicks at once can't both get past the limits or spend the same credits.
     await c.q.query("select pg_advisory_xact_lock(hashtextextended('research.active:' || $1, 0))", [c.tenantId]);
@@ -630,6 +638,18 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     await publish(c.q, { type: "research.experiment_queued", payload: { experimentId: e.id } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Research run queued");
   });
+}
+
+/** Refuses a run while any of its video or sound files is still being seen and heard, or was refused. Keeps them 90 more days. */
+async function mediaReady(c: Ctx, inputs: unknown): Promise<void> {
+  if (!isAdTestInputs(inputs)) return;
+  const ids = inputs.ads.flatMap((a) => (a.mediaAssetId ? [a.mediaAssetId] : []));
+  if (!ids.length) return;
+  const r = await mediaReadiness(c.q, c.tenantId, ids);
+  if (r.missing) refuse("One of the videos or sound files has been deleted. Upload it again and copy the experiment.");
+  if (r.refused.length) refuse(`One of the videos or sound files couldn’t be used: ${r.refused[0]} Replace it and copy the experiment.`);
+  if (r.waiting) refuse("We’re still watching and listening to your videos and sound files. This usually takes a few minutes. Try again soon.");
+  await touchMedia(c.q, c.tenantId, ids);
 }
 
 // ---------- Desired outcome: variant runs ----------

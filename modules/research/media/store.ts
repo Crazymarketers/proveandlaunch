@@ -196,6 +196,21 @@ export async function mediaBelongs(q: Queryable, tenantId: string, ids: string[]
   return n === unique.length;
 }
 
+/**
+ * Whether the business's files are ready to use in a run: refused files come back with their reason, files still being
+ * seen and heard are counted as waiting. Ids that don't belong to the business count as missing.
+ */
+export async function mediaReadiness(q: Queryable, tenantId: string, ids: string[]): Promise<{ waiting: number; missing: number; refused: string[] }> {
+  const unique = [...new Set(ids)].filter((id) => UUID.test(id));
+  if (!unique.length) return { waiting: 0, missing: ids.length ? new Set(ids).size : 0, refused: [] };
+  const rows = (await q.query<{ status: MediaStatus; refusal: string | null }>("select status, refusal from research.media_assets where tenant_id = $1 and id = any($2::uuid[])", [tenantId, unique])).rows;
+  return {
+    waiting: rows.filter((r) => r.status !== "ready" && r.status !== "refused").length,
+    missing: new Set(ids).size - rows.length,
+    refused: rows.filter((r) => r.status === "refused").map((r) => r.refusal ?? "It couldn’t be used."),
+  };
+}
+
 /** Keeps the business's files for 90 days after the experiment that uses them last ran. */
 export async function touchMedia(q: Queryable, tenantId: string, ids: string[]): Promise<void> {
   if (ids.length) await q.query("update research.media_assets set delete_after = now() + interval '90 days' where tenant_id = $1 and id = any($2::uuid[])", [tenantId, ids]);

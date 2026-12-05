@@ -119,3 +119,12 @@ class TinyTroupeAgents:
         w = self._expert("Direct-response copywriter")
         w.listen_and_act(prompt)
         return parse_json(self._talk(w))
+
+    def critique(self, ad_id: str, prompt: str, image_path: str | None) -> dict:
+        """A senior creative strategist scores one ad on the craft rubric, looking at its image or storyboard when there is one."""
+        c = self._expert("Senior creative strategist")
+        if image_path:
+            c.see_and_act(images=[image_path], description=prompt)
+        else:
+            c.listen_and_act(prompt)
+        return parse_json(self._talk(c))

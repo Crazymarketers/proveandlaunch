@@ -14,6 +14,8 @@ ANSWERS = {
     "remembered": {"remembered": ["a1"]},
     "ranking": {"ranking": ["a1", "a3", "a2"], "changed_mind": False, "stance": "yes", "position": "I would try the first one.", "quote": "Show me proof."},
     "findings": {"findings": ["Needs a number to back the claim"], "survives": True},
+    "top_fixes": {"scores": {k: {"score": 3, "why": "Adequate.", "evidence": ["headline"]} for k in ("hook", "relevance", "clarity", "offer", "trust", "differentiation", "cta", "execution")},
+                  "top_fixes": ["Lead with the result"]},
     "what_changed": {"headline": "Every patient call answered", "body": "Answers missed calls in two rings.", "cta": "See how", "what_changed": ["Leads with the result"]},
 }
 
