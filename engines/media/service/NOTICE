@@ -1,0 +1,8 @@
+ProveAndLaunch media service (research that sees and listens)
+Copyright 2026 the ProveAndLaunch authors
+
+The files in this folder are licensed under the Apache License, Version 2.0 (see LICENSE).
+Third-party software used at run time, installed in the image and not copied here:
+- FFmpeg / ffprobe (Debian package, LGPL-2.1+ with GPL parts as built by Debian), run as separate programs.
+- Pillow (MIT-CMU), pillow-heif (BSD-3-Clause; bundles libheif, LGPL-3.0), Faster-Whisper (MIT), CTranslate2 (MIT).
+- ClamAV runs unmodified as its own container (GPL-2.0), reached over its network protocol only.

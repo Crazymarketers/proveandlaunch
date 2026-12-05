@@ -25,6 +25,10 @@ create table research.media_assets (
   -- sha256 over the parts' own sha256s in order (each part's hash is checked as it arrives). Set on completion.
   sha256 text check (sha256 ~ '^[0-9a-f]{64}$'),
   refusal text check (char_length(refusal) <= 300),
+  -- The media service's run while the file is being checked (status 'checking'), and the job's retry state.
+  engine_run_id uuid,
+  attempts int not null default 0 check (attempts between 0 and 20),
+  next_check_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   completed_at timestamptz,
   delete_after timestamptz not null default now() + interval '90 days',
@@ -36,6 +40,7 @@ create table research.media_assets (
 create index on research.media_assets(tenant_id, created_at desc);
 create index on research.media_assets(delete_after);
 create index on research.media_assets(status, created_at) where status = 'uploading';
+create index on research.media_assets(next_check_at) where status in ('uploaded','checking');
 
 create table research.media_parts (
   tenant_id uuid not null references identity.tenants(id),
@@ -61,6 +66,8 @@ create table research.creative_evidence (
   frames int not null default 0 check (frames between 0 and 200),
   coverage text not null check (coverage in ('complete','partial')),
   analysed_by jsonb not null default '{}'::jsonb check (octet_length(analysed_by::text) <= 4000),
+  flags int not null default 0 check (flags between 0 and 100),
+  tokens int not null default 0 check (tokens >= 0),
   created_at timestamptz not null default now(),
   foreign key (tenant_id, asset_id) references research.media_assets(tenant_id, id) on delete cascade
 );
@@ -79,7 +86,8 @@ end $$;
 
 -- Files are added, completed, kept 90 days after use, then removed (by their uploader, a lead, or the cleanup job).
 grant select, insert, delete on research.media_assets to proveandlaunch_app;
-grant update (status, sha256, refusal, completed_at, delete_after) on research.media_assets to proveandlaunch_app;
+grant update (status, sha256, refusal, completed_at, delete_after, engine_run_id, attempts, next_check_at) on research.media_assets to proveandlaunch_app;
 grant select, insert, delete on research.media_parts to proveandlaunch_app;
 grant update (bytes, sha256, ciphertext, created_at) on research.media_parts to proveandlaunch_app;   -- a part sent again replaces itself
 grant select, insert, delete on research.creative_evidence to proveandlaunch_app;
+grant update (record_ciphertext, duration_ms, width, height, frames, coverage, analysed_by, flags, tokens) on research.creative_evidence to proveandlaunch_app;  -- a file analysed again
