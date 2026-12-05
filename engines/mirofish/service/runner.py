@@ -27,8 +27,15 @@ MAX_FACTS_OUT = 40
 
 def _engine(ctx: RunContext) -> None:
     os.chdir(ctx.workdir)  # MiroFish's config looks for a .env upward from here; there is none
-    if BACKEND not in sys.path:
+    # MiroFish's package is called `app`, like this service's app.py: its backend must come first on the path,
+    # even when an earlier in-process run left it further down.
+    if sys.path[:1] != [BACKEND]:
+        while BACKEND in sys.path:
+            sys.path.remove(BACKEND)
         sys.path.insert(0, BACKEND)
+    loaded = sys.modules.get("app")
+    if loaded is not None and not hasattr(loaded, "__path__"):
+        del sys.modules["app"]  # this service's app.py, not the MiroFish package
     from app.utils.locale import set_locale  # noqa: PLC0415
 
     set_locale("en")

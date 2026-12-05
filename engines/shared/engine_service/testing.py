@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -34,7 +35,15 @@ class FakeContext(RunContext):
         return self.stop_flag.is_set()
 
     def close(self) -> None:
+        """Stop the stand-in model, delete the workdir, and undo what an in-process scenario changed.
+
+        A real run has its own process, so a scenario may chdir into its workdir or set env vars. In a test it
+        runs in the test process: put the working directory and environment back, or the next run would start
+        from a deleted directory."""
         self._server.shutdown()
+        os.chdir(self._cwd)
+        os.environ.clear()
+        os.environ.update(self._env)
         shutil.rmtree(self.workdir, ignore_errors=True)
 
 
@@ -76,4 +85,5 @@ def fake_context(inputs_assets: list[Path] | None = None,
                       llm_base_url=f"http://127.0.0.1:{server.server_address[1]}/v1", llm_api_key="fake",
                       llm_model="fake-model", embedding_model="fake-embedding", workdir=workdir, assets=assets)
     ctx.phases, ctx.partials, ctx.stop_flag, ctx._server = [], [], threading.Event(), server
+    ctx._cwd, ctx._env = os.getcwd(), dict(os.environ)
     return ctx
