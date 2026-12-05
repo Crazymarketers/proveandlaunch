@@ -67,7 +67,7 @@ const PROVIDERS: [string, string, string, string, string, string, string, string
   ["Meta Marketing API", "Meta Marketing API", "ads", "Marketing", "Their own Meta Ads account", "Customer sign-in", "Facebook and Instagram campaigns", "None", 0, "", "", null],
   ["Google Ads API", "Google Ads API", "ads", "Marketing", "Their own Google Ads account", "Customer sign-in", "Search and YouTube campaigns", "None", 0, "", "", null],
   ["RingCentral", "RingCentral", "voice", "Voice", "Their own phone system", "Customer sign-in", "Customer-owned calling", "Telnyx", 0, "", "", null],
-  ["Stripe", "Stripe", "payments", "Payments", "Their own card page", "Platform key", "Plans, invoices and card payments", "None", 0, "rk_live_", "05d2", 48],
+  ["Stripe", "Stripe", "payments", "Payments", "Their own card page", "Server secret", "Plans, credit packs and card payments", "None", 0, "", "", null], // key is a Worker secret, not in the vault
   ["TinyTroupe", "TinyTroupe", "research", "Research engine", "Ad Model", "Self-hosted", "Ad tests", "None", 0, "", "", null],
   ["Concordia", "Concordia", "research", "Research engine", "Idea Model", "Self-hosted", "Price and idea tests", "None", 0, "", "", null],
   ["AgentSociety", "AgentSociety", "research", "Research engine", "Market Model", "Self-hosted", "Market expansion tests", "None", 0, "", "", null],

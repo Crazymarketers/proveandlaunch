@@ -164,7 +164,7 @@ export async function providerHealth(q: Queryable, key: string): Promise<LiveHea
     group by error, result, tenant_id order by max(at) desc limit 8`, [p.id])).rows;
   const ACTION: Record<string, string> = { timeout: "Retried, then used stored data", rate_limited: "Waited, then retried", circuit_open: "Paused, stored data used",
     auth_failed: "Calls stopped until the key is replaced", error: "Retried" };
-  const offLabel = p.key_type === "Customer sign-in" ? "Held by each business" : getAdapter(key) ? "Not switched on" : "Not needed";
+  const offLabel = p.key_type === "Customer sign-in" ? "Held by each business" : isServerSecret(key) ? "Not tracked" : getAdapter(key) ? "Not switched on" : "Not needed";
   return {
     key, live, calls: s.n.toLocaleString("en-US"), errorRatePct: s.n ? Math.round((s.bad / s.n) * 1000) / 10 : 0, latencyMs: s.ms ?? 0, rateLimitPct: live ? (p.rate_limit_pct ?? 0) : 0,
     balance: live ? { label: p.credit_label ?? "Not synced yet", amount: p.credit_balance, lowBelow: 500 } : { label: offLabel, amount: null, lowBelow: null },
@@ -179,8 +179,9 @@ export async function providerHealth(q: Queryable, key: string): Promise<LiveHea
  * the same rule as the Integrations screens (status.ts), so the header can't say "all normal" while a partner is failing.
  */
 export async function failingProviders(q: Queryable): Promise<string[]> {
-  const r = await q.query<{ key: string; display_name: string; paused: boolean; status: string; has_key: boolean; check_ok: boolean | null; n: number; bad: number; ms: number | null }>(`
-    select p.key, p.display_name, p.paused, p.status, k.id is not null has_key, k.check_ok,
+  const r = await q.query<{ key: string; display_name: string; paused: boolean; status: string; has_key: boolean; check_ok: boolean | null; n: number; bad: number; ms: number | null;
+    server_check_ok: boolean | null; server_check_last4: string | null }>(`
+    select p.key, p.display_name, p.paused, p.status, k.id is not null has_key, k.check_ok, p.server_check_ok, p.server_check_last4,
       coalesce(c.n, 0)::int n, coalesce(c.bad, 0)::int bad, c.ms
     from integrations.providers p
     left join lateral (select id, check_ok from integrations.provider_keys k where k.provider_id = p.id and (k.revoked_at is null or k.revoked_at > now())
@@ -188,12 +189,21 @@ export async function failingProviders(q: Queryable): Promise<string[]> {
     left join lateral (select count(*) n, count(*) filter (where result not in ('ok','cached')) bad, avg(duration_ms) filter (where result = 'ok')::int ms
       from integrations.provider_calls c where c.provider_id = p.id and c.at > now() - interval '24 hours') c on true
     order by p.sort`);
-  return r.rows.filter((x) => partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey: x.has_key, checkOk: x.check_ok,
-    live: isLive(x.key), calls24h: x.n, errors24h: x.bad, latencyMs: x.ms ?? 0 }) === "Errors").map((x) => x.display_name);
+  return r.rows.filter((x) => {
+    // A server secret (Stripe, the assistant's model) has no vault key: it has a key when the Worker secret is set, and a
+    // check counts only if it was for the key set now.
+    const srv = serverSecretStatus(x.key);
+    const hasKey = srv ? srv.set : x.has_key;
+    const checkOk = srv ? (srv.set && x.server_check_last4 === srv.last4 ? x.server_check_ok : null) : x.check_ok;
+    return partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk,
+      live: isLive(x.key), calls24h: x.n, errors24h: x.bad, latencyMs: x.ms ?? 0 }) === "Errors";
+  }).map((x) => x.display_name);
 }
-/** It takes a platform key or an OAuth app secret on the console. */
-export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY;
+/** It takes a platform key or an OAuth app secret on the console, or a server secret in Cloudflare. */
+export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY || isServerSecret(key);
+export { isServerSecret, serverSecretStatus, checkServerSecret, recordServerSecretCheck, storedServerSecretCheck, type ServerSecretStatus, type ServerSecretCheck } from "./server-secrets";
+import { isServerSecret, serverSecretStatus } from "./server-secrets";
 // Console-facing: the key check and the status rule (the console imports integrations only through live, registry, routing).
-export { checkProviderKey, checkResearchModelKey, recordKeyCheck, type KeyCheck } from "./key-check";
+export { checkProviderKey, checkResearchModelKey, listResearchModels, recordKeyCheck, type KeyCheck } from "./key-check";
 import { explainFailure, recordKeyCheck } from "./key-check";
 export { headerHealth, partnerStatus, type PartnerStatus, type StatusInput } from "./status";

@@ -24,7 +24,7 @@ export default async function Partner({ params }: PageProps<"/console/integratio
     const totalUsed = p.businesses.reduce((a, b) => a + b.used, 0) || 1;
     return {
       p: { key: p.key, name: p.name, pillar: p.pillar, usedFor: p.usedFor, seenAs: p.seenAs, paused: p.paused, backup: p.backup, status: p.status,
-        platformKey: p.keyType === "Platform key", liveAdapter: p.liveAdapter, appSecret: p.appSecret, live: p.live, hasKey: !p.revoked && p.mask.includes("••••"), capDollars: p.capCents ? Math.round(p.capCents / 100) : null, cost: p.cost,
+        platformKey: p.keyType === "Platform key", liveAdapter: p.liveAdapter, appSecret: p.appSecret, live: p.live, hasKey: p.serverSecret ? p.serverSecret.set : !p.revoked && p.mask.includes("••••"), capDollars: p.capCents ? Math.round(p.capCents / 100) : null, cost: p.cost,
         keyCheck: p.keyCheck ? { ok: p.keyCheck.ok, note: p.keyCheck.note, when: `checked ${ago(p.keyCheck.at).toLowerCase()}` } : null },
       options: all.map((x) => ({ key: x.key, name: x.name })),
       kpis: [
@@ -40,7 +40,14 @@ export default async function Partner({ params }: PageProps<"/console/integratio
         const s = await getResearchModelSettings(q);
         return s ? { baseUrl: s.baseUrl, chatModel: s.chatModel, embeddingModel: s.embeddingModel, saved: true } : { ...RESEARCH_MODEL_DEFAULTS, saved: false };
       })() : null,
-      keyInfo: [["Key", p.revoked ? "Revoked" : p.mask], ["Rotates", p.rotates], ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
+      // A server secret (Stripe, the assistant's model): set or not, masked, and where it lives. Never the key itself.
+      serverSecret: p.serverSecret ? { envName: p.serverSecret.envName, where: p.serverSecret.where, switchedOn: p.serverSecret.switchedOn, switchLabel: p.serverSecret.switchLabel } : null,
+      keyInfo: p.serverSecret ? [
+        ["Key", p.mask], ["Kept in", `Worker secret ${p.serverSecret.envName}`],
+        ...(p.serverSecret.mode ? [["Mode", p.serverSecret.mode === "Test" ? "Test (no real charges)" : "Live"] as const] : []),
+        ...p.serverSecret.extras.map((x) => [x.label, x.set ? "Set" : "Not set"] as const),
+        ...(p.serverSecret.switchLabel ? [["Switched on", p.serverSecret.switchedOn ? "Yes" : "No, demo writer in use"] as const] : []),
+      ] : [["Key", p.revoked ? "Revoked" : p.mask], ["Rotates", p.rotates], ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
     };
   });
   if (!props) notFound();
