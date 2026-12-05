@@ -10,9 +10,15 @@ import type { Queryable } from "@/shared/db/client";
  * they are cleaned of anything that looks like contact details and only kept when several deals share the same wording.
  */
 export const MIN_GROUP = 2;
+/** How far back audience facts look. */
 export const WINDOW_DAYS = 365;
 
+/** A label and how many leads have it. */
 export type Count = { label: string; n: number };
+/**
+ * What the business's own sales data says about its buyers (industries, titles, outcomes), for research. Counts only,
+ * no people.
+ */
 export type AudienceFacts = {
   leads: number;
   won: number;
@@ -27,6 +33,7 @@ export type AudienceFacts = {
 const scrub = (s: string) => s.replace(/[^\s@]+@[^\s@]+/g, "").replace(/https?:\/\/\S+|www\.\S+/gi, "").replace(/\+?\d[\d\s().-]{6,}\d/g, "")
   .replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120);
 
+/** Counts the business's leads by industry, title, city and outcome over the last year. */
 export async function audienceFacts(q: Queryable): Promise<AudienceFacts> {
   const since = new Date(Date.now() - WINDOW_DAYS * 86400_000);
   const totals = (await q.query<{ leads: number; won: number; lost: number }>(`select count(*)::int leads, count(*) filter (where stage = 'won')::int won,

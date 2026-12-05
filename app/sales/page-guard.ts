@@ -1,3 +1,7 @@
+/**
+ * The sales workspace page guard and a helper that unwraps module reads for pages.
+ */
+
 import "server-only";
 import { can, type Actor } from "@/modules/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";

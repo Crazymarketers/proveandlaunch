@@ -1,3 +1,7 @@
+/**
+ * Design panels: `Panel` with an optional header, and `KV` label/value rows.
+ */
+
 import type { ReactNode } from "react";
 /** Design `.panel` with an optional `.panel-h` header. Wrap content in `pad` for padding. */
 export function Panel({ title, actions, children, pad, className, as: As = "section", labelledBy }: {
@@ -28,6 +32,7 @@ export function PageHeader({ eyebrow, title, lede, actions }: { eyebrow?: ReactN
     </div>
   );
 }
+/** A label and value row inside a panel. */
 export function KV({ label, value }: { label: ReactNode; value: ReactNode }) {
   return <div className="kv"><span>{label}</span><b>{value}</b></div>;
 }

@@ -1,3 +1,8 @@
+/**
+ * Onboarding after a verified sign-up: checks the onboarding form, then creates the business, its owner, its settings
+ * and its billing account in one transaction, and optionally invites a first teammate.
+ */
+
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { withAnonymous, actAs } from "@/shared/db/tenant";
@@ -13,8 +18,10 @@ import { priceBook } from "@/modules/admin/console";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
 
+/** What the onboarding form sends. */
 export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null };
 type Errors = Partial<Record<keyof OnboardInput, string>>;
+/** The created business and a pending session (MFA still to set up), or field errors. */
 export type CompleteResult =
   | { status: "ok"; tenantId: string; userId: string; business: string; invited: boolean; pendingToken: string; pendingExpires: Date }
   | { status: "invalid"; errors: Errors }
@@ -22,6 +29,7 @@ export type CompleteResult =
 
 const slugify = (s: string) => (s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "business") + "-" + randomUUID().slice(0, 6);
 
+/** Field errors for the onboarding form; empty when it's fine. */
 export function checkOnboarding(i: OnboardInput): Errors {
   const e: Errors = {};
   if (!String(i.business ?? "").trim()) e.business = "Enter your business name.";

@@ -1,9 +1,14 @@
 "use client";
+/**
+ * Console provider routing view: the default route, each business's route, savings found and routing rules.
+ */
+
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { applyDefaultRouting, changeRouting, setRoutingRule } from "../actions";
 
+/** What the routing page passes in. */
 export type RoutingProps = {
   kpis: (readonly [string, string, string])[];
   rows: { id: string; name: string; sig: string; con: string; ver: string; voice: string; ai: string; cost: string; found: string; margin: number }[];
@@ -12,6 +17,7 @@ export type RoutingProps = {
   defaultLine: string;
 };
 
+/** Renders provider routing. */
 export function RoutingView({ kpis, rows, suggestions, rules, defaultLine }: RoutingProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();

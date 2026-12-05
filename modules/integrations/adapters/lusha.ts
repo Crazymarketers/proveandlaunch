@@ -17,6 +17,7 @@ import type { Http, HttpResponse } from "./apollo";
  */
 
 export const LUSHA_BASE = "https://api.lusha.com/v3";
+/** Source name stored with data that came from this provider. */
 export const LUSHA_SOURCE = "lusha";
 /** What one Lusha credit costs us, in cents. Set from the Lusha order form; used for cost-per-business tracking. */
 export const LUSHA_CREDIT_CENTS = Number(process.env.LUSHA_CREDIT_CENTS ?? 10);
@@ -31,7 +32,9 @@ export type LushaWho = {
   linkedinUrl?: string | null;
   email?: string | null;
 };
+/** What a Lusha reveal returns: emails or phones. */
 export type LushaReveal = "emails" | "phones";
+/** A person as Lusha returns them, cleaned. */
 export type LushaPerson = {
   ref: string;                 // Lusha's own contact id
   name: string | null;
@@ -41,6 +44,7 @@ export type LushaPerson = {
   dnc: boolean;                // the only number found is on a do-not-call list
   companyDomain: string | null;
 };
+/** Lusha credit balance and rate-limit use, for the console. */
 export type LushaUsage = { balance: number | null; balanceLabel: string; rateLimitPct: number | null };
 
 // ---------- Cleaning what we send ----------
@@ -48,10 +52,12 @@ const clean = (s: string | null | undefined, max: number) => (s ?? "").replace(/
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 const PHONE = /^\+?[0-9]{7,15}$/;
+/** The bare domain from a website or URL, or null. */
 export const domainOf = (raw: string | null | undefined): string | null => {
   const d = clean(raw, 400).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0];
   return DOMAIN.test(d) && d.length <= 253 ? d : null;
 };
+/** A cleaned LinkedIn profile URL, or null. */
 export function linkedinOf(raw: string | null | undefined): string | null {
   try {
     const u = new URL(clean(raw, 400));
@@ -126,6 +132,7 @@ export function pickPerson(raw: unknown): LushaPerson | null {
   };
 }
 
+/** Low-level Lusha API client: search, enrich and usage. The key is read on the server per call. */
 export function lushaClient(o: { apiKey: () => Promise<string>; http?: Http }) {
   const http: Http = o.http ?? ((url, init) => fetch(url, { ...init, body: init.method === "GET" ? undefined : init.body }));
 
@@ -182,6 +189,7 @@ export function lushaClient(o: { apiKey: () => Promise<string>; http?: Http }) {
     },
   };
 }
+/** A Lusha API client. */
 export type LushaClient = ReturnType<typeof lushaClient>;
 
 /**

@@ -1,14 +1,21 @@
 "use client";
+/**
+ * Console security alerts list view (client).
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 
+/** What the security page passes in. */
 export type SecurityProps = { rows: { id: string; title: string; kind: string; business: string; who: string; when: string; severity: string; status: string }[] };
 const STATUSES = ["Open", "Investigating", "Closed", "All"];
+/** The badge class for an alert severity. */
 export const sevCls = (s: string) => "st " + ({ High: "bad", Medium: "warn", Low: "off" }[s] ?? "off");
 
+/** Renders the alerts table. */
 export function SecurityView({ rows, staffDomain }: SecurityProps & { staffDomain: string }) {
   const { run } = useRun();
   const [staffOpen, setStaffOpen] = useState(false);

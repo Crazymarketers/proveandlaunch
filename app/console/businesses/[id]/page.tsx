@@ -1,3 +1,7 @@
+/**
+ * Page `/console/businesses/[id]`. Permission checked on the server: `business.manage_all`.
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";

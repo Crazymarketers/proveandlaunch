@@ -1,9 +1,15 @@
 "use client";
+/**
+ * Console system health view: the current incident, uptime, job queues, failed jobs, alert channels and platform
+ * email.
+ */
+
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { retryJobs, setQueuePaused } from "../actions";
 
+/** What the health page passes in. */
 export type HealthProps = {
   incident: { id: string; open: boolean; title: string; status: string; summary: string; affected: number } | null;
   kpis: (readonly [string, string, string])[];
@@ -18,6 +24,7 @@ export type HealthProps = {
   };
 };
 
+/** Renders system health. */
 export function HealthView({ incident, kpis, uptime, queues, jobs, alertChannels, mail }: HealthProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();

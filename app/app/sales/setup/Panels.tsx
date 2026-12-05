@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Extra panels on some sales setup screens (client): the do-not-contact list, rep continuity, deletion requests and the deals CSV download.
+ */
+
 import { useState, type FormEvent } from "react";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";

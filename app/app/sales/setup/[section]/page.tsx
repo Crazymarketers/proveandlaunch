@@ -1,3 +1,7 @@
+/**
+ * Page `/app/sales/setup/[section]`. Permission checked on the server: `business.settings` (`team.manage` for the continuity section), via ownerPage.
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";

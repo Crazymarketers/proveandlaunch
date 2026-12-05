@@ -20,6 +20,7 @@ const refuse = (msg: string): never => { throw new TelephonyRefused(msg); };
 
 /** Credits per operation from the price book, with the published defaults if the console hasn't set one. */
 export const DEFAULT_PRICES = { number: 20, minute: 3, sms: 2 } as const;
+/** The credit price of a phone number operation, from the price book (or the default). */
 export async function priceOf(q: Queryable, key: keyof typeof DEFAULT_PRICES): Promise<number> {
   // Loaded when needed: the console module reads the integrations registry, so a static import would be circular.
   const { priceBook } = await import("@/modules/admin/console");
@@ -27,20 +28,25 @@ export async function priceOf(q: Queryable, key: keyof typeof DEFAULT_PRICES): P
   return Math.max(0, Math.ceil(v ?? DEFAULT_PRICES[key]));
 }
 
+/** A phone number the business rents. */
 export type PhoneNumber = { id: string; e164: string; locality: string; status: "ordering" | "active" | "suspended" | "released" | "failed";
   texting: "unregistered" | "pending" | "approved" | "failed"; monthlyCredits: number; nextChargeAt: Date | null; createdAt: Date };
 type Row = { id: string; e164: string; locality: string; status: PhoneNumber["status"]; texting: PhoneNumber["texting"]; monthly_credits: number; next_charge_at: Date | null; created_at: Date };
 const toNumber = (r: Row): PhoneNumber => ({ id: r.id, e164: r.e164, locality: r.locality, status: r.status, texting: r.texting, monthlyCredits: r.monthly_credits, nextChargeAt: r.next_charge_at, createdAt: r.created_at });
 
+/** The business's numbers that aren't released or failed. */
 export async function listNumbers(q: Queryable): Promise<PhoneNumber[]> {
   return (await q.query<Row>("select * from integrations.phone_numbers where status not in ('released','failed') order by created_at")).rows.map(toNumber);
 }
+/** An active number (a given one, or the oldest). */
 export async function activeNumber(q: Queryable, numberId?: string | null): Promise<PhoneNumber | null> {
   const r = (await q.query<Row>("select * from integrations.phone_numbers where status = 'active' and ($1::uuid is null or id = $1) order by created_at limit 1", [numberId ?? null])).rows[0];
   return r ? toNumber(r) : null;
 }
 
+/** Whether calls are recorded and whether texting has a messaging profile. */
 export type TelephonySettings = { recordCalls: boolean; messagingProfile: boolean };
+/** The business's calling settings. */
 export async function telephonySettings(q: Queryable): Promise<TelephonySettings> {
   const r = (await q.query<{ record_calls: boolean; messaging_profile_id: string | null }>("select record_calls, messaging_profile_id from integrations.telephony_accounts")).rows[0];
   return { recordCalls: r?.record_calls ?? true, messagingProfile: !!r?.messaging_profile_id };
@@ -63,8 +69,10 @@ async function messagingProfile(q: Queryable, tenantId: string): Promise<string 
     on conflict (tenant_id) do update set messaging_profile_id = excluded.messaging_profile_id, provider_key = excluded.provider_key`, [tenantId, r.providerKey, r.value.profileId]);
   return r.value.profileId;
 }
+/** The business's messaging profile id, if it has one. */
 export async function messagingProfileFor(q: Queryable, tenantId: string) { return messagingProfile(q, tenantId); }
 
+/** A number available to buy, with its monthly price in credits. */
 export type NumberChoice = { e164: string; locality: string; region: string; texting: boolean; credits: number };
 
 /** Owner: numbers available to buy near an area code, with the monthly price in credits. Nothing is bought. */

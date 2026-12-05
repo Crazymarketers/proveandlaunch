@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Owner activity page view (client): the business's own activity feed with search. Data comes from the server page.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 
@@ -7,6 +11,7 @@ const PERIODS = ["All time", "Today", "Last 7 days"] as const;
 type P = (typeof PERIODS)[number];
 const since = (p: P) => { if (p === "All time") return 0; const d = new Date(); d.setHours(0, 0, 0, 0); return p === "Today" ? d.getTime() : d.getTime() - 6 * 86_400_000; };
 
+/** Renders the activity feed rows. */
 export function ActivityView({ rows }: { rows: Row[] }) {
   const [q, setQ] = useState("");
   const [w, setW] = useState("Everyone");

@@ -7,13 +7,16 @@ import { SCHEMAS, type Task } from "./schemas";
  * Returns null when nothing usable is left, so the rep gets "try again" rather than a half-made answer.
  */
 export type Brief = { research: Point[]; talkingPoints: Point[]; questions: string[]; nextAction: Point };
+/** A follow-up email draft: recipient (set on the server), subject, body and the sources it used. */
 export type FollowUp = { to: string | null; lead: string; subject: string; body: string; sources: string[] };
+/** A meeting or call summary: cited points, the outcome it suggests and the next step. */
 export type Summary = { points: Point[]; outcome: "interested" | "too_expensive" | "not_now" | "wrong_fit" | null; nextStep: string };
 
 function points(items: Point[], known: Set<string>, allowed: Allowed, max: number): Point[] {
   return keepCited(items.map((p) => ({ text: scrubDraft(cleanText(p.text, 400), allowed).text, sources: p.sources.slice(0, 6) })), known).slice(0, max);
 }
 
+/** Validates and cleans a model answer for the task. Returns null when nothing usable is left. */
 export function checkAnswer(task: "brief", raw: unknown, known: Set<string>, allowed: Allowed): Brief | null;
 export function checkAnswer(task: "follow_up", raw: unknown, known: Set<string>, allowed: Allowed): Omit<FollowUp, "to" | "lead"> | null;
 export function checkAnswer(task: "summary", raw: unknown, known: Set<string>, allowed: Allowed): Summary | null;

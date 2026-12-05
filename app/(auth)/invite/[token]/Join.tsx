@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { join } from "./actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
 
@@ -40,7 +41,7 @@ export function Join({ token, business, email, name, owner }: { token: string; b
             <input id="n" className="input" value={n} maxLength={200} onChange={(x) => { setN(x.target.value); setErr({ ...err, en: "" }); }} aria-invalid={!!err.en} aria-describedby={err.en ? "nx" : undefined} autoComplete="name" />
             {err.en && <p className="ferr" id="nx" role="alert">{err.en}</p>}</div>
           <div className="field"><label htmlFor="p">Choose a password</label>
-            <input id="p" className="input" type="password" value={p} maxLength={256} onChange={(x) => { setP(x.target.value); setErr({ ...err, ep: "" }); }} aria-invalid={!!err.ep} aria-describedby={err.ep ? "px" : "ph"} autoComplete="new-password" />
+            <PasswordInput id="p" className="input" value={p} maxLength={256} onChange={(x) => { setP(x.target.value); setErr({ ...err, ep: "" }); }} aria-invalid={!!err.ep} aria-describedby={err.ep ? "px" : "ph"} autoComplete="new-password" />
             {err.ep && <p className="ferr" id="px" role="alert">{err.ep}</p>}</div>
           <span className="small muted" id="ph">At least 12 characters.</span>
           <button className="btn lime wide" type="submit" disabled={busy}>Join {business}</button>

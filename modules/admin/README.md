@@ -1,0 +1,35 @@
+# admin
+
+The super admin console's back end: businesses across the platform, plans and the price book, security alerts,
+incidents, support access, platform settings and alerts sent outside the console.
+
+## Public surface
+
+| File | Purpose |
+| --- | --- |
+| `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Also `priceBook()`, which business, billing and sales read. |
+| `commands.ts` | Every console command: permission check, one platform transaction, audit entry |
+| `audit-filter.ts` | Audit log filters shared by the page and the CSV export |
+| `research-settings.ts` | Platform-wide research settings (prepare fee, focus group caps per plan) |
+| `notify.ts` | Sends new alerts and incidents to Slack and/or email once, without personal detail |
+| `alerts.ts` | Opens an incident when a system part fails on its own (for example a provider breaker opening) |
+
+## Tables (`admin` schema)
+
+`plans`, `price_book`, `operation_prices`, `platform_settings`, `security_alerts`, `incidents`, `incident_updates`,
+`support_access`. It also reads the shared `platform` schema (audit log, queues, failed jobs) for the console.
+
+## Events
+
+Publishes business lifecycle (`business.created/updated/suspended/reactivated/deleted/restored`), `plan.published`,
+`plan.changed`, `credits.adjusted`, `integration.key_rotated`, `integration.status_changed`, `routing.changed`,
+`security.alert_resolved`, `incident.updated/resolved`, `support_access.*`, `session.revoked_all`, `user.invited`,
+`user.joined`, `user.role_changed`. Consumes none.
+
+## Access
+
+Everything here needs a platform permission (`platform.console`, `business.manage_all`, `plans.manage`,
+`integrations.manage`, `audit.read_all`, `privacy.manage`, `platform.research`), all super admin only. This is the
+only place provider names may be shown. Business data is visible only through approved, time-limited support access.
+
+Tests: `tests/admin/`.

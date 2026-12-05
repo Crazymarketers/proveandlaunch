@@ -19,6 +19,7 @@ import { hashIp, hashSubject, isEmail, isPhone, normalizeEmail, subjects } from 
  */
 
 export type Meta = { ip: string; userAgent: string };
+/** What every privacy command returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, data });
 
@@ -27,9 +28,12 @@ const refuse = (msg: string, field?: string): never => { throw new UserError(msg
 
 /** Days before the deadline when the super admin is alerted. */
 export const WARN_DAYS = 7;
+/** Deletion requests must be completed within this many days. */
 export const DEADLINE_DAYS = 30;
 const CHANNELS = ["email", "phone", "web", "business", "provider", "other"] as const;
+/** How each request channel is shown. */
 export const CHANNEL_LABEL: Record<string, string> = { email: "Email", phone: "Phone call", web: "Opt-out page", business: "Passed on by a business", provider: "Passed on by a data provider", other: "Other" };
+/** How each opt-out source is shown. */
 export const SOURCE_LABEL: Record<string, string> = { person: "The person, on the opt-out page", business: "A business", console: "Platform staff", deletion: "Deleted on request" };
 
 async function guarded<T>(fn: () => Promise<Result<T>>): Promise<Result<T>> {
@@ -69,7 +73,9 @@ function person(email: unknown, phone: unknown) {
 
 // ---------- The shared opt-out list (super admin) ----------
 
+/** An opt-out row with the business it came from. */
 export type OptOut = R.OptOutRow & { business: string | null };
+/** The shared opt-out list (privacy.manage, super admin). */
 export function optOutList(actor: Actor): Promise<Result<OptOut[]>> {
   return platform(actor, async (q) => {
     const rows = await R.optOuts(q);
@@ -78,6 +84,7 @@ export function optOutList(actor: Actor): Promise<Result<OptOut[]>> {
   });
 }
 
+/** Adds an email or phone to the shared opt-out list (stored hashed, shown masked). */
 export function addOptOut(actor: Actor, meta: Meta, input: { value: string; note?: string }): Promise<Result<undefined>> {
   return platform(actor, async (q) => {
     const v = String(input.value ?? "").trim();
@@ -91,6 +98,7 @@ export function addOptOut(actor: Actor, meta: Meta, input: { value: string; note
   });
 }
 
+/** Removes an opt-out, with a reason (audited). */
 export function removeOptOut(actor: Actor, meta: Meta, input: { id: string; reason: string }): Promise<Result<undefined>> {
   return platform(actor, async (q) => {
     const p = z.object({ id: z.string().uuid("That entry no longer exists."), reason: Reason }).parse(input);
@@ -103,8 +111,10 @@ export function removeOptOut(actor: Actor, meta: Meta, input: { id: string; reas
 
 // ---------- Deletion requests (super admin) ----------
 
+/** A deletion request as the console shows it: masked contact, status and how many records match. */
 export type DeletionRequest = Omit<R.RequestRow, "hashes" | "email" | "phone"> & { contact: string | null; confirmWith: string | null; business: string | null; matches: { businesses: number; people: number } | null };
 
+/** Every deletion request (privacy.manage). */
 export function deletionRequests(actor: Actor): Promise<Result<DeletionRequest[]>> {
   return platform(actor, async (q) => {
     const rows = await R.requests(q);
@@ -119,6 +129,7 @@ export function deletionRequests(actor: Actor): Promise<Result<DeletionRequest[]
   });
 }
 
+/** Logs a deletion request received by email, phone or another channel. */
 export function logDeletionRequest(actor: Actor, meta: Meta, input: { email?: string; phone?: string; channel: string; note?: string }): Promise<Result<{ id: string }>> {
   return platform(actor, async (q) => {
     const who = person(input.email, input.phone);
@@ -159,6 +170,7 @@ export function completeDeletion(actor: Actor, meta: Meta, input: { id: string; 
   });
 }
 
+/** Cancels a deletion request, with a reason. */
 export function cancelDeletion(actor: Actor, meta: Meta, input: { id: string; reason: string }): Promise<Result<undefined>> {
   return platform(actor, async (q) => {
     const p = z.object({ id: RequestId, reason: Reason }).parse(input);
@@ -172,12 +184,15 @@ export function cancelDeletion(actor: Actor, meta: Meta, input: { id: string; re
 
 // ---------- An owner passes a request on ----------
 
+/** A deletion request a business made, as the business sees it. */
 export type OwnRequest = { id: string; masked: string; status: R.RequestRow["status"]; receivedAt: Date; dueAt: Date; closedAt: Date | null };
+/** The business's own deletion requests. */
 export function myDeletionRequests(actor: Actor): Promise<Result<OwnRequest[]>> {
   return business(actor, "business.settings", async (q, tenantId) =>
     ok((await R.requests(q, tenantId)).map((r) => ({ id: r.id, masked: r.masked, status: r.status, receivedAt: r.receivedAt, dueAt: r.dueAt, closedAt: r.closedAt }))));
 }
 
+/** A business asks for a person's data to be deleted everywhere. */
 export function requestDeletion(actor: Actor, meta: Meta, input: { email?: string; phone?: string; note?: string }): Promise<Result<{ id: string }>> {
   return business(actor, "business.settings", async (q, tenantId) => {
     const who = person(input.email, input.phone);

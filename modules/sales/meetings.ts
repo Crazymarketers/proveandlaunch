@@ -17,8 +17,11 @@ import * as R from "./repo";
  */
 
 export const DURATIONS = [15, 30, 45, 60] as const;
+/** Whether a meeting is still on. */
 export type MeetingStatus = "scheduled" | "cancelled";
+/** The prospect's answer to the invitation. */
 export type Response = "needs_action" | "accepted" | "declined" | "tentative";
+/** A meeting booked with a lead. */
 export type Meeting = { id: string; leadId: string; ownerId: string; title: string; startsAt: Date; endsAt: Date; timeZone: string; joinUrl: string | null;
   status: MeetingStatus; response: Response; demo: boolean };
 type Row = { id: string; lead_id: string; owner_id: string; title: string; starts_at: Date; ends_at: Date; time_zone: string; join_url: string | null; status: MeetingStatus; response: Response; demo: boolean };
@@ -26,6 +29,7 @@ const toMeeting = (r: Row): Meeting => ({ id: r.id, leadId: r.lead_id, ownerId: 
   joinUrl: r.join_url, status: r.status, response: r.response, demo: r.demo });
 const COLS = "id, lead_id, owner_id, title, starts_at, ends_at, time_zone, join_url, status, response, demo";
 
+/** How each response is shown. */
 export const RESPONSE_LABEL: Record<Response, string> = { needs_action: "Not answered yet", accepted: "Accepted", declined: "Declined", tentative: "Maybe" };
 
 /** "Tue 9 Dec, 10:30" in the meeting's own time zone. */
@@ -43,6 +47,7 @@ export function myCalendar(actor: Actor) {
   return read(actor, (c) => I.myCalendar.status(c.q));
 }
 
+/** A lead's latest meetings, newest first. */
 export async function meetingsForLead(q: Queryable, tenantId: string, leadId: string): Promise<Meeting[]> {
   return (await q.query<Row>(`select ${COLS} from sales.meetings where tenant_id = $1 and lead_id = $2 order by starts_at desc limit 20`, [tenantId, leadId])).rows.map(toMeeting);
 }

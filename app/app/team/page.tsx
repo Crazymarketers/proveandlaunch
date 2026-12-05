@@ -1,3 +1,7 @@
+/**
+ * Page `/app/team`. Permission checked on the server: `team.manage` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
+ */
+
 import type { Metadata } from "next";
 import { team } from "@/modules/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";

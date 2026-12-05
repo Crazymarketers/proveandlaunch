@@ -1,3 +1,7 @@
+/**
+ * Layout for `/console`. Permission checked on the server: `platform.console`.
+ */
+
 import type { ReactNode } from "react";
 import { ConsoleShell } from "@/components/ui/ConsoleShell";
 import { requireActor } from "@/shared/security/request-context";

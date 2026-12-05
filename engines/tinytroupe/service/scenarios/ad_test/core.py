@@ -50,6 +50,7 @@ class Agents(Protocol):
 
 
 def overall_score(dims: dict[str, float], goal: str) -> float:
+    """One ad's overall score: its dimension scores weighted for the business's goal (clicks, sign-ups or purchases)."""
     w = GOAL_WEIGHTS[goal]
     return round(sum(w[k] * max(0.0, min(100.0, float(dims[k]))) for k in w), 1)
 
@@ -131,6 +132,7 @@ def _image_for(ad: Ad, ctx: Any) -> str | None:
 
 
 def run_ad_test(inputs: AdTestInputs, ctx: Any, agents: Agents, seed: int = 7) -> dict:
+    """Runs the Ad test protocol with any Agents backend (real or fake) and returns the result, saving partial results as it goes."""
     rnd = random.Random(seed)
     ads = {a.id: a for a in inputs.ads}
     images = {a.id: _image_for(a, ctx) for a in inputs.ads}
@@ -267,6 +269,7 @@ def _top(xs: list[str], n: int) -> list[str]:
 
 
 def synthesise(inputs: AdTestInputs, records: list[dict], state: dict, ads: dict[str, Ad], agents: Agents | None, context: str) -> dict:
+    """Builds the final result from every persona's reactions, the discussion, reviews and rewrites."""
     ids = list(ads)
     total = max(1, len(records))
     ranked = _ranked_ids(inputs, records, state)

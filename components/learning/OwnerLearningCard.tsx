@@ -1,3 +1,7 @@
+/**
+ * The owner overview's Learning card: experiments run, revenue influenced and the accuracy trend.
+ */
+
 import Link from "next/link";
 import type { OwnerCard } from "@/modules/learning/view";
 import { money, num } from "@/shared/format";

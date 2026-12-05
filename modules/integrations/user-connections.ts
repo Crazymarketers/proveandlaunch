@@ -18,6 +18,7 @@ import { asPlatform } from "./runtime";
  */
 
 export type UserConnectionStatus = "active" | "needs_reconnect" | "disconnected";
+/** A person's own connected account (calendar, phone line). Never the tokens. */
 export type UserConnectionSummary = { id: string; providerKey: string; accountLabel: string; status: UserConnectionStatus; expiresAt: Date | null; scopes: string[] };
 
 /** Refresh when the access token has less than this left. */
@@ -33,12 +34,14 @@ type Row = { id: string; tenant_id: string; user_id: string; provider_key: strin
 const COLS = "id, tenant_id, user_id, provider_key, account_label, status, expires_at, refresh_expires_at, scopes, access_ct, refresh_ct, external_account_id, external_user_id";
 const summary = (r: Row): UserConnectionSummary => ({ id: r.id, providerKey: r.provider_key, accountLabel: r.account_label, status: r.status, expiresAt: r.expires_at, scopes: r.scopes });
 
+/** The adapter definition for a provider people connect themselves. Throws for any other. */
 export function userAdapter(providerKey: string) {
   const def = getAdapter(providerKey);
   if (!def || def.ownership !== "user") throw new Error("That provider isn't connected per person");
   return def;
 }
 
+/** A person's account to store (tokens are encrypted before storage). */
 export type UserConnectionInput = OAuthTokens & { providerKey: string; accountLabel: string; scopes: string[] };
 
 /**

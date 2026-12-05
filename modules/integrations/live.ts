@@ -27,6 +27,7 @@ import { openSystemIncident } from "@/modules/admin/alerts";
 /** Real (non-demo) adapters with a feature flag, from the registry. The mock adapter is never "live". */
 const realAdapters = () => listAdapters().filter((d) => d.key !== "mock" && d.flag !== null);
 const creditCents = (key: string) => getAdapter(key)?.creditCents ?? 0;
+/** What one provider credit costs us, in cents, per provider key. */
 export const CREDIT_CENTS: Record<string, number> = new Proxy({} as Record<string, number>, { get: (_, k) => (typeof k === "string" ? creditCents(k) : undefined) });
 
 /** Tests and recorded fixtures replace the network here. */
@@ -151,6 +152,7 @@ export async function purgeCache(q: Queryable): Promise<number> {
  * says why there is no balance. Business names are resolved by the caller (tenantId on each error).
  */
 export type LiveHealth = Omit<ProviderHealth, "recentErrors"> & { live: boolean; recentErrors: (ProviderHealth["recentErrors"][number] & { tenantId: string | null })[] };
+/** A provider's health for the console: live figures when its adapter is switched on, else the demo figures. */
 export async function providerHealth(q: Queryable, key: string): Promise<LiveHealth> {
   const live = isLive(key);
   const p = (await q.query<{ id: string; credit_balance: number | null; credit_label: string | null; last_sync_at: Date | null; rate_limit_pct: number | null; key_type: string }>(

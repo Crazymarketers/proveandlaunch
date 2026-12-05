@@ -40,6 +40,7 @@ export function checkTranscript(raw: unknown, plan: ProtocolPlan): { ok: true; t
 /** Gathered evidence, by ref, as the result should show it. */
 export type EvidenceRow = { ref: string; title: string; url: string | null; kind: "web" | "document" | "dataset" | "business_data"; publishedAt: string | null; retrievedAt: string };
 
+/** The evidence reference used for simulated (not evidence-backed) findings. */
 export const SIMULATION_REF = "E0";
 
 /**

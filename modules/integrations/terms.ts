@@ -19,6 +19,7 @@ export type DataTerms = {
   note: string;
 };
 
+/** What each data source's terms allow: caching, sharing across businesses, and how long data may be reused. */
 export const TERMS: Record<string, DataTerms> = {
   demo: { confirmed: true, cacheAllowed: true, shareAcrossBusinesses: false, searchReuseDays: 7, contactReuseDays: 90, companyReuseDays: 30, note: "Built-in fictional demo data." },
   // Apollo terms read 2026-12-02 (apollo.io/terms, apollo.io/terms/api): internal business use only; no sharing, sublicensing or

@@ -1,3 +1,7 @@
+/**
+ * Page `/sales/settings`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import { phoneLine } from "@/modules/integrations";
 import { asActor } from "@/shared/security/guard";

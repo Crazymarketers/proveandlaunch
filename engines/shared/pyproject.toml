@@ -11,7 +11,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["engine_service"]
+packages = ["engine_service", "engine_service.research"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

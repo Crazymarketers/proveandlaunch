@@ -1,4 +1,9 @@
+/**
+ * A plain design table: columns with header and cell renderers.
+ */
+
 import type { ReactNode } from "react";
+/** One table column. */
 export type Column<T> = { key: string; header: ReactNode; cell: (row: T) => ReactNode; className?: string; num?: boolean };
 /** Design `.tbl-wrap` + `.tbl`. The wrapper scrolls sideways inside its box at phone width. */
 export function DataTable<T>({ columns, rows, rowKey, caption, empty }: {

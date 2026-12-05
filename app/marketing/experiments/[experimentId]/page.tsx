@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/experiments/[experimentId]`. Permission checked on the server: `research.workspace` (via researchPage, after marketing.workspace).
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as Research from "@/modules/research";

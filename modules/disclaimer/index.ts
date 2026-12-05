@@ -13,8 +13,11 @@ import { fingerprint } from "./fingerprint";
  * assertCurrentConsent inside its own transaction, so the rule holds on the server whatever the screens show.
  */
 export { DISCLAIMER } from "./text";
+/** What every disclaimer action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** Whether this person must accept the research disclaimer, the current version and what they accepted. */
 export type ConsentStatus = { required: boolean; version: number; acceptedVersion: number | null; acceptedAt: Date | null };
 
 /** Thrown by assertCurrentConsent. Callers turn it into a refusal the screen can act on (send the person to accept). */

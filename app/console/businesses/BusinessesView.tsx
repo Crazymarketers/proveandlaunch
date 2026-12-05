@@ -1,15 +1,22 @@
 "use client";
+/**
+ * Console businesses list view (client): every business with plan, seats, balance, revenue and status.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import type { BizStatus } from "@/modules/admin/console";
 import { money, num } from "@/shared/format";
 
+/** One business row. */
 export type BizRow = { id: string; name: string; city: string; owner: string; plan: string; users: number; seats: number; balance: number; revenue: number; margin: number; status: BizStatus };
 type Filter = "All" | BizStatus;
 type Sort = "rev" | "bal" | "users" | "n";
 const FILTERS: Filter[] = ["All", "Active", "Low balance", "Invited", "Suspended", "Deleting"];
+/** The status dot class for a business status. */
 export const statusCls = (s: BizStatus) => "st " + (s === "Active" ? "ok" : s === "Suspended" ? "off" : s === "Deleting" ? "bad" : "warn");
 
+/** Renders the businesses table with search. */
 export function BusinessesView({ rows }: { rows: BizRow[] }) {
   const [cq, setCq] = useState("");
   const [fil, setFil] = useState<Filter>("All");

@@ -47,6 +47,7 @@ export async function callLead(i: { leadId: string }): Promise<Out> {
   return { ok: true, message: `Your RingCentral phone is ringing. Pick up and we’ll dial ${d.data.lead.name}.` };
 }
 
+/** Chooses which of your RingCentral numbers rings first (sales.workspace). */
 export async function setRingFrom(i: { number: string }): Promise<Out> {
   const a = await seller();
   if (!a) return NOPE;
@@ -56,6 +57,7 @@ export async function setRingFrom(i: { number: string }): Promise<Out> {
   return { ok: true, message: "Calls will ring that number first." };
 }
 
+/** Disconnects your own RingCentral line (sales.workspace). */
 export async function disconnectPhone(): Promise<Out> {
   const a = await seller();
   if (!a) return NOPE;

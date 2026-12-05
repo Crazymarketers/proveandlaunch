@@ -1,3 +1,10 @@
+/**
+ * Identity directory: the identity module's exported read/write functions for businesses (tenants), users,
+ * invitations and business profiles. Other modules (admin, business) call these instead of querying `identity.*`
+ * tables themselves. Every function takes the caller's `Queryable`, so it runs in the caller's transaction and RLS
+ * context.
+ */
+
 import "server-only";
 import type { BusinessRole } from "./permissions";
 import type { Queryable } from "@/shared/db/client";
@@ -9,10 +16,12 @@ import type { Queryable } from "@/shared/db/client";
  */
 
 export type TenantStatus = "active" | "suspended" | "deleting" | "deleted";
+/** A business as the platform sees it: plan, seats, status, product switches and lifecycle dates. */
 export type TenantRecord = {
   id: string; slug: string; name: string; city: string; country: string; planKey: string | null; seats: number; status: TenantStatus;
   products: { ideas?: boolean; sales?: boolean } | null; renewsOn: Date | null; deleteAfter: Date | null; createdAt: Date;
 };
+/** A business plus its active user count and its owner, for console lists. */
 export type TenantSummary = TenantRecord & { users: number; owner: { id: string; name: string; status: string } | null };
 
 const TENANT_COLS = "id, slug, name, coalesce(city,'') city, coalesce(country,'') country, plan_key, seats, status, products, renews_on, delete_after, created_at";
@@ -33,6 +42,7 @@ export async function listTenants(q: Queryable): Promise<TenantSummary[]> {
   return r.rows.map((x) => ({ ...toTenant(x), users: x.users, owner: x.owner_id ? { id: x.owner_id, name: x.owner_name!, status: x.owner_status! } : null }));
 }
 
+/** One business by id, or null when it doesn't exist or RLS hides it. */
 export async function getTenant(q: Queryable, id: string): Promise<TenantRecord | null> {
   const r = await q.query<TenantRow>(`select ${TENANT_COLS} from identity.tenants where id = $1`, [id]);
   return r.rows[0] ? toTenant(r.rows[0]) : null;
@@ -46,8 +56,10 @@ export async function tenantNames(q: Queryable, ids: (string | null | undefined)
   return new Map(r.rows.map((x) => [x.id, x.name]));
 }
 
+/** The business fields admin and billing may change. Column names come from a fixed map, never from input. */
 export type TenantPatch = Partial<{ products: { ideas: boolean; sales: boolean }; status: TenantStatus; suspendedAt: Date | null; deleteAfter: Date | null; planKey: string; planId: string; seats: number }>;
 const PATCH_COLS: Record<keyof TenantPatch, string> = { products: "products", status: "status", suspendedAt: "suspended_at", deleteAfter: "delete_after", planKey: "plan_key", planId: "plan_id", seats: "seats" };
+/** Updates the given business fields; undefined fields are left alone. */
 export async function updateTenant(q: Queryable, id: string, patch: TenantPatch): Promise<void> {
   const keys = (Object.keys(patch) as (keyof TenantPatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return;
@@ -55,9 +67,14 @@ export async function updateTenant(q: Queryable, id: string, patch: TenantPatch)
   await q.query(`update identity.tenants set ${keys.map((k, i) => `${PATCH_COLS[k]} = $${i + 2}`).join(", ")} where id = $1`, [id, ...keys.map((k) => patch[k])]);
 }
 
+/** Whether another live business already uses this name (case-insensitive). */
 export async function tenantNameTaken(q: Queryable, name: string): Promise<boolean> {
   return !!(await q.query("select 1 from identity.tenants where lower(name) = lower($1) and status <> 'deleted'", [name])).rowCount;
 }
+/**
+ * Whether any account on the platform uses this email. Asks a security-definer function, because RLS hides other
+ * businesses' people.
+ */
 export async function emailTaken(q: Queryable, email: string): Promise<boolean> {
   // Asks the database directly: under a business's context RLS hides other businesses' people.
   return (await q.query<{ t: boolean }>("select identity.email_in_use($1) t", [email])).rows[0].t;
@@ -74,10 +91,14 @@ export async function createTenantWithOwner(q: Queryable, t: { name: string; slu
   return id;
 }
 
+/** How many of a business's users take a seat (everyone not disabled). */
 export async function seatsInUse(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from identity.users where tenant_id = $1 and status <> 'disabled'", [tenantId])).rows[0].n;
 }
 
+/**
+ * A user as other modules see them: role, business, status, MFA and last sign-in. Never the email or password hash.
+ */
 export type UserRecord = { id: string; name: string; role: string; tenantId: string | null; status: string; mfa: boolean; lastLoginAt: Date | null };
 type UserRow = { id: string; name: string; role: string; tenant_id: string | null; status: string; mfa_enabled: boolean; last_login_at: Date | null };
 const toUser = (u: UserRow): UserRecord => ({ id: u.id, name: u.name, role: u.role, tenantId: u.tenant_id, status: u.status, mfa: u.mfa_enabled, lastLoginAt: u.last_login_at });
@@ -87,10 +108,12 @@ const USER_COLS = "id, name, role, tenant_id, status, mfa_enabled, last_login_at
 export async function listPeople(q: Queryable, tenantId: string): Promise<UserRecord[]> {
   return (await q.query<UserRow>(`select ${USER_COLS} from identity.users where tenant_id = $1 order by (role = 'owner') desc, status, name`, [tenantId])).rows.map(toUser);
 }
+/** One user by id, or null. */
 export async function getUser(q: Queryable, id: string): Promise<UserRecord | null> {
   const r = await q.query<UserRow>(`select ${USER_COLS} from identity.users where id = $1`, [id]);
   return r.rows[0] ? toUser(r.rows[0]) : null;
 }
+/** A business's owners, oldest first. */
 export async function listOwners(q: Queryable, tenantId: string): Promise<{ id: string; name: string }[]> {
   return (await q.query<{ id: string; name: string }>("select id, name from identity.users where tenant_id = $1 and role = 'owner' order by created_at", [tenantId])).rows;
 }
@@ -102,6 +125,7 @@ export async function ownerNames(q: Queryable, tenantIds: string[]): Promise<Map
     "select distinct on (tenant_id) tenant_id, name from identity.users where tenant_id = any($1::uuid[]) and role = 'owner' order by tenant_id, created_at", [list]);
   return new Map(r.rows.map((x) => [x.tenant_id, x.name]));
 }
+/** Display names for a set of user ids, for activity feeds and audit views. */
 export async function userNames(q: Queryable, ids: (string | null | undefined)[]): Promise<Map<string, string>> {
   const list = [...new Set(ids.filter((x): x is string => !!x))];
   if (!list.length) return new Map();
@@ -115,6 +139,7 @@ export async function setRole(q: Queryable, userId: string, role: BusinessRole):
 
 // ---------- Phase 2: a business running its own team and settings ----------
 
+/** An open invitation to join a business. */
 export type Invitation = { id: string; tenantId: string; email: string; name: string; role: string; invitedBy: string; expiresAt: Date; createdAt: Date };
 type InviteRow = { id: string; tenant_id: string; email: string; name: string | null; role: string; invited_by: string; expires_at: Date; created_at: Date };
 const toInvite = (r: InviteRow): Invitation => ({ id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name ?? r.email.split("@")[0], role: r.role,
@@ -128,10 +153,12 @@ export async function pendingInvitations(q: Queryable, tenantId: string): Promis
     order by i.created_at`, [tenantId]);
   return r.rows.map(toInvite);
 }
+/** One open (not yet accepted) invitation by id. */
 export async function getInvitation(q: Queryable, id: string): Promise<Invitation | null> {
   const r = await q.query<InviteRow>("select id, tenant_id, email::text, name, role, invited_by, expires_at, created_at from identity.invitations where id = $1 and accepted_at is null", [id]);
   return r.rows[0] ? toInvite(r.rows[0]) : null;
 }
+/** Stores a new invitation. Only the token's hash is stored; owners cannot be invited this way. */
 export async function createInvitation(q: Queryable, i: { tenantId: string; email: string; name: string; role: Exclude<BusinessRole, "owner">; tokenHash: string; invitedBy: string; days: number }): Promise<string> {
   return (await q.query<{ id: string }>(`insert into identity.invitations(tenant_id, email, name, role, token_hash, invited_by, expires_at)
     values ($1, lower($2)::citext, $3, $4, $5, $6, now() + make_interval(days => $7)) returning id`,
@@ -141,6 +168,7 @@ export async function createInvitation(q: Queryable, i: { tenantId: string; emai
 export async function refreshInvitation(q: Queryable, id: string, tokenHash: string, days: number): Promise<void> {
   await q.query("update identity.invitations set token_hash = $2, expires_at = now() + make_interval(days => $3) where id = $1 and accepted_at is null", [id, tokenHash, days]);
 }
+/** Withdraws (or restores) an invitation that hasn't been accepted. Returns false if there was nothing to change. */
 export async function setInvitationRevoked(q: Queryable, id: string, revoked: boolean): Promise<boolean> {
   return !!(await q.query(`update identity.invitations set revoked_at = ${revoked ? "now()" : "null"} where id = $1 and accepted_at is null`, [id])).rowCount;
 }
@@ -150,6 +178,7 @@ export async function onTeam(q: Queryable, tenantId: string, email: string): Pro
     union all select 1 from identity.invitations where tenant_id = $1 and email = lower($2)::citext and accepted_at is null and revoked_at is null and expires_at > now()`,
     [tenantId, email])).rowCount;
 }
+/** A user's email, for sending them platform mail. Keep it server-side. */
 export async function userEmail(q: Queryable, id: string): Promise<string | null> {
   return (await q.query<{ email: string }>("select email::text from identity.users where id = $1", [id])).rows[0]?.email ?? null;
 }
@@ -159,6 +188,7 @@ export async function userEmails(q: Queryable, ids: string[]): Promise<Map<strin
   const r = await q.query<{ id: string; email: string }>("select id, email::text from identity.users where id = any($1::uuid[])", [ids]);
   return new Map(r.rows.map((x) => [x.id, x.email]));
 }
+/** Enables or disables a user's account. */
 export async function setUserStatus(q: Queryable, id: string, status: "active" | "disabled"): Promise<void> {
   await q.query("update identity.users set status = $2 where id = $1", [id, status]);
 }
@@ -167,8 +197,10 @@ export async function seatsTaken(q: Queryable, tenantId: string): Promise<number
   return (await seatsInUse(q, tenantId)) + (await pendingInvitations(q, tenantId)).filter((i) => i.expiresAt > new Date()).length;
 }
 
+/** The business's own settings: name, website, industry and security rules (MFA, allowed domain, session length). */
 export type TenantProfile = { name: string; website: string; industry: string; requireMfa: boolean; allowedDomain: string; sessionHours: number;
   closingRequestedAt: Date | null; createdAt: Date };
+/** A business's profile settings, or null. */
 export async function getProfile(q: Queryable, tenantId: string): Promise<TenantProfile | null> {
   const r = await q.query<{ name: string; website: string | null; industry: string | null; require_mfa: boolean; allowed_domain: string | null; session_hours: number;
     closing_requested_at: Date | null; created_at: Date }>(
@@ -180,6 +212,7 @@ export async function getProfile(q: Queryable, tenantId: string): Promise<Tenant
 type ProfilePatch = Partial<{ name: string; website: string | null; industry: string | null; requireMfa: boolean; allowedDomain: string | null; sessionHours: number; closingRequestedAt: Date }>;
 const PROFILE_COLS: Record<keyof ProfilePatch, string> = { name: "name", website: "website", industry: "industry", requireMfa: "require_mfa",
   allowedDomain: "allowed_domain", sessionHours: "session_hours", closingRequestedAt: "closing_requested_at" };
+/** Updates the given profile fields. Column names come from a fixed map, never from input. */
 export async function updateProfile(q: Queryable, tenantId: string, patch: ProfilePatch): Promise<void> {
   const keys = (Object.keys(patch) as (keyof ProfilePatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return;

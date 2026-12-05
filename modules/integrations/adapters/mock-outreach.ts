@@ -22,6 +22,7 @@ const set = (status: "active" | "paused" | "finished") => async (externalId: str
   if (status === "finished") p.activity.push({ at: new Date().toISOString(), kind: "finished", sequenceId });
 };
 
+/** The demo email sequence adapter. */
 export const mockOutreach: OutreachProvider = {
   async listSequences() { return MOCK_SEQUENCES; },
   async sequenceReadiness(sequenceId) {

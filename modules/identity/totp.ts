@@ -1,8 +1,14 @@
+/**
+ * TOTP (RFC 6238) for MFA: secrets, codes, verification with a one-step window, and the otpauth:// URL for QR codes.
+ */
+
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/** TOTP parameters: 30-second steps, 6 digits, one step of clock drift either way. */
 export const TOTP = { stepSeconds: 30, digits: 6, window: 1 } as const;
 
+/** RFC 4648 base32 without padding, as authenticator apps expect. */
 export function base32Encode(buf: Buffer): string {
   let bits = 0, value = 0, out = "";
   for (const byte of buf) {
@@ -13,6 +19,7 @@ export function base32Encode(buf: Buffer): string {
   return out;
 }
 
+/** Decodes base32, ignoring padding, spaces and case. */
 export function base32Decode(s: string): Buffer {
   const clean = s.replace(/=+$/, "").replace(/\s+/g, "").toUpperCase();
   let bits = 0, value = 0;
@@ -26,6 +33,7 @@ export function base32Decode(s: string): Buffer {
   return Buffer.from(out);
 }
 
+/** A new random 160-bit TOTP secret, base32-encoded. Store it encrypted. */
 export function newTotpSecret(): string {
   return base32Encode(randomBytes(20));
 }
@@ -39,6 +47,7 @@ function hotp(key: Buffer, counter: number): string {
   return String(n % 10 ** TOTP.digits).padStart(TOTP.digits, "0");
 }
 
+/** The 6-digit code for a secret at a moment in time. */
 export function totpAt(secret: string, ms: number): string {
   return hotp(base32Decode(secret), Math.floor(ms / 1000 / TOTP.stepSeconds));
 }
@@ -55,6 +64,7 @@ export function verifyTotp(secret: string, code: string, nowMs = Date.now(), las
   return null;
 }
 
+/** The otpauth:// URL an authenticator app scans as a QR code. */
 export function otpauthUrl(secret: string, account: string, issuer = "ProveAndLaunch"): string {
   const label = encodeURIComponent(`${issuer}:${account}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;

@@ -1,3 +1,7 @@
+/**
+ * Page `/app/sales`. Permission checked on the server: `business.settings` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OwnerOnly } from "@/components/business/OwnerOnly";

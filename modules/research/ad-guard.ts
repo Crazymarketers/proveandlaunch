@@ -15,6 +15,7 @@ const guard = (s: string | undefined, max: number, count: { n: number }) => {
   return text || undefined;
 };
 
+/** Cleans ad text before it reaches an engine: removes instruction-like text and counts how much was removed. */
 export function guardAdInputs(inputs: AdTestInputs): { inputs: AdTestInputs; hits: number } {
   const c = { n: 0 };
   const ads = inputs.ads.map((a) => ({
@@ -53,6 +54,7 @@ function contacts(text: string) {
 const FIELDS = ["headline", "body", "cta", "offer", "script"] as const;
 const adText = (a: Partial<Record<(typeof FIELDS)[number] | "name", string>>) => FIELDS.map((f) => a[f] ?? "").join("\n");
 
+/** Keeps only rewrites that point at a real ad in the test, and counts the ones dropped. */
 export function checkRewrites(rewrites: AdRewrite[], ads: Ad[]): { kept: AdRewrite[]; dropped: number } {
   const ids = new Set(ads.map((a) => a.id));
   const allowed = contacts(ads.map(adText).join("\n"));
