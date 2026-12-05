@@ -17,12 +17,17 @@ class ScriptedChat:
         self.prompts: list[tuple[str, str]] = []
 
     def complete(self, system, user, *, max_tokens=600, temperature=0.7, seed=None, json_mode=False):
+        answer = self.answer(system, user, seed=seed)
+        return "{}" if answer is None else answer
+
+    def answer(self, system, user, *, seed=None) -> str | None:
+        """The scripted reply, or None for a prompt this script doesn't know (e.g. a memory library's own)."""
         self.calls += 1
         self.prompts.append((system, user))
         if self.broken:
             return "Sorry, I can't help with that."
         r = random.Random((seed or 0) * 7919 + self.calls)
-        props = system.split("matching this JSON schema:", 1)[-1]
+        props = system.split("matching this JSON schema:", 1)[1] if "matching this JSON schema:" in system else ""
         if "Reply only: YES" in user + system:
             return ("YES - Worth it for what I pay now." if r.random() < 0.3 else "NO - Too expensive for now.")
         if "matching this JSON schema:" not in system and ("entity_types" in system or "实体类型" in user):
@@ -63,7 +68,7 @@ class ScriptedChat:
         if '"adopt_probability"' in props:
             return json.dumps({"adopt_probability": round(r.uniform(0.05, 0.6), 2), "reason": "Affordable for my business compared to what I pay now.",
                                "barriers": ["Price versus local income", "Payment options"][: r.randint(1, 2)], "cites": ["E1"]})
-        return "{}"
+        return None
 
 
 def personas(groups: list[tuple[str, int]]) -> list[dict]:
@@ -116,5 +121,5 @@ def scripted_llm(chat: "ScriptedChat"):
     def reply(messages: list[dict]) -> str:
         system = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
         user = "\n".join(str(m.get("content", "")) for m in messages if m.get("role") != "system")
-        return chat.complete(system, user, seed=len(chat.prompts))
+        return chat.answer(system, user, seed=len(chat.prompts))
     return reply

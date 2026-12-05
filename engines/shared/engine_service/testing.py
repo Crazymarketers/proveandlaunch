@@ -49,7 +49,8 @@ class FakeContext(RunContext):
 
 def fake_context(inputs_assets: list[Path] | None = None,
                  llm: Callable[[list[dict]], str] | None = None) -> FakeContext:
-    """`llm(messages) -> reply text` scripts the model; None answers like the mock model ("OK", or "{}" for JSON)."""
+    """`llm(messages) -> reply text` scripts the model; a None script, or a None reply, answers like the mock model
+    ("OK", or the smallest JSON matching the requested schema)."""
     workdir = Path(tempfile.mkdtemp(prefix="fake-run-"))
 
     class Handler(BaseHTTPRequestHandler):
@@ -62,8 +63,9 @@ def fake_context(inputs_assets: list[Path] | None = None,
                 reply = mock_model.embeddings(body)
             else:
                 reply = mock_model.chat(body)
-                if llm is not None:
-                    reply["choices"][0]["message"]["content"] = llm(body.get("messages", []))
+                scripted = llm(body.get("messages", [])) if llm is not None else None
+                if scripted is not None:  # None: the script doesn't know this prompt, keep the mock's schema-shaped reply
+                    reply["choices"][0]["message"]["content"] = scripted
             if body.get("stream") and not self.path.endswith("/embeddings"):
                 content = reply["choices"][0]["message"]["content"]
                 payload = (f"data: {json.dumps({'choices': [{'index': 0, 'delta': {'content': content}}]})}\n\n"
