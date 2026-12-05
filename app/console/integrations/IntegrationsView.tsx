@@ -53,7 +53,7 @@ export function IntegrationsView({ partners, hooks }: IntegrationsProps) {
             {!h.delivered && <button type="button" className="btn ghost sm" onClick={() => fire(resendDeliveries({ id: h.id }))} aria-label={`Send ${h.title} again`}>Send again</button>}</div>))}
         {!hooks.length && <div className="li"><span className="grow small muted">Nothing has failed. Deliveries that fail show here so you can send them again.</span></div>}
       </div></section>
-      <p className="small muted">Balances and errors are sample figures. Meta, Google and a calling provider show as held by each business until you connect them.</p>
+      <p className="small muted">Calls, errors and balances are real, from the last 24 hours. A provider that isn’t switched on shows no calls.</p>
     </>
   );
 }

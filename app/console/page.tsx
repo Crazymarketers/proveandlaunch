@@ -23,6 +23,10 @@ export default async function Overview() {
     todo.push({ k: "Security", t: a.summary, s: `${byId.get(a.tenantId ?? "")?.name ?? "All businesses"} · ${when(a.at)}`, h: `/console/security/${a.id}`, cta: "Review alert", cls: "st bad" });
   if (d.inc && d.inc.status !== "resolved")
     todo.push({ k: "Incident", t: d.inc.title, s: `${d.inc.status[0].toUpperCase() + d.inc.status.slice(1)} · Apollo`, h: `/console/health/${d.inc.id}`, cta: "Open incident", cls: "st bad" });
+  for (const p of d.pts.filter((p) => p.status === "Errors"))
+    todo.push({ k: "Partner", t: p.keyCheck && !p.keyCheck.ok ? `${p.name} refused its key` : `${p.name} is failing`,
+      s: p.keyCheck && !p.keyCheck.ok ? p.keyCheck.note : `${p.health.errors24h} failed call${p.health.errors24h === 1 ? "" : "s"} in 24 hours`,
+      h: `/console/integrations/${encodeURIComponent(p.key)}`, cta: "Open provider", cls: "st bad" });
   for (const p of d.pts.filter((p) => p.health.balance.amount != null && p.health.balance.lowBelow != null && p.health.balance.amount < p.health.balance.lowBelow))
     todo.push({ k: "Balance", t: `${p.name} has ${p.health.balance.label} left`, s: "Top it up with the provider", h: `/console/integrations/${encodeURIComponent(p.key)}`, cta: "Open provider", cls: "st warn" });
   for (const b of d.list.filter((b) => b.status === "Low balance"))

@@ -66,7 +66,7 @@ function Sequencer({ c }: { c: ConnectionView }) {
           <form className="stack" style={{ gap: 12 }} onSubmit={submit} noValidate>
             <div className="field">
               <label htmlFor={`k-${c.providerKey}`}>API key</label>
-              <input id={`k-${c.providerKey}`} className={"input" + (err ? " err" : "")} type="password" autoComplete="off" spellCheck={false} value={key} maxLength={300}
+              <input id={`k-${c.providerKey}`} className={"input" + (err ? " err" : "")} type="password" name={`api-key-${c.providerKey}`} autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" spellCheck={false} value={key} maxLength={300}
                 onChange={(e) => { setKey(e.target.value); if (err) setErr(null); }} aria-invalid={!!err} aria-describedby={`k-${c.providerKey}-h${err ? ` k-${c.providerKey}-e` : ""}`} />
               {err && <p className="ferr" id={`k-${c.providerKey}-e`} role="alert">{err}</p>}
               <span className="small muted" id={`k-${c.providerKey}-h`}>Create an API key in your {c.providerName} account settings and paste it here. We check it before saving anything.</span>

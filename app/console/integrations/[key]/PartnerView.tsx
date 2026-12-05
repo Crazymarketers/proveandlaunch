@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { num } from "@/shared/format";
-import { rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setSpendCap, syncProviderNow } from "../../actions";
+import { checkProviderKey, rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setSpendCap, syncProviderNow } from "../../actions";
 import { partnerCls } from "../../products/ProductsView";
 import { partnerHref } from "../IntegrationsView";
 
 export type PartnerProps = {
-  p: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; paused: boolean; backup: string; status: string; platformKey: boolean; liveAdapter: boolean; appSecret: boolean; live: boolean; hasKey: boolean; capDollars: number | null; cost: number };
+  p: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; paused: boolean; backup: string; status: string; platformKey: boolean; liveAdapter: boolean; appSecret: boolean; live: boolean; hasKey: boolean; capDollars: number | null; cost: number;
+    /** The last check of the saved key with the provider. */
+    keyCheck: { ok: boolean; note: string; when: string } | null };
   options: { key: string; name: string }[];
   kpis: (readonly [string, string, string])[];
   errors: { at: string; error: string; business: string; count: number; action: string }[];
@@ -20,6 +22,8 @@ export type PartnerProps = {
   mailHook?: { saved: boolean } | null;
 };
 
+type Check = { state: "idle" } | { state: "checking"; value: string } | { state: "ok" | "bad" | "unknown"; value: string; note: string };
+
 export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();
@@ -28,6 +32,32 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
   const [ce, setCe] = useState("");
   const [secret, setSecret] = useState("");
   const [ke, setKe] = useState("");
+  const [check, setCheck] = useState<Check>({ state: "idle" });
+  const seq = useRef(0);
+
+  /** Asks the provider whether a pasted key works (a free check; nothing is saved). The newest check wins. */
+  const test = async (v: string): Promise<Check> => {
+    const n = ++seq.current;
+    setCheck({ state: "checking", value: v });
+    let next: Check;
+    try {
+      const r = await checkProviderKey({ key: p.key, secret: v });
+      next = r.ok ? { state: "ok", value: v, note: r.check?.ok ? r.check.note : r.message }
+        : { state: r.check && !r.check.ok && !r.check.refused ? "unknown" : "bad", value: v, note: r.error };
+    } catch { next = { state: "unknown", value: v, note: "That didn’t go through. Try again." }; }
+    if (n === seq.current) setCheck(next);
+    return next;
+  };
+  // Checks a pasted key as soon as it looks whole, so red or green shows before Connect is pressed.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onKey = (raw: string) => {
+    setSecret(raw); setKe("");
+    if (timer.current) clearTimeout(timer.current);
+    const v = raw.trim();
+    if (v.length < 16 || /\s/.test(v)) { seq.current++; setCheck({ state: "idle" }); return; }
+    timer.current = setTimeout(() => { void test(v); }, 700);
+  };
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const pause = () => {
     if (p.paused) return fire(setProviderPaused({ key: p.key, paused: false }));
@@ -36,13 +66,16 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
   };
   const rotate = () => ask({ title: `Rotate the ${p.name} key?`, description: "The old key keeps working for 24 hours, so nothing stops.", verb: "Rotate key", needReason: true, typeToConfirm: p.name },
     (reason) => run(rotateKey({ key: p.key, reason, typed: p.name, requireTyped: true })));
-  const connect = () => {
+  const connect = async () => {
     const v = secret.trim();
     if (v.length < 16) return setKe("Paste the whole key from the provider’s settings.");
+    const c = check.state !== "idle" && check.state !== "checking" && check.value === v ? check : await test(v);
+    if (c.state !== "ok") return;
     ask({ title: p.hasKey ? `Replace the ${p.name} key?` : `Connect the ${p.name} key?`, description: p.hasKey ? "The old key keeps working for 24 hours, so nothing stops." : "It’s encrypted on our servers and can’t be viewed again.",
       verb: p.hasKey ? "Replace key" : "Connect key", needReason: true },
-      async (reason) => { const err = await run(setProviderKey({ key: p.key, secret: v, reason }), { onOk: () => setSecret("") }); if (err) setKe(err); });
+      async (reason) => { const err = await run(setProviderKey({ key: p.key, secret: v, reason }), { onOk: () => { onKey(""); } }); if (err) setKe(err); });
   };
+  const recheck = () => run(checkProviderKey({ key: p.key }));
   const sync = () => run(syncProviderNow({ key: p.key }));
   const saveCap = async () => {
     const v = parseInt(cap ?? String(p.capDollars ?? ""), 10);
@@ -84,11 +117,23 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
           <section className="panel"><div className="panel-h"><h2 className="h2">Key</h2><span className={partnerCls(p.status)}>{p.status}</span></div><div className="pad stack">
             {keyInfo.map(([l, v]) => <div className="kv" key={l}><span>{l}</span><b className="num" translate="no">{v}</b></div>)}
             {p.liveAdapter ? (<>
+              {p.hasKey && p.keyCheck && <div className="kv"><span>Last check</span><b><span className={"st " + (p.keyCheck.ok ? "ok" : "bad")}>{p.keyCheck.ok ? "Key works" : "Key refused"}</span></b></div>}
+              {p.hasKey && p.keyCheck && <span className="small muted">{p.keyCheck.note} · {p.keyCheck.when}</span>}
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
-                <input id="secret" className="input num" type="password" autoComplete="off" spellCheck={false} value={secret} aria-invalid={!!ke} aria-describedby={ke ? "ke" : undefined}
-                  onChange={(e) => { setSecret(e.target.value); setKe(""); }} />
-                {ke && <p className="ferr" id="ke" role="alert">{ke}</p>}</div>
-              <button type="button" className="btn ghost" onClick={connect}>{p.hasKey ? "Replace key" : "Connect key"}</button>
+                {/* Not a password: one-time-code and the ignore hints keep browsers and password managers from filling a saved login here. */}
+                <input id="secret" name="provider-key" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
+                  spellCheck={false} autoCapitalize="off" autoCorrect="off" value={secret} aria-invalid={!!ke || check.state === "bad"} aria-describedby="secret-check"
+                  onChange={(e) => onKey(e.target.value)} />
+                <div id="secret-check" aria-live="polite">
+                  {ke ? <p className="ferr" role="alert">{ke}</p>
+                    : check.state === "checking" ? <span className="st warn">Checking with {p.name}…</span>
+                    : check.state === "ok" ? <span className="stack" style={{ gap: 4 }}><span className="st ok">Key works</span><span className="small muted">{check.note}</span></span>
+                    : check.state === "bad" ? <span className="stack" style={{ gap: 4 }}><span className="st bad">Key refused</span><span className="ferr">{check.note}</span></span>
+                    : check.state === "unknown" ? <span className="stack" style={{ gap: 4 }}><span className="st warn">Couldn’t check</span><span className="small muted">{check.note}</span></span>
+                    : null}
+                </div></div>
+              <button type="button" className="btn ghost" onClick={connect} disabled={check.state === "checking"}>{check.state === "checking" ? "Checking…" : p.hasKey ? "Replace key" : "Connect key"}</button>
+              {p.hasKey && <button type="button" className="btn ghost" onClick={recheck}>Check saved key</button>}
               {p.live && p.hasKey && !p.appSecret && <button type="button" className="btn ghost" onClick={sync}>Sync now</button>}
               {!p.live && <span className="small muted">Built-in data is used until the live connection is switched on.</span>}
             </>) : p.platformKey && <button type="button" className="btn ghost" onClick={rotate}>Rotate key</button>}
@@ -124,7 +169,7 @@ function MailWebhook({ saved }: { saved: boolean }) {
     <section className="panel"><div className="panel-h"><h2 className="h2">Delivery events</h2><span className={"st " + (saved ? "ok" : "warn")}>{saved ? "Secret saved" : "Not set"}</span></div><div className="pad stack">
       <span className="small muted">Point the provider’s webhook at /api/webhooks/Resend for bounces, complaints, failures and deliveries. Bounces and complaints raise a security alert.</span>
       <div className="field"><label htmlFor="mailhook">{saved ? "Paste a new signing secret" : "Paste the signing secret"}</label>
-        <input id="mailhook" className="input num" type="password" autoComplete="off" spellCheck={false} value={value} aria-invalid={!!err} aria-describedby={err ? "mailhook-e" : undefined}
+        <input id="mailhook" name="mail-signing-secret" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" spellCheck={false} value={value} aria-invalid={!!err} aria-describedby={err ? "mailhook-e" : undefined}
           onChange={(e) => { setValue(e.target.value); setErr(""); }} />
         {err && <p className="ferr" id="mailhook-e" role="alert">{err}</p>}</div>
       <button type="button" className="btn ghost" onClick={save}>Save secret</button>

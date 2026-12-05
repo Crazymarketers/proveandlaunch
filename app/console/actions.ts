@@ -10,9 +10,9 @@ import * as I from "@/modules/integrations";
  * Server actions for the console. Each one checks the permission on the server (requireActor) before
  * the command runs; the command checks again and writes the audit entry in the same transaction.
  */
-type Cmd<I> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: C.Meta, input: I) => Promise<C.Result>;
-function action<I>(perm: Permission, cmd: Cmd<I>) {
-  return async (input: I): Promise<C.Result> => {
+type Cmd<I, R extends C.Result = C.Result> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: C.Meta, input: I) => Promise<R>;
+function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, R>) {
+  return async (input: I): Promise<R> => {
     const actor = await requireActor(perm);
     const r = await cmd(actor, await requestMeta(), input);
     revalidatePath("/console", "layout");
@@ -37,6 +37,8 @@ export async function setProviderPaused(i: Parameters<typeof C.setProviderPaused
 export async function rotateKey(i: Parameters<typeof C.rotateKey>[2]) { return action("integrations.manage", C.rotateKey)(i); }
 export async function setKeyRevoked(i: Parameters<typeof C.setKeyRevoked>[2]) { return action("integrations.manage", C.setKeyRevoked)(i); }
 export async function setProviderKey(i: Parameters<typeof C.setProviderKey>[2]) { return action("integrations.manage", C.setProviderKey)(i); }
+/** Checks a pasted key with the provider without saving it, or re-checks the saved key when no secret is given. */
+export async function checkProviderKey(i: Parameters<typeof C.checkKey>[2]) { return action("integrations.manage", C.checkKey)(i); }
 export async function syncProviderNow(i: Parameters<typeof C.syncProviderNow>[2]) { return action("integrations.manage", C.syncProviderNow)(i); }
 export async function setSpendCap(i: Parameters<typeof C.setSpendCap>[2]) { return action("integrations.manage", C.setSpendCap)(i); }
 export async function setMailWebhookSecret(i: Parameters<typeof C.setMailWebhookSecret>[2]) { return action("integrations.manage", C.setMailWebhookSecret)(i); }

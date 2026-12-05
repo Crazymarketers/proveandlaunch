@@ -12,12 +12,13 @@ import { mockData } from "./adapters/mock-data";
 import { mockOutreach, mockWebhook } from "./adapters/mock-outreach";
 import { mockCalling } from "./adapters/mock-calling";
 import { mockCalendar } from "./adapters/mock-calendar";
-import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV, googleCalendar, googleOAuth } from "./adapters/google-calendar";
-import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV, microsoftCalendar, microsoftOAuth } from "./adapters/microsoft-calendar";
+import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV, GOOGLE_TOKEN_URL, googleCalendar, googleOAuth } from "./adapters/google-calendar";
+import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV, MICROSOFT_SCOPES, microsoftCalendar, microsoftLogin, microsoftOAuth } from "./adapters/microsoft-calendar";
 import { RC_CLIENT_ID_ENV, RC_KEY, RC_SERVER, rcHandshake, rcVerify, ringcentralCalling, ringcentralOAuth, type RcDeps } from "./adapters/ringcentral";
 import { SALESHANDY_KEY, saleshandyAdapter, saleshandyWebhook } from "./adapters/saleshandy";
-import { TELNYX_KEY, telnyxAdapter, telnyxWebhook } from "./adapters/telnyx";
-import { RESEND_KEY, resendMailer, resendWebhook, type PlatformMailer } from "./adapters/resend";
+import { TELNYX_KEY, telnyxAdapter, telnyxCheckKey, telnyxWebhook } from "./adapters/telnyx";
+import { RESEND_KEY, resendCheckKey, resendMailer, resendWebhook, type PlatformMailer } from "./adapters/resend";
+import { checkOAuthClient } from "./adapters/oauth-check";
 import { MAIL_FLAG } from "@/shared/mail/mailer";
 
 /**
@@ -82,6 +83,12 @@ export type AdapterDef = {
   mail?: (d: Deps) => PlatformMailer;
   /** Accounts a business or a person connects: how to sign in (user accounts) and swap a refresh token for a new access token. */
   oauth?: OAuthSpec;
+  /**
+   * Checks a key pasted on the console with the provider, never spending credits, and returns a short plain note
+   * (a balance, say). Throws ProviderError "auth" when the provider refuses it. Leave out to use the free default:
+   * the data contract's sync() (balance and usage reads) or the outreach contract's listSequences().
+   */
+  checkKey?: (secret: string, signal: AbortSignal, http?: Http) => Promise<string>;
 };
 
 /** What a provider hands back after a sign-in or a refresh. External ids let webhooks find the connection. */
@@ -169,6 +176,30 @@ export function unbound<P extends Port>(port: P, key: string): PortImpl<P> | nul
   return make ? make({ apiKey: async () => { throw new ProviderError("auth", "No platform key here"); }, http }) : null;
 }
 
+/**
+ * Checks a key pasted on the console with the provider before it is saved, without the vault, the call log or the circuit
+ * breaker (a refused key must not trip the breaker for the key already in use). Free: each check only reads the account.
+ * Returns the provider's note on success; throws ProviderError (kind "auth" = refused, "unsupported" = nothing to check).
+ */
+export async function checkKeyWith(key: string, secret: string, signal: AbortSignal): Promise<string> {
+  const def = defs.get(key);
+  if (!def) throw new ProviderError("unsupported", "No adapter");
+  if (def.checkKey) return def.checkKey(secret, signal, http);
+  const deps: Deps = { apiKey: async () => secret, http };
+  if (def.ports.data) return (await def.ports.data(deps).sync({ signal })).balanceLabel;
+  if (def.ports.outreach) { const n = (await def.ports.outreach(deps).listSequences({ signal, token: secret })).length; return `Key works · ${n} sequence${n === 1 ? "" : "s"}`; }
+  throw new ProviderError("unsupported", "Nothing to check");
+}
+/** For OAuth apps: the client id comes from the environment, the secret being checked from the console. */
+const appCheck = (provider: string, clientIdEnv: string, providerKey: string, tokenUrl: () => string, basic: boolean, extra?: Record<string, string>) =>
+  async (secret: string, signal: AbortSignal, h?: Http) => {
+    const clientId = (process.env[clientIdEnv] ?? "").trim();
+    if (!clientId) throw new ProviderError("bad_request", `${clientIdEnv} is not set, so the secret can’t be checked yet`);
+    const appUrl = (process.env.APP_URL ?? "").replace(/\/$/, "");
+    return checkOAuthClient({ http: h ?? ((u, i) => fetch(u, i) as never), provider, tokenUrl: tokenUrl(), clientId, secret, basic, extra, signal,
+      redirectUri: `${appUrl}/api/oauth/${encodeURIComponent(providerKey)}/callback` });
+  };
+
 export function supports(key: string, port: Port, op: string): boolean {
   const def = defs.get(key);
   return !!def?.ports[port] && !(def.unsupported ?? []).includes(op);
@@ -250,7 +281,7 @@ registerAdapter({
   key: TELNYX_KEY, version: "1.0.0", flag: "TELNYX_ADAPTER", ownership: "platform",
   ports: { calling: (d) => telnyxAdapter(d) }, unsupported: ["startCall", "endCall", "getRecording", "getTranscript"],
   limits: { perMinute: 600, timeoutMs: 10_000, maxAttempts: 3, breakerAfter: 8, coolDownMs: 60_000, budgetMs: 20_000 },
-  creditCents: 0, webhook: telnyxWebhook,
+  creditCents: 0, webhook: telnyxWebhook, checkKey: (secret, signal, h) => telnyxCheckKey(secret, signal, h),
 });
 /**
  * Platform email (invites, codes, resets, security notices, receipts) on the platform's own account. No ports: it
@@ -260,7 +291,7 @@ registerAdapter({
   key: RESEND_KEY, version: "1.0.0", flag: MAIL_FLAG, ownership: "platform",
   ports: {}, mail: (d) => resendMailer(d),
   limits: { perMinute: 100, timeoutMs: 10_000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 20_000 },
-  creditCents: 0, webhook: resendWebhook,
+  creditCents: 0, webhook: resendWebhook, checkKey: (secret, signal, h) => resendCheckKey(secret, signal, h),
 });
 registerAdapter({
   key: "mock", version: "1.0.0", flag: null, ownership: "platform",
@@ -277,12 +308,14 @@ registerAdapter({
   ports: { calendar: (d) => googleCalendar({ http: d.http }) }, unsupported: ["listAvailability"],
   limits: CALENDAR_LIMITS, creditCents: 0,
   oauth: googleOAuth({ clientIdEnv: GOOGLE_CLIENT_ID_ENV, client: () => oauthClient(GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV), http: liveHttp }),
+  checkKey: appCheck("Google", GOOGLE_CLIENT_ID_ENV, GOOGLE_CALENDAR_KEY, () => GOOGLE_TOKEN_URL, false),
 });
 registerAdapter({
   key: MICROSOFT_CALENDAR_KEY, version: "1.0.0", flag: "MICROSOFT_CALENDAR_ADAPTER", ownership: "user",
   ports: { calendar: (d) => microsoftCalendar({ http: d.http }) }, unsupported: ["listAvailability"],
   limits: CALENDAR_LIMITS, creditCents: 0,
   oauth: microsoftOAuth({ clientIdEnv: MICROSOFT_CLIENT_ID_ENV, client: () => oauthClient(MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV), http: liveHttp }),
+  checkKey: appCheck("Microsoft", MICROSOFT_CLIENT_ID_ENV, MICROSOFT_CALENDAR_KEY, () => `${microsoftLogin()}/token`, false, { scope: MICROSOFT_SCOPES.join(" ") }),
 });
 /**
  * RingCentral for businesses that already use it: each rep connects their own RingCentral user, so calls ring on their
@@ -299,6 +332,7 @@ registerAdapter({
   limits: { perMinute: 300, timeoutMs: 8000, maxAttempts: 2, breakerAfter: 8, coolDownMs: 60_000, budgetMs: 12_000 },
   creditCents: 0,
   webhook: { verify: rcVerify, parse: () => [], handshake: rcHandshake },
+  checkKey: appCheck("RingCentral", RC_CLIENT_ID_ENV, RC_KEY, () => `${rcServer()}/restapi/oauth/token`, true),
   oauth: {
     requiredScopes: rcOAuth().requiredScopes,
     authorizeUrl: (p) => rcOAuth().authorizeUrl(p),

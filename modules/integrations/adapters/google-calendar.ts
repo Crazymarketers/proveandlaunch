@@ -23,7 +23,8 @@ export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/aut
 /** The scopes without which booking can't work. Google lets people untick scopes on the consent screen. */
 export const GOOGLE_REQUIRED = GOOGLE_SCOPES.slice(2);
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN = "https://oauth2.googleapis.com/token";
+export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const TOKEN = GOOGLE_TOKEN_URL;
 const REVOKE = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
 const ev = (id: string) => `${API}/calendars/primary/events/${encodeURIComponent(id)}`;
