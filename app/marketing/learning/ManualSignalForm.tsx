@@ -7,7 +7,7 @@ type Errors = Partial<Record<"dimension" | "actual" | "observation" | "metric" |
 const FIELDS = ["dimension", "actual", "observation", "metric", "value", "observedAt"] as const;
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Post-launch result for a Social reaction or Market simulation experiment. Validated again on the server. */
+/** Post-launch result for a Reaction or Market experiment. Validated again on the server. */
 export function ManualSignalForm({ experimentId }: { experimentId: string }) {
   const [v, setV] = useState({ dimension: "price_accepted", actual: "", observation: "", metric: "", value: "", observedAt: today() });
   const [errors, setErrors] = useState<Errors>({});

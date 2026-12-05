@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Loopback, OpenAI-compatible metering gateway.
+
+Engines are pointed here instead of at the provider. It holds the real key, forwards calls (or answers as the
+mock model), counts tokens against the run that owns the calling key and refuses calls once that run has
+ended or its token budget is spent. It listens on 127.0.0.1 only. Each run gets its own internal key, so a
+process left over from one run can never spend another run's (or another tenant's) budget.
+"""
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+
+from . import mock_model
+from .config import Settings
+from .runs import RunRegistry
+from .tokens import estimate, messages_text
+from .usage_log import emit
+
+HOST = "127.0.0.1"
+UPSTREAM_TIMEOUT = 120.0
+
+
+def _err(status: int, code: str) -> JSONResponse:
+    return JSONResponse({"error": {"message": code, "type": code, "code": code}}, status_code=status)
+
+
+def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    def caller(request: Request):
+        """The running run whose key the caller presents, or None (wrong key, or that run has ended)."""
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else request.headers.get("api-key", "")
+        return registry.run_for_key(token)
+
+    async def forward(path: str, body: dict) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT) as client:
+            return await client.post(f"{settings.llm_base_url}/{path}", json=body,
+                                     headers={"Authorization": f"Bearer {settings.llm_api_key}"})
+
+    @app.get("/v1/models")
+    async def models(request: Request):
+        if caller(request) is None:
+            return _err(401, "unauthorized")
+        return {"object": "list", "data": [{"id": settings.llm_model, "object": "model"},
+                                           {"id": settings.llm_embedding_model, "object": "model"}]}
+
+    @app.post("/v1/chat/completions")
+    async def chat(request: Request):
+        run = caller(request)
+        if run is None:
+            return _err(401, "unauthorized")
+        if not registry.budget_left(run):
+            return _err(429, "budget_exhausted")
+        body = await request.json()
+        stream = bool(body.get("stream"))
+        model = body.get("model") or settings.llm_model
+        if settings.llm_mode == "mock":
+            if stream:
+                registry.record_usage(run, model, 10, 2, False)
+                return Response(mock_model.chat_stream(body), media_type="text/event-stream")
+            reply = mock_model.chat(body)
+            registry.record_usage(run, model, 10, 2, False)
+            return reply
+        if stream:
+            body = {**body, "stream_options": {**(body.get("stream_options") or {}), "include_usage": True}}
+        try:
+            upstream = await forward("chat/completions", body)
+        except httpx.HTTPError as e:
+            emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, kind=type(e).__name__)
+            return _err(502, "upstream_error")
+        if upstream.status_code != 200:
+            emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, status=upstream.status_code)
+            return _err(502 if upstream.status_code >= 500 else upstream.status_code, "upstream_error")
+        if stream:
+            text, usage = _parse_sse(upstream.text)
+            if usage:
+                registry.record_usage(run, model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), False)
+            else:
+                registry.record_usage(run, model, estimate(messages_text(body.get("messages"))), estimate(text), True)
+            return Response(upstream.text, media_type="text/event-stream")
+        data = upstream.json()
+        usage = data.get("usage") or {}
+        if usage:
+            registry.record_usage(run, model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0), False)
+        else:
+            content = "".join((c.get("message") or {}).get("content") or "" for c in data.get("choices", []))
+            registry.record_usage(run, model, estimate(messages_text(body.get("messages"))), estimate(content), True)
+        return data
+
+    @app.post("/v1/embeddings")
+    async def embeddings(request: Request):
+        run = caller(request)
+        if run is None:
+            return _err(401, "unauthorized")
+        if not registry.budget_left(run):
+            return _err(429, "budget_exhausted")
+        body = await request.json()
+        model = body.get("model") or settings.llm_embedding_model
+        if settings.llm_mode == "mock":
+            reply = mock_model.embeddings(body)
+            registry.record_usage(run, model, reply["usage"]["prompt_tokens"], 0, False)
+            return reply
+        try:
+            upstream = await forward("embeddings", body)
+        except httpx.HTTPError as e:
+            emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, kind=type(e).__name__)
+            return _err(502, "upstream_error")
+        if upstream.status_code != 200:
+            emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, status=upstream.status_code)
+            return _err(502 if upstream.status_code >= 500 else upstream.status_code, "upstream_error")
+        data = upstream.json()
+        prompt = (data.get("usage") or {}).get("prompt_tokens")
+        inputs = body.get("input")
+        text = "\n".join(inputs) if isinstance(inputs, list) and all(isinstance(i, str) for i in inputs) else str(inputs)
+        registry.record_usage(run, model, prompt if prompt is not None else estimate(text), 0, prompt is None)
+        return data
+
+    return app
+
+
+def _parse_sse(text: str) -> tuple[str, dict | None]:
+    content, usage = [], None
+    for line in text.splitlines():
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            chunk = json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        for choice in chunk.get("choices") or []:
+            piece = (choice.get("delta") or {}).get("content")
+            if isinstance(piece, str):
+                content.append(piece)
+    return "".join(content), usage
+
+
+class GatewayServer:
+    """Runs the gateway with uvicorn in a background thread of the service process."""
+
+    def __init__(self, app: FastAPI, port: int):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind((HOST, port))
+        self.port = self.sock.getsockname()[1]
+        self.server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, lifespan="off"))
+        self.thread = threading.Thread(target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True,
+                                       name="llm-gateway")
+
+    def start(self) -> None:
+        self.thread.start()
+        end = time.time() + 10
+        while not self.server.started and time.time() < end:
+            time.sleep(0.02)
+        if not self.server.started:
+            raise RuntimeError("metering gateway did not start")
+
+    def stop(self) -> None:
+        self.server.should_exit = True
+        self.thread.join(5)
+        self.sock.close()

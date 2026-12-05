@@ -3,7 +3,7 @@ import type { Queryable } from "@/shared/db/client";
 import { data as Data } from "@/modules/integrations";
 import { audienceFacts, type AudienceFacts } from "@/modules/sales";
 type Count = AudienceFacts["outcomes"][number];
-import type { Audience, Inputs, ModelType } from "./types";
+import type { Audience, ExperimentInputs, ModelType } from "./types";
 
 /**
  * Evidence gathered before every run: market data from the open web, academic papers, competitor news and the business's
@@ -19,7 +19,7 @@ import type { Audience, Inputs, ModelType } from "./types";
 
 export type EvidenceKind = "web" | "document" | "dataset" | "business_data";
 export type EvidenceDraft = { source: string; kind: EvidenceKind; title: string; url: string | null; snippet: string; publishedAt: string | null };
-export type GatherCtx = { q: Queryable; tenantId: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs; competitors: string[] };
+export type GatherCtx = { q: Queryable; tenantId: string; modelType: ModelType; brief: string; audience: Audience; inputs: ExperimentInputs; competitors: string[] };
 export type EvidenceSource = { key: string; gather: (c: GatherCtx) => Promise<EvidenceDraft[]> };
 
 export const PER_SOURCE = 8;
@@ -88,14 +88,17 @@ export const BUILT_IN: EvidenceSource[] = [
 const extra = new Map<string, EvidenceSource>();
 let override: EvidenceSource[] | null = null;
 
-/** Adds a source (another model's data, like public figures). Its items are stored and cited like any other. */
+/**
+ * Adds a source (another model's data, like public figures). Its items are stored and cited like any other. Model
+ * sources run before the built-in ones, so the evidence cap never crowds out the data a model depends on.
+ */
 export function registerEvidenceSource(s: EvidenceSource): void {
   if (!/^[a-z_]{2,30}$/.test(s.key)) throw new Error("An evidence source key is lowercase, like public_figures");
   extra.set(s.key, s);
 }
 /** Tests only: replace every source (null puts the normal list back). */
 export function setEvidenceSourcesForTests(s: EvidenceSource[] | null) { override = s; }
-export const evidenceSources = (): EvidenceSource[] => override ?? [...BUILT_IN, ...extra.values()];
+export const evidenceSources = (): EvidenceSource[] => override ?? [...extra.values(), ...BUILT_IN];
 
 const safeUrl = (u: string | null) => { if (!u) return null; try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString().slice(0, 2000) : null; } catch { return null; } };
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;

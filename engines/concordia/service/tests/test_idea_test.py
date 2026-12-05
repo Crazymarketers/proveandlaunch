@@ -1,7 +1,7 @@
 """The Idea test scenario end to end on a scripted fake model: no network, no LLM, no cost.
 
 Run: pytest engines/concordia/service/tests (needs gdm-concordia==2.4.0, pydantic, pytest).
-UPDATE_FIXTURE=1 rewrites tests/research/fixtures/concordia-idea-test-answer.json, which the TypeScript adapter test maps
+UPDATE_FIXTURE=1 rewrites tests/research/fixtures/concordia-idea-test-answer.json and its copy next to this file, which the TypeScript adapter test maps
 through mapIdeaTestAnswer, so the two sides can't drift apart.
 """
 
@@ -17,7 +17,12 @@ import pytest
 from concordia.language_model import language_model
 from scenarios import SCENARIOS, IdeaTestInputs, idea_test
 
-FIXTURE = Path(__file__).resolve().parents[4] / "tests" / "research" / "fixtures" / "concordia-idea-test-answer.json"
+# A copy lives next to this test so the check also runs inside the service image (whose build context is engines/).
+# The canonical file is tests/research/fixtures/ in the repo; tests/research/concordia-adapter.test.ts checks the two
+# copies are identical.
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "concordia-idea-test-answer.json"
+_HERE = Path(__file__).resolve()
+REPO_FIXTURE = (_HERE.parents[4] / "tests" / "research" / "fixtures" / FIXTURE.name) if len(_HERE.parents) > 4 else None
 
 
 class ScriptedModel(language_model.LanguageModel):
@@ -183,6 +188,8 @@ def test_b2b_run_end_to_end():
   assert ctx.partials and ctx.partials[-1]["stages_completed"][-1] == "interviews"  # saved once retention was done
   if os.environ.get("UPDATE_FIXTURE") == "1":
     FIXTURE.write_text(json.dumps(out, indent=1) + "\n")
+    if REPO_FIXTURE is not None and REPO_FIXTURE.parent.is_dir():
+      REPO_FIXTURE.write_text(json.dumps(out, indent=1) + "\n")
   else:
     fixture = json.loads(FIXTURE.read_text())
     assert _shape(fixture) == _shape(out), "Shape changed: re-run with UPDATE_FIXTURE=1 and the TS adapter test"

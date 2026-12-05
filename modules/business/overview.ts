@@ -1,6 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
+import { loginNames } from "@/modules/identity/staff-logins";
 import { roleLabel } from "@/modules/identity/permissions";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
@@ -56,7 +57,8 @@ export type TeamRow = { id: string; kind: "user" | "invite"; name: string; email
 
 export async function team(q: Queryable, tenantId: string) {
   const users = (await Dir.listPeople(q, tenantId)).filter((u) => u.status === "active");
-  const emails = await Dir.userEmails(q, users.map((u) => u.id));
+  // A username-only person shows their username (their stored address is internal and never shown).
+  const emails = await loginNames(q, users.map((u) => u.id));
   const invites = await Dir.pendingInvitations(q, tenantId);
   const now = new Date();
   const rows: TeamRow[] = [
@@ -73,7 +75,7 @@ export async function member(q: Queryable, tenantId: string, id: string) {
   const others = (await team(q, tenantId)).rows.filter((r) => r.kind === "user" && r.id !== id).map((r) => ({ id: r.id, name: r.name, role: r.role }));
   const u = await Dir.getUser(q, id);
   if (u && u.tenantId === tenantId && u.status !== "disabled") {
-    return { id: u.id, kind: "user" as const, name: u.name, email: (await Dir.userEmail(q, u.id)) ?? "", role: roleName(u.role), status: "Active" as const,
+    return { id: u.id, kind: "user" as const, name: u.name, email: (await loginNames(q, [u.id])).get(u.id) ?? "", role: roleName(u.role), status: "Active" as const,
       mfa: u.mfa, seen: u.lastLoginAt, others };
   }
   const i = await Dir.getInvitation(q, id);

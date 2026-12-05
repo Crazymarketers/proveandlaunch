@@ -1,0 +1,26 @@
+{
+  "clicks": {
+    "attention": 0.35,
+    "emotion": 0.2,
+    "trust": 0.1,
+    "intent": 0.15,
+    "memorability": 0.1,
+    "differentiation": 0.1
+  },
+  "sign_ups": {
+    "attention": 0.2,
+    "emotion": 0.15,
+    "trust": 0.2,
+    "intent": 0.25,
+    "memorability": 0.1,
+    "differentiation": 0.1
+  },
+  "purchases": {
+    "attention": 0.1,
+    "emotion": 0.1,
+    "trust": 0.3,
+    "intent": 0.35,
+    "memorability": 0.05,
+    "differentiation": 0.1
+  }
+}

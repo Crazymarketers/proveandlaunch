@@ -26,6 +26,8 @@ const RULES = {
   "plans.manage": ["super_admin"],
   "audit.read_all": ["super_admin"],
   "privacy.manage": ["super_admin"],
+  /** Research engines, usage and margin per business, plan limits, engine on/off and rollback. Never a business's experiment content. */
+  "platform.research": ["super_admin"],
   "business.read_own": ["owner", "marketing_lead", "marketing_member", "sales"],
   "business.settings": ["owner"],
   "billing.manage": ["owner"],
@@ -50,6 +52,12 @@ const RULES = {
   "learning.record_signal": ["owner", "marketing_lead"],
   /** Approved playbooks and buyer lists, shared with sales. */
   "playbooks.read": ["owner", "marketing_lead", "marketing_member", "sales"],
+  // Results, desired outcomes and persona chat. A member can set a target and propose a round; only a lead runs it.
+  "research.results.view": ["owner", "marketing_lead", "marketing_member"],
+  "research.outcome.run": ["marketing_lead", "marketing_member"],
+  "research.outcome.approve_round": ["marketing_lead"],
+  "research.chat": ["marketing_lead", "marketing_member"],
+  "research.ad_copy.approve": ["marketing_lead"],
   /** Revenue influenced by research, credits spent and return. */
   "research.owner_summary": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;

@@ -1,0 +1,1 @@
+# The TinyTroupe service needs nothing beyond TinyTroupe itself and the shared kit.

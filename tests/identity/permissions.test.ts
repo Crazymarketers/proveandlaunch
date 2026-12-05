@@ -24,6 +24,7 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "audit.read_own": ["owner"],
   "integrations.connect": ["owner"],
   "sales.workspace": ["owner", "sales"],
+  "platform.research": ["super_admin"],
   "research.workspace": ["owner", "marketing_lead", "marketing_member"],
   "marketing.workspace": ["owner", "marketing_lead", "marketing_member"],
   "marketing.submit": ["marketing_lead", "marketing_member"],
@@ -34,6 +35,11 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "learning.record_signal": ["owner", "marketing_lead"],
   "playbooks.read": ["owner", "marketing_lead", "marketing_member", "sales"],
   "research.approve": ["owner", "marketing_lead"],
+  "research.results.view": ["owner", "marketing_lead", "marketing_member"],
+  "research.outcome.run": ["marketing_lead", "marketing_member"],
+  "research.outcome.approve_round": ["marketing_lead"],
+  "research.chat": ["marketing_lead", "marketing_member"],
+  "research.ad_copy.approve": ["marketing_lead"],
   "research.owner_summary": ["owner"],
 };
 

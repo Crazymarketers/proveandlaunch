@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { concordiaEngine } from "@/modules/research/adapters/concordia";
 import { routeFor } from "@/modules/research/engine";
 import { EngineNotFound } from "@/modules/research/contract";
@@ -253,6 +255,12 @@ describe("routing the Idea test", () => {
 });
 
 describe("the real scenario's answer", () => {
+  it("the engine image's copy of the fixture matches this one", () => {
+    const here = readFileSync(join(__dirname, "fixtures", "concordia-idea-test-answer.json"), "utf8");
+    const copy = readFileSync(join(__dirname, "..", "..", "engines", "concordia", "service", "tests", "fixtures", "concordia-idea-test-answer.json"), "utf8");
+    expect(copy).toBe(here);
+  });
+
   // Written by engines/concordia/service/tests/test_idea_test.py (UPDATE_FIXTURE=1) from a full B2B run on a scripted model.
   it("carries a transcript that passes the shared protocol check", async () => {
     const fixture = (await import("./fixtures/concordia-idea-test-answer.json")).default as { transcript: unknown };

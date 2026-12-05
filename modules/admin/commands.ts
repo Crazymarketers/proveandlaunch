@@ -13,6 +13,8 @@ import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaul
 import { num } from "@/shared/format";
 import { auditRows, priceBook } from "./console";
 import * as Dir from "@/modules/identity/directory";
+import * as Logins from "@/modules/identity/staff-logins";
+import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
 import { setWebhookSecret } from "@/modules/integrations";
@@ -239,6 +241,80 @@ export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof N
     await publish(q, { type: "user.invited", tenantId: t, payload: { email: p.ownerEmail, role: "owner" } });
     // The invitation link is emailed by the notifications worker (Phase 2). The token never goes back to the browser.
     return ok(`${p.name} created`, { tenantId: t, name: p.name, owner: p.ownerName, credits: p.credits });
+  });
+}
+
+// ---------- Logins made directly (platform email is off, so invitations can't arrive) ----------
+
+const LOGIN_ROLES = ["owner", "sales", "marketing_lead", "marketing_member"] as const;
+const NewLogin = z.object({
+  tenantId: Id,
+  name: z.string().trim().min(1, "Enter their full name.").max(200),
+  login: z.string().max(320),
+  role: z.enum(LOGIN_ROLES, { message: "Choose Owner, Sales, Marketing lead or Marketing member." }),
+  password: z.string().max(256).optional(),
+  reason: Reason,
+});
+
+/**
+ * Platform staff create a login for anyone in a business, owners included (only the platform assigns owners). An owner the
+ * console invited, still waiting, gets their placeholder turned into the login. Temporary password shown once, audited without it.
+ */
+export async function createBusinessLogin(actor: Actor, meta: Meta, input: z.input<typeof NewLogin>): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const parsed = NewLogin.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  const p = parsed.data;
+  const login = Logins.parseLogin(p.login);
+  if (!login) return fail("Enter a work email, or a username of 3 to 40 letters, numbers, dots or dashes.");
+  if (p.role === "owner" && login.kind !== "email") return fail("An owner needs a work email: receipts and billing go there.");
+  const pw = await Logins.prepareTempPassword(p.password);
+  if (!pw.ok) return fail(pw.error);
+  return run(actor, "business.manage_all", async (q) => {
+    const t = await tenant(q, p.tenantId);
+    if (t.status === "deleted" || t.delete_after) refuse("That business is being deleted. Restore it first.");
+    let id = await Logins.claimInvitedLogin(q, { tenantId: t.id, role: p.role, name: p.name, login, hash: pw.hash });
+    if (!id) {
+      // One owner per business: hand it over with "Change owner" instead.
+      if (p.role === "owner" && (await Dir.listOwners(q, t.id)).length) refuse("This business already has an owner. Create the login with another role, then use Change owner.");
+      if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "That email already has an account. Use a different one." : "That username is taken. Try another, like adding a number.");
+      if (login.kind === "email") await Logins.closeInvitations(q, t.id, login.value);
+      if ((await Dir.seatsTaken(q, t.id)) >= t.seats) refuse(`All ${t.seats} seats are used. Add seats on the Plan & seats tab first.`);
+      id = await Logins.insertLogin(q, { tenantId: t.id, role: p.role, name: p.name, login, hash: pw.hash });
+    } else {
+      await Logins.closeInvitations(q, t.id, login.value);
+    }
+    await log(q, meta, { action: "team.login_created", tenantId: t.id, reason: p.reason, field: "Role", after: p.role, targetType: "user", targetId: id,
+      label: `Login created for ${p.name} (${login.kind}, temporary password${pw.generated ? " generated" : " set by platform staff"})` });
+    await publish(q, { type: "user.joined", tenantId: t.id, payload: { userId: id, role: p.role } });
+    return ok(`Login created for ${p.name}. They choose their own password when they first sign in.`, { id, login: login.value, ...(pw.generated ? { password: pw.password } : {}) });
+  });
+}
+
+const NewStaff = z.object({
+  name: z.string().trim().min(1, "Enter their full name.").max(200),
+  email: z.string().trim().toLowerCase().max(320),
+  password: z.string().max(256).optional(),
+  reason: Reason,
+});
+
+/** Another platform staff member (super admin). Staff email only; they set up two-step sign-in, then their own password. */
+export async function createStaffLogin(actor: Actor, meta: Meta, input: z.input<typeof NewStaff>): Promise<Result> {
+  assertCan(actor, "platform.console");
+  const parsed = NewStaff.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  const p = parsed.data;
+  const domain = staffDomain();
+  const login = Logins.parseLogin(p.email);
+  if (!login || login.kind !== "email" || !login.value.endsWith("@" + domain)) return fail(`Enter their staff email, like name@${domain}.`);
+  const pw = await Logins.prepareTempPassword(p.password);
+  if (!pw.ok) return fail(pw.error);
+  return run(actor, "platform.console", async (q) => {
+    if (await Logins.loginInUse(q, login)) refuse("That email already has an account. Use a different one.");
+    const id = await Logins.insertLogin(q, { tenantId: null, role: "super_admin", name: p.name, login, hash: pw.hash });
+    await log(q, meta, { action: "platform.staff_created", reason: p.reason, field: "Role", after: "Platform staff", targetType: "user", targetId: id,
+      label: `Platform staff login created for ${p.name} (temporary password${pw.generated ? " generated" : " set by platform staff"})` });
+    return ok(`Login created for ${p.name}. They set up two-step sign-in, then choose their own password.`, { id, login: login.value, ...(pw.generated ? { password: pw.password } : {}) });
   });
 }
 
@@ -499,14 +575,22 @@ export function setRoutingRule(actor: Actor, meta: Meta, input: { rule: "failove
 /** Changes the platform's research settings. Every change is audited with the before and after values. */
 export function setResearchSettings(actor: Actor, meta: Meta, input: Partial<z.input<typeof ResearchSettingsSchema>>) {
   return run(actor, "plans.manage", async (q) => {
-    const cur = await researchSettings(q);
-    const next = ResearchSettingsSchema.parse({ ...cur, ...input });
-    await q.query(`insert into admin.platform_settings(key, value, updated_by) values ('research', $1, $2)
-      on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = excluded.updated_by`, [next, actor.userId]);
-    await log(q, meta, { action: "research.settings_changed", reason: "Research settings", field: "Research settings",
-      before: JSON.stringify(cur).slice(0, 400), after: JSON.stringify(next).slice(0, 400) });
+    await writeResearchSettings(q, actor, meta, input);
     return ok("Research settings saved");
   });
+}
+
+/**
+ * The same change inside a caller's platform transaction (the research console saves a plan's focus group size and
+ * rounds here together with its other research limits). The caller has already checked a platform permission.
+ */
+export async function writeResearchSettings(q: Queryable, actor: Actor, meta: Meta, input: Partial<z.input<typeof ResearchSettingsSchema>>) {
+  const cur = await researchSettings(q);
+  const next = ResearchSettingsSchema.parse({ ...cur, ...input });
+  await q.query(`insert into admin.platform_settings(key, value, updated_by) values ('research', $1, $2)
+    on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = excluded.updated_by`, [next, actor.userId]);
+  await log(q, meta, { action: "research.settings_changed", reason: "Research settings", field: "Research settings",
+    before: JSON.stringify(cur).slice(0, 400), after: JSON.stringify(next).slice(0, 400) });
 }
 
 // ---------- Support access ----------

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Drawer } from "@/components/business/Drawer";
+import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
@@ -16,6 +17,9 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState(others.find((o) => o.role === "Owner")?.id ?? others[0]?.id ?? "");
   const [err, setErr] = useState("");
+  // Someone with a username and no email gets a new temporary password on reset, shown here once.
+  const [temp, setTemp] = useState<string | null>(null);
+  const noEmail = m.kind === "user" && !m.email.includes("@");
   const isOwner = m.role === "Owner";
   const ROLES = [["sales", "Sales"], ["marketing_lead", "Marketing lead"], ["marketing_member", "Marketing member"]] as const;
   const current = ROLES.find(([, l]) => l === m.role)?.[0] ?? "sales";
@@ -31,8 +35,9 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
     () => run(A.changeRole({ id: m.id, role }), { onOk: () => router.refresh() }));
   const inv = m.kind === "invite";
 
-  const reset = () => ask({ title: `Reset access for ${m.name}?`, description: "They’re signed out everywhere and get a new sign-in link. Nothing they made is lost.", verb: "Reset access" },
-    () => run(A.resetAccess({ id: m.id })));
+  const reset = () => ask({ title: `Reset access for ${m.name}?`, verb: "Reset access",
+    description: noEmail ? "They’re signed out everywhere and you get a new temporary password to give them. Nothing they made is lost." : "They’re signed out everywhere and get a new sign-in link. Nothing they made is lost." },
+    () => run(A.resetAccess({ id: m.id }), { onOk: (r) => { if (r.data?.password) setTemp(String(r.data.password)); } }));
   const remove = async () => {
     setErr("");
     const e = await run(A.removeMember({ id: m.id, moveTo: inv ? null : to || null }), {
@@ -79,7 +84,7 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
             <div className="pad small muted">{isMe ? "You’re the owner. Only ProveAndLaunch can change who the owner is." : "Only ProveAndLaunch can change who the owner is."}</div>
           ) : (
             <div className="list" style={{ borderTop: "1px solid #E4E2DB" }}>
-              {!inv && <div className="li"><span className="grow"><b>Reset access</b><small>Signs them out and sends a new sign-in link</small></span><button type="button" className="btn ghost sm" onClick={reset}>Reset access</button></div>}
+              {!inv && <div className="li"><span className="grow"><b>Reset access</b><small>{noEmail ? "Signs them out and gives you a new temporary password" : "Signs them out and sends a new sign-in link"}</small></span><button type="button" className="btn ghost sm" onClick={reset}>Reset access</button></div>}
               <div className="li"><span className="grow"><b>Remove from the business</b><small>{inv ? "The invite link stops working" : "Their accounts move to someone else"}</small></span><button type="button" className="btn danger sm" onClick={() => { setErr(""); setOpen(true); }}>Remove person</button></div>
             </div>
           )}
@@ -98,6 +103,9 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
         )}
         {err && <p className="ferr" role="alert">{err}</p>}
         <div className="row"><button type="button" className="btn ghost cancel" onClick={() => setOpen(false)}>Cancel</button><button type="button" className="btn danger" disabled={pending} aria-busy={pending} onClick={remove}>Remove person</button></div>
+      </Drawer>
+      <Drawer open={!!temp} onClose={() => setTemp(null)} title="New temporary password">
+        {temp && <OneTimePassword login={m.email} password={temp} onDone={() => setTemp(null)} />}
       </Drawer>
       {dialog}
     </>

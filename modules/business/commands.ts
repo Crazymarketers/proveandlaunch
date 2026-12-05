@@ -12,6 +12,7 @@ import { INVITE_DAYS, mailInvitation } from "@/modules/identity/invitations";
 import { requestPasswordReset } from "@/modules/identity/password-reset";
 import { okEmail } from "@/modules/identity/signup";
 import * as Dir from "@/modules/identity/directory";
+import * as Logins from "@/modules/identity/staff-logins";
 import * as Billing from "@/modules/billing/accounts";
 import * as Pay from "@/modules/billing/stripe";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
@@ -100,6 +101,38 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     // The invite is saved either way; if the email couldn't go out, say so plainly (the super admin is alerted by the mail module).
     if (!(await mailed(mailOut))) return ok(`Invite saved, but the email couldn’t be sent just now. Use “Resend invite” in a few minutes.`, r.data);
     return r;
+  });
+}
+
+/**
+ * Creates a login straight away, without an email: a username or email, and a temporary password the owner types or we
+ * generate (shown once, never stored or logged in clear). The person must choose their own password at first sign-in.
+ */
+export async function createMemberLogin(actor: Actor, meta: Meta, input: { name: string; login: string; role: TeamRole; password?: string }): Promise<Result> {
+  assertCan(actor, "team.manage", { tenantId: actor.tenantId });
+  const name = String(input?.name ?? "").trim().slice(0, 200);
+  const login = Logins.parseLogin(input?.login);
+  if (!name) return { ok: false, error: "Enter their full name.", field: "name" };
+  if (!login) return { ok: false, error: "Enter a work email, or a username of 3 to 40 letters, numbers, dots or dashes.", field: "login" };
+  if (!isTeamRole(input.role)) return { ok: false, error: "Choose Sales, Marketing lead or Marketing member.", field: "role" };
+  const role = input.role;
+  const pw = await Logins.prepareTempPassword(input.password);
+  if (!pw.ok) return { ok: false, error: pw.error, field: "password" };
+  return run(actor, "team.manage", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    const p = (await Dir.getProfile(q, tenantId))!;
+    if (login.kind === "email" && p.allowedDomain && login.value.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, a username, or change it in Settings.`, "login");
+    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a ProveAndLaunch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
+    // A waiting invite for the same email is replaced by this login (and stops holding a seat).
+    if (login.kind === "email") await Logins.closeInvitations(q, tenantId, login.value);
+    const seats = (await Dir.getTenant(q, tenantId))!.seats;
+    if ((await Dir.seatsTaken(q, tenantId)) >= seats) refuse(`All ${seats} seats are used. Remove someone or change plan in Billing.`, "login");
+    const id = await Logins.insertLogin(q, { tenantId, role, name, login, hash: pw.hash });
+    await log(q, meta, { action: "team.login_created", targetType: "user", targetId: id, field: "Role", after: roleLabel(role),
+      label: `Login created for ${name} (${login.kind}, temporary password${pw.generated ? " generated" : " set by owner"})` });
+    await publish(q, { type: "user.joined", tenantId, payload: { userId: id, role } });
+    return ok(`Login created for ${name}. They choose their own password when they first sign in.`,
+      { id, login: login.value, ...(pw.generated ? { password: pw.password } : {}) });
   });
 }
 
@@ -211,18 +244,27 @@ export function restoreMember(actor: Actor, meta: Meta, input: { id: string }) {
   });
 }
 
+/**
+ * Signs someone out everywhere. A person with an email gets a reset link; a username-only person (no email to send to)
+ * gets a new temporary password, shown to the owner once, which they must replace at their next sign-in.
+ */
 export function resetAccess(actor: Actor, meta: Meta, input: { id: string }) {
   let email: string | null = null;
-  return run(actor, "team.manage", async (q, tenantId) => {
+  return Logins.prepareTempPassword(undefined).then((pw) => run(actor, "team.manage", async (q, tenantId) => {
     const u = await member(q, tenantId, input.id);
     if (u.id === actor.userId) refuse("To change your own password, sign out and choose Reset my password.");
     if (u.status !== "active") refuse(`${u.name} can’t sign in right now, so there’s nothing to reset.`);
     await revokeAllSessions(u.id, q);
-    email = await Dir.userEmail(q, u.id);
-    await log(q, meta, { action: "team.access_reset", targetType: "user", targetId: u.id, label: `Access reset for ${u.name}` });
+    const addr = await Dir.userEmail(q, u.id);
+    const temp = Logins.hasNoEmail(addr) && pw.ok;
+    if (temp) await Logins.setTempPassword(q, u.id, pw.hash);
+    else email = addr;
+    await log(q, meta, { action: "team.access_reset", targetType: "user", targetId: u.id, label: `Access reset for ${u.name}${temp ? " · new temporary password" : ""}` });
     await publish(q, { type: "user.access_reset", tenantId, payload: { userId: u.id } });
-    return ok("Access reset · new link sent");
-  }).then(async (r) => { if (r.ok && email) await requestPasswordReset(email, "access_reset"); return r; });
+    return temp && pw.ok
+      ? ok(`Access reset for ${u.name}. Give them the new temporary password.`, { id: u.id, password: pw.password })
+      : ok("Access reset · new link sent");
+  })).then(async (r) => { if (r.ok && email) await requestPasswordReset(email, "access_reset"); return r; });
 }
 
 // ---------- Settings ----------

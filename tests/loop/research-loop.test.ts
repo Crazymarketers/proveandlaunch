@@ -380,7 +380,7 @@ describe("3–5. sales → learning → research", () => {
     expect(g[0].payload.modelType).toBe("buyer_panel");
     expect(g[0].payload.phrases.length).toBeGreaterThan(0);
     expect(g[0].payload.phrases.length).toBeLessThanOrEqual(20);
-    expect(JSON.stringify(g)).not.toMatch(/555|@/);
+    expect(JSON.stringify(g.map((r) => r.payload))).not.toMatch(/555|@/); // payload only: a random tenant id can contain 555
     const changes = ok(await Learning.learnedChanges(mlead, { experimentId: id }));
     expect(changes.length).toBeGreaterThan(0);
     // The other business sees none of it.

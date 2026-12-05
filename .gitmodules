@@ -1,0 +1,8 @@
+[submodule "engines/tinytroupe/upstream"]
+	path = engines/tinytroupe/upstream
+	url = https://github.com/microsoft/TinyTroupe.git
+	shallow = true
+[submodule "engines/concordia/upstream"]
+	path = engines/concordia/upstream
+	url = https://github.com/google-deepmind/concordia.git
+	shallow = true

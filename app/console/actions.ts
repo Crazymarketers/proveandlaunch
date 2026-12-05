@@ -28,6 +28,8 @@ export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return
 export async function setSeats(i: Parameters<typeof C.setSeats>[2]) { return action("business.manage_all", C.setSeats)(i); }
 export async function adjustCredits(i: Parameters<typeof C.adjustCredits>[2]) { return action("business.manage_all", C.adjustCredits)(i); }
 export async function reverseCredits(i: Parameters<typeof C.reverseCredits>[2]) { return action("business.manage_all", C.reverseCredits)(i); }
+export async function createBusinessLogin(i: Parameters<typeof C.createBusinessLogin>[2]) { return action("business.manage_all", C.createBusinessLogin)(i); }
+export async function createStaffLogin(i: Parameters<typeof C.createStaffLogin>[2]) { return action("platform.console", C.createStaffLogin)(i); }
 export async function changeOwner(i: Parameters<typeof C.changeOwner>[2]) { return action("business.manage_all", C.changeOwner)(i); }
 export async function createBusiness(i: Parameters<typeof C.createBusiness>[2]) { return action("business.manage_all", C.createBusiness)(i); }
 export async function publishPrices(i: Parameters<typeof C.publishPrices>[2]) { return action("plans.manage", C.publishPrices)(i); }

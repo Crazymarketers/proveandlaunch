@@ -102,6 +102,19 @@ export type EventPayloads = {
   "research.experiment_completed": { experimentId: string; modelType: string; confidence: "low" | "medium" | "high" };
   "research.experiment_failed": { experimentId: string };
   "research.experiment_cancelled": { experimentId: string };
+  /** A follow-up experiment was set up from a finished one ("Run a follow-up"). */
+  "research.followup_created": { experimentId: string; parentId: string };
+  // Desired-outcome mode: a target set on a finished experiment, tried in rounds of changes.
+  "research.outcome_started": { goalId: string; experimentId: string; kind: string };
+  "research.outcome_round_started": { goalId: string; round: number; variants: number; credits: number };
+  "research.outcome_round_completed": { goalId: string; round: number };
+  /** Finished: reached the target, flattened out, hit the round limit, or stopped by the team. */
+  "research.outcome_finished": { goalId: string; status: "reached" | "flattened" | "limit" | "stopped"; rounds: number };
+  // Persona chat (never the question or answers in a payload)
+  "research.persona_chat_asked": { experimentId: string; chatId: string; credits: number };
+  "research.persona_chat_answered": { experimentId: string; chatId: string };
+  /** Ad copy from an Ad model run approved by a marketing lead. */
+  "research.ad_copy_approved": { experimentId: string; optionLabel: string };
   /** Evidence gathered and personas drafted: the focus group waits for approval. */
   "research.focus_group_proposed": { experimentId: string; personas: number };
   "research.focus_group_approved": { experimentId: string; personas: number };

@@ -26,6 +26,7 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
     if (i === 1 && !f.name.trim()) return "Add the business name.";
     if (i === 2 && !f.owner.trim()) return "Add the owner’s name.";
     if (i === 2 && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return "Add a work email, like name@company.com.";
+    if (i === 3 && !plan) return plans.length ? "Pick a plan." : "There are no plans yet. Add one in Plans, then come back.";
     if (i === 3 && !f.ideas && !f.sales) return "Turn on at least one product.";
     if (i === 4 && !(parseInt(f.units, 10) >= 0)) return "Enter the opening credits, or 0.";
     return "";
@@ -74,12 +75,13 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
               <div className="field"><label htmlFor="n1">Business name</label><input id="n1" className="input" maxLength={200} autoComplete="organization" value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
               <div className="field"><label htmlFor="n2">Website</label><input id="n2" className="input" maxLength={300} inputMode="url" autoComplete="url" placeholder="company.com" value={f.website} onChange={(e) => set("website", e.target.value)} /></div>
               <div className="field"><label htmlFor="n3">Country</label><select id="n3" className="select" value={f.country} onChange={(e) => set("country", e.target.value)}>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="field"><label htmlFor="n4">Industry</label><input id="n4" className="input" maxLength={120} value={f.industry} onChange={(e) => set("industry", e.target.value)} /></div>
+              <div className="field"><label htmlFor="n4">Industry</label><input id="n4" className="input" autoComplete="off" maxLength={120} value={f.industry} onChange={(e) => set("industry", e.target.value)} /></div>
             </div></>)}
             {step === 2 && (<><h2 className="h2">Owner</h2><p className="small muted">They get the invitation and run the business’s workspace.</p>
               <div className="field"><label htmlFor="w1">Full name</label><input id="w1" className="input" maxLength={200} autoComplete="off" value={f.owner} onChange={(e) => set("owner", e.target.value)} /></div>
               <div className="field"><label htmlFor="w2">Work email</label><input id="w2" className="input" type="email" maxLength={320} autoComplete="off" spellCheck={false} placeholder="name@company.com" value={f.email} onChange={(e) => set("email", e.target.value)} /></div></>)}
             {step === 3 && (<><h2 className="h2">Plan and products</h2>
+              {!plans.length && <p className="small" role="status">There are no plans yet. Add one in <Link href="/console/plans">Plans</Link>, then come back.</p>}
               <div className="opts" role="group" aria-label="Plan">{plans.map((p) => (
                 <button key={p.key} type="button" className={"opt" + (f.plan === p.key ? " on" : "")} aria-pressed={f.plan === p.key} onClick={() => set("plan", p.key)}>
                   <b>{p.name}</b><span className="small">{money(p.fee)} a month</span><span className="tiny muted">{p.seats} seats · {num(p.credits)} credits</span></button>))}</div>

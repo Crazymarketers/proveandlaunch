@@ -22,6 +22,7 @@ async function action<I>(perm: Permission, cmd: Cmd<I>, input: I): Promise<C.Res
 }
 
 export async function inviteMember(i: Parameters<typeof C.inviteMember>[2]) { return action("team.manage", C.inviteMember, i); }
+export async function createMemberLogin(i: Parameters<typeof C.createMemberLogin>[2]) { return action("team.manage", C.createMemberLogin, i); }
 export async function resendInvite(i: Parameters<typeof C.resendInvite>[2]) { return action("team.manage", C.resendInvite, i); }
 export async function withdrawInvite(i: Parameters<typeof C.withdrawInvite>[2]) { return action("team.manage", C.withdrawInvite, i); }
 export async function removeMember(i: Parameters<typeof C.removeMember>[2]) { return action("team.manage", C.removeMember, i); }

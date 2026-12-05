@@ -1,0 +1,337 @@
+# English translations for AgentSociety 2 package.
+# Copyright (C) 2026, FIBLAB
+# This file is distributed under the same license as the AgentSociety 2
+# package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: AgentSociety 2 2.6.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-10 12:10+0800\n"
+"PO-Revision-Date: 2026-03-05 23:50+0800\n"
+"Last-Translator: AgentSociety Team\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../index.rst:106
+msgid "入门指南:"
+msgstr "Getting Started:"
+
+#: ../../index.rst:116
+msgid "仿真与数据:"
+msgstr "Simulation and data:"
+
+#: ../../index.rst:129
+msgid "研究与扩展:"
+msgstr "Research and extensions:"
+
+#: ../../index.rst:139
+msgid "开发与参考:"
+msgstr "Development and reference:"
+
+#: ../../index.rst:2
+msgid "AgentSociety 2"
+msgstr "AgentSociety 2"
+
+#: ../../index.rst:4
+msgid ""
+"**AgentSociety 2** 是面向计算社会科学的现代化、LLM 原生智能体模拟与科研平台：在统一的异步框架中创建与管理智能体、环境模块与研究技能，并支持从 "
+"CLI、REST API 到集成研究环境的多入口协作。"
+msgstr ""
+"**AgentSociety 2** is a modern, LLM-native agent simulation and research-"
+"orchestration platform for computational social science. It provides a unified async "
+"framework for agents, environment modules, and research skills, with multiple entry "
+"points from the CLI and REST API to integrated research environments."
+
+#: ../../index.rst:8
+msgid "`PyPI <https://pypi.org/project/agentsociety2/>`_"
+msgstr "`PyPI <https://pypi.org/project/agentsociety2/>`_"
+
+#: ../../index.rst:10
+msgid "Python 3.11.5–3.13"
+msgstr "Python 3.11.5–3.13"
+
+#: ../../index.rst:12
+msgid "`Apache 2.0 <https://github.com/tsinghua-fib-lab/AgentSociety/blob/main/LICENSE>`_"
+msgstr "`Apache 2.0 <https://github.com/tsinghua-fib-lab/AgentSociety/blob/main/LICENSE>`_"
+
+#: ../../index.rst:15
+msgid "从这里开始"
+msgstr "Start here"
+
+#: ../../index.rst:21
+msgid "使用科研工作台"
+msgstr "Use the research workbench"
+
+#: ../../index.rst:26
+msgid "配置工作区、模型与后端，开始交互式研究。"
+msgstr "Configure your workspace, models, and backend for interactive research."
+
+#: ../../index.rst:28
+msgid "运行 Python 示例"
+msgstr "Run a Python example"
+
+#: ../../index.rst:33
+msgid "从最小仿真开始，了解智能体与环境的交互。"
+msgstr "Start with a minimal simulation and see how agents interact with environments."
+
+#: ../../index.rst:35
+msgid "创建环境模块"
+msgstr "Create an environment module"
+
+#: ../../index.rst:40
+msgid "定义实验规则与工具，扩展自己的仿真环境。"
+msgstr "Define experiment rules and tools for your simulation environment."
+
+#: ../../index.rst:42
+msgid "理解运行架构"
+msgstr "Understand the runtime architecture"
+
+#: ../../index.rst:47
+msgid "查看执行、恢复、追踪与存储的工作方式。"
+msgstr "Learn how execution, recovery, tracing, and storage work."
+
+#: ../../index.rst:50
+msgid "研究工作区"
+msgstr "Research workspace"
+
+#: ../../index.rst:52
+msgid ""
+"平台把两类智能体放进同一个研究工作区：AI Social Scientist "
+"协调文献、假设、实验和分析，硅基参与者在可配置环境中产生行为反馈。研究者负责明确问题、审阅设计并判断证据能支持哪些结论。"
+msgstr ""
+"Two agent roles share one workspace: the AI Social Scientist coordinates literature, "
+"hypotheses, experiments and analysis; Silicon Participants produce behavioral data in"
+" configurable environments. Researchers define the question, review designs and "
+"interpret the evidence."
+
+#: ../../index.rst:54
+msgid ""
+"工作从 ``TOPIC.md`` 开始，逐步形成假设、可执行配置、运行记录和报告。CLI、Python API 与工作台共享核心仿真能力；运行架构见 "
+":doc:`architecture`，智能体与技能见 :doc:`agents`、:doc:`agent_skills`。论文撰写通过外部 ``paper-"
+"toolkit`` 接续分析结果。"
+msgstr ""
+"Work starts in ``TOPIC.md`` and produces hypotheses, executable configurations, run "
+"records and reports. The CLI, Python API and workbench share core simulation "
+"capabilities. See :doc:`architecture` for runtime details and :doc:`agents` / "
+":doc:`agent_skills` for agents and skills. External ``paper-toolkit`` continues from "
+"analysis outputs to manuscript writing."
+
+#: ../../index.rst:56
+msgid "完整步骤见 :doc:`research_workflow`；准备输入数据见 :doc:`datasets`；查看回放与研究产物见 :doc:`results`。"
+msgstr ""
+"See :doc:`research_workflow` for the complete process, :doc:`datasets` for input data"
+" preparation, and :doc:`results` for replay and research artifacts."
+
+#: ../../index.rst:61
+msgid "功能与文档"
+msgstr "Features and documentation"
+
+#: ../../index.rst:67
+msgid "想做什么"
+msgstr "Task"
+
+#: ../../index.rst:68
+msgid "功能"
+msgstr "Features"
+
+#: ../../index.rst:69
+msgid "阅读入口"
+msgstr "Where to start"
+
+#: ../../index.rst:70
+msgid "使用研究工作台"
+msgstr "Use the research workbench"
+
+#: ../../index.rst:71
+msgid "配置模型、管理文献与数据、组织假设和实验、分享工作区"
+msgstr ""
+"Configure models, manage literature and data, organize hypotheses and experiments, "
+"and share workspaces"
+
+#: ../../index.rst:72
+msgid ":doc:`user_guide`"
+msgstr ":doc:`user_guide`"
+
+#: ../../index.rst:73
+msgid "配置参与者与环境"
+msgstr "Configure participants and environments"
+
+#: ../../index.rst:74
+msgid "人物画像、行为技能、环境工具与自定义模块"
+msgstr "Profiles, behavioral skills, environment tools, and custom modules"
+
+#: ../../index.rst:75
+msgid ":doc:`agents`、:doc:`env_modules`"
+msgstr ":doc:`agents`, :doc:`env_modules`"
+
+#: ../../index.rst:76
+msgid "执行与干预实验"
+msgstr "Run and intervene in experiments"
+
+#: ../../index.rst:77
+msgid "Python 交互、CLI 执行、进度日志与中断恢复"
+msgstr "Python interaction, CLI execution, progress logs, and checkpoint recovery"
+
+#: ../../index.rst:78
+msgid ":doc:`interaction`、:doc:`cli`"
+msgstr ":doc:`interaction`, :doc:`cli`"
+
+#: ../../index.rst:79
+msgid "检查数据与结果"
+msgstr "Inspect data and results"
+
+#: ../../index.rst:80
+msgid "时间步回放、数据集读取、分析与图表报告"
+msgstr "Step-by-step replay, dataset access, analysis, charts, and reports"
+
+#: ../../index.rst:81
+msgid ":doc:`storage`、:doc:`skills`"
+msgstr ":doc:`storage`, :doc:`skills`"
+
+#: ../../index.rst:82
+msgid "扩展研究能力"
+msgstr "Extend research capabilities"
+
+#: ../../index.rst:83
+msgid "研究助手技能、Agent 技能与自定义环境"
+msgstr "Research assistant skills, Agent skills, and custom environments"
+
+#: ../../index.rst:84
+msgid ":doc:`agent_skills`、:doc:`custom_modules`"
+msgstr ":doc:`agent_skills`, :doc:`custom_modules`"
+
+#: ../../index.rst:85
+msgid "集成自己的工具"
+msgstr "Integrate your own tools"
+
+#: ../../index.rst:86
+msgid "Python 接口、独立后端与配置模型"
+msgstr "Python interfaces, standalone backend, and configuration models"
+
+#: ../../index.rst:87
+msgid ":doc:`api/index`"
+msgstr ":doc:`api/index`"
+
+#: ../../index.rst:90
+msgid "安装"
+msgstr "Installation"
+
+#: ../../index.rst:92
+msgid "pip install agentsociety2"
+msgstr "pip install agentsociety2"
+
+#: ../../index.rst:96
+msgid "详细安装说明请参见 :doc:`installation`。"
+msgstr "See :doc:`installation` for detailed installation instructions."
+
+#: ../../index.rst:99
+msgid "快速开始"
+msgstr "Quick Start"
+
+#: ../../index.rst:101
+msgid ""
+"与智能体交互通过 :class:`~agentsociety2.society.AgentSociety` 的异步 API（如 ``ask`` / "
+"``intervene``）完成，需使用 ``asyncio``。最小示意见 :doc:`quickstart`。"
+msgstr ""
+"Interact with agents through the async API on "
+":class:`~agentsociety2.society.AgentSociety` (e.g. ``ask`` / ``intervene``) using "
+"``asyncio``. See :doc:`quickstart` for a minimal example."
+
+#: ../../index.rst:104
+msgid "文档"
+msgstr "Documentation"
+
+#: ../../index.rst:150
+msgid "引用"
+msgstr "Citation"
+
+#: ../../index.rst:152
+msgid "如果您在研究中使用了 AgentSociety 2，请引用："
+msgstr "If you use AgentSociety 2 in your research, please cite:"
+
+#: ../../index.rst:154
+msgid ""
+"@misc{piao2026agentsociety2,\n"
+"  title        = {{AgentSociety} 2: An Integrated Research Environment for Executable Social "
+"Science},\n"
+"  author       = {Jinghua Piao and Jun Zhang and Haoyu Huang and Keming Zhang and Jing Yi Wang "
+"and Xinran Zhao and Songwei Li and Boyuan Sun and Jiayi Chang and Fengli Xu and Chunyan Wang and "
+"Fang Zhang and Ke Rong and Jun Su and Tianguang Meng and Yi Liu and Qingguo Meng and Yu Wang and "
+"Yong Li},\n"
+"  year         = {2026},\n"
+"  eprint       = {2607.11895},\n"
+"  archiveprefix= {arXiv},\n"
+"  primaryclass = {cs.CY},\n"
+"  doi          = {10.48550/arXiv.2607.11895},\n"
+"  url          = {https://arxiv.org/abs/2607.11895},\n"
+"}"
+msgstr ""
+"@misc{piao2026agentsociety2,\n"
+"  title        = {{AgentSociety} 2: An Integrated Research Environment for Executable Social "
+"Science},\n"
+"  author       = {Jinghua Piao and Jun Zhang and Haoyu Huang and Keming Zhang and Jing Yi Wang "
+"and Xinran Zhao and Songwei Li and Boyuan Sun and Jiayi Chang and Fengli Xu and Chunyan Wang and "
+"Fang Zhang and Ke Rong and Jun Su and Tianguang Meng and Yi Liu and Qingguo Meng and Yu Wang and "
+"Yong Li},\n"
+"  year         = {2026},\n"
+"  eprint       = {2607.11895},\n"
+"  archiveprefix= {arXiv},\n"
+"  primaryclass = {cs.CY},\n"
+"  doi          = {10.48550/arXiv.2607.11895},\n"
+"  url          = {https://arxiv.org/abs/2607.11895},\n"
+"}"
+
+#: ../../index.rst:167
+msgid "论文：https://arxiv.org/abs/2607.11895"
+msgstr "Paper: https://arxiv.org/abs/2607.11895"
+
+#: ../../index.rst:169
+msgid "仓库级引用文件："
+msgstr "Repository-wide citation files:"
+
+#: ../../index.rst:171
+msgid ""
+"``CITATION.cff``: https://github.com/tsinghua-fib-"
+"lab/AgentSociety/blob/main/CITATION.cff"
+msgstr ""
+"``CITATION.cff``: https://github.com/tsinghua-fib-"
+"lab/AgentSociety/blob/main/CITATION.cff"
+
+#: ../../index.rst:172
+msgid ""
+"``citations.bib``: https://github.com/tsinghua-fib-"
+"lab/AgentSociety/blob/main/citations.bib"
+msgstr ""
+"``citations.bib``: https://github.com/tsinghua-fib-"
+"lab/AgentSociety/blob/main/citations.bib"
+
+#: ../../index.rst:175
+msgid "链接"
+msgstr "Links"
+
+#: ../../index.rst:177
+msgid "**GitHub**: https://github.com/tsinghua-fib-lab/AgentSociety"
+msgstr "**GitHub**: https://github.com/tsinghua-fib-lab/AgentSociety"
+
+#: ../../index.rst:178
+msgid "**PyPI**: https://pypi.org/project/agentsociety2/"
+msgstr "**PyPI**: https://pypi.org/project/agentsociety2/"
+
+#: ../../index.rst:179
+msgid "**Issues**: https://github.com/tsinghua-fib-lab/AgentSociety/issues"
+msgstr "**Issues**: https://github.com/tsinghua-fib-lab/AgentSociety/issues"
+
+#: ../../index.rst:182
+msgid "搜索"
+msgstr "Search"
+
+#: ../../index.rst:184
+msgid ":ref:`search`"
+msgstr ":ref:`search`"

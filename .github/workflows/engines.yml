@@ -1,0 +1,67 @@
+# Research engine services (engines/): license check, shared kit tests, each engine's image and tests, and a
+# smoke test that starts all four with docker compose in mock mode (no LLM key, no cost).
+name: Engines
+
+on:
+  pull_request:
+    paths: ["engines/**", ".gitmodules", ".github/workflows/engines.yml"]
+  push:
+    branches: [main]
+    paths: ["engines/**", ".gitmodules", ".github/workflows/engines.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r engines/shared/requirements-dev.txt -e engines/shared
+      - name: Licenses unchanged, no AgentSociety commercial folder
+        run: python -I -m pytest engines/scripts -q
+      - name: Shared kit tests
+        run: cd engines/shared && python -m pytest -q
+      - name: Known vulnerabilities (shared kit)
+        run: pip-audit -r engines/shared/requirements.txt
+
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [tinytroupe, concordia, mirofish, agentsociety]
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Build test image
+        run: bash engines/scripts/build.sh ${{ matrix.engine }} test
+      - name: Service tests (mock model)
+        run: docker run --rm --network none pal-engine-${{ matrix.engine }}:test
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Known vulnerabilities in the image's pinned packages
+        # The MiroFish engine's own pins (camel-oasis) hold old pillow/unstructured/transformers; reported, not blocking.
+        continue-on-error: ${{ matrix.engine == 'mirofish' }}
+        run: pip install pip-audit && pip-audit --no-deps --disable-pip -r engines/${{ matrix.engine }}/service/constraints.txt
+
+  smoke:
+    needs: [kit, engine]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Free disk for the images
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc && df -h /
+      - name: Start all four and run one mock run each
+        run: SMOKE_BUILD=1 bash engines/scripts/smoke.sh

@@ -1,0 +1,68 @@
+# The four research engine services. Start all of them with:  npm run engines:up
+# (or: docker compose -f engines/docker-compose.yml up --build). Copy engines/.env.example to engines/.env first.
+# Ports are bound to 127.0.0.1 only. Each service is reachable from ProveAndLaunch over HTTP, nothing else.
+
+x-engine: &engine
+  env_file: .env
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"]
+    interval: 15s
+    timeout: 5s
+    start_period: 30s
+    retries: 5
+
+x-build: &build
+  context: .
+  target: service
+  secrets: [ca]
+
+services:
+  tinytroupe:
+    <<: *engine
+    build: { <<: *build, dockerfile: tinytroupe/service/Dockerfile }
+    image: pal-engine-tinytroupe:service
+    ports: ["127.0.0.1:8101:8000"]
+
+  concordia:
+    <<: *engine
+    build: { <<: *build, dockerfile: concordia/service/Dockerfile }
+    image: pal-engine-concordia:service
+    ports: ["127.0.0.1:8102:8000"]
+
+  mirofish:
+    <<: *engine
+    build:
+      <<: *build
+      dockerfile: mirofish/service/Dockerfile
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL-https://download.pytorch.org/whl/cpu}
+    image: pal-engine-mirofish:service
+    ports: ["127.0.0.1:8103:8000"]
+    # The engine writes logs and uploads next to its code; keep them in memory so nothing outlives the container.
+    tmpfs: ["/tmp", "/app/upstream/backend/logs:uid=10001", "/app/upstream/backend/uploads:uid=10001"]
+
+  agentsociety:
+    <<: *engine
+    build: { <<: *build, dockerfile: agentsociety/service/Dockerfile }
+    image: pal-engine-agentsociety:service
+    ports: ["127.0.0.1:8104:8000"]
+
+  # Optional free local model for LLM_MODE=local:  docker compose --profile local-llm up
+  # then: docker compose exec ollama ollama pull qwen2.5:0.5b
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local-llm"]
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+
+secrets:
+  ca:
+    file: ${EXTRA_CA_CERT:-./scripts/no-ca.pem}  # keep it inside engines/: newer Docker refuses build secrets outside the project
+
+volumes:
+  ollama:

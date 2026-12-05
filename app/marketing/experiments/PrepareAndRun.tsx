@@ -1,0 +1,121 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
+import { SimulatedLabel } from "@/components/research/Disclaimer";
+import { num } from "@/shared/format";
+import { approveGroup, costEstimate, experimentStatus, focusGroup, prepareExperiment, runExperiment } from "../research/actions";
+
+export type Phase = "build" | "preparing" | "review" | "cost";
+const POLL_MS = 4000;
+const FAILED = "That didn’t go through. Nothing was lost; try again.";
+
+/**
+ * From a saved draft to a running experiment, through the shared research layer: build the focus group (evidence and
+ * personas, in the background), review and approve it (marketing lead or owner), see the most it will cost, run.
+ * Used by the new experiment wizard (its Personas, Cost and Run steps) and by an experiment's page for a draft.
+ */
+export function PrepareAndRun({ id, status: start, canApprove, onPhase }: { id: string; status: Status; canApprove: boolean; onPhase?: (p: Phase) => void }) {
+  const router = useRouter();
+  const [status, setStatus] = useState<Status>(start);
+  const [group, setGroup] = useState<FocusGroupView | null>(null);
+  const [est, setEst] = useState<CostEstimate | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const phase: Phase = status === "preparing" ? "preparing" : status === "awaiting_approval" ? (group?.status === "approved" ? "cost" : "review") : "build";
+  useEffect(() => { onPhase?.(phase); }, [phase, onPhase]);
+
+  /** The focus group, and the estimate once it is approved. Fetches only; callers apply the result. */
+  const fetchGroup = useCallback(async (): Promise<{ g?: FocusGroupView; e?: CostEstimate; error?: string }> => {
+    const g = await focusGroup(id).catch(() => null);
+    if (!g?.ok) return { error: g ? g.error : FAILED };
+    if (g.data.status !== "approved") return { g: g.data };
+    const e = await costEstimate(id).catch(() => null);
+    return e?.ok ? { g: g.data, e: e.data } : { g: g.data, error: e ? e.error : FAILED };
+  }, [id]);
+  const apply = (r: { g?: FocusGroupView; e?: CostEstimate; error?: string }) => { if (r.g) setGroup(r.g); if (r.e) setEst(r.e); if (r.error) setErr(r.error); };
+  const load = async () => apply(await fetchGroup());
+
+  useEffect(() => {
+    if (status !== "awaiting_approval" || group) return;
+    let live = true;
+    fetchGroup().then((r) => { if (live) apply(r); });
+    return () => { live = false; };
+  }, [status, group, fetchGroup]);
+  useEffect(() => {
+    if (status !== "preparing") return;
+    const t = setInterval(async () => {
+      if (document.hidden) return;
+      const r = await experimentStatus(id).catch(() => null);
+      if (r?.ok) { setStatus(r.data.status); if (r.data.status === "failed") setErr(r.data.error ?? "Building the focus group didn’t work. Try again."); }
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [status, id]);
+
+  const act = async (f: () => Promise<{ ok: boolean; error?: string }>, after: () => void | Promise<void>) => {
+    setBusy(true); setErr("");
+    const r = await f().catch(() => ({ ok: false, error: FAILED }));
+    setBusy(false);
+    if (!r.ok) { setErr(r.error ?? FAILED); return; }
+    await after();
+  };
+  const build = () => act(() => prepareExperiment(id), () => setStatus("preparing"));
+  const approve = () => act(() => approveGroup(id), load);
+  const runIt = () => act(async () => {
+    const r = await runExperiment(id, est!.estimateId);
+    if (!r.ok) await load(); // the cost may have changed: show the new estimate
+    return r;
+  }, () => router.push(`/marketing/experiments/${id}`));
+
+  return (
+    <div className="stack s16" aria-busy={busy}>
+      {phase === "build" && <>
+        <h2 className="h2">Build the focus group</h2>
+        <p style={{ margin: 0 }}>We gather evidence about your audience and draft a focus group of simulated people from it and from your own sales history. It takes a minute or two, and nothing runs until the group is approved.</p>
+        <div className="row"><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={build}>{busy ? "Starting…" : "Build focus group"}</button></div>
+      </>}
+
+      {phase === "preparing" && <>
+        <h2 className="h2">Building the focus group</h2>
+        <p role="status" style={{ margin: 0 }}>Gathering evidence and drafting personas. You can leave this page; the group waits for approval in Experiments.</p>
+      </>}
+
+      {phase === "review" && <>
+        <h2 className="h2">Review the focus group</h2>
+        {!group ? <p role="status" className="small muted" style={{ margin: 0 }}>Loading the focus group…</p> : <>
+          <p style={{ margin: 0 }}><b>{group.personas.length}</b> simulated people in {group.groups.length} {group.groups.length === 1 ? "group" : "groups"}: {group.groups.map((g) => `${g.name} (${g.count})`).join(", ")}.</p>
+          <div className="panel">{group.personas.map((p, i) => (
+            <details key={p.id} style={{ borderTop: i ? "1px solid #E4E2DB" : undefined }}>
+              <summary style={{ padding: "12px 16px", cursor: "pointer", minHeight: 44 }}><b>{p.label}</b> <span className="small muted">· {[p.role, p.groupName].filter((x, k, a) => x && a.indexOf(x) === k && !p.label.startsWith(x)).join(" · ")}</span> <SimulatedLabel kind="persona" /></summary>
+              <div className="stack s8 small" style={{ padding: "0 16px 14px" }}>
+                <span className="muted">{[p.demographics.ageBand, p.demographics.location, p.demographics.companySize, p.demographics.industry].filter(Boolean).join(" · ")}</span>
+                {p.needs.length > 0 && <span><b>Needs:</b> {p.needs.join("; ")}</span>}
+                {p.habits.length > 0 && <span><b>Habits:</b> {p.habits.join("; ")}</span>}
+                {p.objections.length > 0 && <span><b>Likely objections:</b> {p.objections.join("; ")}</span>}
+                {p.evidence.length > 0 && <span><b>Based on:</b> {p.evidence.slice(0, 4).map((e, k) => <span key={k}>{k ? "; " : ""}{e.url ? <a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}</a> : e.title}{e.publishedAt ? ` (${e.publishedAt})` : ""}</span>)}</span>}
+              </div>
+            </details>))}</div>
+          {canApprove
+            ? <div className="row"><span className="small muted">The group the engine receives is frozen when you approve it.</span><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={approve}>{busy ? "Approving…" : "Approve focus group"}</button></div>
+            : <div className="notice" role="note"><span className="grow">A marketing lead or the owner approves the focus group. It’s waiting for them in Experiments, and you can run it once it’s approved.</span></div>}
+        </>}
+      </>}
+
+      {phase === "cost" && <>
+        <h2 className="h2">What it costs</h2>
+        {!est ? <p role="status" className="small muted" style={{ margin: 0 }}>Working out the cost…</p> : <>
+          <div className="kpis k3">
+            <div className="kpi"><span className="eyebrow">Up to</span><b className="num">{num(est.credits)}</b><span className="delta">credits, held when it starts</span></div>
+            <div className="kpi"><span className="eyebrow">Focus group</span><b className="num">{num(est.personas)}</b><span className="delta">personas</span></div>
+            <div className="kpi"><span className="eyebrow">Discussion</span><b className="num">{est.rounds}</b><span className="delta">{est.rounds === 1 ? "round" : "rounds"}</span></div>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>Credits it doesn’t use come back when it finishes, and all of them if it fails. Results come from a simulated audience: a guide to test with real customers, not a promise of what they’ll do.</p>
+          <div className="row"><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={runIt}>{busy ? "Starting…" : "Run experiment"}</button></div>
+        </>}
+      </>}
+
+      {err && <p className="ferr" role="alert">{err}</p>}
+    </div>
+  );
+}

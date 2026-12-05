@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AudienceFacts } from "@/modules/sales";
 import { keywords } from "./evidence";
-import type { Audience, Inputs, PersonaEvidence, PersonaFields } from "./types";
+import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence, PersonaFields } from "./types";
 
 /**
  * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
@@ -15,7 +15,7 @@ import type { Audience, Inputs, PersonaEvidence, PersonaFields } from "./types";
 export type StoredEvidence = { ref: string; source: string; kind: "web" | "document" | "dataset" | "business_data"; title: string; url: string | null; publishedAt: string | null; snippet: string };
 export type GroundingPhrase = { text: string; category: string; share: number };
 export type WriterInput = {
-  tenantId: string; brief: string; audience: Audience; inputs: Inputs; segment: string; index: number;
+  tenantId: string; brief: string; audience: Audience; inputs: ExperimentInputs; segment: string; index: number;
   facts: AudienceFacts | null; evidence: StoredEvidence[]; grounding: GroundingPhrase[];
 };
 export type DraftPersona = PersonaFields & { evidence: PersonaEvidence[] };
@@ -47,7 +47,9 @@ export const demoWriter: PersonaWriter = {
     const role = cap(a.jobTitles.length && !a.jobTitles.some((t) => t.toLowerCase() === i.segment.toLowerCase()) ? at(a.jobTitles, i.index, "Decision maker") : i.segment, 120);
     const senior = SENIOR.test(role), manager = !senior && MANAGER.test(role);
     const topWonIndustry = i.facts?.wonBy.industry[0]?.label, topWonSize = i.facts?.wonBy.sizeBand[0]?.label;
-    const location = cap(at(a.locations, i.index, "Not specified"), 80);
+    // Market focus groups are one group per market: those personas live in that market.
+    const market = "markets" in i.inputs ? marketGroups(i.inputs).find((g) => g.name.toLowerCase() === i.segment.toLowerCase()) : undefined;
+    const location = cap(market ? market.market.name : at(a.locations, i.index, "Not specified"), 80);
     const demographics = {
       ageBand: senior ? "45–60" : manager ? "35–50" : "25–40",
       location,
@@ -106,7 +108,13 @@ export const personaWriter = () => writer;
 /** Tests only (null puts the demo writer back). */
 export function setPersonaWriterForTests(w: PersonaWriter | null) { writer = w ?? demoWriter; }
 
-/** The segments a focus group is split into: the person's segments, else the job titles, else one group. */
+/** Market groups: one per market, named by the market (with its country code when two markets share a name). */
+export function marketGroups(inputs: MarketInputs): { name: string; market: MarketInputs["markets"][number] }[] {
+  const n = (m: { name: string }) => inputs.markets.filter((x) => x.name.toLowerCase() === m.name.toLowerCase()).length;
+  return inputs.markets.map((m) => ({ name: n(m) > 1 ? `${m.name} (${m.countryCode})` : m.name, market: m }));
+}
+
+/** The groups a focus group is split into: the panel view's segments (Reaction: stakeholder groups; Market: one per market), else the job titles, else one group. */
 export function segmentsFor(audience: Audience, inputs: Inputs): string[] {
   const s = inputs.segments.length ? inputs.segments : audience.jobTitles.slice(0, 4);
   return s.length ? s : ["Buyers"];

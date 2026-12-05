@@ -1,12 +1,35 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { ENGINE_FACTORIES } from "@/modules/research/engine";
+import { EngineNotFound, type EngineOptions, type ResearchEngine } from "@/modules/research/contract";
+import { fakeEngineOptions } from "../helpers/fake-engine";
 import { fakeEngineService } from "./fakes/engine-service";
-import { EngineNotFound, type ResearchEngine } from "@/modules/research/contract";
 import { IdeaTestInputsSchema, priceLabel } from "@/modules/research/models/idea-test/inputs";
-import { MODEL_TYPES, STATUSES, PROTOCOL, AudienceSchema, InputsSchema, businessView, panelView, validateResult, ResearchResultSchema, type ExperimentInputs, type ModelType, type RunPlan } from "@/modules/research/types";
+import {
+  MODEL_TYPES, STATUSES, PROTOCOL, AudienceSchema, InputsSchema, MarketInputsSchema, ReactionInputsSchema, businessView, panelView, validateResult, ResearchResultSchema,
+  type ExperimentInputs, type Inputs, type MarketInputs, type ModelType, type ReactionInputs, type RunPlan,
+} from "@/modules/research/types";
 import { checkTranscript } from "@/modules/research/protocol";
 import { protocolFor } from "@/modules/research/profiles";
+import { AD_TEST_INPUTS } from "../helpers/research-fixtures";
+import { FAKE_TOKEN, startFakeEngine, type FakeEngine } from "../helpers/fake-engine-service";
+import { setAdImageReaderForTests } from "@/modules/research/adapters/tinytroupe";
+
+// HTTP adapters run against a local stand-in for their engine service (no LLM, no network beyond localhost).
+let fake: FakeEngine;
+beforeAll(async () => {
+  fake = await startFakeEngine();
+  process.env.RESEARCH_TINYTROUPE_URL = fake.url;
+  process.env.ENGINE_SERVICE_TOKEN = FAKE_TOKEN;
+  setAdImageReaderForTests(async () => ({ bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), mime: "image/png" }));
+});
+afterAll(async () => {
+  setAdImageReaderForTests(null);
+  delete process.env.RESEARCH_TINYTROUPE_URL;
+  delete process.env.ENGINE_SERVICE_TOKEN;
+  await fake.close();
+});
+import { segmentsFor, spread } from "@/modules/research/personas";
 
 /**
  * Every engine adapter must turn a brief into a valid standard ResearchResult, for every research model it supports,
@@ -23,18 +46,35 @@ const ideaInputs = (market: "b2b" | "b2c") => IdeaTestInputsSchema.parse({
   alternatives: [{ name: "Answering service", kind: "competitor", price: "$250 a month" }],
   features: ["Books straight into the calendar", "Text replies"], personaCount: 12,
 });
-const inputsFor = (model: ModelType, market: "b2b" | "b2c" = "b2b") => (model === "idea_test" ? ideaInputs(market) : inputs);
+
 const BRIEF = "We sell an AI receptionist that answers missed calls for dental clinics and books appointments straight into their calendar.";
 const ENGINE_NAMES = /tinytroupe|concordia|mirofish|agentsociety|\bmock\b/i;
+const reactionInputs = ReactionInputsSchema.parse({
+  announcementType: "price_rise", rounds: 3, personaCount: 30,
+  stakeholders: [{ kind: "customers", label: "Existing clients", weight: "high" }, { kind: "employees", label: "Front-desk staff" }, { kind: "media", label: "Local press", weight: "low" }],
+  competitors: [{ name: "Smile Desk" }],
+  seedDocuments: [{ title: "Price letter", text: "Dear client, from March our plan costs more because..." }],
+});
+const marketInputs = MarketInputsSchema.parse({
+  product: { name: "Desk AI", category: "AI receptionist", sells: "b2b", price: { amount: 99, currency: "USD", period: "monthly" } },
+  markets: [{ name: "Texas", kind: "state", countryCode: "US" }, { name: "Kenya", kind: "country", countryCode: "KE" }, { name: "Ontario", kind: "state", countryCode: "CA" }],
+  personaCount: 20, horizonMonths: 12,
+});
+/** A valid input for every model, so each adapter is run through every model it supports. */
+export const SAMPLE_INPUTS: Record<ModelType, ExperimentInputs> = { buyer_panel: inputs, idea_test: ideaInputs("b2b"), reaction: reactionInputs, market: marketInputs, ad_test: AD_TEST_INPUTS };
+const GENERIC: readonly ModelType[] = ["buyer_panel"];
+const inputsFor = (model: ModelType, market: "b2b" | "b2c" = "b2b"): ExperimentInputs => (model === "idea_test" ? ideaInputs(market) : SAMPLE_INPUTS[model]);
 
 /** A run plan as the research layer builds it: approved persona records, evidence, protocol and token cap. */
-function planFor(tenantId: string, modelType: ModelType, inp: ExperimentInputs = inputsFor(modelType), personas = inp.personaCount): RunPlan {
+function planFor(tenantId: string, modelType: ModelType, inp: ExperimentInputs = inputsFor(modelType), personas = panelView(inp).personaCount): RunPlan {
+  const groups = spread(personas, segmentsFor(audience, panelView(inp)));
+  const groupOf = (i: number) => { let n = i; for (const g of groups) { if (n < g.count) return g.name; n -= g.count; } return groups[0].name; };
   return {
     tenantId, modelType, brief: BRIEF, audience, inputs: inp,
     focusGroup: {
-      groups: [{ name: "Practice owner", count: Math.ceil(personas / 2) }, { name: "Office manager", count: Math.floor(personas / 2) }],
+      groups,
       personas: Array.from({ length: personas }, (_, i) => ({
-        key: `P${String(i + 1).padStart(2, "0")}`, segment: i % 2 ? "Office manager" : "Practice owner", label: `Persona ${i + 1}`, role: i % 2 ? "Office manager" : "Practice owner",
+        key: `P${String(i + 1).padStart(2, "0")}`, segment: groupOf(i), label: `Persona ${i + 1}`, role: i % 2 ? "Office manager" : "Practice owner",
         demographics: { ageBand: "35–50", location: "Texas", companySize: "11–50", industry: "Dental clinics" }, income: "$70k–$110k a year",
         needs: ["Fewer missed calls"], habits: ["Asks peers"], objections: ["Price"], evidenceRefs: ["E1"],
       })),
@@ -68,8 +108,9 @@ for (const [key, factory] of Object.entries(ENGINE_FACTORIES)) {
     const c = clock();
     // HTTP adapters talk to an in-memory engine service on the same clock; the mock ignores it.
     const svc = fakeEngineService({ now: c.now });
-    const engine = factory({ now: c.now, fetch: svc.fetch, url: svc.url, token: svc.token });
-    const general = engine.modelTypes.find((m) => m !== "idea_test");
+    // TinyTroupe has its own local fake engine (started above, reached through the environment).
+    const optionsFor = (k: string): EngineOptions => (k === "mock" || k === "tinytroupe" ? {} : k === "concordia" ? { fetch: svc.fetch, url: svc.url, token: svc.token } : fakeEngineOptions());
+    const engine = factory({ now: c.now, ...optionsFor(key) });
 
     it("declares at least one research model, all of them real ones", () => {
       expect(engine.modelTypes.length).toBeGreaterThan(0);
@@ -97,13 +138,40 @@ for (const [key, factory] of Object.entries(ENGINE_FACTORIES)) {
         const r = ResearchResultSchema.parse(raw);
         expect(r.runMetadata.modelType).toBe(model);
         expect(r.runMetadata.engine).toBe(engine.key);
-        expect(r.runMetadata.personaCount).toBe(inputs.personaCount);
-        // Scores are per option when options were given (per tested price for an Idea test).
-        const options = model === "idea_test" ? ideaInputs("b2b").pricing.pricePoints.map((p) => priceLabel(p, "USD", "subscription_monthly")) : inputs.options;
-        expect(r.scores.map((s) => s.label)).toEqual(expect.arrayContaining(options));
-        expect(r.scores.every((s) => s.kind === "option")).toBe(true);
-        expect(r.buyerProfile.jobTitles.length).toBeGreaterThan(0);
+        expect(r.runMetadata.personaCount).toBe(panelView(inputsFor(model)).personaCount);
         expect(!!r.ideaTest).toBe(model === "idea_test");
+        if (GENERIC.includes(model) || model === "idea_test") {
+          // Scores are per option when options were given (per tested price for an Idea test).
+          const options = model === "idea_test" ? ideaInputs("b2b").pricing.pricePoints.map((p) => priceLabel(p, "USD", "subscription_monthly")) : inputs.options;
+          expect(r.scores.map((s) => s.label)).toEqual(expect.arrayContaining(options));
+          expect(r.scores.every((s) => s.kind === "option")).toBe(true);
+          expect(r.buyerProfile!.jobTitles.length).toBeGreaterThan(0);
+        }
+        if (model === "reaction") {
+          const x = SAMPLE_INPUTS.reaction as ReactionInputs;
+          expect(r.buyerProfile).toBeNull();
+          expect(r.reaction!.groups.map((g) => g.label)).toEqual(x.stakeholders.map((g) => g.label));
+          expect(r.reaction!.timeline).toHaveLength(x.rounds + 1);
+          expect(r.scores.map((s) => s.label)).toEqual(x.stakeholders.map((g) => g.label));
+          expect(r.reaction!.competitorResponses.map((c) => c.competitor)).toEqual(["Smile Desk"]);
+        }
+        if (model === "market") {
+          const x = SAMPLE_INPUTS.market as MarketInputs;
+          expect(r.market!.markets.map((m) => m.name).sort()).toEqual(x.markets.map((m) => m.name).sort());
+          expect(r.market!.markets.map((m) => m.rank)).toEqual([1, 2, 3]);
+          expect(r.market!.horizonMonths).toBe(12);
+          for (const m of r.market!.markets) expect(m.reasons.length).toBeGreaterThan(0);
+          expect(r.buyerProfile!.locations.length).toBeGreaterThan(0);
+        }
+        if (model === "ad_test") {
+          expect(r.scores.map((s) => s.label)).toEqual(expect.arrayContaining(AD_TEST_INPUTS.ads.map((a) => a.name)));
+          expect(r.adTest!.ads.map((a) => a.adId).sort()).toEqual(AD_TEST_INPUTS.ads.map((a) => a.id).sort());
+          expect(r.adTest!.shortlist.length).toBeGreaterThanOrEqual(2);
+          expect(r.adTest!.shortlist.length).toBeLessThanOrEqual(3);
+          expect(r.adTest!.rewrites.length).toBeLessThanOrEqual(3);
+          expect(r.adTest!.goal).toBe("sign_ups");
+          expect(r.buyerProfile!.jobTitles.length).toBeGreaterThan(0);
+        } else expect(r.adTest).toBeUndefined();
         // The run protocol, the same for every engine: all five stages, every persona alone first, the critic, interviews.
         const plan = planFor(tenantId, model);
         const t = checkTranscript(out.transcript, { personaKeys: plan.focusGroup.personas.map((p) => p.key), rounds: plan.protocol.rounds });
@@ -139,10 +207,11 @@ for (const [key, factory] of Object.entries(ENGINE_FACTORIES)) {
       expect(await engine.getResults(ref)).toEqual(await engine.getResults(ref));
     });
 
-    it.skipIf(!general)("scores per segment when no options are given", async () => {
+    const generic = engine.modelTypes.find((m) => GENERIC.includes(m));
+    it.skipIf(!generic)("scores per segment when no options are given", async () => {
       const tenantId = randomUUID();
-      const segIn = InputsSchema.parse({ segments: ["Solo practices", "Groups of 3+ clinics"] });
-      const p = planFor(tenantId, general!, segIn);
+      const segIn: Inputs = InputsSchema.parse({ segments: ["Solo practices", "Groups of 3+ clinics"] });
+      const p = planFor(tenantId, generic!, segIn);
       const id = await engine.createExperiment({ ...p, focusGroup: { ...p.focusGroup, groups: [{ name: "Solo practices", count: 10 }, { name: "Groups of 3+ clinics", count: 10 }] } });
       const ref = { tenantId, experimentId: id };
       await engine.run(ref);
@@ -227,5 +296,36 @@ describe("ResearchResult validation", () => {
     r.personaReactions[0].quote = "Fine‮ by me\u0007";
     const v = validateResult(r);
     expect(v.ok && v.result.personaReactions[0].quote).toBe("Fine by me");
+  });
+});
+
+describe("mock engine: Reaction and Market", () => {
+  it("never claims a figure-based reason: demo market reasons are all AI judgement", async () => {
+    const c = clock();
+    const e = ENGINE_FACTORIES.mock({ now: c.now });
+    const { ref } = await runToEnd(e, c, randomUUID(), "market");
+    const r = ResearchResultSchema.parse((await e.getResults(ref)).result);
+    const bases = r.market!.markets.flatMap((m) => [...m.reasons.map((x) => x.basis), ...Object.values(m.dimensions).map((d) => d.basis), ...m.economicRisks.map((x) => x.basis)]);
+    expect(new Set(bases)).toEqual(new Set(["ai_judgement"]));
+    expect(r.market!.markets.every((m) => m.figures.length === 0)).toBe(true);
+    expect(r.confidence.level).toBe("low");
+  });
+
+  it("has no buyer profile for a consumer product", async () => {
+    const c = clock();
+    const e = ENGINE_FACTORIES.mock({ now: c.now });
+    const b2c = MarketInputsSchema.parse({ ...marketInputs, product: { ...marketInputs.product, sells: "b2c" } });
+    const tenantId = randomUUID();
+    const id = await e.createExperiment(planFor(tenantId, "market", b2c));
+    c.advance(3_600_000);
+    const r = ResearchResultSchema.parse((await e.getResults({ tenantId, experimentId: id })).result);
+    expect(r.buyerProfile).toBeNull();
+  });
+
+  it("keeps the engine id small: seed documents are not carried in it", async () => {
+    const e = ENGINE_FACTORIES.mock();
+    const big = ReactionInputsSchema.parse({ ...reactionInputs, seedDocuments: [{ title: "Long", text: "x".repeat(20_000) }] });
+    const id = await e.createExperiment(planFor(randomUUID(), "reaction", big, 20));
+    expect(id.length).toBeLessThan(4000);
   });
 });

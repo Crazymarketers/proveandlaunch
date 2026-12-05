@@ -16,5 +16,5 @@ python -m venv .venv && .venv/bin/pip install -r requirements-test.txt
 cd engines/concordia/service && ../../../.venv/bin/python -m pytest -q tests
 ```
 
-`UPDATE_FIXTURE=1` rewrites `tests/research/fixtures/concordia-idea-test-answer.json`; the TypeScript adapter test maps
+`UPDATE_FIXTURE=1` rewrites `tests/research/fixtures/concordia-idea-test-answer.json` (and its copy in `tests/fixtures/` here); the TypeScript adapter test maps
 it, so the scenario's JSON and `modules/research/models/idea-test/map.ts` can't drift apart.

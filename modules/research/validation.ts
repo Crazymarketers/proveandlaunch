@@ -63,13 +63,19 @@ export type Prediction = {
   confidence: "low" | "medium" | "high";
 };
 
+/** Options scored, or, with no options (Market), the price the run tested and how well it was accepted. */
+function optionScoresOf(r: ResearchResult): { label: string; score: number }[] {
+  const options = r.scores.filter((s) => s.kind === "option").map((s) => ({ label: s.label, score: s.score }));
+  return options.length ? options : r.findings.filter((f) => f.dimension === "price_acceptance").map((f) => ({ label: f.subject, score: f.value }));
+}
+
 export function predictionOf(modelType: string, r: ResearchResult): Prediction {
   return {
     modelType,
     topObjections: r.objections.slice(0, 5).map((o) => ({ label: o.label, rank: o.rank, share: o.frequency })),
     bestSegments: r.segments.best.map((s) => s.segment),
     worstSegments: r.segments.worst.map((s) => s.segment),
-    optionScores: r.scores.filter((s) => s.kind === "option").map((s) => ({ label: s.label, score: s.score })),
+    optionScores: optionScoresOf(r),
     findings: findingsOf(r),
     confidence: r.confidence.level,
   };

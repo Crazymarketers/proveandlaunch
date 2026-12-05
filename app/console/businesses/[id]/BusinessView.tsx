@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
+import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";
 import type { BizStatus } from "@/modules/admin/console";
 import { money, num } from "@/shared/format";
 import * as A from "../../actions";
@@ -42,6 +43,7 @@ export function BusinessView(p: DetailProps) {
   const [seE, setSeE] = useState("");
   const [uq, setUq] = useState("");
   const [crOpen, setCrOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [newOwner, setNewOwner] = useState("");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -175,7 +177,8 @@ export function BusinessView(p: DetailProps) {
         {tab === "usr" && (<>
           <div className="row between">
             <input className="input" style={{ maxWidth: 280 }} type="search" aria-label="Search people" placeholder="Search people…" autoComplete="off" value={uq} onChange={(e) => setUq(e.target.value)} />
-            <span className="small muted">{people.length} shown of {p.people.length}</span></div>
+            <span className="row small muted">{people.length} shown of {p.people.length}
+              {!b.deleting && <button type="button" className="btn ghost sm" onClick={() => setLoginOpen(true)}>Create login</button>}</span></div>
           {people.length ? (
             <div className="tbl-wrap" role="region" aria-label="People" tabIndex={0}><table className="tbl"><thead><tr><th>Person</th><th>Role</th><th>Last seen</th><th>MFA</th><th>Status</th></tr></thead><tbody>
               {people.map((r) => <tr key={r.id}><td className="nm">{r.name}</td><td>{r.role}</td><td className="muted">{r.seen}</td><td>{r.mfa}</td><td><span className={personCls(r.status)}>{r.status}</span></td></tr>)}
@@ -183,7 +186,8 @@ export function BusinessView(p: DetailProps) {
           ) : p.people.length ? (
             <div className="panel empty"><h3 className="h2">Nobody matches</h3><span className="small">Try a shorter name.</span><button type="button" className="btn ghost sm" onClick={() => setUq("")}>Clear search</button></div>
           ) : (
-            <div className="panel empty"><h3 className="h2">Nobody here yet</h3><span className="small">People appear once the owner accepts the invitation and invites their team.</span></div>
+            <div className="panel empty"><h3 className="h2">Nobody here yet</h3><span className="small">People appear once the owner accepts the invitation and invites their team. If the invite email can’t arrive, create their login here.</span>
+              {!b.deleting && <button type="button" className="btn ghost sm" onClick={() => setLoginOpen(true)}>Create login</button>}</div>
           )}
           <div className="row small muted">
             <span>Owners assign roles. Only you can change who the owner is.</span>
@@ -216,6 +220,9 @@ export function BusinessView(p: DetailProps) {
         )}
       </div>
 
+      {loginOpen && <CreateLoginDialog title="Create a login" eyebrow={`${b.name} · ${b.users} of ${b.seats} seats used`} run={run}
+        submit={(i) => A.createBusinessLogin({ tenantId: b.id, name: i.name, login: i.login, role: i.role ?? "sales", password: i.password, reason: i.reason })}
+        onClose={() => setLoginOpen(false)} />}
       {crOpen && <CreditsDialog b={b} onClose={() => setCrOpen(false)} ask={ask} run={run} />}
       {dialog}
     </>
