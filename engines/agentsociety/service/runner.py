@@ -90,4 +90,17 @@ def _summarise(history: list) -> dict:
             "summary": f"{len(history)} round(s) played; total contributions per round: {totals}"}
 
 
-SCENARIOS = {"public_goods": ScenarioSpec(run=public_goods, inputs=PublicGoodsInputs)}
+def market_entry(inputs, ctx: RunContext) -> dict:
+    """The Market research model: the shared Market protocol with AgentSociety agents as the population."""
+    from engine_service.research.llm import GatewayChat  # noqa: PLC0415
+    from engine_service.research.market import MarketHooks, run_market  # noqa: PLC0415
+    from scenarios.market_entry import agentsociety_adoption  # noqa: PLC0415
+
+    _prepare(ctx)
+    return run_market(inputs, ctx, GatewayChat(ctx), MarketHooks(adoption=agentsociety_adoption(ctx), engine_label="agentsociety"))
+
+
+from engine_service.research.market import MarketPlan  # noqa: E402
+
+SCENARIOS = {"public_goods": ScenarioSpec(run=public_goods, inputs=PublicGoodsInputs),
+             "market_entry": ScenarioSpec(run=market_entry, inputs=MarketPlan)}

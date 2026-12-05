@@ -1,0 +1,5 @@
+ProveAndLaunch research engine wrapper for mesa
+Copyright 2026 the ProveAndLaunch authors
+
+This wrapper (the files in this folder) is licensed under the Apache License, Version 2.0 (see LICENSE).
+Mesa itself is a pinned PyPI dependency (Apache-2.0), not copied here; see docs/engine-licenses.md.
