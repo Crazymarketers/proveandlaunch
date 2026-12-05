@@ -9,7 +9,9 @@ import { toE164 } from "./phone";
 
 /** The owner's sales setup screens, as drawn: one saved section each. */
 export const SECTIONS = ["outcomes", "campaigns", "listening", "signal", "enrichment", "email", "compliance", "review", "reports", "continuity"] as const;
+/** A sales setup section. */
 export type Section = (typeof SECTIONS)[number];
+/** How each setup section is shown. */
 export const SECTION_LABEL: Record<Section, string> = {
   outcomes: "Outcomes", campaigns: "Campaigns & knowledge", listening: "Listening", signal: "Signal rules", enrichment: "Enrichment", email: "Email & deliverability",
   compliance: "Compliance & opt-outs", review: "Human review", reports: "Reports", continuity: "Rep continuity",
@@ -21,8 +23,10 @@ const Data = z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/, "Unknown sett
   .refine((d) => Object.keys(d).length <= 60, "Too many settings at once.");
 const Save = z.object({ section: z.enum(SECTIONS, { message: "Unknown section." }), data: Data });
 
+/** The saved setup, by section. */
 export type Setup = Partial<Record<Section, Record<string, unknown>>>;
 
+/** The owner's saved sales setup. */
 export const getSetup = (actor: Actor) => read(actor, async (c) => (await R.getSetup(c.q, c.tenantId)) as Setup);
 
 /** Owner only. Saves one section, audited with the names of the settings that changed. */
@@ -43,6 +47,7 @@ const EMAIL_OR_DOMAIN = /^([^\s@]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 /** A phone number goes on the list in international format, so calls and texts can be checked against it. */
 const asPhone = (v: string) => (/^\+?[\d\s().-]{7,22}$/.test(v) ? toE164(v) : null);
 
+/** The suppression list. */
 export const suppressions = (actor: Actor) => read(actor, (c) => R.suppressions(c.q, c.tenantId));
 
 /**
@@ -65,6 +70,7 @@ export function addSuppression(actor: Actor, meta: Meta, input: { value: string;
   });
 }
 
+/** Removes an entry from the suppression list (business.settings). */
 export function removeSuppression(actor: Actor, meta: Meta, input: { id: string }): Promise<Result<undefined>> {
   return run(actor, "business.settings", async (c) => {
     const value = await R.removeSuppression(c.q, c.tenantId, Id("That entry no longer exists.").parse(input.id));

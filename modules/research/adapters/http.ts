@@ -1,3 +1,4 @@
+import { runLlm } from "./llm";
 import { EngineNotConfigured, EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { STAGES, type ModelType, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
 
@@ -41,7 +42,8 @@ type RunView = {
   run_id: string; status: string; phase: string | null; partial: boolean; result: ScenarioAnswer | null;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
-
+/** Which engine service a model runs on: engine key, research model, scenario name and the env var with its base URL. */
+/** How to reach one engine service: its key, base URL, token and timeout. */
 export type HttpEngineConfig = {
   key: string;
   modelType: ModelType;
@@ -50,8 +52,10 @@ export type HttpEngineConfig = {
   urlEnv: string;
 };
 
+/** The engine service answered with an HTTP error status. */
 export class EngineHttpError extends Error { constructor(public status: number) { super(`Research engine answered HTTP ${status}`); } }
 
+/** A generic engine adapter for the engine services' shared HTTP API (create, run, status, results, cancel). Every call carries the service token and the business id.. */
 export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): ResearchEngine {
   const f = o.fetch ?? fetch;
   const conf = () => {
@@ -98,6 +102,7 @@ export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): Resear
           ...(plan.market ? { market: plan.market } : {}),
         },
         limits: { max_tokens: plan.limits.maxTokens, max_seconds: MAX_SECONDS },
+        ...(await runLlm(o)),
       });
       const id = data?.run_id;
       if (typeof id !== "string" || !RUN_ID.test(id)) throw new Error("The research engine didn't return a run id");

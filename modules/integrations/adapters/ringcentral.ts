@@ -23,7 +23,9 @@ import type { Http } from "./apollo";
  */
 
 export const RC_SERVER = "https://platform.ringcentral.com";
+/** The provider key for RingCentral. */
 export const RC_KEY = "RingCentral";
+/** Env var holding the RingCentral OAuth client id. */
 export const RC_CLIENT_ID_ENV = "RINGCENTRAL_CLIENT_ID";
 /** App scopes the features need. RingCentral grants what the app was registered with; the callback checks it. */
 export const RC_SCOPES = ["RingOut", "CallControl", "ReadCallLog", "ReadCallRecording", "ReadAccounts", "SubscriptionWebhook"] as const;
@@ -71,12 +73,15 @@ const Insights = z.object({
 
 const each = <T>(schema: z.ZodType<T>, rows: unknown[]) => rows.flatMap((r) => { const p = schema.safeParse(r); return p.success ? [p.data] : []; });
 
+/** One call from the call log. */
 export type CallLogEntry = { id: string; telephonySessionId: string | null; startedAt: string | null; durationSec: number; direction: "inbound" | "outbound" | null;
   result: string | null; fromNumber: string | null; toNumber: string | null; recording: { id: string; contentUri: string | null } | null };
+/** A call's transcript, summary and next steps. */
 export type Insight = { transcript: string; summary: string | null; nextSteps: string[] };
 
 // ---------- HTTP ----------
 type Client = { clientId: string; clientSecret: string };
+/** What the RingCentral adapters need: fetch, the OAuth client and the server URL. */
 export type RcDeps = { http: Http; client: () => Promise<Client>; server?: string };
 
 function failure(status: number, body: string, retryAfter: string | null): ProviderError {
@@ -113,6 +118,7 @@ function tokens(t: z.infer<typeof TokenResp>) {
     refreshExpiresAt: t.refresh_token_expires_in ? new Date(Date.now() + t.refresh_token_expires_in * 1000) : undefined, scopes: t.scope.split(/\s+/).filter(Boolean) };
 }
 
+/** RingCentral sign-in for a rep's own line (PKCE): the consent URL, code exchange and token refresh. */
 export function ringcentralOAuth(d: RcDeps, clientId: () => string) {
   return {
     requiredScopes: [...RC_SCOPES],
@@ -143,6 +149,7 @@ export function ringcentralOAuth(d: RcDeps, clientId: () => string) {
 /** Our id for a RingOut we placed, so it is never confused with a telephony session id. */
 export const ringOutId = (id: string) => `ro:${id}`;
 
+/** The RingCentral calling adapter: click-to-call (RingOut), call log, recordings and insights. */
 export function ringcentralCalling(d: RcDeps): CallingProvider & {
   streamRecording(recordingId: string, o: CallOpts): Promise<{ body: ArrayBuffer; contentType: string } | null>;
   callLog(telephonySessionId: string, o: CallOpts): Promise<CallLogEntry[]>;
@@ -224,6 +231,7 @@ export function ringcentralCalling(d: RcDeps): CallingProvider & {
 }
 
 // ---------- Webhook subscriptions ----------
+/** Creates, renews and removes RingCentral webhook subscriptions. */
 export function ringcentralSubscriptions(d: RcDeps) {
   const parse = (x: unknown) => { const s = Subscription.parse(x); const exp = s.expirationTime ? new Date(s.expirationTime) : new Date(Date.now() + (s.expiresIn ?? 0) * 1000);
     return { id: s.id, expiresAt: isNaN(+exp) ? new Date(Date.now() + 86400_000) : exp }; };

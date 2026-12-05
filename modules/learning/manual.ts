@@ -19,7 +19,9 @@ import { MANUAL_DIMENSIONS, MANUAL_MODELS } from "./manual-store";
  */
 export { MANUAL_MODELS, MANUAL_DIMENSIONS, MANUAL_DIMENSION_LABEL, type ManualDimension, type ManualEntry } from "./manual-store";
 
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** What the manual-signal command returns. */
 export type Result<T> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
@@ -28,6 +30,7 @@ const text = (min: number, max: number, what: string) =>
   z.string({ message: `${what} is needed` }).transform(clean).pipe(z.string().min(min, `${what} needs at least ${min} characters`).max(max, `${what} can be up to ${max} characters`));
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** Validates a manual signal: experiment, dimension, what happened and an optional metric. */
 export const ManualSignalSchema = z.object({
   experimentId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Pick an experiment"),
   dimension: z.enum(MANUAL_DIMENSIONS, { message: "Choose what you observed: price accepted or best market" }),

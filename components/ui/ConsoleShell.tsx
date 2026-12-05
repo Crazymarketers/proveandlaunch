@@ -1,4 +1,9 @@
 "use client";
+/**
+ * The platform console shell (client): sidebar, search across businesses and partners, health dot and open alert
+ * count.
+ */
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
@@ -28,6 +33,7 @@ const PAGES: [string, string][] = [
   ["Security alerts", "/console/security"], ["Engine accuracy", "/console/learning"], ["System health", "/console/health"], ["Audit log", "/console/audit"],
 ];
 
+/** One search result. */
 export type SearchItem = { label: string; type: "Business" | "Partner"; href: string };
 
 /** Top-bar title for the current page, from the design's page names. */
@@ -43,6 +49,7 @@ function titleFor(path: string): string {
   return "Console";
 }
 
+/** Renders the console shell around a page. */
 export function ConsoleShell({ user, openAlerts, health, search, children }: {
   user: { name: string; initials: string };
   openAlerts: number;

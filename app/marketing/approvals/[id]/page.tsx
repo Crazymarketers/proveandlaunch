@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/approvals/[id]`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";

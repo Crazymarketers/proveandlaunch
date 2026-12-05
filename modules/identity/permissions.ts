@@ -1,15 +1,26 @@
+/**
+ * Roles and permissions. `can()`/`assertCan()` are the only server-side permission checks; screens never decide
+ * access. Also the role-assignment rules: nobody changes their own role, owners assign marketing and sales roles,
+ * only the super admin assigns owners.
+ */
+
 import { ForbiddenError } from "./errors";
 export { ForbiddenError } from "./errors";
 
 /** Roles inside a business. The CMO role was replaced by the Marketing department (migration 0034). */
 export const BUSINESS_ROLES = ["owner", "marketing_lead", "marketing_member", "sales"] as const;
+/** A role inside a business. */
 export type BusinessRole = (typeof BUSINESS_ROLES)[number];
+/** Any role: platform staff or a business role. */
 export type Role = "super_admin" | BusinessRole;
 /** The Marketing department: leads approve what leaves marketing; members submit. */
 export const MARKETING_ROLES = ["marketing_lead", "marketing_member"] as const;
+/** A Marketing department role. */
 export type MarketingRole = (typeof MARKETING_ROLES)[number];
 
+/** Whether the role is in the Marketing department. */
 export const isMarketing = (role: Role | string | null | undefined): role is MarketingRole => role === "marketing_lead" || role === "marketing_member";
+/** Whether the role is a Marketing lead (who approves). */
 export const isMarketingLead = (role: Role | string | null | undefined): boolean => role === "marketing_lead";
 
 const LABELS: Record<Role, string> = { super_admin: "Platform staff", owner: "Owner", marketing_lead: "Marketing lead", marketing_member: "Marketing member", sales: "Sales" };
@@ -17,6 +28,7 @@ const LABELS: Record<Role, string> = { super_admin: "Platform staff", owner: "Ow
 export function roleLabel(role: Role | string): string {
   return LABELS[role as Role] ?? "Team member";
 }
+/** Who is acting: the user, their business (null for platform staff) and role. */
 export type Actor = { userId: string; tenantId: string | null; role: Role };
 
 const RULES = {
@@ -66,7 +78,9 @@ const RULES = {
   "research.owner_summary": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 
+/** The name of a permission, like `team.manage`. */
 export type Permission = keyof typeof RULES;
+/** Every permission name. */
 export const PERMISSIONS = Object.keys(RULES) as Permission[];
 
 const PLATFORM_PERMS = new Set<Permission>(PERMISSIONS.filter((p) => p.startsWith("platform.") || p.endsWith("_all") || p === "integrations.manage" || p === "plans.manage" || p === "privacy.manage"));
@@ -79,11 +93,13 @@ export function can(actor: Actor, perm: Permission, target?: { tenantId?: string
   return target.tenantId === actor.tenantId;
 }
 
+/** Throws ForbiddenError unless the actor has the permission (for the target business, when given). */
 export function assertCan(actor: Actor, perm: Permission, target?: { tenantId?: string | null }): void {
   if (!can(actor, perm, target)) throw new ForbiddenError(perm);
 }
 
 type Assignable = Exclude<Role, never>;
+/** Whether a role change is allowed, and why not. */
 export type AssignResult = { ok: true } | { ok: false; reason: string };
 
 /**

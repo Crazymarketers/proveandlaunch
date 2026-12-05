@@ -12,6 +12,7 @@ from .core import parse_json
 
 
 class TinyTroupeAgents:
+    """The real agent backend for the Ad test: TinyTroupe personas, discussions and expert reviewers behind the Agents protocol."""
     def __init__(self, ctx: Any) -> None:
         os.environ["OPENAI_BASE_URL"] = ctx.llm_base_url
         os.environ["OPENAI_API_KEY"] = ctx.llm_api_key
@@ -41,6 +42,7 @@ class TinyTroupeAgents:
             return ""
 
     def make(self, record: dict) -> Any:
+        """Creates one TinyTroupe person from a persona record."""
         p = self._Person(self._unique(record["key"]))
         p.define("occupation", {"title": record["role"]})
         if record.get("label"):
@@ -58,6 +60,7 @@ class TinyTroupeAgents:
         return p
 
     def judge(self, agent: Any, ad_id: str, prompt: str, image_path: str | None) -> dict:
+        """Shows one ad (with its image, if any) to a persona and returns their scored reaction."""
         if image_path:
             agent.see_and_act(images=[image_path], description=prompt)
         else:
@@ -65,6 +68,7 @@ class TinyTroupeAgents:
         return parse_json(self._talk(agent))
 
     def recall(self, agent: Any, ad_names: dict[str, str]) -> list[str]:
+        """Asks a persona which ads they still remember."""
         from .prompts import RECALL
 
         labels = "\n".join(f"- {i}: {n}" for i, n in ad_names.items())
@@ -74,6 +78,7 @@ class TinyTroupeAgents:
         return [x if x in ad_names else by_name.get(str(x).lower(), "") for x in got if isinstance(x, str)]
 
     def discuss(self, group: list[Any], prompt: str, rounds: int) -> list[dict]:
+        """Runs a group discussion for the given rounds and returns what each persona said."""
         world = self._World(self._unique("Ad discussion"), group)
         world.make_everyone_accessible()
         world.broadcast(prompt)
@@ -87,6 +92,7 @@ class TinyTroupeAgents:
         return said
 
     def rank(self, agent: Any, ad_ids: list[str]) -> dict:
+        """Asks a persona to rank the ads."""
         from .prompts import RANK
 
         agent.listen_and_act(RANK.format(goal_verb="act on it", labels="\n".join(f"- {i}" for i in ad_ids)))
@@ -98,15 +104,18 @@ class TinyTroupeAgents:
         return p
 
     def review(self, ad_id: str, prompt: str) -> dict:
+        """A sceptical expert reviews one ad."""
         r = self._expert("Sceptical advertising reviewer")
         r.listen_and_act(prompt)
         return parse_json(self._talk(r))
 
     def interview(self, agent: Any, question: str) -> str:
+        """Asks a persona one interview question."""
         agent.listen_and_act(question)
         return self._talk(agent)
 
     def rewrite(self, ad_id: str, prompt: str) -> dict:
+        """A copywriter suggests a rewrite of one ad."""
         w = self._expert("Direct-response copywriter")
         w.listen_and_act(prompt)
         return parse_json(self._talk(w))

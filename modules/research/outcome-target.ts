@@ -10,6 +10,7 @@ import { SENTIMENT_OF } from "./results-view";
 const CONTROL = /[\u0000-\u001F\u007F]/g;
 const label = (max: number) => z.string().transform((s) => s.replace(CONTROL, "").trim()).pipe(z.string().min(1, "Pick a value").max(max));
 
+/** A desired outcome a business sets, like a purchase intent share or a price accepted. */
 export const TargetSchema = z.discriminatedUnion("kind", [
   /** "60% purchase intent among Texas clinic owners", "price accepted by 50% of the buying group". */
   z.object({ kind: z.literal("positive_share"), percent: z.number().int().min(1, "Pick 1% to 100%").max(100, "Pick 1% to 100%"), segment: label(120).optional() }).strict(),
@@ -21,17 +22,21 @@ export const TargetSchema = z.discriminatedUnion("kind", [
   /** "Option scores at least N". No option: the best one. */
   z.object({ kind: z.literal("option_score"), option: label(300).optional(), minScore: z.number().int().min(1).max(100, "Pick a score up to 100") }).strict(),
 ]);
+/** A validated desired outcome. */
 export type Target = z.output<typeof TargetSchema>;
 
 /** A serious objection this common counts as backlash, whatever the negative share. */
 export const BACKLASH_OBJECTION_SHARE = 0.3;
 /** Less than this much better, two rounds running, means progress has flattened. */
 export const FLAT_POINTS = 2;
+/** Rounds without progress before a goal stops as "flattened". */
 export const FLAT_ROUNDS = 2;
 /** Changes tried per round (one run each). */
 export const CHANGES_PER_ROUND = 3;
+/** Rounds a goal may run unless the business sets another number. */
 export const DEFAULT_MAX_ROUNDS = 3;
 
+/** A target in words, like "60% purchase intent among clinic owners". */
 export function describeTarget(t: Target): string {
   switch (t.kind) {
     case "positive_share": return `At least ${t.percent}% say yes${t.segment ? ` among ${t.segment}` : ""}`;
@@ -42,6 +47,7 @@ export function describeTarget(t: Target): string {
 }
 
 type AnyResult = BusinessResult | ResearchResult;
+/** How close a result is to the target, or why it can't be measured. */
 export type Measure =
   | { ok: true; value: number; unit: "%" | "points"; met: boolean; gap: number; progress: number; display: string }
   | { ok: false; reason: string };
@@ -88,6 +94,7 @@ export function measurable(t: Target, r: AnyResult): string | null {
   return m.ok ? null : m.reason;
 }
 
+/** A change to try in the next round: the lever, what changes and the new proposal. */
 export type Change = { lever: Lever; change: string; proposal: string };
 const key = (s: string) => norm(s).replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -107,6 +114,7 @@ export function proposeChanges(r: AnyResult, tried: string[], k = CHANGES_PER_RO
   return out;
 }
 
+/** How each lever is shown. */
 export const LEVER_LABELS: Record<Lever, string> = { message: "Message", offer: "Offer", price: "Price", feature: "Feature", audience: "Audience", timing: "Timing" };
 
 /**
@@ -121,6 +129,7 @@ export function applyChange<A extends { description: string }>(base: { brief: st
   return { brief: brief.slice(0, 4000), audience: { ...base.audience, description: desc } };
 }
 
+/** Why a goal stopped. */
 export type StopReason = "reached" | "flattened" | "limit";
 /**
  * After a round: stop when the target is met, when the best result improved by less than FLAT_POINTS for FLAT_ROUNDS
@@ -137,6 +146,7 @@ export function stopReason(best: number[], met: boolean, roundsDone: number, max
   return null;
 }
 
+/** How each stop reason is shown. */
 export const STOP_LABELS: Record<StopReason | "stopped", string> = {
   reached: "Target reached",
   flattened: "Stopped: improvements flattened out",

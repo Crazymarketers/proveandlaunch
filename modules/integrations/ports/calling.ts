@@ -15,13 +15,17 @@ export interface CallingProvider {
  * these: its calls are recorded through the facade. Optional: routing treats a missing one as not supported.
  */
 export type LegState = { tenant: string; call: string; leg: "agent" | "lead" };
+/** A number a provider offers to buy. */
 export type AvailableNumber = { e164: string; locality: string; region: string; texting: boolean; monthlyCents: number | null };
+/** A business's details for US texting (10DLC) brand registration. */
 export type BrandInput = {
   legalName: string; displayName: string; ein: string; entityType: "PRIVATE_PROFIT" | "PUBLIC_PROFIT" | "NON_PROFIT";
   vertical: string; website: string; email: string; phone: string; street: string; city: string; state: string; postalCode: string; country: "US";
 };
+/** A texting campaign registration. */
 export type CampaignInput = { brandId: string; useCase: string; description: string; sampleMessages: string[]; messageFlow: string; optOutMessage: string; helpMessage: string };
 
+/** Platform-owned calling and texting: browser calls, numbers, texts and 10DLC registration. */
 export interface TelephonyProvider {
   /** Dials `to` from `from`. `link` joins the new leg to an existing one (the rep's browser leg). */
   dial(p: { to: string; from: string; state: LegState; link?: string; timeoutSecs?: number }, o: CallOpts): Promise<{ legId: string }>;
@@ -48,4 +52,5 @@ export interface TelephonyProvider {
   sendBusinessText(p: { to: string; from: string; body: string; messagingProfileId: string | null }, o: CallOpts): Promise<{ messageId: string; segments: number }>;
 }
 
+/** Calling plus any telephony features the provider offers. */
 export type FullCallingProvider = CallingProvider & Partial<TelephonyProvider>;

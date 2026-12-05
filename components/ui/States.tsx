@@ -1,3 +1,7 @@
+/**
+ * The design's page states: empty, loading and permission denied (the error state lives in ./ErrorState.tsx).
+ */
+
 import type { ReactNode } from "react";
 import { ButtonLink } from "./Button";
 import Link from "next/link";

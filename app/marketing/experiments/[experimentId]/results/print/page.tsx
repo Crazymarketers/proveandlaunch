@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/experiments/[experimentId]/results/print`: the printable results. Permission checked on the server: `research.results.view` (via experimentPage).
+ */
+
 import type { Metadata } from "next";
 import { resultsPage } from "@/modules/research/results-page";
 import { SimulationFooter, SimulationNotice } from "@/components/research/Disclaimer";

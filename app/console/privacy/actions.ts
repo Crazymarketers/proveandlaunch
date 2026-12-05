@@ -15,8 +15,13 @@ async function act<T>(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: P.Met
   return r.ok ? { ok: true, message: r.message } : r;
 }
 
+/** Adds to the shared opt-out list (privacy.manage). */
 export async function addOptOut(i: { value: string; note: string }) { return act((a, m) => P.addOptOut(a, m, i)); }
+/** Removes from the shared opt-out list, with a reason (privacy.manage). */
 export async function removeOptOut(i: { id: string; reason: string }) { return act((a, m) => P.removeOptOut(a, m, i)); }
+/** Logs a deletion request received outside the app (privacy.manage). */
 export async function logDeletionRequest(i: { email: string; phone: string; channel: string; note: string }) { return act((a, m) => P.logDeletionRequest(a, m, i)); }
+/** Deletes the person's data everywhere; the admin types to confirm (privacy.manage). */
 export async function completeDeletion(i: { id: string; typed: string }) { return act((a, m) => P.completeDeletion(a, m, i)); }
+/** Cancels a deletion request, with a reason (privacy.manage). */
 export async function cancelDeletion(i: { id: string; reason: string }) { return act((a, m) => P.cancelDeletion(a, m, i)); }

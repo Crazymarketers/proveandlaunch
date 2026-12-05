@@ -14,7 +14,9 @@ import { saveUserConnection, userAdapter, type UserConnectionSummary } from "./u
  */
 
 export const OAUTH_COOKIE = "__Host-pl_oauth";
+/** How long a connect attempt may take before its state expires. */
 export const STATE_TTL_MS = 600_000;
+/** Why connecting an account failed. */
 export type ConnectError = "denied" | "expired" | "mismatch" | "scopes" | "failed" | "unavailable";
 
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -27,6 +29,7 @@ export function safeReturnTo(raw: string | null | undefined, fallback = "/sales"
   return v;
 }
 
+/** The OAuth callback URL for a provider. */
 export function redirectUri(providerKey: string, appUrl = process.env.APP_URL ?? ""): string {
   return `${appUrl.replace(/\/$/, "")}/api/oauth/${encodeURIComponent(providerKey)}/callback`;
 }
@@ -46,6 +49,7 @@ export function startConnect(actor: Actor, providerKey: string, returnTo: string
   return { url: def.oauth.authorizeUrl({ state, codeChallenge: challenge, redirectUri: redirectUri(providerKey) }), cookie: encryptConnection(JSON.stringify(st), cookieAad(providerKey)) };
 }
 
+/** The connected account, or why connecting failed, plus where to send the person back to. */
 export type FinishResult = { ok: true; connection: UserConnectionSummary; returnTo: string } | { ok: false; error: ConnectError; returnTo: string };
 
 /** Reads the remembered attempt; null when missing, tampered with, from another provider or expired. */

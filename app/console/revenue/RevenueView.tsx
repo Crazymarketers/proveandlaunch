@@ -1,8 +1,13 @@
 "use client";
+/**
+ * Console revenue and margin view (client): revenue, provider cost and margin by period.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { cents, money, num } from "@/shared/format";
 
+/** One period's revenue, cost and margin. */
 export type Period = {
   label: string; unit: number; paying: number;
   totals: { revenue: number; cost: number; used: number; kept: number; margin: number; fees: number };
@@ -15,6 +20,7 @@ export type Period = {
 };
 type SortKey = "kept" | "revenue" | "margin" | "name";
 
+/** Renders revenue by period. */
 export function RevenueView({ periods }: { periods: Period[] }) {
   const [pi, setPi] = useState(0);
   const [srt, setSrt] = useState<SortKey>("kept");

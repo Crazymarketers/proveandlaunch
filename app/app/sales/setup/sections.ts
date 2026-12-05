@@ -12,11 +12,13 @@ export type FieldDef =
   | { k: string; type: "lines"; label: string; help?: string; placeholder?: string; max: number; def: string[] }
   | { k: string; type: "checks"; label: string; help?: string; options: [string, string][]; def: string[] };
 
+/** One setup screen: its nav label, copy and fields. */
 export type SectionDef = { key: string; nav: string; eyebrow: string; title: string; lede: string; fields: FieldDef[]; note?: string };
 
 const HOURS: [string, string][] = Array.from({ length: 24 }, (_, h) => [String(h).padStart(2, "0") + ":00", `${((h + 11) % 12) + 1}:00 ${h < 12 ? "AM" : "PM"}`]);
 const DAYS: [string, string][] = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 
+/** Every setup screen, in order, with its fields. */
 export const SETUP: SectionDef[] = [
   {
     key: "outcomes", nav: "Outcomes", eyebrow: "Sales settings · outcomes", title: "You pay for results.",
@@ -111,6 +113,7 @@ export const SETUP: SectionDef[] = [
   },
 ];
 
+/** The setup screen for a key. */
 export const sectionOf = (k: string) => SETUP.find((s) => s.key === k);
 
 /** Fills in defaults for anything not saved yet. */

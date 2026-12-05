@@ -29,4 +29,5 @@ export async function checkRunBudget(q: Queryable, actor: Actor, credits: number
 
 /** Our engines' internal names, so text from an engine can never show one to a business. */
 const ENGINE_NAMES = /\b(tiny\s*troupe|concordia|miro\s*fish|agent\s*society2?|agentsociety2?|mock engine|test engine)\b/gi;
+/** Replaces engine names in text with "the simulation", so a business never sees which engine ran. */
 export const scrubEngineNames = (s: string) => s.replace(ENGINE_NAMES, "the simulation");

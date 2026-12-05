@@ -1,3 +1,7 @@
+/**
+ * The research permission-denied state.
+ */
+
 import Link from "next/link";
 
 /** Permission denied for research pages (a salesperson, or a role without research). The server decided; this only shows it. */

@@ -83,6 +83,7 @@ def _t(max_len: int):
 
 
 class TargetCustomer(BaseModel):
+  """Who the idea is for."""
   model_config = ConfigDict(extra="forbid")
   description: str = _t(1000)
   industries: list[str] = Field(default_factory=list, max_length=10)
@@ -92,6 +93,7 @@ class TargetCustomer(BaseModel):
 
 
 class Pricing(BaseModel):
+  """The proposed price and pricing model."""
   model_config = ConfigDict(extra="forbid")
   currency: str = Field(pattern=r"^[A-Z]{3}$")
   proposed_price: float = Field(gt=0, le=1_000_000)
@@ -108,6 +110,7 @@ class Pricing(BaseModel):
 
 
 class Alternative(BaseModel):
+  """An alternative the customer uses today."""
   model_config = ConfigDict(extra="forbid")
   name: str = _t(80)
   kind: str = Field(pattern=r"^(competitor|diy|do_nothing|other)$")
@@ -116,6 +119,7 @@ class Alternative(BaseModel):
 
 
 class PersonaDemographics(BaseModel):
+  """A persona's demographics, as the app sends them."""
   model_config = ConfigDict(extra="forbid")
   age_band: Optional[str] = Field(default=None, max_length=40)
   location: Optional[str] = Field(default=None, max_length=80)
@@ -139,6 +143,7 @@ class PersonaRecord(BaseModel):
 
 
 class Evidence(BaseModel):
+  """One evidence item (E1, E2...) as the app sends it: no links, only what it says and when."""
   model_config = ConfigDict(extra="forbid")
   ref: str = Field(pattern=r"^E[0-9]{1,3}$")
   title: str = _t(300)
@@ -148,6 +153,7 @@ class Evidence(BaseModel):
 
 
 class IdeaTestInputs(BaseModel):
+  """Everything the Idea test scenario needs. Unknown fields are refused."""
   model_config = ConfigDict(extra="forbid")
   idea: str = Field(min_length=20, max_length=4000)
   problem: str = Field(min_length=10, max_length=1500)
@@ -186,6 +192,7 @@ class IdeaTestInputs(BaseModel):
 
 
 class RunContext(Protocol):
+  """What the service passes a scenario: the model, phase reports, partial saves and the stop signal."""
   llm_model: str
   def report_phase(self, phase: str) -> None: ...
   def save_partial(self, result: dict) -> None: ...
@@ -255,6 +262,7 @@ class _Person:
 # ---------- The scenario ----------
 
 def idea_test(inputs: IdeaTestInputs, ctx: RunContext) -> dict:
+  """Runs the Idea test protocol (individual reactions, group discussion, critic, interviews, synthesis) and returns the result for the app to validate."""
   model = getattr(ctx, "llm", None) or _gpt(ctx)
   rnd = random.Random(int(hashlib.sha256(inputs.idea.encode()).hexdigest()[:8], 16))
   tag = secrets.token_hex(4)

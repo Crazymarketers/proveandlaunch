@@ -60,11 +60,13 @@ export function modelsByEngine(): Map<string, ModelType[]> {
 const engines = new Map<string, ResearchEngine>();
 let override: ResearchEngine | null = null;
 
+/** The engine adapter for a research model (or the test override). */
 export function engineFor(modelType: ModelType): ResearchEngine {
   if (override) return override;
   return engineByKey(routeFor(modelType));
 }
 
+/** The engine adapter for an engine key (or the test override). */
 export function engineByKey(key: string): ResearchEngine {
   if (override) return override;
   let e = engines.get(key);

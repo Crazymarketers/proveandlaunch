@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mirofish-memory"
+version = "0.1.0"
+description = "Self-hosted memory for the MiroFish engine: a Zep-compatible client over Graphiti and Neo4j"
+license = { text = "AGPL-3.0-only" }
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = ["mirofish_memory"]

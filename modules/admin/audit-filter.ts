@@ -4,8 +4,11 @@
  * Pure and dependency-free, so it is safe in a client bundle.
  */
 export type AuditKind = "Staff" | "Business" | "System";
+/** The audit page's period choices. */
 export type AuditPeriod = "All time" | "Today" | "Last 7 days" | "Custom";
+/** The audit page filters (text, kind, business, period or custom range). */
 export type AuditFilter = { q?: string; kind?: "All" | AuditKind; tenantId?: string | null; period?: AuditPeriod; from?: string; to?: string };
+/** The fields of an audit row that filters look at. */
 export type FilterableAudit = { at: Date | string; who: string; kind: AuditKind; action: string; business: string; tenantId: string | null; reason: string; ip: string };
 
 const DAY = 86_400_000;
@@ -19,6 +22,7 @@ export function badRange(f: AuditFilter): boolean {
   return a !== null && b !== null && a > b;
 }
 
+/** Whether an audit row passes the filters. A bad custom range matches nothing. */
 export function matchAudit(r: FilterableAudit, f: AuditFilter, now = new Date()): boolean {
   if (badRange(f)) return false;
   if (f.kind && f.kind !== "All" && r.kind !== f.kind) return false;

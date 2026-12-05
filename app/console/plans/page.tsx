@@ -1,3 +1,7 @@
+/**
+ * Page `/console/plans`. Permission checked on the server: `plans.manage`.
+ */
+
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";

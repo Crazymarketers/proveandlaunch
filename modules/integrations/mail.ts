@@ -22,8 +22,10 @@ import type { WebhookResult } from "./webhooks";
  */
 
 export const MAIL_PROVIDER = RESEND_KEY;
+/** How long the platform email delivery log is kept. */
 export const MAIL_LOG_DAYS = 180;
 
+/** Platform email can't be sent right now (switched off, no sender, or the provider is failing). */
 export class MailUnavailable extends Error {
   constructor(why: string) { super(why); this.name = "MailUnavailable"; }
 }
@@ -71,6 +73,7 @@ const STATUS: Partial<Record<MailEventType, { status: string; rank: number }>> =
 };
 const RANK: Record<string, number> = { sent: 1, failed: 1, delayed: 2, delivered: 3, bounced: 5, suppressed: 5, complained: 6 };
 
+/** How each email template is named in the delivery log. */
 export const TEMPLATE_LABEL: Record<string, string> = {
   signup_code: "A sign-up code", invite: "An invitation", password_reset: "A password reset", password_changed: "A password-changed notice",
   security_alert: "A security alert", billing_receipt: "A billing receipt",
@@ -118,6 +121,7 @@ export async function onMailEvents(providerKey: string, events: MailEvent[]): Pr
 
 // ---------- The console's view ----------
 
+/** The super admin's view of platform email: switched on, sender set, and recent delivery counts. */
 export type MailDelivery = {
   days: number; switchedOn: boolean; senderSet: boolean;
   counts: { sent: number; delivered: number; delayed: number; bounced: number; complained: number; failed: number; suppressed: number };

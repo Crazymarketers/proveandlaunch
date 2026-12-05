@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { ChooseOwnPassword } from "../ChooseOwnPassword";
 import { forgotPassword, submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 /** A username someone made for you: 3 to 40 letters, numbers, dots, dashes or underscores. */
@@ -64,7 +65,7 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
             <input id="e" className="input" value={e} onChange={(x) => { setE(x.target.value); setLocal({ ...local, ee: undefined }); if (s.step === "pw" && s.e1) setS({ step: "pw", e2: s.e2 }); }} aria-invalid={!!ee} aria-describedby={ee ? "ex" : undefined} type="text" inputMode="email" autoCapitalize="none" autoComplete="username" spellCheck={false} maxLength={320} />
             {ee && <p className="ferr" id="ex" role="alert">{ee}</p>}</div>
           <div className="field"><label htmlFor="p">Password</label>
-            <input id="p" className="input" value={p} onChange={(x) => { setP(x.target.value); setLocal({ ...local, ep: undefined }); if (s.step === "pw" && s.e2) setS({ step: "pw", e1: s.e1 }); }} aria-invalid={!!ep} aria-describedby={ep ? "px" : undefined} type="password" autoComplete="current-password" maxLength={1024} />
+            <PasswordInput id="p" className="input" value={p} onChange={(x) => { setP(x.target.value); setLocal({ ...local, ep: undefined }); if (s.step === "pw" && s.e2) setS({ step: "pw", e1: s.e1 }); }} aria-invalid={!!ep} aria-describedby={ep ? "px" : undefined} autoComplete="current-password" maxLength={1024} />
             {ep && <p className="ferr" id="px" role="alert">{ep}</p>}</div>
           <button className="btn lime wide" type="submit" disabled={busy}>Sign in</button>
           <button className="btn quiet" type="button" onClick={forgot} disabled={busy}>Reset my password</button>

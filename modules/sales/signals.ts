@@ -23,6 +23,7 @@ export const MAX_SEARCHES = 10;
 /** A search nobody has opened for this long is paused (it can be resumed in one click). */
 export const PAUSE_UNOPENED_DAYS = 30;
 const CADENCE_DAYS = { daily: 1, weekly: 7 } as const;
+/** How often a saved signal search runs. */
 export type Cadence = keyof typeof CADENCE_DAYS;
 /** Wait before trying again after the data source failed. */
 const RETRY_MINUTES = 60;
@@ -66,6 +67,7 @@ export function reasonFor(signals: { kind: string; text: string }[], f: CompanyF
 
 type SearchDb = { id: string; name: string; filters: CompanyFilters; cadence: Cadence; created_by: string; list_id: string | null; paused: boolean; paused_reason: string | null;
   next_run_at: Date; last_run_at: Date | null; last_error: string | null; created_at: Date; fresh: number; total: number };
+/** A saved signal search and its state. */
 export type SavedSearch = { id: string; name: string; why: string; cadence: Cadence; paused: boolean; pausedReason: string | null; lastRunAt: Date | null; nextRunAt: Date;
   failing: boolean; newMatches: number; matches: number; listId: string | null };
 const toSearch = (r: SearchDb): SavedSearch => ({ id: r.id, name: r.name, why: describe(r.filters), cadence: r.cadence, paused: r.paused, pausedReason: r.paused_reason,
@@ -114,6 +116,7 @@ export const unreadNotifications = (actor: Actor) => read(actor, async (c) => {
   return r.rows.map((x) => ({ id: String(x.id), searchId: x.search_id, count: x.count, title: x.title, createdAt: x.created_at }));
 });
 
+/** A company a saved search found. */
 export type MatchRow = R.CompanyRow & { why: string; foundAt: Date; isNew: boolean; inList: boolean; isLead: boolean };
 
 /**
@@ -194,6 +197,7 @@ export function setSignalSearchPaused(actor: Actor, meta: Meta, input: { searchI
   });
 }
 
+/** Deletes a saved signal search (sales.workspace). */
 export function deleteSignalSearch(actor: Actor, meta: Meta, input: { searchId: string }): Promise<Result<undefined>> {
   return run(actor, "sales.workspace", async (c) => {
     const s = await mine(c, Id(notFound).parse(input.searchId), true);

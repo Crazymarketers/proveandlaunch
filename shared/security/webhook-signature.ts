@@ -1,3 +1,7 @@
+/**
+ * Constant-time HMAC verification for incoming webhooks, with an optional replay window.
+ */
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**

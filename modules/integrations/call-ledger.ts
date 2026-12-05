@@ -39,6 +39,7 @@ const shared: CallLedger = {
 };
 
 let current: CallLedger = shared;
+/** Where adapters record each provider call (cost and outcome). */
 export const callLedger = (): CallLedger => current;
 /** Tests use this to watch what an adapter hands over. */
 export function setCallLedger(l?: CallLedger) { current = l ?? shared; }

@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/experiments/[experimentId]/results`. Permission checked on the server: `research.results.view` (via experimentPage); the track record also needs `marketing.insight`.
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { can } from "@/modules/identity/permissions";

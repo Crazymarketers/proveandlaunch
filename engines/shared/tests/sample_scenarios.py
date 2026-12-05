@@ -113,3 +113,10 @@ def orphan_hang(inputs: SampleInputs, ctx: RunContext) -> dict:
 
 for _fn in (parent_environ, garbage_message, nan_result, object_result, show_key, orphan, orphan_hang):
     SCENARIOS[_fn.__name__] = ScenarioSpec(run=_fn, inputs=SampleInputs)
+
+
+def show_model(inputs: SampleInputs, ctx: RunContext) -> dict:
+    return {"model": ctx.llm_model, "embedding_model": ctx.embedding_model}
+
+
+SCENARIOS["show_model"] = ScenarioSpec(run=show_model, inputs=SampleInputs)

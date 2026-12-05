@@ -1,3 +1,7 @@
+/**
+ * Page `/console/audit`. Permission checked on the server: `audit.read_all`.
+ */
+
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";

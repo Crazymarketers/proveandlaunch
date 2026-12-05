@@ -1,3 +1,7 @@
+/**
+ * Sign-in throttling and lockout, stored in the database so it holds across Workers instances.
+ */
+
 import { withAnonymous } from "@/shared/db/tenant";
 
 /**
@@ -25,6 +29,7 @@ export async function checkLock(email: string, ip: string): Promise<{ locked: bo
   return { locked: false };
 }
 
+/** Records one sign-in attempt for the email and IP pair (counts toward the lockout). */
 export async function recordAttempt(email: string, ip: string, success: boolean) {
   await withAnonymous((q) => q.query("select identity.record_login_attempt($1, $2, $3)", [email, ip, success]));
 }

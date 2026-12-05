@@ -13,8 +13,11 @@ import { latestManual, MANUAL_MODELS } from "./manual-store";
  * (or SCORE_IMPRESSIONS per ad). Every new verdict publishes learning.accuracy_updated and adds a line to learning.changes.
  */
 export const DIMENSIONS = ["top_objection", "best_segment", "winning_ad", "price_accepted", "best_market"] as const;
+/** What a prediction can be checked on, like top objection or best segment. */
 export type Dimension = (typeof DIMENSIONS)[number];
+/** How a prediction compared with reality. */
 export type Label = "match" | "partial" | "miss" | "waiting" | "not_used";
+/** One prediction checked against reality, with the sample and the signals it was based on. */
 export type Verdict = { dimension: Dimension; segment: string; predicted: string | null; actual: string | null; label: Label; score: number | null; sample: number;
   basedOn: { source: string; count: number }[] };
 
@@ -77,6 +80,7 @@ function manualVerdict(dimension: "price_accepted" | "best_market", p: Predictio
   return { dimension, segment: "", predicted, actual: entry.actual, label, score: SCORE[label], sample: entry.count, basedOn };
 }
 
+/** Checks every dimension of an experiment's prediction against what happened. */
 export async function verdictsFor(q: Queryable, tenantId: string, experimentId: string): Promise<Verdict[]> {
   const p = await predictionFor(q, experimentId);
   if (!p) return [];
@@ -116,7 +120,9 @@ export async function recalibrate(q: Queryable, tenantId: string, experimentId: 
 
 // ---------- Grounding: real customer language back to research ----------
 
+/** How many new phrases trigger sending real language back to the research model. */
 export const GROUND_EVERY = 5;
+/** The most phrases sent back to the research model at once. */
 export const GROUND_MAX_PHRASES = 20;
 
 /**

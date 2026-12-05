@@ -1,11 +1,17 @@
 "use client";
+/**
+ * Pipeline stage control (client): move a lead to another stage, asking for a reason when it's lost.
+ */
+
 import { useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";
 import { moveStage } from "@/app/sales/actions";
 
+/** Pipeline stages and their labels, in order. */
 export const STAGES: [string, string][] = [["new", "New"], ["contacted", "Contacted"], ["meeting", "Meeting booked"], ["proposal", "Proposal sent"], ["won", "Won"], ["lost", "Lost"]];
+/** The label for a stage key. */
 export const stageLabel = (k: string) => STAGES.find(([s]) => s === k)?.[1] ?? k;
 
 type Lead = { id: string; name: string; valueCents: number };

@@ -77,8 +77,10 @@ const AnswerSchema = z.object({
     signals: z.array(z.object({ kind: z.enum(["hiring", "expanding", "website", "tech", "funding", "other"]), detail: S(200) })).max(10),
   }),
 });
+/** The Idea test engine's parsed answer. */
 export type IdeaTestAnswer = z.output<typeof AnswerSchema>;
 
+/** The engine's answer failed validation; nothing is stored. */
 export class AnswerRejected extends Error {}
 
 const SEV = { high: 3, medium: 2, low: 1 } as const;
@@ -97,6 +99,7 @@ export function contactsIn(texts: string[]): string[] {
 /** The fence the scenario wraps business text in. It must never come back out in the written parts. */
 const FENCE = /⟦|⟧|BUSINESS_TEXT/;
 
+/** What the mapper needs from the experiment to build the result. */
 export type MapContext = {
   inputs: Pick<IdeaTestInputs, "market" | "pricing" | "horizonMonths" | "personaCount" | "rounds">;
   /** Contacts the business wrote (contactsIn), the only ones allowed back out. */
@@ -107,6 +110,7 @@ export type MapContext = {
   costCents: number;
 };
 
+/** Turns the engine's answer into a ResearchResult, or throws AnswerRejected. */
 export function mapIdeaTestAnswer(raw: unknown, ctx: MapContext): ResearchResultInput {
   const parsed = AnswerSchema.safeParse(raw);
   if (!parsed.success) throw new AnswerRejected(`Answer shape: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);

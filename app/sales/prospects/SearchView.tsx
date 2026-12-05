@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Prospect search view (client): filters, results, saved signal searches and add-to-list.
+ */
+
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useAddToList } from "@/components/sales/AddToList";
@@ -8,6 +12,7 @@ import { useRun } from "@/components/console/useRun";
 import { addMatchesToList, deleteSignalSearch, openSignalSearch, saveSignalSearch, searchCompanies, setSignalSearchPaused } from "../actions";
 
 type Row = { id: string; name: string; industry: string; city: string; staff: number; why: string; people: number; inList: boolean; isNew?: boolean };
+/** A saved signal search as the page shows it. */
 export type Saved = { id: string; name: string; why: string; cadence: "daily" | "weekly"; paused: boolean; pausedReason: string | null; failing: boolean; newMatches: number; matches: number; lastRun: string | null };
 const LOCATIONS = ["TX", "Austin, TX", "Dallas, TX", "Houston, TX", "San Antonio, TX", "Fort Worth, TX", ""];
 const SIGNALS: [string, string][] = [["hiring", "Hiring now"], ["expanding", "Opened a new location"], ["website", "New or updated website"]];
@@ -15,6 +20,7 @@ const POSTED: [string, string][] = [["", "Any time"], ["7", "Last 7 days"], ["14
 /** "bookkeeper, office manager" → ["bookkeeper", "office manager"] (up to five). */
 const items = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 5);
 
+/** Renders prospect search. */
 export function SearchView({ lists, industries, sizes, revealCredits, saved, open }: {
   lists: { id: string; name: string }[]; industries: string[]; sizes: string[]; revealCredits: number; saved: Saved[]; open: string | null;
 }) {

@@ -1,4 +1,8 @@
 "use client";
+/**
+ * The sales app shell: sidebar navigation as drawn, the signed-in person and the call dock.
+ */
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";

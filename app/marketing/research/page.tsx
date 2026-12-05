@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/research`. Permission checked on the server: `research.workspace` (via researchPage, after marketing.workspace).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import * as Research from "@/modules/research";

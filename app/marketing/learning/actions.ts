@@ -1,9 +1,14 @@
 "use server";
+/**
+ * Learning page server actions: record a manual post-launch signal (checked on the server in the module).
+ */
+
 import { revalidatePath } from "next/cache";
 import { recordManualSignal } from "@/modules/learning/manual";
 import { can } from "@/modules/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
+/** What recording a manual signal returns. */
 export type SignalOut = { ok: true; message: string } | { ok: false; error: string; field?: string };
 
 /** Logs a post-launch result. learning.record_signal (marketing lead or owner) is checked here and again in the module. */

@@ -11,9 +11,13 @@ import { uploadAdImageAction } from "../actions";
 
 const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
 
+/** One ad in the Ad test form. */
 export type Ad = { name: string; format: "text" | "image" | "video_script"; headline: string; body: string; cta: string; script: string; imageAssetId: string; imageName: string };
+/** One stakeholder group in the Reaction form. */
 export type Stakeholder = { kind: string; label: string };
+/** One market in the Market form. */
 export type MarketRow = { name: string; kind: "country" | "state" | "city"; countryCode: string };
+/** Everything the new-experiment form holds for any model. */
 export type Inputs = {
   segments: string; questions: string; personas: number; rounds: number;
   // Ad
@@ -35,10 +39,12 @@ export const BOUNDS: Record<ResearchModel["key"], { personas: [number, number]; 
   reaction: { personas: [20, 200], rounds: [3, 10], personasLabel: "People" },
   market: { personas: [20, 100], rounds: [1, 1], personasLabel: "People per market" },
 };
+/** Default focus group size and rounds per model. */
 export const DEFAULTS: Record<ResearchModel["key"], { personas: number; rounds: number }> = {
   ad: { personas: 20, rounds: 2 }, idea: { personas: 24, rounds: 2 }, reaction: { personas: 60, rounds: 5 }, market: { personas: 40, rounds: 1 },
 };
 
+/** An empty form. */
 export const blankInputs = (): Inputs => ({
   segments: "", questions: "", personas: 20, rounds: 2,
   goal: "clicks", ads: [blankAd(1), blankAd(2)],
@@ -121,6 +127,7 @@ const Sel = ({ id, value, onChange, opts }: { id: string; value: string; onChang
   <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
 );
 
+/** Renders the inputs step for the chosen model. */
 export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: Inputs; set: (patch: Partial<Inputs>) => void; caps: { personas: number; rounds: number; ads: number } }) {
   const b = BOUNDS[model.key];
   const maxP = model.key === "market" ? Math.min(b.personas[1], Math.floor(caps.personas / Math.max(2, i.markets.filter((m) => m.name.trim()).length))) : Math.min(b.personas[1], caps.personas);

@@ -1,3 +1,7 @@
+/**
+ * Page `/console/routing/[tenantId]`. Permission checked on the server: `integrations.manage`.
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";

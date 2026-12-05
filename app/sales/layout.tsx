@@ -1,3 +1,7 @@
+/**
+ * Layout for `/sales`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ */
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { SalesShell } from "@/components/sales/SalesShell";

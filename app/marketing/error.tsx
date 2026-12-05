@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Error state for `/marketing`.
+ */
+
 import { usePathname } from "next/navigation";
 import { ErrorState } from "@/components/ui/ErrorState";
 

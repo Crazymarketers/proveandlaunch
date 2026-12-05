@@ -5,6 +5,7 @@ import type { CompanyHit, ContactHit, Provenance } from "@/modules/integrations/
 /** All SQL for the sales schema. Every query names tenant_id too, on top of row-level security. */
 
 export type Signal = { kind: string; text: string; when: string };
+/** A cached company. */
 export type CompanyRow = { id: string; ref: string; name: string; industry: string; city: string; staff: number; sizeBand: string; website: string | null;
   founded: number | null; revenueBand: string | null; locations: string | null; signals: Signal[]; peopleFound: number; refreshedAt: Date; peopleCheckedAt: Date | null };
 type CompanyDb = { id: string; ref: string; name: string; industry: string; city: string; staff: number; size_band: string; website: string | null; founded: number | null;
@@ -46,13 +47,16 @@ export function publicCompany<T extends CompanyRow & { source?: string }>(c: T):
   delete rest.source;
   return rest;
 }
+/** One cached company and where it came from. */
 export async function getCompany(q: Queryable, tenantId: string, id: string): Promise<(CompanyRow & { source: string }) | null> {
   const r = await q.query<CompanyDb & { source: string }>("select * from sales.companies where tenant_id = $1 and id = $2", [tenantId, id]);
   return r.rows[0] ? { ...toCompany(r.rows[0]), source: r.rows[0].source } : null;
 }
+/** Records that a company's people were just fetched. */
 export async function markPeopleChecked(q: Queryable, tenantId: string, id: string) {
   await q.query("update sales.companies set people_checked_at = now() where tenant_id = $1 and id = $2", [tenantId, id]);
 }
+/** Which of these companies are already in a list or a lead. */
 export async function companyFlags(q: Queryable, tenantId: string, ids: string[]): Promise<{ listed: Set<string>; leads: Set<string> }> {
   if (!ids.length) return { listed: new Set(), leads: new Set() };
   const l = await q.query<{ company_id: string }>("select distinct company_id from sales.list_members where tenant_id = $1 and company_id = any($2::uuid[])", [tenantId, ids]);
@@ -62,6 +66,7 @@ export async function companyFlags(q: Queryable, tenantId: string, ids: string[]
 
 /** phoneState: null until a phone reveal is asked for; "pending" while the number is being found; "ok" or "none" after. */
 export type PhoneState = "pending" | "ok" | "none" | null;
+/** A cached contact. Email and phone stay masked until revealed. */
 export type ContactRow = { id: string; ref: string; companyId: string; name: string; title: string; emailMasked: string | null; phoneMasked: string | null;
   email: string | null; phone: string | null; verified: boolean | null; revealedAt: Date | null; isLead: boolean; phoneState: PhoneState; phoneDnc: boolean };
 type ContactDb = { id: string; ref: string; company_id: string; name: string; title: string; email_masked: string | null; phone_masked: string | null; email: string | null;
@@ -77,6 +82,7 @@ export async function upsertContact(q: Queryable, tenantId: string, companyId: s
       email_masked = excluded.email_masked, phone_masked = excluded.phone_masked, refreshed_at = now(), source = excluded.source, retrieved_at = excluded.retrieved_at`,
     [tenantId, companyId, h.ref, h.name.slice(0, 300), h.title.slice(0, 200), h.emailMasked, h.phoneMasked, h.source ?? "demo", h.retrievedAt ?? new Date().toISOString()]);
 }
+/** A company's cached contacts, with whether each is already a lead. */
 export async function contactsFor(q: Queryable, tenantId: string, companyId: string): Promise<ContactRow[]> {
   return (await q.query<ContactDb>(`select c.*, exists (select 1 from sales.leads l where l.tenant_id = c.tenant_id and l.contact_id = c.id) is_lead
     from sales.contacts c where c.tenant_id = $1 and c.company_id = $2 order by length(c.ref), c.ref`, [tenantId, companyId])).rows.map(toContact);
@@ -86,6 +92,7 @@ export async function getContact(q: Queryable, tenantId: string, id: string, opt
   const r = await q.query<ContactDb & { source: string; verified_at: Date | null }>(`select * from sales.contacts where tenant_id = $1 and id = $2${opts.lock ? " for update" : ""}`, [tenantId, id]);
   return r.rows[0] ? { ...toContact(r.rows[0]), source: r.rows[0].source, verifiedAt: r.rows[0].verified_at } : null;
 }
+/** Stores a revealed email or phone, with its source and when it was checked. */
 export async function saveReveal(q: Queryable, tenantId: string, id: string, v: { email: string | null; phone: string | null; verified: boolean; by: string; name?: string | null;
   source?: string; retrievedAt?: string; verifiedAt?: string | null }) {
   await q.query(`update sales.contacts set email = $3, phone = $4, verified = $5, revealed_at = now(), revealed_by = $6, name = coalesce($7, name),
@@ -107,36 +114,46 @@ export async function leadPhones(q: Queryable, tenantId: string): Promise<{ lead
   return (await q.query<{ id: string; phone: string }>(`select l.id, ct.phone from sales.leads l join sales.contacts ct on ct.id = l.contact_id and ct.tenant_id = l.tenant_id
     where l.tenant_id = $1 and ct.phone is not null order by l.updated_at desc limit 5000`, [tenantId])).rows.map((r) => ({ leadId: r.id, phone: r.phone }));
 }
+/** The business's suppressed emails and domains, lower-cased. */
 export async function suppressedValues(q: Queryable, tenantId: string): Promise<Set<string>> {
   return new Set((await q.query<{ v: string }>("select lower(value::text) v from sales.suppressions where tenant_id = $1", [tenantId])).rows.map((r) => r.v));
 }
+/** The business's suppression list. */
 export async function suppressions(q: Queryable, tenantId: string) {
   return (await q.query<{ id: string; value: string; reason: string; created_at: Date }>("select id, value::text, reason, created_at from sales.suppressions where tenant_id = $1 order by created_at desc", [tenantId])).rows
     .map((r) => ({ id: r.id, value: r.value, reason: r.reason, createdAt: r.created_at }));
 }
+/** Adds to the suppression list. False if it was already there. */
 export async function addSuppression(q: Queryable, tenantId: string, value: string, reason: string, by: string | null): Promise<boolean> {
   return ((await q.query("insert into sales.suppressions(tenant_id, value, reason, added_by) values ($1,$2,$3,$4) on conflict do nothing", [tenantId, value, reason, by])).rowCount ?? 0) > 0;
 }
+/** Removes from the suppression list and returns the value. */
 export async function removeSuppression(q: Queryable, tenantId: string, id: string): Promise<string | null> {
   return (await q.query<{ value: string }>("delete from sales.suppressions where tenant_id = $1 and id = $2 returning value::text", [tenantId, id])).rows[0]?.value ?? null;
 }
 
 // ---------- Lists ----------
 
+/** A prospect list with counts. */
 export type ListRow = { id: string; name: string; why: string; source: string; createdAt: Date; people: number; companies: number; thisWeek: boolean };
+/** One approved list. */
 export async function getList(q: Queryable, tenantId: string, id: string): Promise<{ id: string; name: string; why: string; source: string } | null> {
   return (await q.query<{ id: string; name: string; why: string; source: string }>("select id, name, why, source from sales.lists where tenant_id = $1 and id = $2 and status = 'approved'", [tenantId, id])).rows[0] ?? null;
 }
+/** Whether the business already has a list with this name. */
 export async function listNameTaken(q: Queryable, tenantId: string, name: string): Promise<boolean> {
   return (await q.query("select 1 from sales.lists where tenant_id = $1 and lower(name) = lower($2)", [tenantId, name.trim()])).rows.length > 0;
 }
+/** Stores a new list. */
 export async function createList(q: Queryable, tenantId: string, l: { name: string; why: string; source: string; by: string }): Promise<string> {
   return (await q.query<{ id: string }>("insert into sales.lists(tenant_id, name, why, source, created_by) values ($1,$2,$3,$4,$5) returning id", [tenantId, l.name.trim(), l.why, l.source, l.by])).rows[0].id;
 }
+/** Adds a company (and optionally a person) to a list. False if already there. */
 export async function addMember(q: Queryable, tenantId: string, listId: string, companyId: string, contactId: string | null, by: string): Promise<boolean> {
   return ((await q.query("insert into sales.list_members(tenant_id, list_id, company_id, contact_id, added_by) values ($1,$2,$3,$4,$5) on conflict do nothing",
     [tenantId, listId, companyId, contactId, by])).rowCount ?? 0) > 0;
 }
+/** Lists with people and company counts, newest first. */
 export async function listsWithCounts(q: Queryable, tenantId: string): Promise<ListRow[]> {
   return (await q.query<{ id: string; name: string; why: string; source: string; created_at: Date; people: number; companies: number; this_week: boolean }>(`
     select l.id, l.name, l.why, l.source, l.created_at, l.created_at > now() - interval '7 days' this_week,
@@ -145,8 +162,10 @@ export async function listsWithCounts(q: Queryable, tenantId: string): Promise<L
     from sales.lists l where l.tenant_id = $1 and l.status = 'approved' order by l.created_at desc`, [tenantId])).rows
     .map((r) => ({ id: r.id, name: r.name, why: r.why, source: r.source, createdAt: r.created_at, people: r.people, companies: r.companies, thisWeek: r.this_week }));
 }
+/** One row of a list. */
 export type MemberRow = { companyId: string; company: string; city: string; why: string; contactId: string | null; name: string | null; title: string | null;
   email: string | null; emailMasked: string | null; verified: boolean | null; leadId: string | null; addedAt: Date };
+/** A list's rows. */
 export async function members(q: Queryable, tenantId: string, listId: string): Promise<MemberRow[]> {
   return (await q.query<{ company_id: string; company: string; city: string; signals: Signal[]; contact_id: string | null; name: string | null; title: string | null; email: string | null;
     email_masked: string | null; verified: boolean | null; lead_id: string | null; added_at: Date }>(`
@@ -160,11 +179,16 @@ export async function members(q: Queryable, tenantId: string, listId: string): P
 
 // ---------- Leads ----------
 
+/** Pipeline stages in order. */
 export const STAGES = ["new", "contacted", "meeting", "proposal", "won", "lost"] as const;
+/** A pipeline stage. */
 export type Stage = (typeof STAGES)[number];
+/** The four outcome tags from the brief. */
 export const OUTCOMES = ["interested", "too_expensive", "not_now", "wrong_fit"] as const;
+/** An outcome tag. */
 export type Outcome = (typeof OUTCOMES)[number];
 
+/** A lead with its contact and company. */
 export type LeadRow = { id: string; contactId: string; companyId: string; ownerId: string; name: string; title: string; company: string; city: string; email: string | null;
   phone: string | null; phoneDnc: boolean; stage: Stage; valueCents: number; nextStep: string; nextAt: Date | null; lastOutcome: Outcome | null; lostReason: string | null; source: string;
   createdAt: Date; updatedAt: Date; why: string };
@@ -180,6 +204,7 @@ const LEAD_SELECT = `select l.*, ct.name, ct.title, ct.email, ct.phone, ct.phone
 export async function contactHasLead(q: Queryable, contactId: string): Promise<boolean> {
   return (await q.query<{ t: boolean }>("select sales.contact_has_lead($1) t", [contactId])).rows[0].t;
 }
+/** Stores a new lead. */
 export async function createLead(q: Queryable, tenantId: string, l: { contactId: string; companyId: string; ownerId: string; source: string; experimentId?: string | null }): Promise<string> {
   return (await q.query<{ id: string }>("insert into sales.leads(tenant_id, contact_id, company_id, owner_id, source, experiment_id) values ($1,$2,$3,$4,$5,$6) returning id",
     [tenantId, l.contactId, l.companyId, l.ownerId, l.source, l.experimentId ?? null])).rows[0].id;
@@ -190,6 +215,7 @@ export async function experimentForContact(q: Queryable, tenantId: string, conta
     where m.tenant_id = $1 and l.status = 'approved' and l.experiment_id is not null and (m.contact_id = $2 or (m.contact_id is null and m.company_id = $3))
     order by l.approved_at desc nulls last limit 1`, [tenantId, contactId, companyId])).rows[0]?.e ?? null;
 }
+/** One lead, or null. */
 export async function getLead(q: Queryable, tenantId: string, id: string): Promise<LeadRow | null> {
   const r = await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and l.id = $2`, [tenantId, id]);
   return r.rows[0] ? toLead(r.rows[0]) : null;
@@ -198,6 +224,7 @@ export async function getLead(q: Queryable, tenantId: string, id: string): Promi
 export async function leads(q: Queryable, tenantId: string, ownerId: string | null, limit = 500): Promise<LeadRow[]> {
   return (await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) order by l.updated_at desc limit $3`, [tenantId, ownerId, limit])).rows.map(toLead);
 }
+/** Updates the given lead fields. Column names come from a fixed map. */
 export async function updateLead(q: Queryable, tenantId: string, id: string, p: { stage?: Stage; valueCents?: number; nextStep?: string; nextAt?: Date | null; lastOutcome?: Outcome; lostReason?: string | null; ownerId?: string }) {
   const cols: Record<string, string> = { stage: "stage", valueCents: "value_cents", nextStep: "next_step", nextAt: "next_at", lastOutcome: "last_outcome", lostReason: "lost_reason", ownerId: "owner_id" };
   const keys = (Object.keys(p) as (keyof typeof p)[]).filter((k) => p[k] !== undefined);
@@ -211,15 +238,19 @@ export async function reassignOpenLeads(q: Queryable, tenantId: string, from: st
 
 // ---------- Activity ----------
 
+/** One logged activity. */
 export type ActivityRow = { id: number; leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string; at: Date; lead?: string; company?: string };
+/** Logs an activity on a lead. */
 export async function addActivity(q: Queryable, tenantId: string, a: { leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string }) {
   await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes) values ($1,$2,$3,$4,$5,$6)", [tenantId, a.leadId, a.userId, a.kind, a.outcome, a.notes]);
 }
+/** A lead's activity, newest first. */
 export async function activityFor(q: Queryable, tenantId: string, leadId: string, limit = 100): Promise<ActivityRow[]> {
   return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; notes: string; at: Date }>(
     "select * from sales.activities where tenant_id = $1 and lead_id = $2 order by at desc, id desc limit $3", [tenantId, leadId, limit])).rows
     .map((r) => ({ id: Number(r.id), leadId: r.lead_id, userId: r.user_id, kind: r.kind, outcome: r.outcome, notes: r.notes, at: r.at }));
 }
+/** Recent activity across leads (one rep's, or everyone's). */
 export async function recentActivity(q: Queryable, tenantId: string, userId: string | null, limit = 10): Promise<ActivityRow[]> {
   return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; notes: string; at: Date; lead: string; company: string }>(`
     select a.*, ct.name lead, co.name company from sales.activities a join sales.leads l on l.id = a.lead_id join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
@@ -235,9 +266,11 @@ export async function activityCounts(q: Queryable, tenantId: string, userId: str
 
 // ---------- Setup ----------
 
+/** The owner's saved sales setup. */
 export async function getSetup(q: Queryable, tenantId: string): Promise<Record<string, unknown>> {
   return (await q.query<{ data: Record<string, unknown> }>("select data from sales.setup where tenant_id = $1", [tenantId])).rows[0]?.data ?? {};
 }
+/** Saves one setup section. */
 export async function saveSetupSection(q: Queryable, tenantId: string, section: string, data: unknown, by: string) {
   await q.query(`insert into sales.setup(tenant_id, data, updated_by) values ($1, jsonb_build_object($2::text, $3::jsonb), $4)
     on conflict (tenant_id) do update set data = sales.setup.data || jsonb_build_object($2::text, $3::jsonb), updated_at = now(), updated_by = $4`, [tenantId, section, JSON.stringify(data), by]);
@@ -245,6 +278,7 @@ export async function saveSetupSection(q: Queryable, tenantId: string, section: 
 
 // ---------- Rep continuity ----------
 
+/** A lead transfer between reps. */
 export type TransferRow = { id: string; fromUser: string; toUser: string; reason: string; lastDay: string | null; count: number; createdAt: Date; undoneAt: Date | null };
 type TransferDb = { id: string; from_user: string; to_user: string; reason: string; last_day: string | null; n: number; created_at: Date; undone_at: Date | null };
 const transferRow = (r: TransferDb): TransferRow =>
@@ -259,6 +293,7 @@ export async function transferOpenLeads(q: Queryable, tenantId: string, t: { fro
     [tenantId, t.from, t.to, t.reason, t.lastDay, moved, t.by])).rows[0].id;
   return { id, count: moved.length };
 }
+/** One transfer with its lead ids, locked for update. */
 export async function getTransfer(q: Queryable, tenantId: string, id: string): Promise<(TransferRow & { leadIds: string[] }) | null> {
   const r = (await q.query<TransferDb & { lead_ids: string[] }>(`select ${TRANSFER_COLS}, lead_ids from sales.transfers where tenant_id = $1 and id = $2 for update`, [tenantId, id])).rows[0];
   return r ? { ...transferRow(r), leadIds: r.lead_ids } : null;
@@ -270,6 +305,7 @@ export async function undoTransfer(q: Queryable, tenantId: string, t: { id: stri
   await q.query("update sales.transfers set undone_at = now() where tenant_id = $1 and id = $2", [tenantId, t.id]);
   return n;
 }
+/** Recent transfers, newest first. */
 export async function transfers(q: Queryable, tenantId: string, limit = 20): Promise<TransferRow[]> {
   return (await q.query<TransferDb>(`select ${TRANSFER_COLS} from sales.transfers where tenant_id = $1 order by created_at desc limit $2`, [tenantId, limit])).rows.map(transferRow);
 }
@@ -283,6 +319,7 @@ export async function unverifiedContacts(q: Queryable, tenantId: string, limit =
     where ct.tenant_id = $1 and ct.verified = false order by ct.revealed_at desc nulls last limit $2`, [tenantId, limit])).rows
     .map((r) => ({ id: r.id, name: r.name, title: r.title, companyId: r.company_id, company: r.company, at: r.revealed_at }));
 }
+/** How many contacts are verified, unverified or hidden. */
 export async function verificationCounts(q: Queryable, tenantId: string) {
   const r = (await q.query<{ verified: number; unverified: number; hidden: number }>(`select count(*) filter (where verified)::int verified,
     count(*) filter (where verified = false)::int unverified, count(*) filter (where verified is null)::int hidden from sales.contacts where tenant_id = $1`, [tenantId])).rows[0];

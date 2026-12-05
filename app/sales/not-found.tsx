@@ -1,3 +1,7 @@
+/**
+ * Not-found state for `/sales`.
+ */
+
 import Link from "next/link";
 export default function NotFound() {
   return (

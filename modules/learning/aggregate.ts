@@ -7,11 +7,14 @@ import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./
  * business transaction. Nothing here names a lead, a rep or an activity: callers get counts, shares and phrases.
  */
 export const MIN_GROUP = 5;            // an aggregate (an "actual", an insight) shows only once it rests on this many leads
+/** A lead-based prediction is scored once this many leads were contacted. */
 export const SCORE_CONTACTED = 20;     // a lead-based prediction is scored once this many leads were contacted
+/** An ad counts once it has had this many impressions. */
 export const SCORE_IMPRESSIONS = 1000; // an ad counts once it had this many impressions
 
 const CONTACT_KINDS = ["call_made", "call_connected", "email_sent", "email_replied", "meeting_booked", "meeting_held", "outcome_tagged"];
 
+/** What happened to the leads from one experiment: contacts, replies, meetings, deals, revenue and outcome tags. */
 export type Stats = {
   leads: number; contacted: number; positive: number; meetings: number; dealsWon: number; revenueCents: number;
   tagged: number; outcomes: { tag: string; count: number }[];
@@ -66,7 +69,9 @@ export async function statsFor(q: Queryable, tenantId: string, experimentId: str
   };
 }
 
+/** One ad option's results. */
 export type AdStat = { optionLabel: string; impressions: number; clicks: number; conversions: number; ctr: number };
+/** Campaigns and per-option ad results for an experiment. */
 export async function adStats(q: Queryable, tenantId: string, experimentId: string): Promise<{ campaigns: number; ads: AdStat[] }> {
   const campaigns = Number((await q.query<{ n: number }>("select count(*)::int n from learning.ad_campaigns where tenant_id = $1 and experiment_id = $2", [tenantId, experimentId])).rows[0].n);
   const ads = (await q.query<{ option_label: string; impressions: string; clicks: string; conversions: string }>(`

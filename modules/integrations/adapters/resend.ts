@@ -22,12 +22,16 @@ import type { Http } from "./apollo";
  */
 
 export const RESEND_KEY = "Resend";
+/** The platform email provider's API base URL. */
 export const RESEND_BASE = "https://api.resend.com";
 /** Every email we send carries this tag, so events for anything else on the same Resend team are ignored. */
 export const APP_TAG = { name: "app", value: "proveandlaunch" } as const;
+/** How old (in seconds) a signed webhook may be before it is refused as a replay. */
 export const TOLERANCE_SEC = 300;
 
+/** One platform email as the adapter sends it. */
 export type OutgoingMail = { from: string; replyTo?: string | null; to: string; subject: string; html: string; text: string; template: string; idempotencyKey: string };
+/** Sends one platform email and returns the provider's id. */
 export type PlatformMailer = { send(m: OutgoingMail, signal: AbortSignal): Promise<{ id: string }> };
 
 const clip = (s: string, n: number) => s.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n);
@@ -51,6 +55,7 @@ function failure(status: number, body: string, retryAfter: string | null): Provi
 
 const Sent = z.object({ id: z.string().min(1).max(200) }).passthrough();
 
+/** The platform email adapter. Sends with an idempotency key; the key is read on the server per call. */
 export function resendMailer(d: { apiKey: () => Promise<string>; http?: Http }): PlatformMailer {
   const http: Http = d.http ?? ((url, init) => fetch(url, init));
   return {
@@ -94,6 +99,7 @@ export function verifyResend(raw: string, headers: Headers, secret: string, nowM
   return false;
 }
 
+/** A delivery event type in our terms. */
 export type MailEventType = "sent" | "delivered" | "delivery_delayed" | "bounced" | "complained" | "failed" | "suppressed" | "opened" | "clicked" | "other";
 /** A delivery event in our terms. No address: only the recipient's domain. */
 export type MailEvent = {

@@ -1,3 +1,7 @@
+/**
+ * Page `/app/team/[id]`. Permission checked on the server: `team.manage` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { member } from "@/modules/business/overview";

@@ -1,3 +1,8 @@
+/**
+ * Team invitations: emailing the link, looking up a link before sign-up, and accepting it. Links carry a random
+ * token; the database keeps only its SHA-256 hash.
+ */
+
 import "server-only";
 import { withAnonymous, actAs } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
@@ -8,20 +13,25 @@ import { appUrl } from "@/shared/config";
 import { hashPassword, validateNewPassword } from "./passwords";
 import { roleLabel, type Role } from "./permissions";
 
+/** How long an invitation link stays open. */
 export const INVITE_DAYS = 7;
 
+/** Emails an invitation link. The token is only ever in the email, never stored. */
 export function mailInvitation(m: { to: string; business: string; inviter: string; token: string }) {
   return sendMail({ to: m.to, template: "invite", data: { inviter: m.inviter, business: m.business, url: `${appUrl()}/invite/${m.token}`, days: INVITE_DAYS } });
 }
 
+/** What the invitation page may show about a link: the business, email, name, role and whether it's still open. */
 export type InvitationView = { business: string; email: string; name: string; role: Role; state: "open" | "accepted" | "revoked" | "expired" | "closed" };
 
+/** Looks up an invitation by its token, without signing anyone in. Null for unknown tokens. */
 export async function lookupInvitation(token: string | undefined): Promise<InvitationView | null> {
   if (!token || token.length > 200) return null;
   const r = await withAnonymous((q) => q.query<InvitationView>("select business, email, name, role, state from identity.invitation_lookup($1)", [hashToken(token)]));
   return r.rows[0] ?? null;
 }
 
+/** Joined, field errors, or the link is gone / the email already has an account. */
 export type AcceptResult =
   | { status: "ok"; userId: string; tenantId: string; role: Role }
   | { status: "invalid"; errors: { name?: string; password?: string } }
