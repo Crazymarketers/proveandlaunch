@@ -232,7 +232,7 @@ const ACTION_LABEL: Record<string, string> = {
   "key.revoked": "Key revoked", "key.restored": "Key restored", "cap.set": "Spending cap set", "delivery.resent": "Delivery sent again",
   "deliveries.resent": "Deliveries sent again", "job.retried": "Job retried", "jobs.retried": "Jobs retried", "queue.paused": "Queue paused", "queue.resumed": "Queue resumed",
   "routing.default_applied": "Default routing applied", "routing.rule_changed": "Routing rule changed", "support_access.cancelled": "Access request cancelled",
-  "support_access.approved": "Access approved by owner (simulated)", "support_access.opened": "Support session opened", "support_access.ended": "Support session ended",
+  "support_access.approved": "Access approved by owner", "support_access.refused": "Access refused by owner", "support_access.opened": "Support session opened", "support_access.ended": "Support session ended",
   "security.alert_taken": "Security alert taken", "security.alert_closed": "Security alert closed", "security.alert_reopened": "Security alert reopened",
   "security.signed_out": "Person signed out", "incident.update": "Incident update", "incident.status": "Incident status changed", "incident.notify": "Incident notices changed",
   "audit.exported": "Audit log exported", "security.permission_denied": "Permission refused", "auth.signed_in": "Signed in", "auth.signed_out": "Signed out",
@@ -323,7 +323,7 @@ export async function deliveries(q: Queryable, limit = 20) {
     delivered: x.status === "delivered", business: x.tenant_id ? names.get(x.tenant_id) ?? "A removed business" : "All businesses", at: x.created_at as Date }));
 }
 
-const ACCESS_STATUS: Record<string, string> = { waiting: "Waiting for consent", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Cancelled" };
+const ACCESS_STATUS: Record<string, string> = { waiting: "Waiting for consent", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Cancelled", refused: "Refused by owner" };
 export type AccessRequest = { id: string; tenantId: string; business: string; owner: string; reason: string; by: string; status: string; at: Date };
 
 /** Every support access request, newest first. An open session past its 60 minutes counts as ended. */

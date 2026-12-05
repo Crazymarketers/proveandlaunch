@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { withPlatform } from "@/shared/db/tenant";
 
-export const PLATFORM_ACTOR = { userId: "00000000-0000-0000-0000-000000000001" };
+/**
+ * Seeds test data as the system user that runs scheduled work. Platform staff (a person) can't write a business's
+ * content and can read it only during an open support session (migration 0052), so seeding as staff would fail.
+ */
+export const PLATFORM_ACTOR = { userId: "00000000-0000-0000-0000-000000000000" };
+/** A platform staff member (a person), for tests that check what staff can and can't see. */
+export const STAFF_ACTOR = { userId: "00000000-0000-0000-0000-000000000001" };
 
 export async function makeTenant(name = "Tenant " + randomUUID().slice(0, 6)) {
   return withPlatform(PLATFORM_ACTOR, async (q) => {

@@ -77,12 +77,12 @@ export async function engines(actor: Actor): Promise<EngineRow[]> {
     const rows = (await q.query<EngineDb>("select * from research.engines order by key = 'mock', name")).rows;
     const stats = (await q.query<StatsDb>(`select engine_key, count(*)::int runs, count(*) filter (where status = 'failed')::int failed,
         avg(extract(epoch from finished_at - started_at) * 1000) filter (where status = 'complete' and started_at is not null)::float avg_ms,
-        avg((result->'runMetadata'->'cost'->>'amountCents')::numeric) filter (where status = 'complete')::float cost
-      from research.experiments where engine_key is not null and finished_at >= now() - interval '30 days' and status in ('complete','failed') group by 1`)).rows;
+        avg((run_metadata->'cost'->>'amountCents')::numeric) filter (where status = 'complete')::float cost
+      from research.console_runs() where engine_key is not null and finished_at >= now() - interval '30 days' and status in ('complete','failed') group by 1`)).rows;
     // Queued: waiting for an engine. Running: started on one. Queued runs don't have an engine yet, so they count against the route.
-    const queue = (await q.query<{ model_type: string; engine_key: string | null; n: number }>(`select model_type, engine_key, count(*)::int n from research.experiments
+    const queue = (await q.query<{ model_type: string; engine_key: string | null; n: number }>(`select model_type, engine_key, count(*)::int n from research.console_runs()
       where status = 'queued' group by 1, 2`)).rows;
-    const running = (await q.query<{ engine_key: string; n: number }>(`select engine_key, count(*)::int n from research.experiments
+    const running = (await q.query<{ engine_key: string; n: number }>(`select engine_key, count(*)::int n from research.console_runs()
       where engine_key is not null and status in ('building_personas','individual_evaluation','group_discussion','adversarial_review','interviews','synthesising') group by 1`)).rows;
     return { rows, stats, queue, running };
   });
@@ -156,9 +156,9 @@ export async function usageByBusiness(actor: Actor, opts: { month?: string }): P
     const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
     const runs = (await q.query<{ tenant_id: string; n: number; failed: number; tokens: string; cost: string }>(`select tenant_id, count(*)::int n,
         count(*) filter (where status = 'failed')::int failed,
-        coalesce(sum((result->'runMetadata'->'tokens'->>'total')::bigint), 0) tokens,
-        coalesce(sum((result->'runMetadata'->'cost'->>'amountCents')::bigint), 0) cost
-      from research.experiments where created_at >= $1 and created_at < $2 group by 1`, [from, to])).rows;
+        coalesce(sum((run_metadata->'tokens'->>'total')::bigint), 0) tokens,
+        coalesce(sum((run_metadata->'cost'->>'amountCents')::bigint), 0) cost
+      from research.console_runs() where created_at >= $1 and created_at < $2 group by 1`, [from, to])).rows;
     const credits = await researchCreditsByTenant(q, from, to);
     const ids = [...new Set([...runs.map((r) => r.tenant_id), ...credits.keys()])];
     const names = await tenantNames(q, ids);

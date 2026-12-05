@@ -41,4 +41,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      # The full suite with coverage floors (vitest.config.mts): a drop in coverage fails the check.
+      - run: npm run test:coverage

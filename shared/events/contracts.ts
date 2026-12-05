@@ -45,6 +45,9 @@ export type EventPayloads = {
   "support_access.requested": { requestId: string; scope: string };
   "support_access.granted": { requestId: string; until: string };
   "support_access.ended": { requestId: string };
+  /** The business's owner said yes or no (modules/admin/support.ts). */
+  "support_access.approved": { requestId: string };
+  "support_access.refused": { requestId: string };
   // Phase 3
   "prospect_list.created": { listId: string; size: number };
   /** A saved signal search found companies it hadn't found before. */

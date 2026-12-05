@@ -3,13 +3,19 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { money, num } from "@/shared/format";
+import { COUNTRIES } from "@/shared/countries";
 import { createBusiness } from "../../actions";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number };
 type Route = "Standard" | "Lowest cost" | "Highest coverage";
 const STEPS = ["Business", "Owner", "Plan and products", "Wallet and routing", "Check and create"];
-const COUNTRIES = ["Nigeria", "Kenya", "Ghana", "Uganda", "United States", "United Kingdom"];
-const blank = (plans: Plan[]) => ({ name: "", website: "", country: "Nigeria", industry: "", owner: "", email: "", plan: plans.find((p) => p.key === "growth")?.key ?? plans[0]?.key ?? "", ideas: false, sales: true, units: "5000", route: "Standard" as Route });
+/** Starts on no country (the person picks one) and on the chosen plan's included credits (QA review M7). */
+const blank = (plans: Plan[]) => {
+  const plan = plans.find((p) => p.key === "growth") ?? plans[0];
+  return { name: "", website: "", country: "", industry: "", owner: "", email: "", plan: plan?.key ?? "", ideas: false, sales: true, units: String(plan?.credits ?? 0), route: "Standard" as Route };
+};
+/** Same rule as the server: empty, or a web address like company.com. */
+const okWebsite = (w: string) => { const t = w.trim(); if (!t) return true; try { return !/\s/.test(t) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`).hostname); } catch { return false; } };
 
 export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name: string; description: string }[] }) {
   const { run } = useRun();
@@ -24,6 +30,8 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
 
   const bad = (i: number) => {
     if (i === 1 && !f.name.trim()) return "Add the business name.";
+    if (i === 1 && !okWebsite(f.website)) return "Enter the website, like company.com, or leave it empty.";
+    if (i === 1 && !f.country) return "Choose the country.";
     if (i === 2 && !f.owner.trim()) return "Add the owner’s name.";
     if (i === 2 && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return "Add a work email, like name@company.com.";
     if (i === 3 && !plan) return plans.length ? "Pick a plan." : "There are no plans yet. Add one in Plans, then come back.";
@@ -74,7 +82,7 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
             {step === 1 && (<><h2 className="h2">Business</h2><div className="g2">
               <div className="field"><label htmlFor="n1">Business name</label><input id="n1" className="input" maxLength={200} autoComplete="organization" value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
               <div className="field"><label htmlFor="n2">Website</label><input id="n2" className="input" maxLength={300} inputMode="url" autoComplete="url" placeholder="company.com" value={f.website} onChange={(e) => set("website", e.target.value)} /></div>
-              <div className="field"><label htmlFor="n3">Country</label><select id="n3" className="select" value={f.country} onChange={(e) => set("country", e.target.value)}>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="field"><label htmlFor="n3">Country</label><select id="n3" className="select" value={f.country} onChange={(e) => set("country", e.target.value)}><option value="" disabled>Choose a country</option>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
               <div className="field"><label htmlFor="n4">Industry</label><input id="n4" className="input" autoComplete="off" maxLength={120} value={f.industry} onChange={(e) => set("industry", e.target.value)} /></div>
             </div></>)}
             {step === 2 && (<><h2 className="h2">Owner</h2><p className="small muted">They get the invitation and run the business’s workspace.</p>
@@ -83,7 +91,7 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
             {step === 3 && (<><h2 className="h2">Plan and products</h2>
               {!plans.length && <p className="small" role="status">There are no plans yet. Add one in <Link href="/console/plans">Plans</Link>, then come back.</p>}
               <div className="opts" role="group" aria-label="Plan">{plans.map((p) => (
-                <button key={p.key} type="button" className={"opt" + (f.plan === p.key ? " on" : "")} aria-pressed={f.plan === p.key} onClick={() => set("plan", p.key)}>
+                <button key={p.key} type="button" className={"opt" + (f.plan === p.key ? " on" : "")} aria-pressed={f.plan === p.key} onClick={() => { const was = plans.find((x) => x.key === f.plan); setF({ ...f, plan: p.key, units: f.units === String(was?.credits ?? "") ? String(p.credits) : f.units }); setErr(""); }}>
                   <b>{p.name}</b><span className="small">{money(p.fee)} a month</span><span className="tiny muted">{p.seats} seats · {num(p.credits)} credits</span></button>))}</div>
               {([["ideas", "Research", "Research and marketing · comes later"], ["sales", "Sales", "Leads, calls and pipeline"]] as const).map(([k, n, d]) => (
                 <div className="kv" key={k}><span><b style={{ color: "#111" }}>{n}</b><br />{d}</span>
