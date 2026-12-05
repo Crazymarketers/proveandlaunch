@@ -70,12 +70,15 @@ export async function researchModelCredentials(): Promise<ResearchModelCredentia
   return { base_url: settings.baseUrl, api_key: decryptVault(cipher), model: settings.chatModel, embedding_model: settings.embeddingModel };
 }
 
+/** The most model names we keep from a provider's list (some list thousands). */
+export const MAX_MODEL_OPTIONS = 500;
+
 /**
- * Checks a research model key against an OpenAI-format address without spending anything: GET {address}/models, which
- * every OpenAI-format provider answers for free. Says whether the chosen model is offered when the list names it.
- * Throws ProviderError "auth" for a refused key (401 or 403).
+ * The model names an OpenAI-format provider offers: GET {address}/models, which every such provider answers for free.
+ * Names that don't look like model names are dropped (provider data is untrusted). An empty list means the provider
+ * answered but lists no models. Throws ProviderError "auth" for a refused key (401 or 403).
  */
-export async function checkResearchModel(p: { baseUrl: string; chatModel: string; secret: string; signal: AbortSignal; http?: Http }): Promise<string> {
+export async function fetchModelIds(p: { baseUrl: string; secret: string; signal: AbortSignal; http?: Http }): Promise<string[]> {
   const http: Http = p.http ?? ((url, init) => fetch(url, init));
   let res;
   try { res = await http(`${p.baseUrl.replace(/\/+$/, "")}/models`, { method: "GET", signal: p.signal, headers: { authorization: `Bearer ${p.secret}`, accept: "application/json" } }); }
@@ -86,7 +89,16 @@ export async function checkResearchModel(p: { baseUrl: string; chatModel: string
   if (res.status >= 500) throw new ProviderError("server", `AI provider answered ${res.status}`);
   if (res.status < 200 || res.status >= 300) throw new ProviderError("bad_request", `The AI provider has no model list at this address (answered ${res.status}). Check the address`);
   let ids: string[] = [];
-  try { const j = JSON.parse(text) as { data?: { id?: unknown }[] }; ids = (j.data ?? []).map((m) => (typeof m?.id === "string" ? m.id : "")).filter(Boolean); } catch { /* not JSON */ }
+  try { const j = JSON.parse(text) as { data?: { id?: unknown }[] }; ids = (Array.isArray(j.data) ? j.data : []).map((m) => (typeof m?.id === "string" ? m.id : "")); } catch { /* not JSON */ }
+  return [...new Set(ids.filter((id) => id.length <= 100 && MODEL.test(id)))].sort().slice(0, MAX_MODEL_OPTIONS);
+}
+
+/**
+ * Checks a research model key against an OpenAI-format address without spending anything (the free model list).
+ * Says whether the chosen model is offered when the list names it. Throws ProviderError "auth" for a refused key.
+ */
+export async function checkResearchModel(p: { baseUrl: string; chatModel: string; secret: string; signal: AbortSignal; http?: Http }): Promise<string> {
+  const ids = await fetchModelIds(p);
   if (!ids.length) return "Key works";
   return ids.includes(p.chatModel) ? `Key works · ${p.chatModel} is available` : `Key works, but ${p.chatModel.slice(0, 100)} isn’t in this provider’s model list`;
 }
