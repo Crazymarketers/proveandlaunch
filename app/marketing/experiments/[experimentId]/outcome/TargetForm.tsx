@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Desired-outcome target form (client): what result to aim for and how many rounds to allow.
+ */
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { startOutcome } from "../actions";

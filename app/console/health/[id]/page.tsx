@@ -1,3 +1,7 @@
+/**
+ * Page `/console/health/[id]`. Permission checked on the server: `platform.console`.
+ */
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";

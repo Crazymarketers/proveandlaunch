@@ -1,3 +1,7 @@
+/**
+ * Page `/sales/lists`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";

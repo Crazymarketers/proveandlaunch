@@ -47,6 +47,7 @@ const rate = (n: number, d: number) => (d ? n / d : 0);
 
 // ---------- Marketing: funnel and summarised insight ----------
 
+/** One experiment's funnel: leads, contacts, meetings, deals, rates and accuracy. */
 export type FunnelRow = {
   experimentId: string; modelType: string; leads: number; contacted: number; meetings: number; dealsWon: number; revenueCents: number;
   contactRate: number; positiveReplyRate: number; winRate: number; accuracy: number | null;
@@ -67,6 +68,7 @@ export function experimentFunnel(actor: Actor): Promise<Result<FunnelRow[]>> {
   });
 }
 
+/** What the business learned about why leads said no (hidden until enough leads are tagged). */
 export type Insight = {
   hidden: boolean; leadsTagged: number; headline: string | null;
   outcomes: { tag: string; label: string; share: number; count: number }[];
@@ -90,7 +92,9 @@ export function insight(actor: Actor, experimentId: string): Promise<Result<Insi
 
 // ---------- The Learning screens (interface agreed with the Learning area) ----------
 
+/** One row of "prediction vs reality". */
 export type PvrRow = { dimension: Dimension; predicted: string | null; actual: string | null; label: Label; score: number | null; basedOn: { source: string; count: number }[] };
+/** Prediction vs reality for an experiment (marketing.insight). */
 export function predictionVsReality(actor: Actor, experimentId: string): Promise<Result<PvrRow[]>> {
   return tx(actor, "marketing.insight", async (q, t) => {
     await mustExist(q, experimentId);
@@ -99,6 +103,7 @@ export function predictionVsReality(actor: Actor, experimentId: string): Promise
   });
 }
 
+/** One model's track record in this business. */
 export type TrackRecordRow = { modelType: string; matched: number; partial: number; total: number; averageScore: number | null; summary: string; series: { month: string; matched: number; total: number }[] };
 /** Per model, this business's predictions that met reality. Shown on the results page as "Track record". */
 export function trackRecord(actor: Actor): Promise<Result<TrackRecordRow[]>> {
@@ -122,7 +127,9 @@ export function trackRecord(actor: Actor): Promise<Result<TrackRecordRow[]>> {
   });
 }
 
+/** Where one experiment is in the loop: test, buyers, outreach, results, learned. */
 export type LoopRow = { experimentId: string; modelType: string; stages: Record<"test" | "buyers" | "outreach" | "results" | "learned", "has_data" | "waiting" | "not_used">; lastSignalAt: Date | null };
+/** The loop map for one experiment or all of them (marketing.insight). */
 export function loopFor(actor: Actor, experimentId?: string): Promise<Result<LoopRow[]>> {
   return tx(actor, "marketing.insight", async (q, t) => {
     if (experimentId && !isId(experimentId)) throw new Refusal(NOT_FOUND);
@@ -148,7 +155,9 @@ export function loopFor(actor: Actor, experimentId?: string): Promise<Result<Loo
   });
 }
 
+/** Something the research models changed because of real results. */
 export type Change = { id: string; at: Date; text: string; personaSet: string | null; basedOn: { source: string; count: number }[]; experimentId: string | null; dimension: Dimension | null };
+/** What changed because of real results, newest first (marketing.insight). */
 export function learnedChanges(actor: Actor, opts: { experimentId?: string }): Promise<Result<Change[]>> {
   return tx(actor, "marketing.insight", async (q, t) => {
     if (opts.experimentId && !isId(opts.experimentId)) return [];
@@ -164,7 +173,9 @@ export function learnedChanges(actor: Actor, opts: { experimentId?: string }): P
   });
 }
 
+/** Where learning signals came from and when they last arrived. */
 export type SignalSource = { source: "calls" | "emails" | "replies" | "deals" | "ad_results" | "manual"; count: number; lastSyncedAt: Date | null };
+/** Signal counts by source (marketing.insight). */
 export function signalSources(actor: Actor): Promise<Result<SignalSource[]>> {
   return tx(actor, "marketing.insight", async (q, t) => {
     const r = (await q.query<{ kind: string; n: number; last: Date | null }>("select kind, count(*)::int n, max(at) last from learning.signals where tenant_id = $1 group by kind", [t])).rows;
@@ -183,6 +194,7 @@ export function signalSources(actor: Actor): Promise<Result<SignalSource[]>> {
 
 /** Credits counted as research spend: research runs and the contact reveals that sales makes from research lists. */
 const SPEND_OPS = ["research", "research_tokens", "lookup", "phone_lookup"];
+/** The owner's learning summary: experiments, revenue influenced, credits spent and accuracy over time. */
 export type OwnerSummary = {
   experimentsRun: number; revenueInfluencedCents: number; creditsSpent: number; creditsSpentCents: number; returnMultiple: number | null;
   accuracyByMonth: { month: string; matched: number; total: number }[];
@@ -210,7 +222,9 @@ export function ownerSummary(actor: Actor): Promise<Result<OwnerSummary>> {
 
 // ---------- Super admin ----------
 
+/** Accuracy cells across businesses are hidden below this many businesses, so no one business can be singled out. */
 export const MIN_BUSINESSES = 3;
+/** Accuracy of one engine version across businesses (scores only). */
 export type EngineAccuracy = { engine: string; version: string; modelType: string; tenants: number; predictions: number; matchRate: number | null; byMonth: { month: string; matchRate: number | null }[] };
 /** Accuracy per engine and pinned version, across businesses. Scores only. Cells with fewer than 3 businesses are hidden. */
 export async function engineAccuracy(actor: Actor): Promise<EngineAccuracy[]> {
@@ -241,6 +255,7 @@ export async function engineAccuracy(actor: Actor): Promise<EngineAccuracy[]> {
 
 // ---------- Event consumers ----------
 
+/** Consumer name for the learning loop. */
 export const CONSUMER = "learning.loop";
 const TYPES: EventType[] = ["research.experiment_completed", "research.buyer_profile.approved", "prospect_list.drafted", "prospect_list.approved", "sales.lead_signal",
   "sales.objection_heard", "ad.draft_created", "ad.results_reported", "research.personas_refreshed"];

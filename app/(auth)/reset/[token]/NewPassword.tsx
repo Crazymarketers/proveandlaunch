@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { setNewPassword } from "./actions";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export function NewPassword({ token, email }: { token: string; email: string }) {
   const [p, setP] = useState(""); const [err, setErr] = useState("");
@@ -23,7 +24,7 @@ export function NewPassword({ token, email }: { token: string; email: string }) 
         <h2 className="h1">Choose a new password</h2>
         <p className="muted">For {email}. You’ll be signed out everywhere else.</p>
         <div className="field"><label htmlFor="p">New password</label>
-          <input id="p" className="input" type="password" value={p} maxLength={256} onChange={(x) => { setP(x.target.value); setErr(""); }} aria-invalid={!!err} aria-describedby={err ? "px" : "ph"} autoComplete="new-password" />
+          <PasswordInput id="p" className="input" value={p} maxLength={256} onChange={(x) => { setP(x.target.value); setErr(""); }} aria-invalid={!!err} aria-describedby={err ? "px" : "ph"} autoComplete="new-password" />
           {err && <p className="ferr" id="px" role="alert">{err}</p>}</div>
         <span className="small muted" id="ph">At least 12 characters.</span>
         <button className="btn lime wide" type="submit" disabled={busy}>Save new password</button>

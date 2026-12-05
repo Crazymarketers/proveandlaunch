@@ -1,3 +1,7 @@
+/**
+ * Page `/`: sends each signed-in person to their own workspace.
+ */
+
 import { redirect } from "next/navigation";
 import { getSession } from "@/modules/identity/sessions";
 import { sessionToken } from "@/shared/security/request-context";

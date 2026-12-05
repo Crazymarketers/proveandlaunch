@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Console plans and pricing view (client): plans, the unit price and operation prices, and publishing a new price
+ * book version.
+ */
+
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -8,6 +13,7 @@ import { publishPrices } from "../actions";
 import { THIN_MARGIN, creditSources, describeLoss, losses, margin } from "@/modules/admin/pricing-math";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number; count: number };
+/** What the plans page passes in. */
 export type PlansProps = {
   version: number; unit: number; lastMonthCredits: number; plans: Plan[];
   ops: { key: string; name: string; description: string; credits: number; cost: number }[];
@@ -16,6 +22,7 @@ export type PlansProps = {
 type Field = "fee" | "seats" | "credits";
 const FIELD_NAME: Record<Field, string> = { fee: "fee", seats: "seats", credits: "credits" };
 
+/** Renders plans and pricing. */
 export function PlansView(p: PlansProps) {
   const { run } = useRun();
   const { ask, dialog } = useConfirm();

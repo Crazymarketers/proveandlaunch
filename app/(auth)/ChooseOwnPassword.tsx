@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 /**
  * First sign-in with a temporary password (a login an owner or ProveAndLaunch made): the person chooses their own.
@@ -18,7 +19,7 @@ export function ChooseOwnPassword({ error, busy, onSubmit }: { error?: string; b
       <h2 className="h1">Choose your own password</h2>
       <p className="muted">You signed in with a temporary password. Pick a new one only you know before you go on.</p>
       <div className="field"><label htmlFor="np">New password</label>
-        <input id="np" className="input" type="password" value={p} maxLength={256} autoComplete="new-password" aria-invalid={!!err} aria-describedby={err ? "npx" : "nph"}
+        <PasswordInput id="np" className="input" value={p} maxLength={256} autoComplete="new-password" aria-invalid={!!err} aria-describedby={err ? "npx" : "nph"}
           onChange={(x) => { setP(x.target.value); setLocal(""); }} />
         {err && <p className="ferr" id="npx" role="alert">{err}</p>}</div>
       <span className="small muted" id="nph">At least 12 characters, and not the temporary one.</span>

@@ -32,6 +32,7 @@ let adapter: ProspectAdapter = mockProspects;
 export function setProspectAdapter(a?: ProspectAdapter) { adapter = a ?? mockProspects; }
 
 const Text = (max: number) => z.string().trim().max(max, "That’s too long.");
+/** Validates prospect search filters. */
 export const Filters = z.object({
   industry: z.enum(INDUSTRIES, { message: "Pick an industry from the list." }),
   location: Text(80).optional(),
@@ -47,6 +48,7 @@ const Ref = z.string().trim().min(1).max(200);
 
 /** Where a record came from: stored with it so we can honour opt-outs, deletion and each provider's terms. */
 export type Provenance = { source: string; retrievedAt: string };
+/** A result with where and when it came from. */
 export type Sourced<T> = T & Provenance;
 
 /** How long the business may reuse contact details from this source before they are checked again. */
@@ -153,6 +155,7 @@ export async function findCompanies(q: Queryable, filters: CompanyFilters, opts:
   throw new ProviderUnavailable("search");
 }
 
+/** People at a company from the first live provider that answers (demo data when none is switched on). Contact details stay masked. */
 export async function findContacts(q: Queryable, companyRef: string): Promise<Sourced<ContactHit>[]> {
   const ref = Ref.parse(companyRef);
   const chain = await liveChain(q);
@@ -167,6 +170,7 @@ export async function findContacts(q: Queryable, companyRef: string): Promise<So
   throw new ProviderUnavailable("people"); // the caller keeps showing the people it already has
 }
 
+/** A revealed contact with provenance and when it was verified. */
 export type Enriched = EnrichedContact & Provenance & { verifiedAt: string | null; name?: string | null };
 export type { ContactWho } from "./ports";
 
@@ -257,6 +261,7 @@ export async function enrichContact(q: Queryable, contactRef: string, opts: { cr
   throw new ProviderUnavailable("lookup");
 }
 
+/** A revealed phone (with its do-not-call flag), or pending while the provider works. */
 export type RevealedPhone = ({ phone: string; dnc: boolean } & Provenance) | { pending: true };
 
 /**
@@ -421,6 +426,7 @@ export async function research(q: Queryable, ask: ResearchAsk): Promise<Research
 // ---------- Research buyer profiles → prospect searches ----------
 
 export { mapIndustry, mapLocation, mapSize, planSearches, type BuyerProfile } from "./profile-search";
+/** Companies found for a buyer profile, and whether signals were used. */
 export type ProfileSearchResult = { companies: Sourced<CompanyHit>[]; signalRefs: string[]; unmatched: string[]; signals: "used" | "not_available" | "none"; searches: number };
 
 /**

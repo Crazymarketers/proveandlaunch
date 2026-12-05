@@ -1,17 +1,24 @@
+/**
+ * Server-side sessions: random tokens in an httpOnly cookie, stored hashed, with an absolute and an idle timeout.
+ */
+
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withAnonymous } from "@/shared/db/tenant";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import type { Role } from "./permissions";
 
+/** Session limits (8 hours absolute, 30 minutes idle) and the cookie name. */
 export const SESSION = { absoluteHours: 8, idleMinutes: 30, pendingMinutes: 10, cookie: "__Host-mf_session" } as const;
 /** Roles that must pass MFA before they get a session (brief: super admin and owners). */
 export const MFA_REQUIRED: readonly Role[] = ["super_admin", "owner"];
 
+/** The signed-in user a session resolves to. */
 export type SessionUser = {
   sessionId: string; userId: string; tenantId: string | null; role: Role; name: string; email: string;
 };
 
+/** Starts a session and returns its token (to set as the cookie). A pending session only allows finishing MFA. */
 export async function createSession(
   userId: string,
   meta: { ip: string; userAgent: string; mfaPassed: boolean; pending?: boolean },
@@ -41,6 +48,7 @@ export async function lookupToken(token: string): Promise<Row | null> {
   return r.rows[0] ?? null;
 }
 
+/** Whether a session row is still valid: not revoked, not expired, not idle too long. */
 export function isLive(s: Row, now = Date.now()): boolean {
   if (s.revoked_at) return false;
   if (new Date(s.expires_at).getTime() <= now) return false;
@@ -48,6 +56,7 @@ export function isLive(s: Row, now = Date.now()): boolean {
   return true;
 }
 
+/** Resolves a session token to the signed-in user, refreshing its idle timer. Null when missing or no longer live. */
 export async function getSession(token: string | undefined | null): Promise<SessionUser | null> {
   if (!token || token.length > 200) return null;
   const s = await lookupToken(token);
@@ -60,6 +69,7 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email };
 }
 
+/** Ends one session (sign-out). */
 export async function revokeSession(token: string): Promise<void> {
   await withAnonymous((q) => q.query("select identity.revoke_session_by_hash($1)", [hashToken(token)]));
 }

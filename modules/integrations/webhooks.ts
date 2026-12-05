@@ -26,6 +26,7 @@ import { parseResend } from "./adapters/resend";
  */
 
 export const MAX_BODY = 1_000_000;
+/** How the webhook route answers: status, what happened and any headers to send back. */
 export type WebhookResult = { status: 200 | 400 | 401 | 404 | 413; outcome?: "published" | "ignored" | "duplicate" | "processed" | "validated";
   /** Headers to send back (a provider's address check, e.g. RingCentral's Validation-Token). Never anything from the body. */
   headers?: Record<string, string> };
@@ -173,6 +174,10 @@ async function telephonyEvent(providerKey: string, e: NormalizedWebhook): Promis
   return "ignored";
 }
 
+/**
+ * Verifies, de-duplicates and handles one provider webhook. Unverified or oversized bodies are refused before
+ * parsing.
+ */
 export async function receiveWebhook(input: { providerKey: string; connectionToken?: string; raw: string; headers: Headers }): Promise<WebhookResult> {
   const { providerKey, raw, headers } = input;
   const def = getAdapter(providerKey);

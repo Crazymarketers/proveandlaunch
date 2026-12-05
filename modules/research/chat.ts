@@ -27,6 +27,7 @@ export const DAILY_QUESTIONS = 20;
 /** "Everyone" asks this many personas at most, so a group question has a known, small cost. */
 /** Price-book operation persona-chat credits are charged under (one unit per persona asked). */
 const CHAT_OP = "research_tokens";
+/** How many personas answer a question asked of "the group". */
 export const GROUP_SIZE = 6;
 const MAX_PICKED = 10;
 
@@ -46,6 +47,9 @@ export function chatEstimate(personaIds: string[] | "all", personaCount: number)
   return estimateChatCredits(personaIds === "all" ? Math.min(GROUP_SIZE, personaCount) : personaIds.length);
 }
 
+/**
+ * Asks one question of chosen personas (or the group) from a finished run. Charged in credits and limited per day.
+ */
 export function askPersonas(actor: Actor, meta: Meta, experimentId: string, input: z.input<typeof AskSchema>): Promise<Result<{ chatId: string }>> {
   return tx(actor, async (c) => {
     const p = AskSchema.parse(input);
@@ -72,6 +76,7 @@ export function askPersonas(actor: Actor, meta: Meta, experimentId: string, inpu
   }, "research.chat");
 }
 
+/** A question asked about a run and the personas' answers. */
 export type ChatView = { id: string; to: string; question: string; status: O.Chat["status"]; answers: { personaId: string; answer: string }[]; credits: number; createdAt: Date };
 
 /** The questions asked about one run, oldest first. */

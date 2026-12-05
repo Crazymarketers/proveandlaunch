@@ -42,7 +42,8 @@ type RunView = {
   run_id: string; status: string; phase: string | null; partial: boolean; result: ScenarioAnswer | null;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
-
+/** Which engine service a model runs on: engine key, research model, scenario name and the env var with its base URL. */
+/** How to reach one engine service: its key, base URL, token and timeout. */
 export type HttpEngineConfig = {
   key: string;
   modelType: ModelType;
@@ -51,8 +52,10 @@ export type HttpEngineConfig = {
   urlEnv: string;
 };
 
+/** The engine service answered with an HTTP error status. */
 export class EngineHttpError extends Error { constructor(public status: number) { super(`Research engine answered HTTP ${status}`); } }
 
+/** A generic engine adapter for the engine services' shared HTTP API (create, run, status, results, cancel). Every call carries the service token and the business id.. */
 export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): ResearchEngine {
   const f = o.fetch ?? fetch;
   const conf = () => {

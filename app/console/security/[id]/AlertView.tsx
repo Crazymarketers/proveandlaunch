@@ -1,9 +1,15 @@
 "use client";
+/**
+ * Console security alert view (client): the alert's details and timeline, with investigate, sign the person out and
+ * close.
+ */
+
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { setAlertStatus, signOutPerson } from "../../actions";
 
+/** What the alert page passes in. */
 export type AlertProps = {
   a: { id: string; title: string; kind: string; when: string; status: string; who: string; signedOut: boolean; canSignOut: boolean };
   org: string; tenantId: string | null;
@@ -11,6 +17,7 @@ export type AlertProps = {
   details: (readonly [string, string])[];
 };
 
+/** Renders one alert and its actions. */
 export function AlertView({ a, org, tenantId, timeline, details }: AlertProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();

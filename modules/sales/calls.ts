@@ -40,6 +40,7 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
 const OUTCOME_TEXT: Record<string, string> = { connected: "Connected", no_answer: "No answer", busy: "Busy", failed: "Didn’t connect" };
 const minutes = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "0:00");
 
+/** What the call panel on a lead shows: how calls are placed, whether calling is allowed now and the latest call. */
 export type CallPanel = {
   /** browser: the platform's phone in the browser. own_line: the rep's own RingCentral rings first (click-to-call). */
   via: "browser" | "own_line";
@@ -97,6 +98,7 @@ export function startCall(actor: Actor, meta: Meta, input: { leadId: string }): 
   });
 }
 
+/** Ends the rep's call in progress (sales.workspace). */
 export function hangUp(actor: Actor, meta: Meta, input: { callId: string }): Promise<Result<undefined>> {
   return run(actor, "sales.workspace", async (c) => {
     const id = Id("That call no longer exists.").parse(input.callId);
@@ -161,6 +163,7 @@ export function sendText(actor: Actor, meta: Meta, input: z.input<typeof Text>):
 
 // ---------- Calls and texts onto the lead's timeline ----------
 
+/** Consumer name for applying call and text events to leads. */
 export const CALL_CONSUMER = "sales.call-events";
 
 /** Applies one call or text event to this business's lead. Runs in the business's transaction; a repeat changes nothing. */

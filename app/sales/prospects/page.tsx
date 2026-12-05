@@ -1,3 +1,7 @@
+/**
+ * Page `/sales/prospects`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import * as S from "@/modules/sales";
 import { ago } from "@/shared/format";

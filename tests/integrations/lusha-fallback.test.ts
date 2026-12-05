@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import * as P from "@/modules/integrations/prospects";
 import * as S from "@/modules/sales";
@@ -11,6 +11,9 @@ import { termsFor } from "@/modules/integrations/terms";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser, seedPriceBook } from "../helpers/fixtures";
+
+// These tests are about routing and calls, not the console's key check (tests/integrations/key-check.test.ts covers that).
+vi.mock("@/modules/integrations/key-check", async (orig) => ({ ...(await orig<typeof import("@/modules/integrations/key-check")>()), checkProviderKey: async () => ({ ok: true, note: "Key works" }) }));
 
 /**
  * Lusha as the backup contact source on the route "Apollo → Lusha": tried when Apollo has no verified email (or no

@@ -1,3 +1,7 @@
+/**
+ * Page `/console/health`. Permission checked on the server: `platform.console`.
+ */
+
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";

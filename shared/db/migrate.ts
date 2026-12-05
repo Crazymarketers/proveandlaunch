@@ -1,3 +1,8 @@
+/**
+ * Migration runner for `npm run db:migrate`: applies shared/db/migrations/*.sql in filename order, each once,
+ * recording what ran in `schema_migrations`. Runs as the owner role; the app role never runs DDL.
+ */
+
 import { Client } from "pg";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";

@@ -3,9 +3,12 @@
  * super admin console only. Businesses see the `seenAs` labels.
  */
 export const CAPABILITIES = ["sig", "con", "ver", "voice", "ai"] as const;
+/** A routable capability: signals, contacts, verification, voice or AI. */
 export type Capability = (typeof CAPABILITIES)[number];
+/** The provider chosen for each capability. */
 export type RouteChoices = Record<Capability, string>;
 
+/** Provider choices for each capability (console only). */
 export const OPTIONS: Record<Capability, readonly string[]> = {
   sig: ["TheirStack", "TheirStack + Trigify", "Off"],
   con: ["Apollo → Lusha → treg", "Apollo → Lusha", "Lusha → Apollo", "Apollo only"],
@@ -35,26 +38,33 @@ export const COST: Record<string, number> = {
 /** Treg is only asked after Apollo and Lusha both miss, so it adds little cost per lead and a few points of coverage (estimates until live). */
 /** Share of lookups that find a person, by contact route. */
 export const MATCH: Record<string, number> = { "Apollo → Lusha → treg": 0.89, "Apollo → Lusha": 0.86, "Lusha → Apollo": 0.88, "Apollo only": 0.74 };
+/** The default provider for each capability. */
 export const DEFAULT_ROUTE: RouteChoices = { sig: "TheirStack", con: "Apollo → Lusha → treg", ver: "treg", voice: "Telnyx", ai: "OpenAI" };
 /** What a business pays for one verified lead, in dollars. */
 export const LEAD_PRICE = 0.4;
 
+/** Named routing presets the console offers. */
 export const PRESETS: Record<string, { description: string; route: RouteChoices }> = {
   "Standard": { description: "Balanced cost and coverage", route: DEFAULT_ROUTE },
   "Lowest cost": { description: "Cheapest data first, finds fewer people", route: { ...DEFAULT_ROUTE, con: "Apollo only", ver: "MillionVerifier", ai: "Grok" } },
   "Highest coverage": { description: "Finds the most people, costs more", route: { ...DEFAULT_ROUTE, sig: "TheirStack + Trigify", con: "Lusha → Apollo" } },
 };
 
+/** Fills missing capabilities with the default route. */
 export function withDefaults(partial: Partial<RouteChoices> | null | undefined): RouteChoices {
   return { ...DEFAULT_ROUTE, ...(partial ?? {}) };
 }
 
+/** Whether a value is an allowed choice for a capability. */
 export function isValidChoice(cap: string, value: string): cap is Capability {
   return (CAPABILITIES as readonly string[]).includes(cap) && OPTIONS[cap as Capability].includes(value);
 }
 
+/** Estimated share of leads a route finds contacts for. */
 export function matchRate(r: RouteChoices) { return MATCH[r.con] ?? 0.8; }
+/** Estimated cost of one verified lead on a route, in dollars. */
 export function costPerLead(r: RouteChoices) { return (COST[r.sig] + COST[r.con] + COST[r.ver] + COST[r.ai]) / matchRate(r); }
+/** Estimated margin per lead on a route, in percent. */
 export function marginPerLead(r: RouteChoices) { return Math.round(((LEAD_PRICE - costPerLead(r)) / LEAD_PRICE) * 100); }
 
 /** Cheaper swaps the console suggests for one business (design: "Savings found"). */

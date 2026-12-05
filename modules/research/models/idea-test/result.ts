@@ -17,15 +17,19 @@ const Ranked = <T extends z.ZodRawShape>(shape: T, max: number, min = 0) =>
   z.array(z.object({ rank: z.number().int().min(1), ...shape })).min(min).max(max).refine((xs) => ranked(xs as unknown as { rank: number }[]), "Must be ranked 1, 2, 3...");
 const sumsToOne = (xs: number[]) => Math.abs(xs.reduce((a, b) => a + b, 0) - 1) <= 0.01;
 
+/** The overall verdict on an idea. */
 export const VIABILITY = ["strong", "promising", "needs_changes", "weak"] as const;
+/** How each verdict is shown. */
 export const VIABILITY_LABELS: Record<(typeof VIABILITY)[number], string> = {
   strong: "Strong", promising: "Promising", needs_changes: "Needs changes", weak: "Weak",
 };
+/** Roles in a B2B buying group. */
 export const BUYING_ROLES = ["user", "budget_holder", "decision_maker"] as const;
 const Stance = z.enum(["strong_yes", "yes", "neutral", "no", "strong_no"]);
 
 const ModelPreference = z.object(Object.fromEntries(PRICING_MODELS.map((m) => [m, Share])) as Record<(typeof PRICING_MODELS)[number], typeof Share>).strict();
 
+/** The Idea test's own section of a result. */
 export const IdeaTestBlockSchema = z.object({
   market: z.enum(["b2b", "b2c"]),
   viability: z.object({
@@ -120,5 +124,7 @@ export const IdeaTestBlockSchema = z.object({
   } else if (b.predictions.expectedSignOff !== null) issue(["predictions", "expectedSignOff"], "A B2C idea test has no sign-off rate");
 });
 
+/** A validated Idea test section. */
 export type IdeaTestBlock = z.output<typeof IdeaTestBlockSchema>;
+/** An Idea test section before validation. */
 export type IdeaTestBlockInput = z.input<typeof IdeaTestBlockSchema>;

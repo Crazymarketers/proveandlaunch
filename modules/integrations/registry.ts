@@ -37,20 +37,25 @@ type ProviderRow = { id: string; key: string; display_name: string; pillar: stri
 const toProvider = (p: ProviderRow): ProviderRecord => ({ id: p.id, key: p.key, name: p.display_name, pillar: p.pillar, seenAs: p.business_label, keyType: p.key_type, usedFor: p.used_for,
   backup: p.backup, paused: p.paused, connection: p.status, spendCapCents: p.spend_cap_cents == null ? null : Number(p.spend_cap_cents), sort: p.sort });
 
-export type KeyRecord = { id: string; prefix: string; last4: string; rotateBy: Date | null; createdAt: Date; revokedAt: Date | null };
-type KeyRow = { id: string; prefix: string; last4: string; rotate_by: Date | null; created_at: Date; revoked_at: Date | null };
-const toKey = (k: KeyRow): KeyRecord => ({ id: k.id, prefix: k.prefix, last4: k.last4, rotateBy: k.rotate_by, createdAt: k.created_at, revokedAt: k.revoked_at });
+/** checkOk/checkNote/checkedAt: the last time the key was checked with the provider (null = never checked). */
+export type KeyRecord = { id: string; prefix: string; last4: string; rotateBy: Date | null; createdAt: Date; revokedAt: Date | null;
+  checkedAt?: Date | null; checkOk?: boolean | null; checkNote?: string | null };
+type KeyRow = { id: string; prefix: string; last4: string; rotate_by: Date | null; created_at: Date; revoked_at: Date | null; checked_at?: Date | null; check_ok?: boolean | null; check_note?: string | null };
+const toKey = (k: KeyRow): KeyRecord => ({ id: k.id, prefix: k.prefix, last4: k.last4, rotateBy: k.rotate_by, createdAt: k.created_at, revokedAt: k.revoked_at,
+  checkedAt: k.checked_at ?? null, checkOk: k.check_ok ?? null, checkNote: k.check_note ?? null });
 
 /** Every provider with its latest key (masked parts only) and its partner cost for the period. */
 export async function listProviders(q: Queryable, from: Date, to: Date): Promise<(ProviderRecord & { key_: KeyRecord | null; costCents: number })[]> {
-  const r = await q.query<ProviderRow & { k_id: string | null; prefix: string; last4: string; rotate_by: Date | null; key_created: Date; revoked_at: Date | null; cost_cents: string }>(`
-    select p.*, k.id k_id, k.prefix, k.last4, k.rotate_by, k.created_at key_created, k.revoked_at,
+  const r = await q.query<ProviderRow & { k_id: string | null; prefix: string; last4: string; rotate_by: Date | null; key_created: Date; revoked_at: Date | null; cost_cents: string;
+    checked_at: Date | null; check_ok: boolean | null; check_note: string | null }>(`
+    select p.*, k.id k_id, k.prefix, k.last4, k.rotate_by, k.created_at key_created, k.revoked_at, k.checked_at, k.check_ok, k.check_note,
       coalesce((select sum(cost_cents) from integrations.provider_calls c where c.provider_id = p.id and c.at >= $1 and c.at < $2), 0)::bigint cost_cents
     from integrations.providers p
     left join lateral (select * from integrations.provider_keys k where k.provider_id = p.id order by k.created_at desc limit 1) k on true
     order by p.sort`, [from, to]);
   return r.rows.map((x) => ({ ...toProvider(x), costCents: Number(x.cost_cents),
-    key_: x.k_id ? toKey({ id: x.k_id, prefix: x.prefix, last4: x.last4, rotate_by: x.rotate_by, created_at: x.key_created, revoked_at: x.revoked_at }) : null }));
+    key_: x.k_id ? toKey({ id: x.k_id, prefix: x.prefix, last4: x.last4, rotate_by: x.rotate_by, created_at: x.key_created, revoked_at: x.revoked_at,
+      checked_at: x.checked_at, check_ok: x.check_ok, check_note: x.check_note }) : null }));
 }
 export async function getProvider(q: Queryable, key: string): Promise<ProviderRecord | null> {
   const r = await q.query<ProviderRow>("select * from integrations.providers where key = $1", [key]);

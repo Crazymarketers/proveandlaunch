@@ -1,3 +1,7 @@
+/**
+ * Page `/marketing/campaigns`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import * as M from "@/modules/marketing";

@@ -46,6 +46,7 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** What the email sequence panel on a lead shows. */
 export type SequencePanel = {
   status: OutreachStatus;
   sequences: { id: string; name: string; active: boolean }[];
@@ -214,6 +215,7 @@ const TEXT: Partial<Record<DeliveredEvent["type"], (p: Record<string, unknown>) 
   "sequence.outcome_changed": (p) => `Outcome set in the sequence: ${String(p.outcome ?? "").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40)}`,
   "sequence.finished": () => "Finished the sequence",
 };
+/** Consumer name for applying sequence events to leads. */
 export const CONSUMER = "sales.sequence-events";
 
 /** Applies one sequence event to this business's lead. Runs in the business's transaction; a repeat changes nothing. */

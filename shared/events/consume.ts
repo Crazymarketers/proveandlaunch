@@ -1,3 +1,9 @@
+/**
+ * In-process event delivery: modules register consumers for event types, and `dispatchEvents()` (run by the scheduled
+ * job and after webhooks) hands each consumer its new outbox rows, tracking progress per consumer in
+ * `platform.event_cursors` and parking repeat failures in `platform.failed_jobs`.
+ */
+
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import type { DeliveredEvent, EventType } from "./contracts";
@@ -12,12 +18,15 @@ import type { DeliveredEvent, EventType } from "./contracts";
 
 export type Consumer = { name: string; types: EventType[]; handle: (q: Queryable, e: DeliveredEvent) => Promise<void> };
 const consumers = new Map<string, Consumer>();
+/** How many times one event may fail for a consumer before it is parked in failed_jobs and skipped. */
 export const MAX_FAILURES = 5;
 
+/** Registers a consumer by name (lowercase, like `sales.sequence-events`). Modules call this at import time. */
 export function registerConsumer(c: Consumer): void {
   if (!/^[a-z][a-z0-9.-]{1,59}$/.test(c.name)) throw new Error("A consumer name is lowercase, like sales.sequence-events");
   consumers.set(c.name, c);
 }
+/** Every registered consumer, for the job runner and tests. */
 export const listConsumers = () => [...consumers.values()];
 
 const asPlatform = <T>(fn: (q: Queryable) => Promise<T>) => withPlatform({ userId: SYSTEM_USER_ID }, fn);

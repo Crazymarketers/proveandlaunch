@@ -8,6 +8,7 @@ import { anthropicModel } from "./adapters/anthropic";
  * never a provider name. The prompt is already guarded; `facts` are the same cleaned sources, for the demo writer.
  */
 export type ModelRequest = { task: Task; prompt: { system: string; user: string }; facts: Facts };
+/** A writer adapter: takes a guarded request and returns the raw answer, which check.ts then validates. */
 export interface AssistantModel {
   engine: "demo" | "live";
   generate(r: ModelRequest): Promise<unknown>;
@@ -22,4 +23,5 @@ export function modelFromEnv(env: Record<string, string | undefined> = process.e
 let override: AssistantModel | null = null;
 /** Tests only: swap the model. */
 export function setModelForTests(m: AssistantModel | null) { override = m; }
+/** The writer in use: a test override, else the live writer when its key is set, else the demo writer. */
 export const currentModel = (): AssistantModel => override ?? modelFromEnv();

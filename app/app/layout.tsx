@@ -1,3 +1,7 @@
+/**
+ * Layout for `/app`. Permission checked on the server: `business.read_own`.
+ */
+
 import type { ReactNode } from "react";
 import { BizShell } from "@/components/business/BizShell";
 import { OwnerOnly } from "@/components/business/OwnerOnly";

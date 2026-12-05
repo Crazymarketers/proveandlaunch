@@ -1,3 +1,8 @@
+/**
+ * Password reset by email link: request (never reveals whether an account exists), check the link, set the new
+ * password.
+ */
+
 import "server-only";
 import { withAnonymous, actAs } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
@@ -30,12 +35,14 @@ export async function requestPasswordReset(email: string, why: "forgot" | "acces
   await send.catch((e) => console.error(JSON.stringify({ level: "error", msg: "reset email not sent", error: (e as Error).message })));
 }
 
+/** Whether a reset link is still usable, and for which email. Null for unknown or spent links. */
 export async function resetLinkState(token: string | undefined): Promise<{ email: string } | null> {
   if (!token || token.length > 200) return null;
   const r = await withAnonymous((q) => q.query<{ email: string; live: boolean }>("select * from identity.reset_lookup($1)", [hashToken(token)]));
   return r.rows[0]?.live ? { email: r.rows[0].email } : null;
 }
 
+/** Done, a problem with the new password, or the link is gone. */
 export type ResetResult = { status: "ok" } | { status: "invalid"; error: string } | { status: "gone" };
 
 /** Sets the new password, ends every session, and spends the link, in one transaction with its audit entry. */

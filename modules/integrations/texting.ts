@@ -25,6 +25,7 @@ export const OPT_OUT_LINE = "Reply STOP to opt out.";
 const STOP = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt[\s-]?out)\s*[.!]?\s*$/i;
 const START = /^\s*(start|unstop|yes)\s*[.!]?\s*$/i;
 const HELP = /^\s*(help|info)\s*[.!?]?\s*$/i;
+/** Whether a text is a STOP, START or HELP keyword. */
 export const keywordOf = (text: string): "stop" | "start" | "help" | null => (STOP.test(text) ? "stop" : START.test(text) ? "start" : HELP.test(text) ? "help" : null);
 
 /** Carrier segments: 160 GSM characters (153 when split), or 70 (67) when the text needs Unicode. */
@@ -34,9 +35,12 @@ export function segmentsOf(body: string): number {
   const n = [...body].length;
   return n <= one ? 1 : Math.ceil(n / many);
 }
+/** Adds the opt-out line to a text unless it already says "reply STOP". */
 export const withOptOutLine = (body: string) => (body.trim().toLowerCase().includes("reply stop") ? body.trim() : `${body.trim()}\n\n${OPT_OUT_LINE}`);
 
+/** The business's texting registration and whether a number is ready. */
 export type TextingStatus = { registration: "none" | "draft" | "submitted" | "pending" | "approved" | "rejected"; numberReady: boolean; note: string | null };
+/** The business's texting status. */
 export async function textingStatus(q: Queryable): Promise<TextingStatus> {
   const reg = (await q.query<{ status: TextingStatus["registration"]; note: string | null }>("select status, note from integrations.texting_registrations")).rows[0];
   const n = (await q.query<{ n: number }>("select count(*)::int n from integrations.phone_numbers where status = 'active' and texting = 'approved'")).rows[0].n;
@@ -78,7 +82,9 @@ export async function sendBusinessText(q: Queryable, p: { leadId: string; userId
   return { textId: row.id, segments, credits: charged };
 }
 
+/** A text as the lead page shows it. */
 export type TextView = { id: string; direction: "outbound" | "inbound"; body: string; status: string; keyword: string | null; at: Date };
+/** A lead's texts, decrypted, newest first. */
 export async function textsForLead(q: Queryable, leadId: string, limit = 50): Promise<TextView[]> {
   const r = await q.query<{ id: string; tenant_id: string; direction: "outbound" | "inbound"; body_ct: string; status: string; keyword: string | null; created_at: Date }>(
     "select id, tenant_id, direction, body_ct, status, keyword, created_at from integrations.texts where lead_id = $1 order by created_at desc limit $2", [leadId, limit]);
@@ -136,13 +142,16 @@ const claimUnmatched = (providerKey: string, e: NormalizedWebhook) => asPlatform
 
 // ---------- Carrier registration (A2P 10DLC) ----------
 
+/** 10DLC campaign use cases. */
 export const USE_CASES = { LOW_VOLUME: "Low volume mixed", CUSTOMER_CARE: "Customer care", MARKETING: "Marketing", MIXED: "Mixed" } as const;
+/** 10DLC business verticals. */
 export const VERTICALS = ["PROFESSIONAL", "REAL_ESTATE", "HEALTHCARE", "HUMAN_RESOURCES", "ENERGY", "ENTERTAINMENT", "RETAIL", "TRANSPORTATION", "AGRICULTURE",
   "INSURANCE", "POSTAL", "EDUCATION", "HOSPITALITY", "FINANCIAL", "POLITICAL", "GAMBLING", "LEGAL", "CONSTRUCTION", "NGO", "MANUFACTURING", "GOVERNMENT", "TECHNOLOGY", "COMMUNICATION"] as const;
 /** The registration costs we pass on, shown to staff before they submit (Telnyx price list, read 2026-12-04). */
 export const REGISTRATION_COST_USD = { brand: 4.5, vetting: 41.5, campaignSetup: 15, campaignMonthly: 10, tMobileOnce: 50 } as const;
 
 const line = (min: number, max: number) => z.string().trim().min(min).max(max).refine((s) => !/[<>\u0000-\u001f]/.test(s), "Plain text only");
+/** Validates the texting registration form. */
 export const RegistrationInput = z.object({
   legalName: line(2, 120), displayName: line(2, 60), ein: z.string().trim().regex(/^\d{2}-?\d{7}$/, "A US tax number (EIN) is 9 digits"),
   entityType: z.enum(["PRIVATE_PROFIT", "PUBLIC_PROFIT", "NON_PROFIT"]), vertical: z.enum(VERTICALS),
@@ -152,8 +161,11 @@ export const RegistrationInput = z.object({
   useCase: z.enum(Object.keys(USE_CASES) as [keyof typeof USE_CASES, ...(keyof typeof USE_CASES)[]]),
   description: line(40, 1000), messageFlow: line(40, 1000), sample1: line(20, 300), sample2: line(20, 300),
 });
+/** Validated registration details. */
 export type RegistrationDetails = z.infer<typeof RegistrationInput>;
+/** What may be shown about a registration (tax number masked). */
 export type RegistrationSummary = { legalName: string; displayName: string; useCase: string; einMasked: string; vertical: string };
+/** The business's registration and its state. */
 export type Registration = { status: TextingStatus["registration"]; summary: RegistrationSummary | null; note: string | null; updatedAt: Date | null; submittedAt: Date | null;
   details: Omit<RegistrationDetails, "ein"> | null };
 
@@ -182,6 +194,7 @@ export async function saveRegistration(q: Queryable, actor: Actor, input: unknow
   return registrationFor(q);
 }
 
+/** A registration as the super admin sees it. */
 export type RegistrationRow = { tenantId: string; status: string; summary: RegistrationSummary; note: string | null; updatedAt: Date; submittedAt: Date | null; campaignStatus: string | null };
 /** Super admin: every business's registration (summaries only, never the tax number). */
 export async function listRegistrations(q: Queryable, actor: Actor): Promise<RegistrationRow[]> {

@@ -18,6 +18,7 @@ export { type TemplateKey, type TemplateData } from "./templates";
 /** The env flag that switches the platform email provider on. Matches the adapter's flag in the integrations catalog. */
 export const MAIL_FLAG = "RESEND_ADAPTER";
 
+/** A request to send one platform email: the recipient, a template key and that template's values. */
 export type MailRequest = { [K in TemplateKey]: {
   to: string; template: K; data: TemplateData[K];
   /** The business it's about, if any (for the delivery log). */
@@ -25,7 +26,9 @@ export type MailRequest = { [K in TemplateKey]: {
   /** Stable for one logical email (for example "receipt:<invoice>"), so a retry never sends it twice. */
   key?: string;
 } }[TemplateKey];
+/** A rendered email ready for a transport, with a key that makes delivery idempotent. */
 export type Mail = Rendered & { to: string; template: TemplateKey; tenantId: string | null; key: string };
+/** Something that delivers a rendered email (the provider, or a test spy). */
 export type MailTransport = (m: Mail) => Promise<void>;
 
 const sent: Mail[] = [];
@@ -39,6 +42,7 @@ const providerOn = () => process.env[MAIL_FLAG] === "live";
 /** Whether sendMail can deliver: a transport or the provider is set up, or this isn't production (kept in memory). */
 export function mailConfigured(): boolean { return transport !== null || providerOn() || process.env.NODE_ENV !== "production"; }
 
+/** Thrown in production when no email provider is switched on, so nobody is told an email was sent when it wasn't. */
 export class MailNotConfiguredError extends Error {
   constructor() { super("Email sending isn't set up yet"); }
 }
@@ -46,6 +50,10 @@ export class MailNotConfiguredError extends Error {
 const ADDRESS = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,255}\.[^\s@,;<>"]{2,}$/;
 const KEY = /^[A-Za-z0-9:_.-]{1,200}$/;
 
+/**
+ * Renders a template and delivers it through the configured route. Validates the address first; refuses unknown
+ * templates.
+ */
 export async function sendMail(r: MailRequest): Promise<void> {
   if (!isTemplate(r.template)) throw new Error("Unknown email template");
   const to = r.to.trim();
@@ -67,4 +75,5 @@ export async function sendMail(r: MailRequest): Promise<void> {
 
 /** Messages kept by the development transport, newest last. For tests and local runs only. */
 export function sentMail(): readonly Mail[] { return sent; }
+/** The last email kept in memory for an address (development and tests only). */
 export function lastMailTo(to: string): Mail | undefined { return [...sent].reverse().find((m) => m.to.toLowerCase() === to.toLowerCase()); }

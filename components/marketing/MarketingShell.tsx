@@ -1,9 +1,14 @@
 "use client";
+/**
+ * The marketing workspace shell: sidebar navigation (items the server allows), the approvals count and notifications.
+ */
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ToastProvider } from "@/components/ui/Toast";
 
+/** One sidebar item. */
 export type ShellNavItem = { key: string; label: string; href: string; icon: string };
 const OVERVIEW = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z";
 

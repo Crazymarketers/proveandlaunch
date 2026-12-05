@@ -1,3 +1,8 @@
+/**
+ * Leads and pipeline: creating a lead from a contact, stages, outcome tags, notes, next steps and the lead page. A
+ * salesperson works their own leads; the owner sees and works everyone's.
+ */
+
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -14,8 +19,10 @@ export { OUTCOMES, STAGES, type Outcome, type Stage };
 
 /** Labels as drawn. Outcome tags are the four from the brief. */
 export const OUTCOME_LABEL: Record<Outcome, string> = { interested: "Interested", too_expensive: "Too expensive", not_now: "Not now", wrong_fit: "Wrong fit" };
+/** How each pipeline stage is shown. */
 export const STAGE_LABEL: Record<Stage, string> = { new: "New", contacted: "Contacted", meeting: "Meeting booked", proposal: "Proposal sent", won: "Won", lost: "Lost" };
-export const KIND_LABEL: Record<string, string> = { call: "Call", email: "Email", meeting: "Meeting", text: "Text", note: "Note", stage: "Stage change", sequence: "Email sequence" };
+/** How each activity kind is shown. */
+export const KIND_LABEL: Record<string, string> = { call: "Call", email: "Email", meeting: "Meeting", text: "Text", note: "Note", stage: "Stage change", sequence: "Email sequence", invoice: "Invoice" };
 
 /** A salesperson works their own leads; the owner sees and works everyone's. */
 export async function ownLead(c: Ctx, leadId: string, opts: { forWrite?: boolean } = {}): Promise<LeadRow | null> {
@@ -27,6 +34,7 @@ export async function ownLead(c: Ctx, leadId: string, opts: { forWrite?: boolean
   return l;
 }
 
+/** Makes a lead from a prospect contact, owned by the rep (sales.workspace). A person from an approved research list carries that experiment. */
 export function createLead(actor: Actor, meta: Meta, input: { contactId: string; source?: string }): Promise<Result<{ leadId: string }>> {
   return run(actor, "sales.workspace", async (c) => {
     await writable(c);
@@ -132,6 +140,7 @@ export function sellers(actor: Actor) {
   return read(actor, async (c) => (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales")).map((u) => ({ id: u.id, name: u.name })));
 }
 
+/** The pipeline board: leads by stage. */
 export function pipeline(actor: Actor) {
   return read(actor, async (c) => {
     const leads = await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId);
@@ -140,6 +149,7 @@ export function pipeline(actor: Actor) {
   });
 }
 
+/** Everything the lead page shows: lead, company, activity, meetings and next step. */
 export function leadDetail(actor: Actor, leadId: string) {
   return read(actor, async (c) => {
     const lead = await ownLead(c, leadId);

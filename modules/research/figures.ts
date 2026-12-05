@@ -23,12 +23,16 @@ export const INDICATORS = [
   { code: "PA.NUS.FCRF", label: "Official exchange rate", unit: "local currency per US$" },
 ] as const;
 
+/** Public figures older than this are fetched again. */
 export const FIGURES_MAX_AGE_MS = 30 * 24 * 3600_000;
 const TIMEOUT_MS = 10_000;
 const API = "https://api.worldbank.org/v2/country";
 
+/** One public statistic for a country, like GDP per person. */
 export type Figure = { indicator: string; label: string; value: number; unit: string; year: number };
+/** The dataset a set of figures came from, as an evidence item. */
 export type FigureEvidence = { id: string; title: string; url: string; kind: "dataset" };
+/** A country's figures and their source. */
 export type CountryFigures = { countryCode: string; evidence: FigureEvidence | null; figures: Figure[] };
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;

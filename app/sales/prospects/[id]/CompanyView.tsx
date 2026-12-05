@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Company view (client): facts, why now, and the people there with reveal (credits shown first), add to list and make
+ * a lead.
+ */
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,6 +15,7 @@ type Person = { id: string; name: string; title: string; email: string | null; p
   phoneState: "hidden" | "pending" | "ok" | "none"; dnc: boolean; isLead: boolean };
 type Company = { id: string; name: string; industry: string; city: string; staff: string; refreshed: string; facts: string[][]; signals: string[][] };
 
+/** Renders one company and its people. */
 export function CompanyView({ company, people, lists, cost }: { company: Company; people: Person[]; lists: { id: string; name: string }[]; cost: { credits: number; phoneCredits: number; blocked: string | null; phoneBlocked: string | null } }) {
   const { fire, pending } = useRun();
   const [busy, setBusy] = useState<string | null>(null);

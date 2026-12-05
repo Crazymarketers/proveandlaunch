@@ -1,4 +1,8 @@
 "use client";
+/**
+ * The form for one sales setup screen (client).
+ */
+
 import { useState, type FormEvent } from "react";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";

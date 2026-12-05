@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Pipeline view (client): board, table and follow-ups. Salespeople see their own leads; the owner sees everyone's.
+ */
+
 import Link from "next/link";
 import { useMemo, useState, type DragEvent } from "react";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";
@@ -9,6 +13,7 @@ type Lead = { id: string; name: string; title: string; company: string; stage: s
 const money = (c: number) => (c ? "$" + Math.round(c / 100).toLocaleString("en-US") : "—");
 const OPEN = new Set(["new", "contacted", "meeting", "proposal"]);
 
+/** Renders the pipeline in the chosen view. */
 export function PipelineView({ view, team, leads }: { view: "board" | "table" | "follow"; team: boolean; leads: Lead[] }) {
   const { move, drawer } = useStageMove();
   const { start, dock, busy } = useCallDock();

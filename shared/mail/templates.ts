@@ -12,8 +12,10 @@ const DISPLAY = "Anton, Impact, 'Arial Narrow Bold', sans-serif";
 const BODY = "Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
 const MONO = "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
 
+/** A rendered email: subject plus plain-text and HTML bodies. */
 export type Rendered = { subject: string; text: string; html: string };
 
+/** Every platform email template and the values it needs. All values are escaped before they reach HTML. */
 export type TemplateData = {
   signup_code: { code: string; minutes: number };
   /** Sent instead of a sign-up code when the address already has an account, so sign-up never reveals who has one. */
@@ -24,6 +26,7 @@ export type TemplateData = {
   security_alert: { severity: string; kind: "alert" | "incident"; title: string; business: string | null; url: string };
   billing_receipt: { business: string; amountCents: number; currency: string; number: string | null; paidAt: Date; url: string | null };
 };
+/** The name of a platform email template. */
 export type TemplateKey = keyof TemplateData;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -80,6 +83,7 @@ function build(subject: string, b: Block): Rendered {
   return { subject: line(subject), text: text(b), html: layout(b) };
 }
 
+/** The renderers, one per template. They escape every value and strip control characters from single lines. */
 export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered } = {
   signup_code: (d) => {
     const code = line(d.code, 12);
@@ -133,8 +137,10 @@ export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered }
   },
 };
 
+/** Whether a string names a known template (guards against prototype keys). */
 export function isTemplate(k: string): k is TemplateKey { return Object.prototype.hasOwnProperty.call(TEMPLATES, k); }
 
+/** Renders a template with its values. Throws for an unknown template. */
 export function render<K extends TemplateKey>(key: K, data: TemplateData[K]): Rendered {
   if (!isTemplate(key)) throw new Error("Unknown email template");
   return TEMPLATES[key](data);
