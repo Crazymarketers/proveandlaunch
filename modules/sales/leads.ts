@@ -22,7 +22,7 @@ export const OUTCOME_LABEL: Record<Outcome, string> = { interested: "Interested"
 /** How each pipeline stage is shown. */
 export const STAGE_LABEL: Record<Stage, string> = { new: "New", contacted: "Contacted", meeting: "Meeting booked", proposal: "Proposal sent", won: "Won", lost: "Lost" };
 /** How each activity kind is shown. */
-export const KIND_LABEL: Record<string, string> = { call: "Call", email: "Email", meeting: "Meeting", text: "Text", note: "Note", stage: "Stage change", sequence: "Email sequence" };
+export const KIND_LABEL: Record<string, string> = { call: "Call", email: "Email", meeting: "Meeting", text: "Text", note: "Note", stage: "Stage change", sequence: "Email sequence", invoice: "Invoice" };
 
 /** A salesperson works their own leads; the owner sees and works everyone's. */
 export async function ownLead(c: Ctx, leadId: string, opts: { forWrite?: boolean } = {}): Promise<LeadRow | null> {

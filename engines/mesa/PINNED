@@ -1,0 +1,6 @@
+url=https://github.com/projectmesa/mesa
+tag=v3.5.4 (PyPI mesa==3.5.4)
+commit=e5c316ca2443ce4c550e14b6a164e2d400f8c8a6
+subpath=.
+retrieved=2026-12-05
+how=pinned PyPI dependency (Apache-2.0); not vendored, nothing changed. commit = upstream HEAD checked on retrieval

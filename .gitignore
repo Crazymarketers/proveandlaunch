@@ -54,3 +54,4 @@ engines/.ca.pem
 __pycache__/
 engines/**/tinytroupe.*.log
 .pytest_cache/
+engines/shared/*.egg-info/

@@ -82,5 +82,6 @@ revoke all on function integrations.mailbox_team_status() from public;
 grant execute on function integrations.mailbox_team_status() to proveandlaunch_app;
 
 -- ---------- Replies read from a mailbox land on the lead's timeline with no person attached (like sequence events) ----------
+-- Keep every kind earlier migrations allow here (0024: sequence/call/text, 0047: invoice).
 alter table sales.activities drop constraint activities_person_or_system;
-alter table sales.activities add constraint activities_person_or_system check (user_id is not null or kind in ('sequence','call','text','email'));
+alter table sales.activities add constraint activities_person_or_system check (user_id is not null or kind in ('sequence','call','text','invoice','email'));

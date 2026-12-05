@@ -1,0 +1,2 @@
+# The Mesa service: Mesa (Apache-2.0, pinned) and the shared kit. pandas comes with Mesa's DataCollector.
+mesa==3.5.4

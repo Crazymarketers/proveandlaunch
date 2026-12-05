@@ -1,0 +1,38 @@
+# Known limitations
+
+Honest list of what the simulation layer does not do yet. Each item names where it is tracked.
+
+## Results
+- **Simulated people are not real people.** Every result is a model's judgement of how described buyers might react.
+  The disclaimer flow (migration 0034) and the evidence labels (`EVIDENCE-QUALITY.md`) say so on every screen.
+- **No real-model run has passed yet.** All four products pass the app's schema and protocol checks with a scripted
+  model (fixtures in `tests/research/fixtures/`). Real-model acceptance runs are queued on the owner's Mac with Ollama.
+  Until they pass, registry statuses stay at "adapter built" (Mesa: "smoke tested").
+- **Small local models are weaker.** Runs on a 7B Ollama model are a functional test, not a quality benchmark.
+  Production quality needs the model chosen in Console → Research AI model.
+- **Calibration is empty.** Prediction-vs-reality calibration (Learning area) needs real outcomes from businesses.
+
+## Engines
+- **Reaction does not yet use MiroFish's OASIS `simulate` step.** Upstream pins vulnerable dependencies through
+  camel-oasis; the `reaction` scenario uses MiroFish's graph stage plus our shared spread protocol instead.
+  `RESEARCH_REACTION_LIVE` stays off until a real-model run passes.
+- **AgentSociety's environment router is not used**: it executes model-written code. Market uses an in-process
+  `MarketWorld` that only answers `market_state` and `submit_decision`.
+- **Mesa adoption is a Bass-style model**, not a full economy. Its parameters come from evidence figures where they
+  exist (World Bank internet use, income), otherwise from stated defaults listed in the result's assumptions.
+- **TinyTroupe reads text and images only**: video and audio ads are not ingested.
+- **Market figures**: World Bank only (cached 30 days); `api.worldbank.org` is blocked in the cloud build env so tests
+  use fakes.
+
+## Engines not integrated yet (see `IMPLEMENTATION-TRACKER.md`)
+- 9 licence-verified engines have a plan but no service yet: SOTOPIA, AgentTorch, OASIS, Generative Agents,
+  YuLan-OneSim, Y Social, GAMA, SocioVerse (method only), AgentScope (only if needed).
+- **GenSim is blocked** ("academic purposes only"). **SimCore** could not be identified.
+- **SocioVerse's user pool is never used**: it is built from real X/Rednote users with inferred demographics.
+
+## Operations
+- Hosting is local only (`npm run engines:up`, 127.0.0.1). No production engine hosting is set up; deploying needs
+  the owner's approval (`DEPLOYMENT.md`).
+- Engine processes share one service uid; secrets are popped at start and dumps are disabled. A per-run sandbox is
+  future work.
+- AGPL §13 view from a lawyer on indirect network use is still owed (MiroFish, AgentTorch).

@@ -5,7 +5,8 @@ import { purgeMailLog } from "./mail";
 import type { Queryable } from "@/shared/db/client";
 import { ago } from "@/shared/format";
 import type { ProviderHealth } from "./contract";
-import { mockAdapter } from "./adapters/mock";
+import { partnerStatus } from "./status";
+import { RESEARCH_MODEL_KEY } from "./research-model";
 import type { Http } from "./adapters/apollo";
 import { getAdapter, isSwitchedOn, listAdapters, resolve, setCatalogHttp } from "./catalog";
 import type { DataProvider } from "./ports";
@@ -51,9 +52,12 @@ export async function syncProvider(key: string): Promise<{ ok: true; balanceLabe
     try {
       const n = (await runProviderJob(key, { tenantId: null, userId: null }, "sync", {}, (signal) => seq.listSequences({ signal }))).length;
       const label = `Key works · ${n} sequence${n === 1 ? "" : "s"}`;
-      await asPlatform((q) => q.query("update integrations.providers set credit_label = $2, last_sync_at = now(), adapter_version = $3 where key = $1", [key, label, getAdapter(key)?.version ?? "1.0.0"]));
+      await asPlatform(async (q) => {
+        await q.query("update integrations.providers set credit_label = $2, last_sync_at = now(), adapter_version = $3 where key = $1", [key, label, getAdapter(key)?.version ?? "1.0.0"]);
+        await recordKeyCheck(q, key, { ok: true, note: label });
+      });
       return { ok: true, balanceLabel: label };
-    } catch (e) { return { ok: false, error: e instanceof ProviderError ? e.message : "Sync failed" }; }
+    } catch (e) { await keyRefused(key, e); return { ok: false, error: e instanceof ProviderError ? e.message : "Sync failed" }; }
   }
   // Platform email has no credits or balance to read; its key is checked by every send (failures open an incident).
   if (getAdapter(key)?.mail) return isLive(key) ? { ok: true, balanceLabel: "No credits · key checked on each send" } : { ok: false, error: `${key} isn’t switched on. Set ${getAdapter(key)?.flag}=live first.` };
@@ -65,11 +69,21 @@ export async function syncProvider(key: string): Promise<{ ok: true; balanceLabe
       await q.query("update integrations.providers set credit_balance = $2, credit_label = $3, last_sync_at = now(), adapter_version = $4 where key = $1",
         [key, s.balance, s.balanceLabel, getAdapter(key)?.version ?? "1.0.0"]);
       await q.query("update integrations.provider_state set rate_limit_pct = $2 where provider_id = (select id from integrations.providers where key = $1)", [key, s.rateLimitPct]);
+      await recordKeyCheck(q, key, { ok: true, note: s.balanceLabel });
     });
     return { ok: true, balanceLabel: s.balanceLabel };
   } catch (e) {
+    await keyRefused(key, e);
     return { ok: false, error: e instanceof ProviderError ? e.message : "Sync failed" };
   }
+}
+
+/** A sync (manual or scheduled) is also a key check: a refused key turns the console red without anyone pressing Check. */
+async function keyRefused(key: string, e: unknown) {
+  // No key yet is "Not connected", not a refused key.
+  if (!(e instanceof ProviderError) || e.kind !== "auth" || /No key in the vault/.test(e.message)) return;
+  const r = explainFailure(key, e);
+  await asPlatform((q) => recordKeyCheck(q, key, r)).catch(() => undefined);
 }
 
 /** Scheduled work: sync every live provider, retry due jobs, and drop cached searches older than their terms allow. */
@@ -133,15 +147,18 @@ export async function purgeCache(q: Queryable): Promise<number> {
 }
 
 /**
- * The console's health card for one provider: real numbers from the call log and the last sync when the provider
- * is live, the design's demo figures otherwise. Business names are resolved by the caller (tenantId on each error).
+ * The console's health card for one provider, from the call log only: real calls, errors and speed for the last 24 hours.
+ * A provider that isn't switched on shows what it really did (usually nothing), never sample figures; its balance line
+ * says why there is no balance. Business names are resolved by the caller (tenantId on each error).
  */
 export type LiveHealth = Omit<ProviderHealth, "recentErrors"> & { live: boolean; recentErrors: (ProviderHealth["recentErrors"][number] & { tenantId: string | null })[] };
 /** A provider's health for the console: live figures when its adapter is switched on, else the demo figures. */
 export async function providerHealth(q: Queryable, key: string): Promise<LiveHealth> {
-  if (!isLive(key)) { const m = await mockAdapter(key).health(); return { ...m, live: false, recentErrors: m.recentErrors.map((e) => ({ ...e, tenantId: null })) }; }
-  const p = (await q.query<{ id: string; credit_balance: number | null; credit_label: string | null; last_sync_at: Date | null; rate_limit_pct: number | null }>(
-    `select p.id, p.credit_balance, p.credit_label, p.last_sync_at, s.rate_limit_pct from integrations.providers p left join integrations.provider_state s on s.provider_id = p.id where p.key = $1`, [key])).rows[0];
+  const live = isLive(key);
+  const p = (await q.query<{ id: string; credit_balance: number | null; credit_label: string | null; last_sync_at: Date | null; rate_limit_pct: number | null; key_type: string }>(
+    `select p.id, p.credit_balance, p.credit_label, p.last_sync_at, p.key_type, s.rate_limit_pct from integrations.providers p left join integrations.provider_state s on s.provider_id = p.id where p.key = $1`, [key])).rows[0];
+  const empty: LiveHealth = { key, live, calls: "0", errorRatePct: 0, latencyMs: 0, rateLimitPct: 0, balance: { label: "Not connected", amount: null, lowBelow: null }, lastSync: "Never", errors24h: 0, recentErrors: [] };
+  if (!p) return empty;
   const s = (await q.query<{ n: number; bad: number; ms: number | null }>(`select count(*)::int n, count(*) filter (where result not in ('ok','cached'))::int bad,
     avg(duration_ms) filter (where result = 'ok')::int ms from integrations.provider_calls where provider_id = $1 and at > now() - interval '24 hours'`, [p.id])).rows[0];
   const errs = (await q.query<{ at: Date; error: string | null; result: string; tenant_id: string | null; n: number }>(`select max(at) at, error, result, tenant_id, count(*)::int n
@@ -149,10 +166,36 @@ export async function providerHealth(q: Queryable, key: string): Promise<LiveHea
     group by error, result, tenant_id order by max(at) desc limit 8`, [p.id])).rows;
   const ACTION: Record<string, string> = { timeout: "Retried, then used stored data", rate_limited: "Waited, then retried", circuit_open: "Paused, stored data used",
     auth_failed: "Calls stopped until the key is replaced", error: "Retried" };
+  const offLabel = p.key_type === "Customer sign-in" ? "Held by each business" : getAdapter(key) ? "Not switched on" : "Not needed";
   return {
-    key, live: true, calls: s.n.toLocaleString("en-US"), errorRatePct: s.n ? Math.round((s.bad / s.n) * 1000) / 10 : 0, latencyMs: s.ms ?? 0, rateLimitPct: p.rate_limit_pct ?? 0,
-    balance: { label: p.credit_label ?? "Not synced yet", amount: p.credit_balance, lowBelow: 500 }, lastSync: p.last_sync_at ? ago(p.last_sync_at) : "Never",
+    key, live, calls: s.n.toLocaleString("en-US"), errorRatePct: s.n ? Math.round((s.bad / s.n) * 1000) / 10 : 0, latencyMs: s.ms ?? 0, rateLimitPct: live ? (p.rate_limit_pct ?? 0) : 0,
+    balance: live ? { label: p.credit_label ?? "Not synced yet", amount: p.credit_balance, lowBelow: 500 } : { label: offLabel, amount: null, lowBelow: null },
+    lastSync: p.last_sync_at ? ago(p.last_sync_at) : "Never",
     errors24h: s.bad,
     recentErrors: errs.map((e) => ({ at: e.at.toISOString().slice(11, 16), error: e.error ?? e.result, business: e.tenant_id ? "" : "All businesses", tenantId: e.tenant_id, count: e.n, action: ACTION[e.result] ?? "Retried" })),
   };
 }
+
+/**
+ * Names of providers in "Errors" right now, for the console header and overview. One query for every provider, using
+ * the same rule as the Integrations screens (status.ts), so the header can't say "all normal" while a partner is failing.
+ */
+export async function failingProviders(q: Queryable): Promise<string[]> {
+  const r = await q.query<{ key: string; display_name: string; paused: boolean; status: string; has_key: boolean; check_ok: boolean | null; n: number; bad: number; ms: number | null }>(`
+    select p.key, p.display_name, p.paused, p.status, k.id is not null has_key, k.check_ok,
+      coalesce(c.n, 0)::int n, coalesce(c.bad, 0)::int bad, c.ms
+    from integrations.providers p
+    left join lateral (select id, check_ok from integrations.provider_keys k where k.provider_id = p.id and (k.revoked_at is null or k.revoked_at > now())
+      order by k.created_at desc limit 1) k on true
+    left join lateral (select count(*) n, count(*) filter (where result not in ('ok','cached')) bad, avg(duration_ms) filter (where result = 'ok')::int ms
+      from integrations.provider_calls c where c.provider_id = p.id and c.at > now() - interval '24 hours') c on true
+    order by p.sort`);
+  return r.rows.filter((x) => partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey: x.has_key, checkOk: x.check_ok,
+    live: isLive(x.key), calls24h: x.n, errors24h: x.bad, latencyMs: x.ms ?? 0 }) === "Errors").map((x) => x.display_name);
+}
+/** It takes a platform key or an OAuth app secret on the console. */
+export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY;
+// Console-facing: the key check and the status rule (the console imports integrations only through live, registry, routing).
+export { checkProviderKey, checkResearchModelKey, recordKeyCheck, type KeyCheck } from "./key-check";
+import { explainFailure, recordKeyCheck } from "./key-check";
+export { headerHealth, partnerStatus, type PartnerStatus, type StatusInput } from "./status";

@@ -55,6 +55,13 @@ services:
     depends_on:
       neo4j: { condition: service_healthy }
 
+  # Mesa (Apache-2.0): the Market model's seeded agent-based population. No model calls of its own in "adoption".
+  mesa:
+    <<: *engine
+    build: { <<: *build, dockerfile: mesa/service/Dockerfile }
+    image: pal-engine-mesa:service
+    ports: ["127.0.0.1:8105:8000"]
+
   # Graph store for the MiroFish engine's memory. Neo4j Community (GPL-3.0), run unmodified as its own service.
   # No ports on the host; only the mirofish service can reach it, on the internal "memory" network.
   neo4j:

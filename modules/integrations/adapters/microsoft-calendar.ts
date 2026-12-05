@@ -28,7 +28,8 @@ const CAL_SCOPE = "https://graph.microsoft.com/Calendars.ReadWrite";
 export const MICROSOFT_SCOPES = ["openid", "email", "offline_access", CAL_SCOPE];
 /** Scopes booking can't work without. */
 export const MICROSOFT_REQUIRED = ["Calendars.ReadWrite"];
-const login = () => `https://login.microsoftonline.com/${encodeURIComponent(process.env.MICROSOFT_CALENDAR_TENANT || "common")}/oauth2/v2.0`;
+export const microsoftLogin = () => `https://login.microsoftonline.com/${encodeURIComponent(process.env.MICROSOFT_CALENDAR_TENANT || "common")}/oauth2/v2.0`;
+const login = microsoftLogin;
 const UTC = { Prefer: 'outlook.timezone="UTC"' };
 /** Graph returns scopes with or without the resource prefix; compare on the bare name. */
 const bare = (s: string) => s.replace(/^https:\/\/graph\.microsoft\.com\//i, "");

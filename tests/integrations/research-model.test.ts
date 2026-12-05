@@ -1,9 +1,12 @@
-import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as C from "@/modules/admin/commands";
 import { researchModelCredentials, RESEARCH_MODEL_DEFAULTS } from "@/modules/integrations";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, makeTenant, makeUser } from "../helpers/fixtures";
+
+// The key check against the provider is covered in key-check.test.ts; here every key works, with no network.
+vi.mock("@/modules/integrations/key-check", async (orig) => ({ ...(await orig<typeof import("@/modules/integrations/key-check")>()), checkResearchModelKey: async () => ({ ok: true, note: "Key works" }) }));
 
 /**
  * The one AI model all four research engines use: the super admin enters its key, address and model names on the
