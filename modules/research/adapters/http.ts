@@ -1,3 +1,4 @@
+import { runLlm } from "./llm";
 import { EngineNotConfigured, EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { STAGES, type ModelType, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
 
@@ -101,6 +102,7 @@ export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): Resear
           ...(plan.market ? { market: plan.market } : {}),
         },
         limits: { max_tokens: plan.limits.maxTokens, max_seconds: MAX_SECONDS },
+        ...(await runLlm(o)),
       });
       const id = data?.run_id;
       if (typeof id !== "string" || !RUN_ID.test(id)) throw new Error("The research engine didn't return a run id");

@@ -432,3 +432,65 @@ def test_leftover_processes_are_killed_on_stop(make_client):
     assert body["status"] == "stopped" and body["result"]["pid"]
     time.sleep(0.3)
     assert not _alive(body["result"]["pid"])
+
+
+# ---- model credentials sent by the app with each run (LLM_MODE=app) ------------------------------
+
+APP_KEY = "sk-from-the-console-1234"
+APP_LLM = {"base_url": "https://models.example.test/v1", "api_key": APP_KEY, "model": "console-model",
+           "embedding_model": "console-embed"}
+
+
+def start_with(client, scenario, llm, inputs=None, limits=None):
+    body = {"tenant_id": TENANT, "scenario": scenario, "inputs": inputs or {}, "llm": llm}
+    if limits:
+        body["limits"] = limits
+    return client.post("/runs", json=body, headers=auth())
+
+
+@respx.mock
+def test_app_mode_uses_the_runs_own_credentials(make_client, capfd):
+    route = respx.post("https://models.example.test/v1/chat/completions").mock(return_value=chat_reply())
+    c = make_client("app")
+    assert c.get("/health").json()["llm_mode"] == "app"
+    r = start_with(c, "echo", APP_LLM, {"calls": 1})
+    assert r.status_code == 202, r.text
+    body = wait(c, r.json()["run_id"])
+    assert body["status"] == "succeeded", body
+    sent = route.calls[0].request
+    assert sent.headers["Authorization"] == f"Bearer {APP_KEY}"
+    assert json.loads(sent.content)["model"] == "console-model"
+    assert body["usage"]["total_tokens"] == 120
+    assert APP_KEY not in json.dumps(body) and APP_KEY not in capfd.readouterr().out
+    assert c.app.state.registry.runs[r.json()["run_id"]].llm is None  # dropped once the run ends
+
+
+def test_app_mode_refuses_a_run_without_credentials(make_client):
+    c = make_client("app")
+    r = start(c, "echo")
+    assert r.status_code == 422 and r.json()["error"] == "llm_not_configured"
+
+
+def test_other_modes_refuse_credentials_from_the_app(make_client):
+    c = make_client("mock")
+    r = start_with(c, "echo", APP_LLM)
+    assert r.status_code == 422 and r.json()["error"] == "credentials_not_accepted"
+
+
+def test_app_credentials_are_validated(make_client):
+    c = make_client("app")
+    for bad in ({**APP_LLM, "base_url": "http://models.example.test/v1"},
+                {**APP_LLM, "base_url": "https://user:pw@models.example.test/v1"},
+                {**APP_LLM, "api_key": "short"},
+                {**APP_LLM, "model": ""}):
+        r = start_with(c, "echo", bad)
+        assert r.status_code == 422, (bad, r.text)
+        assert APP_KEY not in r.text
+
+
+def test_app_credentials_can_wait_for_start(make_client):
+    c = make_client("app")
+    body = {"tenant_id": TENANT, "scenario": "show_model", "inputs": {}, "llm": APP_LLM, "start": False}
+    rid = c.post("/runs", json=body, headers=auth()).json()["run_id"]
+    assert c.post(f"/runs/{rid}/start", headers=auth()).status_code == 202
+    assert wait(c, rid)["result"] == {"model": "console-model", "embedding_model": "console-embed"}

@@ -12,7 +12,7 @@ from typing import Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 
 from .config import Settings
 from .context import Asset, ScenarioSpec
@@ -36,12 +36,33 @@ class Limits(BaseModel):
     max_seconds: int = Field(default=600, ge=1, le=6 * 3600)
 
 
+MODEL_NAME = r"^[A-Za-z0-9][A-Za-z0-9._:/@-]*$"
+
+
+class LlmCredentials(BaseModel):
+    """The model the app's super admin chose, sent with each run in LLM_MODE=app. Held in memory for the run only."""
+    base_url: str = Field(min_length=8, max_length=300)
+    api_key: SecretStr = Field(min_length=16, max_length=400)
+    model: str = Field(min_length=1, max_length=100, pattern=MODEL_NAME)
+    embedding_model: str = Field(default="", max_length=100, pattern=r"^$|" + MODEL_NAME[1:])
+
+    @field_validator("base_url")
+    @classmethod
+    def https_only(cls, v: str) -> str:
+        from urllib.parse import urlsplit
+        parts = urlsplit(v)
+        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+            raise ValueError("must be an https address with no user name, password, query or fragment")
+        return v.rstrip("/")
+
+
 class RunCreate(BaseModel):
     tenant_id: uuid.UUID
     scenario: str = Field(min_length=1, max_length=100)
     inputs: dict = Field(default_factory=dict)
     limits: Limits = Field(default_factory=Limits)
     start: bool = True
+    llm: LlmCredentials | None = None
 
 
 def _error(status: int, code: str, message: str, headers: dict | None = None) -> JSONResponse:
@@ -128,6 +149,10 @@ def create_app(engine_id: str, scenarios: dict[str, ScenarioSpec], pinned_file: 
             req = RunCreate.model_validate(json.loads(raw or b"{}"))
         except (ValueError, ValidationError) as e:
             return _error(422, "invalid_request", _summarise(e))
+        if settings.llm_mode == "app" and req.llm is None:
+            return _error(422, "llm_not_configured", "This service needs the model settings with each run.")
+        if settings.llm_mode != "app" and req.llm is not None:
+            return _error(422, "credentials_not_accepted", "This service uses its own model settings.")
         spec = scenarios.get(req.scenario)
         if spec is None:
             return _error(422, "unknown_scenario", "That scenario is not offered by this service.")
@@ -139,7 +164,8 @@ def create_app(engine_id: str, scenarios: dict[str, ScenarioSpec], pinned_file: 
         with registry.lock:
             if req.start and registry.active() is not None:
                 return _error(429, "busy", "Another run is in progress. Try again shortly.", {"Retry-After": RETRY_AFTER})
-            run = registry.create(str(req.tenant_id), req.scenario, req.inputs, max_tokens, req.limits.max_seconds)
+            run = registry.create(str(req.tenant_id), req.scenario, req.inputs, max_tokens, req.limits.max_seconds,
+                                  llm=req.llm)
             if req.start:
                 registry.start(run)
         return JSONResponse({"run_id": run.run_id, "status": run.status}, status_code=202)

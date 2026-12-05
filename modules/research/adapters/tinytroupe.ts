@@ -1,3 +1,4 @@
+import { runLlm } from "./llm";
 import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { guardAdInputs } from "../ad-guard";
 import { cleanText, neutralize } from "@/modules/ai/guard";
@@ -157,6 +158,7 @@ export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; base
         },
         // The engine stops at the estimate the business accepted, so a run never costs more than that.
         limits: { max_tokens: plan.limits.maxTokens, max_seconds: 2 * 3600 },
+        ...(await runLlm(o)),
       };
       const res = await call("POST", "/runs", null, payload);
       if (res.status !== 202 && res.status !== 201 && res.status !== 200) await fail(res, "create");

@@ -80,6 +80,7 @@ const PLATFORM_ONLY = [
   "platform.event_cursors",
   "integrations.national_dnc",
   "integrations.dnc_imports",
+  "integrations.research_model_settings",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -248,7 +249,9 @@ describe("database roles and RLS coverage", () => {
             -- Research engine switches and plan limits: readable when signed in, written by the platform only (checked above).
             'research.engines','research.plan_limits',
             -- World Bank figures per country (Market research): public data, readable by all, written only by the platform (checked above).
-            'research.public_figures')
+            'research.public_figures',
+            -- The research AI model address and names (the key itself is in vault_secrets): platform-only (listed in PLATFORM_ONLY).
+            'integrations.research_model_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

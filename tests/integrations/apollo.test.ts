@@ -8,6 +8,7 @@ import { apolloLocation, bandFor, type Http } from "@/modules/integrations/adapt
 import { purgeCache, providerHealth, runScheduled, setLiveHttp, syncProvider } from "@/modules/integrations/live";
 import { LIMITS, setRuntimeClock } from "@/modules/integrations/runtime";
 import { termsFor } from "@/modules/integrations/terms";
+import { deliverAlerts, setAlertHttp } from "@/modules/admin/notify";
 import { ForbiddenError } from "@/modules/identity/errors";
 import { recordOptOut } from "@/modules/privacy/optouts";
 import type { Actor } from "@/modules/identity/permissions";
@@ -279,6 +280,41 @@ describe("Apollo adapter: jobs, retries, rate limits, timeouts and the circuit b
     expect((await db<{ breaker: string }>("select breaker from integrations.provider_state where provider_id = $1", [await apolloId()]))[0].breaker).toBe("closed");
     expect((await db<{ status: string }>("select status from integrations.providers where key = 'Apollo'"))[0].status).toBe("connected");
     await db("update admin.incidents set resolved_at = now() where title = 'Apollo is failing'");
+  });
+
+  it("sends the super admin a Slack alert when the breaker trips, once per outage", async () => {
+    await db("update admin.incidents set notified_at = now() where notified_at is null");
+    await db("update admin.security_alerts set notified_at = now() where notified_at is null");
+    const sent: string[] = [];
+    setAlertHttp(async (_url, init) => { sent.push(JSON.parse(String(init.body)).text); return new Response("ok"); });
+    process.env.ALERT_SLACK_WEBHOOK_URL = "https://hooks.slack.com/services/T000/B000/XXXX";
+    try {
+      Object.assign(LIMITS.Apollo, { maxAttempts: 1, breakerAfter: 2 });
+      fail("/mixed_people/api_search", { status: 500 }, { status: 500 }, { status: 500 });
+      for (let i = 0; i < 3; i++) await expect(asRep((q) => P.findContacts(q, `trip-${i}`))).rejects.toBeInstanceOf(P.ProviderUnavailable);
+      expect((await deliverAlerts()).sent).toBe(1);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("Apollo is failing");
+      expect(sent[0]).toContain("/console/health/");
+      expect(await deliverAlerts()).toEqual({ sent: 0, failed: 0 }); // once, not every run
+    } finally {
+      setAlertHttp(null);
+      delete process.env.ALERT_SLACK_WEBHOOK_URL;
+    }
+  });
+
+  it("raises a new incident when the breaker trips again after the admin resolved the last one, while the provider is still down", async () => {
+    Object.assign(LIMITS.Apollo, { maxAttempts: 1, breakerAfter: 1 });
+    fail("/mixed_people/api_search", { status: 500 });
+    await expect(asRep((q) => P.findContacts(q, "again-1"))).rejects.toBeInstanceOf(P.ProviderUnavailable);
+    expect((await db<{ status: string }>("select status from integrations.providers where key = 'Apollo'"))[0].status).toBe("down");
+    await db("update admin.incidents set status = 'resolved', resolved_at = now() where title = 'Apollo is failing'");
+
+    setRuntimeClock({ sleep: async () => {}, now: () => Date.now() + 61_000 }); // cool-down over: the trial call fails too
+    fail("/mixed_people/api_search", { status: 500 });
+    await expect(asRep((q) => P.findContacts(q, "again-2"))).rejects.toBeInstanceOf(P.ProviderUnavailable);
+    expect(await db("select 1 from admin.incidents where title = 'Apollo is failing' and status <> 'resolved'")).toHaveLength(1);
+    await db("update admin.incidents set status = 'resolved', resolved_at = now() where title = 'Apollo is failing'");
   });
 
   it("stops at once on a rejected key, marks it disconnected and doesn't retry", async () => {

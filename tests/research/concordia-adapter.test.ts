@@ -56,6 +56,19 @@ async function started(s: ReturnType<typeof setup>, i = inputs()) {
 }
 
 describe("the Concordia adapter", () => {
+  it("sends the research AI model (LLM_MODE=app) with the create call only", async () => {
+    const creds = { base_url: "https://api.example-llm.test/v1", api_key: "sk-test-not-real-0000", model: "m-1", embedding_model: "e-1" };
+    let t = Date.UTC(2026, 11, 4, 12);
+    const svc = fakeEngineService({ now: () => t });
+    const engine = concordiaEngine({ now: () => t, fetch: svc.fetch, url: svc.url, token: svc.token, llm: async () => creds });
+    const tenantId = randomUUID();
+    const experimentId = await engine.createExperiment(planFor(tenantId));
+    await engine.run({ tenantId, experimentId });
+    t += 1000;
+    expect((svc.requests[0].body as { llm?: unknown }).llm).toEqual(creds);
+    for (const r of svc.requests.slice(1)) expect(JSON.stringify(r.body ?? null)).not.toContain(creds.api_key);
+  });
+
   it("creates the run without starting it, capped at the accepted estimate, then starts it", async () => {
     const s = setup();
     await started(s);

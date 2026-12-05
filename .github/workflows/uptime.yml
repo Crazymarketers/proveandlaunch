@@ -1,0 +1,70 @@
+# Uptime check every 5 minutes (GitHub may start scheduled runs a few minutes late).
+# For each URL in SITES: /api/health must answer 200 with "status":"ok" (the Worker can reach the database),
+# and the sign-in page must answer 200 with the security headers in place. A failure is retried once after
+# 30 seconds. Slack (ALERT_SLACK_WEBHOOK_URL secret) hears when a site goes down and when it recovers, not every
+# run; GitHub emails failed runs too. GitHub pauses scheduled workflows after 60 days without commits, so an
+# external monitor on the same /api/health URL is a good second line (docs/operations.md).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+env:
+  # Space-separated base URLs. Add staging here once it exists.
+  SITES: https://proveandlaunch.ajibola-2bb.workers.dev
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check each site
+        id: probe
+        run: |
+          check() {
+            local base="$1" body code headers
+            body=$(curl -sS -m 15 -w '\n%{http_code}' "$base/api/health") || { echo "$base/api/health: no answer"; return 1; }
+            code=$(tail -n1 <<<"$body")
+            [ "$code" = "200" ] && grep -q '"status":"ok"' <<<"$body" || { echo "$base/api/health: HTTP $code"; return 1; }
+            headers=$(curl -sS -m 15 -o /dev/null -D - "$base/sign-in") || { echo "$base/sign-in: no answer"; return 1; }
+            grep -q '^HTTP/[0-9.]* 200' <<<"$headers" || { echo "$base/sign-in: $(head -n1 <<<"$headers")"; return 1; }
+            for h in content-security-policy strict-transport-security x-content-type-options x-frame-options referrer-policy; do
+              grep -qi "^$h:" <<<"$headers" || { echo "$base/sign-in: missing $h header"; return 1; }
+            done
+            echo "$base: up"
+          }
+          failed=""
+          for site in $SITES; do
+            check "$site" || { sleep 30; check "$site" || failed="$failed $site"; }
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          [ -z "$failed" ]
+      - name: Tell Slack when the state changes
+        if: always() && steps.probe.outcome != 'skipped'
+        env:
+          HOOK: ${{ secrets.ALERT_SLACK_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.probe.outcome }}
+          FAILED: ${{ steps.probe.outputs.failed }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$HOOK" ] || exit 0
+          prev=$(gh api "repos/${{ github.repository }}/actions/workflows/uptime.yml/runs?status=completed&per_page=1" --jq '.workflow_runs[0].conclusion // "success"' 2>/dev/null || echo success)
+          if [ "$OUTCOME" = "failure" ] && [ "$prev" != "failure" ]; then
+            text=":red_circle: *Site down:*${FAILED}. <$RUN|Open the check>"
+          elif [ "$OUTCOME" = "success" ] && [ "$prev" = "failure" ]; then
+            text=":large_green_circle: *Site back up.*"
+          else
+            exit 0
+          fi
+          curl -sS -m 10 -X POST -H 'content-type: application/json' --data "$(jq -n --arg t "$text" '{text:$t}')" "$HOOK" >/dev/null

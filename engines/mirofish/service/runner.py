@@ -21,31 +21,104 @@ class OntologyInputs(BaseModel):
     goal: str = Field(min_length=1, max_length=500)
 
 
-def ontology(inputs: OntologyInputs, ctx: RunContext) -> dict:
-    """Seed text in, entity and relation types out. Needs only the LLM (no Zep)."""
+MAX_ENTITIES_OUT = 25
+MAX_FACTS_OUT = 40
+
+
+def _engine(ctx: RunContext) -> None:
     os.chdir(ctx.workdir)  # MiroFish's config looks for a .env upward from here; there is none
     if BACKEND not in sys.path:
         sys.path.insert(0, BACKEND)
-    from app.services.ontology_generator import OntologyGenerator  # noqa: PLC0415
-    from app.utils.llm_client import LLMClient  # noqa: PLC0415
     from app.utils.locale import set_locale  # noqa: PLC0415
 
     set_locale("en")
+
+
+def _ontology(inputs: OntologyInputs, ctx: RunContext) -> dict:
+    from app.services.ontology_generator import OntologyGenerator  # noqa: PLC0415
+    from app.utils.llm_client import LLMClient  # noqa: PLC0415
+
     ctx.report_phase("generating_ontology")
     client = LLMClient(api_key=ctx.llm_api_key, base_url=ctx.llm_base_url, model=ctx.llm_model)
-    result = OntologyGenerator(llm_client=client).generate(
+    return OntologyGenerator(llm_client=client).generate(
         document_texts=[fence(inputs.seed_text)],
         simulation_requirement=fence(inputs.goal),
         additional_context=NOTICE,
     )
+
+
+def ontology(inputs: OntologyInputs, ctx: RunContext) -> dict:
+    """Seed text in, entity and relation types out. Needs only the LLM (no memory)."""
+    _engine(ctx)
+    result = _ontology(inputs, ctx)
     return {"entity_types": result.get("entity_types", []),
             "relation_types": result.get("edge_types", []),
             "summary": result.get("analysis_summary", "")}
 
 
+def graph(inputs: OntologyInputs, ctx: RunContext) -> dict:
+    """Seed text in, a knowledge graph out: the engine's own graph build, stored in our self-hosted memory.
+
+    The graph only lives for the run. It is deleted before the run ends, whatever happens.
+    """
+    import mirofish_memory  # noqa: PLC0415
+
+    _engine(ctx)
+    result = _ontology(inputs, ctx)
+    from app.config import Config  # noqa: PLC0415
+    from app.services.graph_builder import GraphBuilderService  # noqa: PLC0415
+    from app.services.text_processor import TextProcessor  # noqa: PLC0415
+
+    Config.ZEP_API_KEY = "self-hosted"  # the engine insists on a value; our memory needs no Zep key
+    with mirofish_memory.open_for_run(tenant_id=ctx.tenant_id, llm_base_url=ctx.llm_base_url,
+                                      llm_api_key=ctx.llm_api_key, llm_model=ctx.llm_model,
+                                      embedding_model=ctx.embedding_model):
+        builder = GraphBuilderService(api_key="self-hosted")
+        chunks = TextProcessor.split_text(inputs.seed_text, 500, 50)
+        builder.validate_batch_chunks(chunks)
+        ctx.report_phase("building_graph")
+        graph_id = builder.create_graph("Research graph")
+        try:
+            builder.set_ontology(graph_id, result)
+            submission = builder.add_text_batches(graph_id, chunks)
+            builder._wait_for_batch(submission)
+            ctx.report_phase("reading_graph")
+            data = builder.get_graph_data(graph_id)
+        finally:
+            builder.delete_graph(graph_id)
+    nodes, edges = data["nodes"], data["edges"]
+    types = sorted({label for n in nodes for label in n["labels"] if label not in ("Entity", "Node")})
+    return {
+        "entity_types": result.get("entity_types", []),
+        "relation_types": result.get("edge_types", []),
+        "summary": result.get("analysis_summary", ""),
+        "graph": {
+            "chunks": len(chunks),
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "types_found": types,
+            "entities": [{"name": n["name"], "types": [x for x in n["labels"] if x not in ("Entity", "Node")],
+                          "summary": n["summary"][:500]} for n in nodes[:MAX_ENTITIES_OUT]],
+            "facts": [{"relation": e["name"], "from": e["source_node_name"], "to": e["target_node_name"],
+                       "fact": e["fact"][:500]} for e in edges[:MAX_FACTS_OUT]],
+        },
+    }
+
+
+def _memory_ready() -> bool:
+    try:
+        import mirofish_memory  # noqa: PLC0415
+    except ImportError:
+        return False
+    return mirofish_memory.configured()
+
+
 def health_checks(settings) -> list[str]:
-    return [] if settings.extra.get("ZEP_API_KEY") else ["zep_not_configured"]
+    return [] if _memory_ready() else ["memory_not_configured"]
 
 
 SCENARIOS = {"ontology": ScenarioSpec(run=ontology, inputs=OntologyInputs)}
-# The full social simulation ("simulate") needs Zep Cloud. It is not offered yet; see engines/README.md.
+if _memory_ready():
+    SCENARIOS["graph"] = ScenarioSpec(run=graph, inputs=OntologyInputs)
+# The full social simulation ("simulate") is not offered yet: it also needs the OASIS runtime's known
+# vulnerabilities fixed first. See engines/README.md.

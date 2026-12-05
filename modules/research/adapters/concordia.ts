@@ -1,3 +1,4 @@
+import { runLlm } from "./llm";
 import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { cleanText, neutralize } from "@/modules/ai/guard";
 import { PROTOCOL, type ModelType, type RunPlan, type Stage, type TranscriptInput } from "../types";
@@ -140,6 +141,7 @@ export function concordiaEngine(o: ConcordiaOptions = {}): ResearchEngine {
       const body = payload(plan, inputs);
       const res = await call("POST", "/runs", null, {
         tenant_id: tenantId, scenario, inputs: body, limits: { max_tokens: plan.limits.maxTokens, max_seconds: MAX_SECONDS }, start: false,
+        ...(await runLlm(o)),
       });
       if (res.status !== 202 && res.status !== 201 && res.status !== 200) throw new Error(`Concordia service answered ${res.status}`);
       const runId = String(((await res.json()) as { run_id?: unknown }).run_id ?? "");
