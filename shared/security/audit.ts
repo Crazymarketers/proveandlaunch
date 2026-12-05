@@ -1,3 +1,8 @@
+/**
+ * The audit log. Every sensitive action writes one row here in the same transaction as the change itself, so the
+ * change and its record commit or roll back together. Rows are append-only (no update/delete grants).
+ */
+
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
 
@@ -11,6 +16,7 @@ const Entry = z.object({
   userAgent: z.string().max(400).nullish(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
+/** One audit row as callers pass it: action, target, optional reason and small metadata (never secrets). */
 export type AuditEntry = z.input<typeof Entry>;
 
 /**

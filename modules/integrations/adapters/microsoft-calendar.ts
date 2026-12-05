@@ -20,16 +20,20 @@ import type { OAuthDeps } from "./google-calendar";
  */
 
 export const MICROSOFT_CALENDAR_KEY = "Microsoft365";
+/** Env var holding the Microsoft OAuth client id. */
 export const MICROSOFT_CLIENT_ID_ENV = "MICROSOFT_CALENDAR_CLIENT_ID";
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const CAL_SCOPE = "https://graph.microsoft.com/Calendars.ReadWrite";
+/** Scopes requested on Microsoft's consent screen. */
 export const MICROSOFT_SCOPES = ["openid", "email", "offline_access", CAL_SCOPE];
+/** Scopes booking can't work without. */
 export const MICROSOFT_REQUIRED = ["Calendars.ReadWrite"];
 const login = () => `https://login.microsoftonline.com/${encodeURIComponent(process.env.MICROSOFT_CALENDAR_TENANT || "common")}/oauth2/v2.0`;
 const UTC = { Prefer: 'outlook.timezone="UTC"' };
 /** Graph returns scopes with or without the resource prefix; compare on the bare name. */
 const bare = (s: string) => s.replace(/^https:\/\/graph\.microsoft\.com\//i, "");
 
+/** Microsoft sign-in for a person's own calendar (PKCE): the consent URL, code exchange and token refresh. */
 export function microsoftOAuth(d: OAuthDeps) {
   const http = d.http ?? defaultHttp;
   const token = async (form: Record<string, string>, signal: AbortSignal) => {
@@ -70,6 +74,7 @@ const MEvent = z.object({
   attendees: z.array(z.object({ emailAddress: z.object({ address: z.unknown() }).passthrough(), status: z.object({ response: z.unknown() }).passthrough().optional() }).passthrough()).max(200).default([]),
 }).passthrough();
 
+/** Reads a Microsoft Graph event into our event state. */
 export function toState(raw: unknown): CalendarEventState {
   const r = MEvent.safeParse(raw);
   if (!r.success) throw new ProviderError("server", "The calendar sent an unreadable event");
@@ -93,6 +98,7 @@ const ev = (id: string) => `${GRAPH}/me/events/${encodeURIComponent(id)}`;
 const SELECT = "$select=id,subject,start,end,isCancelled,onlineMeeting,onlineMeetingUrl,attendees";
 const need = (t?: string) => { if (!t) throw new ProviderError("auth", "No calendar sign-in"); return t; };
 
+/** The Microsoft 365 calendar adapter: free/busy, create, move and cancel events on a person's own calendar. */
 export function microsoftCalendar(d: { http?: Http }): CalendarProvider {
   const http = d.http ?? defaultHttp;
   const g = (url: string, r: Parameters<typeof call>[3], signal: AbortSignal) => call(http, "Microsoft", url, { ...r, headers: { ...UTC, ...(r.headers ?? {}) } }, signal);

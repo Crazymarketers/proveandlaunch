@@ -1,3 +1,7 @@
+/**
+ * Where each role lands after signing in.
+ */
+
 import { isMarketing, type Role } from "@/modules/identity/permissions";
 
 /** The first page for someone who opens the site root: staff get the console, business roles their workspace. */

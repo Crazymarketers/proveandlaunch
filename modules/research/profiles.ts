@@ -10,7 +10,9 @@ import { MODEL_TYPES, PROTOCOL, type ExperimentInputs, type Inputs, type ModelTy
 
 /** The run as it will happen: who is in the focus group and how the protocol is set. */
 export type PlanShape = { personas: number; groups: number; rounds: number; interviews: number; questions: number; options: number; evidence: number };
+/** Estimated model calls and tokens for a run. */
 export type WorkEstimate = { llmCalls: number; tokens: number };
+/** How the research layer estimates a model's cost and sizes its focus group. */
 export type ModelProfile = {
   /** inputs are as the business entered them (a model with its own inputs, like the Idea test, reads its own shape). */
   estimate: (inputs: ExperimentInputs, plan: PlanShape) => WorkEstimate;
@@ -32,6 +34,7 @@ export const SAFETY_MARGIN = 1.25;
  */
 export const TOKENS = { individual: 1800, discussion: 2500, critic: 3000, interview: 1500, synthesis: 8000, evidence: 120 } as const;
 
+/** The default cost estimate from personas, options and rounds. */
 export function defaultEstimate(_inputs: ExperimentInputs, p: PlanShape): WorkEstimate {
   const options = Math.max(1, p.options);
   const calls = {
@@ -47,15 +50,18 @@ export function defaultEstimate(_inputs: ExperimentInputs, p: PlanShape): WorkEs
   return { llmCalls, tokens: Math.ceil((raw * SAFETY_MARGIN) / 1000) * 1000 };
 }
 
+/** The profile for models that don't register their own. */
 export const DEFAULT_PROFILE: ModelProfile = { estimate: defaultEstimate, panel: { min: 5, max: 200 }, maxRounds: 5 };
 
 const profiles = new Map<string, ModelProfile>(MODEL_TYPES.map((m) => [m, DEFAULT_PROFILE]));
 
+/** Registers a model's profile. Models call this once at import time. */
 export function registerModelProfile(modelType: string, p: ModelProfile): void {
   if (!/^[a-z_]{2,40}$/.test(modelType)) throw new Error("A model type is lowercase, like buyer_panel");
   if (p.panel.min < 1 || p.panel.max < p.panel.min || (typeof p.panel.step === "number" && p.panel.step < 1)) throw new Error("Panel limits are the wrong way round");
   profiles.set(modelType, p);
 }
+/** A model's profile, or the default. */
 export const profileFor = (m: ModelType | string): ModelProfile => profiles.get(m) ?? DEFAULT_PROFILE;
 
 /** How many personas are interviewed: one in ten, at least one and at most five. */
@@ -64,6 +70,7 @@ export const interviewsFor = (personas: number) => Math.min(5, Math.max(1, Math.
 /** Discussion groups of about five. */
 export const groupsFor = (personas: number) => Math.max(1, Math.ceil(personas / 5));
 
+/** The run protocol for given inputs and focus group size. */
 export const protocolFor = (inputs: Inputs, personas: number) => ({
   stages: PROTOCOL, rounds: inputs.rounds, interviews: interviewsFor(personas), questions: inputs.questions,
 });

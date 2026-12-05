@@ -18,8 +18,11 @@ import type { DeliveredEvent } from "@/shared/events/contracts";
  * copy). Publishing is switched off until the ads integration exists; ad.results_reported will then feed learning.
  */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** Consumer name for applying Marketing approval decisions to drafts. */
 export const APPROVALS_CONSUMER = "ads.approvals";
+/** Shown when someone tries to publish: the ads connection isn't built yet, so nothing leaves the platform. */
 export const PUBLISH_OFF = "Publishing to Meta and Google comes with the ads connection, which isn’t set up yet. Nothing was published.";
 
 class Refusal extends Error { constructor(msg: string, public field?: string) { super(msg); } }
@@ -64,8 +67,10 @@ export function createDraftFromExperiment(actor: Actor, meta: Meta, input: z.inp
   });
 }
 
+/** A campaign draft from an experiment's winning option, with its approval state. Never publishable yet. */
 export type AdDraft = { id: string; experimentId: string; optionLabel: string; headline: string; body: string; status: "awaiting_approval" | "approved" | "rejected";
   note: string | null; createdAt: Date; canPublish: false };
+/** The business's campaign drafts, newest first (research workspace permission). */
 export function drafts(actor: Actor): Promise<Result<AdDraft[]>> {
   return tx(actor, async (c) => ok((await c.q.query<{ id: string; experiment_id: string; option_label: string; headline: string; body: string; status: AdDraft["status"]; decision_note: string | null; created_at: Date }>(
     "select id, experiment_id, option_label, headline, body, status, decision_note, created_at from ads.campaign_drafts where tenant_id = $1 order by created_at desc limit 200", [c.tenantId])).rows

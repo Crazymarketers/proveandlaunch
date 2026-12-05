@@ -1,3 +1,9 @@
+/**
+ * Database bootstrap: creates the ProveAndLaunch database and its two roles. `proveandlaunch_owner` owns the tables
+ * and runs migrations; `proveandlaunch_app` is what the app connects as. It is not a superuser, owns nothing and
+ * cannot bypass row-level security. Used by `npm run db:up` and test setup only.
+ */
+
 import { Client } from "pg";
 
 /**

@@ -27,6 +27,7 @@ const usedThisMonth = (q: Queryable, tenantId: string) => {
   return Ledger.usedSince(q, tenantId, new Date(now.getFullYear(), now.getMonth(), 1));
 };
 
+/** The owner dashboard: team, open invites, credits, usage and recent activity. */
 export async function dashboard(q: Queryable, tenantId: string, userId: string) {
   const people = (await Dir.listPeople(q, tenantId)).filter((u) => u.status !== "disabled");
   const invites = await Dir.pendingInvitations(q, tenantId);
@@ -53,8 +54,10 @@ export async function dashboard(q: Queryable, tenantId: string, userId: string) 
 }
 
 // ---------- Team ----------
+/** One row of the team page: a member or an open invitation. */
 export type TeamRow = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: boolean | null; seen: Date | null; status: "Active" | "Invited" | "Expired" };
 
+/** Everyone on the team plus open invitations, and seat use. */
 export async function team(q: Queryable, tenantId: string) {
   const users = (await Dir.listPeople(q, tenantId)).filter((u) => u.status === "active");
   // A username-only person shows their username (their stored address is internal and never shown).
@@ -70,6 +73,7 @@ export async function team(q: Queryable, tenantId: string) {
 }
 const roleName = (r: string) => roleLabel(r);
 
+/** One team member for the member page, plus the people their accounts could move to. Null for an unknown id. */
 export async function member(q: Queryable, tenantId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const others = (await team(q, tenantId)).rows.filter((r) => r.kind === "user" && r.id !== id).map((r) => ({ id: r.id, name: r.name, role: r.role }));
@@ -87,6 +91,7 @@ export async function member(q: Queryable, tenantId: string, id: string) {
 }
 
 // ---------- Billing ----------
+/** The billing page: plan, seats, renewal, card and invoices. */
 export async function billing(q: Queryable, tenantId: string) {
   const pb = await priceBook(q);
   const t = (await Dir.getTenant(q, tenantId))!;
@@ -110,12 +115,14 @@ export async function billing(q: Queryable, tenantId: string) {
   };
 }
 
+/** The plans page: the current plan, seats used and every published plan. */
 export async function plans(q: Queryable, tenantId: string): Promise<{ current: string | null; seatsUsed: number; plans: PriceBook["plans"]; connected: boolean }> {
   const pb = await priceBook(q);
   return { current: (await Dir.getTenant(q, tenantId))!.planKey, seatsUsed: await Dir.seatsTaken(q, tenantId), plans: pb.plans, connected: stripeConnected() };
 }
 
 const OP_LABELS: [string, string][] = [["lookup", "Find a contact"], ["phone_lookup", "Find a phone number"], ["verify", "Check an email or phone"], ["minute", "Call, per minute"], ["sms", "Send a text"], ["ai", "AI summary or draft"]];
+/** The credits page: balance, packs and what each operation costs. */
 export async function credits(q: Queryable, tenantId: string) {
   const pb = await priceBook(q);
   const ops = new Map(pb.ops.map((o) => [o.key, o.credits]));
@@ -127,6 +134,7 @@ export async function credits(q: Queryable, tenantId: string) {
 }
 
 // ---------- Settings ----------
+/** The settings page: profile, branding and security rules. */
 export async function settings(q: Queryable, tenantId: string) {
   const p = (await Dir.getProfile(q, tenantId))!;
   const b = await getBranding(q, tenantId);
@@ -136,6 +144,7 @@ export async function settings(q: Queryable, tenantId: string) {
 }
 
 // ---------- Activity ----------
+/** One entry in the business's own activity feed. */
 export type ActivityRow = { id: string; at: Date; who: string; action: string; detail: string };
 
 /**

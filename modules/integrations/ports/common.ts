@@ -11,6 +11,7 @@ export type PlatformAccount = { clientId: string | null };
 /** A provider's answer and how many of the provider's own credits it used (for cost tracking). */
 export type Metered<T> = { value: T; units: number };
 
+/** An integration contract: data, outreach, calling or calendar. */
 export type Port = "data" | "outreach" | "calling" | "calendar";
 
 /** Rate limit, timeout, retries and breaker settings for one provider. */

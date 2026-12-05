@@ -24,9 +24,11 @@ import { cleanPhrase } from "./phrases";
  */
 
 export const RESEARCH_LIST_CONSUMER = "sales.research-profiles";
+/** Consumer name for attributing sales signals to the experiment a lead came from. */
 export const SIGNAL_CONSUMER = "sales.experiment-signals";
 /** Companies on a draft list, and how many of them get their people looked up (a free search, never a reveal). */
 export const DRAFT_COMPANIES = 40;
+/** How many companies on a draft list get their people looked up. */
 export const DRAFT_PEOPLE_COMPANIES = 25;
 
 // ---------- Building the draft (event consumer) ----------
@@ -98,6 +100,7 @@ async function buildDraft(q: Queryable, e: DeliveredEvent<"research.buyer_profil
 /** Runs a review command for someone with `perm`, inside their business. Reuses the sales command wrapper. */
 const review = <T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>) => run(actor, "marketing.approve", fn);
 
+/** A draft list built from an approved buyer profile. */
 export type ResearchListSummary = { listId: string; experimentId: string; name: string; companies: number; people: number; createdAt: Date };
 /** Draft research lists waiting for the marketing lead (the approvals inbox reads this). */
 export function pendingResearchLists(actor: Actor): Promise<Result<ResearchListSummary[]>> {
@@ -109,7 +112,9 @@ export function pendingResearchLists(actor: Actor): Promise<Result<ResearchListS
     .map((r) => ({ listId: r.id, experimentId: r.experiment_id, name: r.name, companies: r.companies, people: r.people, createdAt: r.created_at }))));
 }
 
+/** An objection and the suggested answer. */
 export type PlaybookEntry = { objection: string; answer: string };
+/** A draft research list for the marketing lead to review: companies, people and the draft playbook. */
 export type ResearchListDetail = {
   list: { id: string; name: string; why: string; status: "draft" | "approved"; experimentId: string };
   /** Names and titles only: emails and phones stay hidden until someone reveals them, cost shown first. */
@@ -129,6 +134,7 @@ type PlaybookDb = { id: string; status: "draft" | "approved"; objections: Playbo
 const playbookOf = async (c: Ctx, listId: string) =>
   (await c.q.query<PlaybookDb>("select id, status, objections, messaging, list_id, title, approved_at from sales.playbooks where tenant_id = $1 and list_id = $2", [c.tenantId, listId])).rows[0] ?? null;
 
+/** One draft research list (marketing.approve). */
 export function researchListDetail(actor: Actor, listId: string): Promise<Result<ResearchListDetail | null>> {
   return review(actor, async (c) => {
     const l = await researchList(c, listId);
@@ -202,6 +208,7 @@ export function approveResearchList(actor: Actor, meta: Meta, listId: string): P
   });
 }
 
+/** A playbook sales can use. No experiment, model or score. */
 export type ApprovedPlaybook = { id: string; listId: string; listName: string; title: string; objections: PlaybookEntry[]; messaging: string[]; approvedAt: Date | null };
 /** Approved playbooks for everyone in the business. No experiment, model or score: sales gets no research data. */
 export function approvedPlaybooks(actor: Actor): Promise<Result<ApprovedPlaybook[]>> {
@@ -212,7 +219,9 @@ export function approvedPlaybooks(actor: Actor): Promise<Result<ApprovedPlaybook
     .map((r) => ({ id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, objections: r.objections, messaging: r.messaging, approvedAt: r.approved_at }))));
 }
 
+/** The buyer profile a research run produced. */
 export type BuyerProfile = { industries: string[]; companySize: string; locations: string[]; jobTitles: string[] };
+/** A playbook with its buyer profile, for the research panel. */
 export type PanelPlaybook = { id: string; listId: string; listName: string; title: string; buyerProfile: BuyerProfile; objections: PlaybookEntry[]; messaging: string[]; approvedAt: Date | null };
 const EMPTY_PROFILE: BuyerProfile = { industries: [], companySize: "", locations: [], jobTitles: [] };
 

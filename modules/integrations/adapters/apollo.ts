@@ -20,11 +20,14 @@ import { Unsupported, type DataProvider, type LiveEnriched, type Metered, type P
  */
 
 export const APOLLO_BASE = "https://api.apollo.io/api/v1";
+/** Source name stored with data that came from this provider. */
 export const APOLLO_SOURCE = "apollo";
 /** What one Apollo credit costs us, in cents. Set from the Apollo order form; used for cost-per-business tracking. */
 export const APOLLO_CREDIT_CENTS = Number(process.env.APOLLO_CREDIT_CENTS ?? 7);
 
+/** The parts of a fetch Response the adapter reads (so tests can fake it). */
 export type HttpResponse = { status: number; headers: { get(name: string): string | null }; text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> };
+/** The fetch the adapter calls (injected in tests). */
 export type Http = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<HttpResponse>;
 
 const INDUSTRY_TAGS: Record<CompanyFilters["industry"], string[]> = {
@@ -44,6 +47,7 @@ export function apolloLocation(loc: string): string {
   const parts = loc.split(",").map((s) => s.trim()).filter(Boolean);
   return parts.map((p) => STATES[p.toUpperCase()] ?? p).join(", ");
 }
+/** The size band for a staff count, or the fallback when the count is unknown. */
 export function bandFor(staff: number | null, fallback?: SizeBand): SizeBand {
   if (staff == null || staff <= 0) return fallback ?? SIZE_BANDS[0];
   return staff <= 10 ? "1–10" : staff <= 50 ? "11–50" : staff <= 200 ? "51–200" : "201–1,000";
@@ -107,6 +111,10 @@ function growthSignal(pct: number | null | undefined): Signal[] {
   return pct != null && pct > 10 ? [{ kind: "expanding", text: `Head count up ${Math.round(pct)}% in 6 months`, when: "Last 6 months" }] : [];
 }
 
+/**
+ * The Apollo data adapter: company search, people search and contact enrichment behind the DataProvider contract. The
+ * key is read on the server per call.
+ */
 export function apolloAdapter(o: { apiKey: () => Promise<string>; http?: Http }): DataProvider {
   const http: Http = o.http ?? ((url, init) => fetch(url, init));
 

@@ -10,14 +10,17 @@ import type { Queryable } from "@/shared/db/client";
  * platform absorbs it.
  */
 const Cap = z.object({ maxPersonas: z.number().int().min(1).max(10_000), maxRounds: z.number().int().min(1).max(20) }).strict();
+/** Validates research settings before they are saved (fee and caps are bounded; plan keys are slugs). */
 export const ResearchSettingsSchema = z.object({
   prepareFeeCredits: z.number().int().min(0).max(10_000),
   planCaps: z.record(z.string().regex(/^[a-z0-9_-]{1,40}$/), Cap),
   /** For a plan not listed in planCaps. */
   defaultCap: Cap,
 }).strict();
+/** Research settings after validation. */
 export type ResearchSettings = z.output<typeof ResearchSettingsSchema>;
 
+/** Used until the super admin saves their own settings. */
 export const DEFAULT_RESEARCH_SETTINGS: ResearchSettings = {
   prepareFeeCredits: 0,
   planCaps: {
@@ -37,4 +40,5 @@ export async function researchSettings(q: Queryable): Promise<ResearchSettings> 
   return p.success ? p.data : DEFAULT_RESEARCH_SETTINGS;
 }
 
+/** The focus group cap for a plan, or the default cap when the plan has none. */
 export const capFor = (s: ResearchSettings, planKey: string | null) => (planKey && s.planCaps[planKey]) || s.defaultCap;

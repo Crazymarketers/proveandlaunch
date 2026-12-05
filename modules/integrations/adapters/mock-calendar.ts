@@ -14,6 +14,7 @@ export function demoCalendarEdit(eventId: string, change: Partial<CalendarEventI
   else events.set(eventId, { ...cur, ...change });
 }
 
+/** The demo calendar adapter. */
 export const mockCalendar: CalendarProvider = {
   async listAvailability({ from, to, durationMin }) {
     const out: { start: string; end: string }[] = [];

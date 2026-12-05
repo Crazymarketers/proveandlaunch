@@ -12,7 +12,9 @@ import { meetingsForLead, type Meeting } from "./meetings";
  * only for leads this person may work: their own, or anyone's for the owner. The ai module never queries sales tables.
  */
 export type Who = { q: Queryable; tenantId: string; userId: string; isOwner: boolean };
+/** One lead with its company, activity, meetings and whether they opted out: what the AI assistant may read. */
 export type LeadFacts = { lead: LeadRow; company: CompanyRow | null; activity: ActivityRow[]; optedOut: boolean; meetings?: Meeting[] };
+/** What hot-lead scoring reads for one lead: the lead, company signals and recent activity. */
 export type HotInput = { lead: LeadRow; signals: Signal[]; recent: { kind: string; outcome: string | null; at: Date }[] };
 
 /** One lead with its company and latest activity, or the reason it can't be used. */

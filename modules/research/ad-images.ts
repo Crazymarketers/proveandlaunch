@@ -11,10 +11,12 @@ import { decryptAdImage, encryptAdImage } from "@/shared/security/crypto";
  */
 
 export const MAX_IMAGE_BYTES = 1_572_864; // 1.5 MB
+/** Most images one ad test may hold. */
 export const MAX_IMAGES_PER_EXPERIMENT = 20;
 /** Image storage per business. */
 export const BUSINESS_IMAGE_QUOTA = 200 * 1024 * 1024;
 
+/** Image types we accept (detected from the file's bytes, never its name). */
 export type ImageMime = "image/png" | "image/jpeg" | "image/webp";
 
 /** What the file really is, from its first bytes. The name and declared type are never trusted. */
@@ -34,6 +36,7 @@ type Bucket = {
 const bucket = () => (globalThis as { __adImagesBucket?: Bucket }).__adImagesBucket ?? null;
 const keyOf = (tenantId: string, id: string) => `research/${tenantId}/${id}`;
 
+/** Thrown when an image is refused (wrong type, too big, too many); the message is safe to show. */
 export class ImageRefused extends Error {}
 
 /** Stores one image for the business whose context q is in. The caller has checked permissions. */

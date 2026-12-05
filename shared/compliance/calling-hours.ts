@@ -5,6 +5,7 @@
  */
 
 export const START_HOUR = 8;
+/** Last local hour (exclusive, 9pm) a prospect may be called. */
 export const END_HOUR = 21;
 
 const E = "America/New_York", C = "America/Chicago", M = "America/Denver", AZ = "America/Phoenix", P = "America/Los_Angeles",
@@ -43,6 +44,7 @@ function localHourMinute(at: Date, zone: string): number {
 }
 const inWindow = (at: Date, zones: string[]) => zones.every((z) => { const h = localHourMinute(at, z); return h >= START_HOUR && h < END_HOUR; });
 
+/** Whether a call is allowed now, the time zones considered, and when it next will be. */
 export type CallingWindow = { allowed: boolean; zones: string[]; nextAllowedAt: Date | null };
 
 /** Whether `at` is inside 8am–9pm for the number, and if not, the next quarter hour when it is (within two days). */
@@ -56,4 +58,5 @@ export function callingWindow(e164: string, at = new Date()): CallingWindow {
 
 /** "8am–9pm Central" style label of the zone(s), for the rep. */
 const SHORT: Record<string, string> = { [E]: "Eastern", [C]: "Central", [M]: "Mountain", [AZ]: "Arizona", [P]: "Pacific", [AK]: "Alaska", [HI]: "Hawaii", [PR]: "Atlantic" };
+/** Names the zones for a message, like "Eastern and Central", or "every US time zone". */
 export const zoneLabel = (zones: string[]) => (zones.length === ALL_US.length ? "every US time zone" : zones.map((z) => SHORT[z] ?? z).join(" and "));

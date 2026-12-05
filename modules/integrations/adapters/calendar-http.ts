@@ -8,6 +8,10 @@ import type { AttendeeResponse } from "../ports";
 
 export const defaultHttp: Http = (url, init) => fetch(url, init) as unknown as Promise<HttpResponse>;
 
+/**
+ * One calendar API request: method, bearer token, JSON or form body, extra headers, and whether a missing item is
+ * fine.
+ */
 export type Req = { method?: string; token?: string; json?: unknown; form?: Record<string, string>; headers?: Record<string, string>; okMissing?: boolean };
 
 /** Calls the provider and returns parsed JSON (or null for an empty body, or for 404/410 when okMissing). */
@@ -57,9 +61,12 @@ function errorCode(j: unknown): string {
 
 // ---------- Validating what comes back (provider data is untrusted) ----------
 
+/** A string schema that strips tags and control characters and caps the length. */
 export const clean = (max: number) => z.string().transform((s) => s.replace(/<[^>]*>/g, "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, max));
+/** A time string schema, normalised to ISO 8601. */
 export const iso = z.string().refine((s) => Number.isFinite(Date.parse(s)), "not a time").transform((s) => new Date(s).toISOString());
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+/** A lower-cased email when the value looks like one, else null. */
 export const emailOrNull = (s: unknown) => (typeof s === "string" && s.length <= 320 && EMAIL.test(s.trim()) ? s.trim().toLowerCase() : null);
 /** A join link we are willing to show: https only, short, no credentials. */
 export function safeUrl(u: unknown): string | null {
@@ -69,6 +76,7 @@ export function safeUrl(u: unknown): string | null {
     return x.protocol === "https:" && !x.username && !x.password ? x.toString() : null;
   } catch { return null; }
 }
+/** Maps a provider's attendee response to ours. */
 export function response(s: unknown): AttendeeResponse {
   const v = String(s ?? "").toLowerCase();
   return v === "accepted" ? "accepted" : v === "declined" ? "declined" : v === "tentative" || v === "tentativelyaccepted" ? "tentative" : "needs_action";
@@ -82,6 +90,7 @@ export function idTokenClaims(idToken: unknown): Record<string, unknown> {
   try { return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>; } catch { return {}; }
 }
 
+/** An OAuth token endpoint's answer. */
 export const TokenAnswer = z.object({
   access_token: z.string().min(1).max(8000), refresh_token: z.string().min(1).max(8000).optional(),
   expires_in: z.coerce.number().int().positive().max(86400 * 30).default(3600), scope: z.string().max(4000).default(""), id_token: z.string().max(12000).optional(),

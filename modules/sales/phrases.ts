@@ -12,6 +12,7 @@ const TITLES = /^(dr|mr|mrs|ms|miss|prof)\.?$/i;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Strips control characters and people's names from a phrase before it is kept for learning. */
 export function cleanPhrase(text: string, names: (string | null | undefined)[]): string {
   let s = String(text ?? "").replace(/[\u0000-\u001F\u007F]/g, " ");
   s = s.replace(EMAIL, " ").replace(LINK, " ").replace(PHONE, " ");

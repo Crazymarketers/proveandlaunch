@@ -1,3 +1,8 @@
+/**
+ * Server-side authorization: resolves the session to an actor, checks a permission and runs the work in the right
+ * database context (platform or tenant). Pages and server actions reach this through ./request-context.ts.
+ */
+
 import "server-only";
 import { getSession } from "@/modules/identity/sessions";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
@@ -6,6 +11,7 @@ import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "./audit";
 
+/** The caller's IP and user agent, kept for the audit log and login throttling. */
 export type RequestMeta = { ip: string; userAgent: string };
 
 /** Runs fn as the actor: platform context for staff, tenant context for everyone else. */

@@ -22,8 +22,11 @@ import type { ProspectInput, SequenceReadiness } from "./ports";
  */
 
 export type OutreachMode = "own" | "platform" | "demo" | "none";
+/** How email sequences work for this business right now. */
 export type OutreachStatus = { mode: OutreachMode; needsReconnect: boolean; liveUpdates: boolean };
+/** Where a lead is in a sequence. */
 export type EnrolmentStatus = "active" | "paused" | "removed" | "finished" | "replied" | "bounced" | "unsubscribed";
+/** A lead's enrolment in a sequence. */
 export type Enrolment = { sequenceId: string; sequenceName: string; status: EnrolmentStatus; startedAt: Date; lastEventAt: Date | null };
 
 /** The person asked not to be contacted (shared opt-out list). Nothing was sent to any provider. */
@@ -57,11 +60,13 @@ async function usable(q: Queryable) {
   return s;
 }
 
+/** The business's sequences from its sequencer. */
 export async function listSequences(q: Queryable): Promise<{ id: string; name: string; active: boolean }[]> {
   await usable(q);
   return (await invoke(q, "outreach", "listSequences", [], { payload: {} })).value.map((s) => ({ id: s.id, name: s.name || "Untitled sequence", active: s.active }));
 }
 
+/** Whether a sequence is ready to enrol leads into. */
 export async function readiness(q: Queryable, sequenceId: string): Promise<SequenceReadiness> {
   await usable(q);
   return (await invoke(q, "outreach", "sequenceReadiness", [sequenceId.slice(0, 200)], { payload: {} })).value;
@@ -77,6 +82,7 @@ const ENROL_COLS = "sequence_id, sequence_name, status, created_at, last_event_a
 type EnrolRow = { sequence_id: string; sequence_name: string; status: EnrolmentStatus; created_at: Date; last_event_at: Date | null };
 const toEnrolment = (r: EnrolRow): Enrolment => ({ sequenceId: r.sequence_id, sequenceName: r.sequence_name, status: r.status, startedAt: r.created_at, lastEventAt: r.last_event_at });
 
+/** A lead's enrolments, newest first. */
 export async function enrolmentsFor(q: Queryable, leadId: string): Promise<Enrolment[]> {
   return (await q.query<EnrolRow>(`select ${ENROL_COLS} from integrations.outreach_enrolments where lead_id = $1 order by created_at desc limit 20`, [leadId])).rows.map(toEnrolment);
 }
@@ -143,6 +149,7 @@ export async function changeEnrolment(q: Queryable, p: { leadId: string; sequenc
 
 // ---------- The owner's own account (Company settings) ----------
 
+/** The business's sequencer connection as the settings screen shows it. */
 export type SequencerConnection = { providerKey: string; providerName: string; connected: boolean; label: string; status: "active" | "needs_reconnect" | "disconnected" | "none";
   liveUpdates: boolean; lastEventAt: Date | null; switchedOn: boolean; lentPlatformAccount: boolean };
 
@@ -163,6 +170,7 @@ export async function sequencerConnections(q: Queryable): Promise<SequencerConne
   return out;
 }
 
+/** Connected (and whether live updates work), or why not. */
 export type ConnectResult = { ok: true; message: string; liveUpdates: boolean } | { ok: false; error: string; field?: "apiKey" };
 
 /** A public https address the provider can deliver to (not this computer). */
@@ -245,6 +253,7 @@ export async function lendPlatformAccount(q: Queryable, actor: Actor, p: { tenan
   await audit(q, { action: "integration.platform_account_lent", targetType: "business", targetId: p.tenantId, tenantId: p.tenantId, metadata: { providerKey: def.key, clientId } });
 }
 
+/** Super admin: stops lending the platform's sequencer account to a business. */
 export async function withdrawPlatformAccount(q: Queryable, actor: Actor, p: { tenantId: string }): Promise<void> {
   assertCan(actor, "integrations.manage");
   const r = await q.query<{ provider_key: string }>("delete from integrations.outreach_platform_access where tenant_id = $1 returning provider_key", [p.tenantId]);

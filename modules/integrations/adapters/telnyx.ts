@@ -27,7 +27,9 @@ import type { Http } from "./apollo";
  */
 
 export const TELNYX_KEY = "Telnyx";
+/** The calling provider's API base URL. */
 export const TELNYX_BASE = "https://api.telnyx.com/v2";
+/** How old (in seconds) a signed webhook may be before it is refused as a replay. */
 export const TOLERANCE_SEC = 300;
 /** Where a WebRTC login is reached when we dial it. */
 export const sipUri = (username: string) => `sip:${username}@sip.telnyx.com`;
@@ -38,6 +40,7 @@ const E164 = /^\+[1-9][0-9]{6,14}$/;
 /** Our state on every leg: which business, which of our calls, which side. Echoed back by Telnyx on that leg's events. */
 export const encodeState = (s: LegState) => Buffer.from(JSON.stringify({ t: s.tenant, c: s.call, l: s.leg })).toString("base64");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Reads the call-leg state we attached to a call, or null when it isn't ours. */
 export function decodeState(v: unknown): LegState | null {
   if (typeof v !== "string" || v.length > 400) return null;
   try {
@@ -90,8 +93,10 @@ export function recordingHostAllowed(url: string): boolean {
     return h === "api.telnyx.com" || h.endsWith(".telnyx.com") || h === "s3.amazonaws.com" || /^[a-z0-9.-]+\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h);
   } catch { return false; }
 }
+/** Largest recording we download. */
 export const MAX_RECORDING_BYTES = 50_000_000;
 
+/** The calling and texting adapter: browser calls, recordings, transcripts, numbers and texts. */
 export function telnyxAdapter(d: { apiKey: () => Promise<string>; http?: Http; env?: Record<string, string | undefined> }): FullCallingProvider {
   const http: Http = d.http ?? ((url, init) => fetch(url, init));
   const env = d.env ?? process.env;
@@ -277,6 +282,7 @@ const Envelope = z.object({ data: z.object({ event_type: z.string().max(80), id:
 const phoneOf = (v: unknown) => { const s = typeof v === "string" ? v : typeof v === "object" && v ? (v as { phone_number?: unknown }).phone_number : null; return typeof s === "string" && E164.test(s) ? s : undefined; };
 const urlOf = (v: unknown) => { const u = typeof v === "object" && v ? (v as { mp3?: unknown; wav?: unknown }) : {}; const s = typeof u.mp3 === "string" ? u.mp3 : typeof u.wav === "string" ? u.wav : undefined; return s && s.length <= 2000 ? s : undefined; };
 
+/** Turns a verified webhook body into our normalised events. */
 export function parseTelnyx(raw: string): NormalizedWebhook[] {
   const e = Envelope.parse(JSON.parse(raw)).data;
   const kind = KIND[e.event_type] ?? "other";
@@ -299,4 +305,5 @@ export function parseTelnyx(raw: string): NormalizedWebhook[] {
   return [{ eventId: clip(e.id, 200), kind, externalId, at, detail }];
 }
 
+/** How calling webhooks are verified (Ed25519 signature with a timestamp) and read. */
 export const telnyxWebhook: WebhookSpec = { verify: (raw, headers, secret) => verifyTelnyx(raw, headers, secret), parse: parseTelnyx };

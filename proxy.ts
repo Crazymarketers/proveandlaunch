@@ -47,4 +47,5 @@ export function proxy(req: NextRequest) {
   return res;
 }
 
+/** Run the proxy on every route except static assets. */
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

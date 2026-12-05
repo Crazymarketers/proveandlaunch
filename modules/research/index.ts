@@ -61,7 +61,9 @@ export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
+/** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
+/** One experiment in lists: model, brief preview, status and credits. */
 export type ExperimentSummary = {
   id: string; modelType: ModelType; modelName: string; briefPreview: string; status: Status; statusLabel: string; percent: number;
   createdBy: string; createdAt: Date; finishedAt: Date | null; studyId: string | null;
@@ -197,6 +199,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
   });
 }
 
+/** An experiment's status (research workspace permission). */
 export function getStatus(actor: Actor, experimentId: string): Promise<Result<ExperimentStatus>> {
   return tx(actor, async (c) => ok(statusOf(await mustGet(c, experimentId))));
 }
@@ -253,7 +256,9 @@ export function listExperiments(actor: Actor): Promise<Result<ExperimentSummary[
 
 // ---------- The research workspace screens ----------
 
+/** The library's search and filters. */
 export type LibraryFilter = { search?: string; model?: string; status?: string };
+/** An experiment in the library, with its one-line verdict. */
 export type LibraryRow = ExperimentSummary & { verdict: string | null };
 /** The library: every experiment of the business, searchable by brief, filtered by model and status. */
 export function library(actor: Actor, f: LibraryFilter): Promise<Result<LibraryRow[]>> {
@@ -268,7 +273,9 @@ export function library(actor: Actor, f: LibraryFilter): Promise<Result<LibraryR
   });
 }
 
+/** Whether a protocol stage is done, running now or still to come. */
 export type StageState = "done" | "now" | "next";
+/** An experiment's live progress through each protocol stage. */
 export type Progress = ExperimentStatus & { id: string; modelType: ModelType; modelName: string; briefPreview: string; stages: { key: string; label: string; state: StageState }[]; resultsReady: boolean };
 /** Live progress through the run protocol: each stage done, current or still to come. */
 export function progress(actor: Actor, experimentId: string): Promise<Result<Progress>> {
@@ -284,6 +291,7 @@ export function progress(actor: Actor, experimentId: string): Promise<Result<Pro
   });
 }
 
+/** One experiment in the compare view. */
 export type CompareRow = {
   id: string; modelName: string; briefPreview: string; finishedAt: Date | null; verdict: string; confidence: "low" | "medium" | "high";
   topOption: { label: string; score: number } | null; topObjection: string | null; bestSegment: string | null; topRecommendation: string | null; personas: number;
@@ -309,6 +317,7 @@ export function compare(actor: Actor, ids: string[]): Promise<Result<CompareRow[
   });
 }
 
+/** The plan's research limits and how many experiments ran this month. */
 export type WorkspaceLimits = PlanLimits & { usedThisMonth: number };
 /** The plan's research limits and this month's experiments, for the wizard and the model picker. */
 export async function workspaceLimits(actor: Actor): Promise<Result<WorkspaceLimits>> {
@@ -316,6 +325,7 @@ export async function workspaceLimits(actor: Actor): Promise<Result<WorkspaceLim
   return tx(actor, async (c) => ok({ ...(await planLimitsFor(c.q, c.tenantId, s)), usedThisMonth: await experimentsThisMonth(c.q, c.tenantId) }));
 }
 
+/** The owner's research overview: counts, credits and recent experiments. */
 export type OwnerOverview = {
   experimentsThisMonth: number; experimentsAllTime: number; creditsThisMonth: number; running: number;
   byModel: { name: string; question: string; count: number }[]; recent: ExperimentSummary[];
@@ -340,6 +350,7 @@ export async function ownerOverview(actor: Actor): Promise<Result<OwnerOverview>
 
 // ---------- Evidence ----------
 
+/** An evidence item as a business sees it (never the provider's name). */
 export type EvidenceView = { ref: string; title: string; url: string | null; kind: StoredEvidence["kind"]; publishedAt: string | null; retrievedAt: string; snippet: string };
 
 /** The evidence gathered for an experiment, with links and dates. The source's provider is never named. */
@@ -352,6 +363,7 @@ export function evidenceFor(actor: Actor, experimentId: string): Promise<Result<
 
 // ---------- Personas and the focus group ----------
 
+/** The proposed or approved focus group for an experiment. */
 export type FocusGroupView = {
   experimentId: string; status: "proposed" | "approved"; approvedAt: Date | null;
   groups: { name: string; count: number }[];
@@ -508,6 +520,7 @@ const spreadOf = (names: string[]) => [...names.reduce((m, n) => m.set(n, (m.get
 
 // ---------- Cost ----------
 
+/** What a run is estimated to cost, held until it finishes. */
 export type CostEstimate = { estimateId: string; credits: number; personas: number; rounds: number };
 
 async function tokenPrice(q: Queryable) {
@@ -662,12 +675,14 @@ export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experi
   return { experimentId: id, credits: est.credits };
 }
 
+/** The business's credit balance. */
 export async function creditBalance(q: Queryable, tenantId: string): Promise<number> {
   return Ledger.balance(q, tenantId);
 }
 
 // ---------- After the run ----------
 
+/** What happened in each protocol stage, by speaker. */
 export type TranscriptView = { stages: { stage: string; label: string; entries: { speaker: string; round?: number; text: string; cites: string[] }[] }[] };
 
 /** What happened in each protocol stage. Speakers are shown by persona label; the critic and moderator by role. */
@@ -682,6 +697,7 @@ export function transcriptFor(actor: Actor, experimentId: string): Promise<Resul
   });
 }
 
+/** Where this experiment agrees or conflicts with another model in the same study. */
 export type ValidationView = L.ValidationRow & { otherModelName: string };
 /** Where this experiment's findings agree or conflict with other models in the same study. Conflicts first. */
 export function validationsFor(actor: Actor, experimentId: string): Promise<Result<ValidationView[]>> {
@@ -770,6 +786,7 @@ export type Prediction = {
   bestSegments: string[];
   optionScores: { label: string; score: number }[];
 };
+/** The prediction recorded for an experiment, or null. */
 export async function predictionFor(q: Queryable, experimentId: string): Promise<Prediction | null> {
   if (!R.isId(experimentId)) return null;
   const e = (await q.query<{ model_type: ModelType; result: ResearchResult }>(
