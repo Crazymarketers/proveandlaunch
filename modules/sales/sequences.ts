@@ -205,13 +205,16 @@ export function changeSequence(actor: Actor, meta: Meta, input: z.input<typeof C
 
 // ---------- What sequences do, onto the lead's timeline ----------
 
-const TEXT: Partial<Record<DeliveredEvent["type"], (p: Record<string, unknown>) => string>> = {
-  "email.sent": (p) => (typeof p.step === "number" ? `Sequence email ${p.step} sent` : "Sequence email sent"),
+const fromMailbox = (p: Record<string, unknown>) => p.source === "mailbox";
+/** Timeline text per event. null = nothing to add (a mailbox send is put on the timeline by sendLeadEmail itself). */
+const TEXT: Partial<Record<DeliveredEvent["type"], (p: Record<string, unknown>) => string | null>> = {
+  "email.sent": (p) => (fromMailbox(p) ? null : typeof p.step === "number" ? `Sequence email ${p.step} sent` : "Sequence email sent"),
   "email.opened": () => "Opened a sequence email",
   "email.clicked": () => "Clicked a link in a sequence email",
-  "email.replied": () => "Replied to a sequence email",
+  "email.replied": (p) => (fromMailbox(p) ? "Replied to your email. Read it in your mailbox." : "Replied to a sequence email"),
   "email.bounced": () => "A sequence email bounced. Added to your do-not-contact list; they won’t be emailed again.",
-  "prospect.unsubscribed": () => "Unsubscribed from sequence emails. Added to your do-not-contact list and the opt-out list.",
+  "prospect.unsubscribed": (p) => (fromMailbox(p) ? "Replied asking you to stop. Added to your do-not-contact list and the opt-out list."
+    : "Unsubscribed from sequence emails. Added to your do-not-contact list and the opt-out list."),
   "sequence.outcome_changed": (p) => `Outcome set in the sequence: ${String(p.outcome ?? "").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40)}`,
   "sequence.finished": () => "Finished the sequence",
 };
@@ -229,14 +232,15 @@ export async function applySequenceEvent(q: Queryable, e: DeliveredEvent): Promi
   if (!fresh.rowCount) return;
   const l = await R.getLead(q, tenantId, leadId);
   if (!l) return;
-  await R.addActivity(q, tenantId, { leadId: l.id, userId: null, kind: "sequence", outcome: null, notes: text(p) });
+  const note = text(p);
+  if (note) await R.addActivity(q, tenantId, { leadId: l.id, userId: null, kind: fromMailbox(p) ? "email" : "sequence", outcome: null, notes: note });
   if ((e.type === "email.sent" || e.type === "email.replied") && l.stage === "new") await R.updateLead(q, tenantId, l.id, { stage: "contacted" });
   if (e.type === "email.replied" && !l.nextStep) await R.updateLead(q, tenantId, l.id, { nextStep: "Answer their reply", nextAt: new Date() });
   if ((e.type === "email.bounced" || e.type === "prospect.unsubscribed") && l.email) {
     // The tenant's suppression list: blocked from every future sequence, including ones started here.
     await R.addSuppression(q, tenantId, l.email.toLowerCase(), e.type === "email.bounced" ? "Bounced" : "Unsubscribed", null);
     if (e.type === "prospect.unsubscribed") {
-      await recordOptOut(q, { email: l.email, note: "Unsubscribed via an email sequence" });
+      await recordOptOut(q, { email: l.email, note: fromMailbox(p) ? "Asked to stop in a reply" : "Unsubscribed via an email sequence" });
       if (l.stage !== "won") await R.updateLead(q, tenantId, l.id, { stage: "lost", lostReason: "Unsubscribed", nextStep: "", nextAt: null });
     }
   }

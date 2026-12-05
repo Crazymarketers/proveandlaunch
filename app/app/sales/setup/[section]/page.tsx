@@ -14,8 +14,9 @@ import { Continuity, DealsCsv, DeletionRequests, Suppressions } from "../Panels"
 import { SETUP, sectionOf, withDefaults } from "../sections";
 import { SetupForm } from "../SetupForm";
 import { ActiveTab } from "../ActiveTab";
+import { MailboxCard, MAILBOX_CONNECT_ERRORS } from "@/components/sales/MailboxCard";
 
-type P = { params: Promise<{ section: string }> };
+type P = { params: Promise<{ section: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   return { title: sectionOf((await params).section)?.nav ?? "Sales setup" };
@@ -25,13 +26,14 @@ const must = <T,>(r: S.Result<T>): T => { if (!r.ok) throw new Error(r.error); r
 const money = (c: number) => "$" + Math.round(c / 100).toLocaleString("en-US");
 
 /** Design: flows business steps 13–22. The owner's sales setup, one screen per section. */
-export default async function SetupSection({ params }: P) {
+export default async function SetupSection({ params, searchParams }: P) {
   const def = sectionOf((await params).section);
   if (!def) notFound();
   const actor = await ownerPage(def.key === "continuity" ? "team.manage" : "business.settings");
   if (!actor) return <OwnerOnly />;
   const setup = must(await S.getSetup(actor));
   const saved = setup[def.key as S.Section];
+  const sp = (await searchParams) ?? {};
 
   return (
     <>
@@ -99,10 +101,24 @@ export default async function SetupSection({ params }: P) {
       );
     }
     if (section === "email") {
+      // The owner connects their own mailbox here (owners sell too) and sees who on the team has one. Reps connect theirs
+      // in Your settings. Each mailbox belongs to one person; nobody can send from someone else's.
+      const mb = must(await S.myMailboxStatus(actor!));
+      const team = must(await S.teamMailboxes(actor!)).filter((t) => t.userId !== actor!.userId);
+      const code = typeof sp.connect_error === "string" ? sp.connect_error : null;
       return (
-        <section className="panel"><div className="panel-h"><h2 className="h2">Mailboxes</h2></div>
-          <div className="panel empty" style={{ border: 0 }}><b>No mailboxes connected</b><span className="small" style={{ maxWidth: 460 }}>Connecting Gmail or Outlook comes with outreach sending, which isn’t switched on yet. Your footer and sending domain are saved for when it is.</span></div>
-        </section>
+        <>
+          {mb.needsFooter && <div className="notice alert" role="alert">Add your compliance footer below before anyone emails a lead. Sending is refused until it has your postal address and an opt-out line.</div>}
+          <MailboxCard frame="panel" mailbox={mb.mailbox} dailyLimit={mb.dailyLimit} returnTo="/app/sales/setup/email" error={code ? MAILBOX_CONNECT_ERRORS[code] ?? MAILBOX_CONNECT_ERRORS.failed : null}
+            justConnected={typeof sp.connected === "string" && ["Gmail", "Outlook", "ImapSmtp"].includes(sp.connected)} />
+          <section className="panel" aria-labelledby="team-mb"><div className="panel-h"><h2 className="h2" id="team-mb">Team mailboxes</h2><span className="small muted">Each salesperson connects their own in Your settings</span></div>
+            {team.length ? <div className="list">{team.map((t) => <div className="li" key={t.userId}>
+              <span className="grow"><b>{t.name}</b><small style={{ overflowWrap: "anywhere" }}>{t.label} · {t.address}</small></span>
+              <span className="tiny muted num">{t.sentToday} sent today</span>
+              <span className={t.status === "active" ? "tag lime" : "tag alert"}>{t.status === "active" ? "Connected" : "Sign in again"}</span></div>)}</div>
+              : <div className="panel empty" style={{ border: 0 }}><b>No one on your team has connected a mailbox yet</b><span className="small" style={{ maxWidth: 460 }}>Salespeople connect Gmail, Outlook or another provider in Your settings. Emails then go out from their own address.</span></div>}
+          </section>
+        </>
       );
     }
     if (section === "compliance") {

@@ -9,6 +9,7 @@ import type { AssistantData } from "./AssistantPanel";
 import type { CalendarView, MeetingView } from "./MeetingPanel";
 import type { SequenceData } from "./SequencePanel";
 import type { CallData, CallSummaryView } from "./CallPanel";
+import type { EmailData } from "./EmailPanel";
 import type { InvoiceData } from "./InvoicePanel";
 
 export const metadata: Metadata = { title: "Lead" };
@@ -38,6 +39,12 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
   const blocked = d.optedOut ? `${l.name} asked not to be contacted, so meetings can’t be booked.`
     : !l.email ? `Reveal ${l.name}’s email first, so the invitation has somewhere to go.`
     : l.stage === "won" || l.stage === "lost" ? "This lead is closed. Move it back to an open stage to book a meeting." : null;
+  const epr = d.optedOut ? null : await S.emailPanel(actor, id).catch(() => null); // a mailbox failure shows in its panel, not over the whole page
+  const ep = epr?.ok ? epr.data : null;
+  const mb = ep?.mailbox;
+  const email: EmailData = ep && mb ? { blocked: ep.blocked, dailyLimit: ep.dailyLimit, needsFooter: ep.needsFooter, thread: ep.thread,
+    mailbox: mb.state === "demo" ? { state: "demo" } : mb.state === "not_connected" ? { state: "not_connected", hasChoices: mb.choices.length > 0 }
+      : { state: mb.state, label: mb.label, address: mb.address } } : null;
   const sqr = await S.sequencePanel(actor, id).catch(() => null); // a sequence failure shows in its panel, not over the whole page
   const sq = sqr?.ok ? sqr.data : null;
   const sequences: SequenceData = sq && { mode: sq.status.mode, needsReconnect: sq.status.needsReconnect, liveUpdates: sq.status.liveUpdates, unreachable: sq.unreachable,
@@ -74,6 +81,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
       outcomes={S.OUTCOMES.map((o) => [o, S.OUTCOME_LABEL[o]])}
       team={team}
       sequences={sequences}
+      email={email}
       calls={calls}
       callSummary={d.optedOut ? null : callSummary}
       isOwner={actor.role === "owner"}
