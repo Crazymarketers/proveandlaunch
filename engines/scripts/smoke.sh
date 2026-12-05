@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start all four engine services in mock mode, check /health, run one mock run each, report token usage.
-# Usage: bash engines/scripts/smoke.sh   (exit 0 = all four healthy and every run reached a final state)
+# Start every engine service in mock mode, check /health, run one mock run each, report token usage.
+# Usage: bash engines/scripts/smoke.sh   (exit 0 = all healthy and every run reached a final state)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
@@ -18,17 +18,18 @@ tenant="11111111-1111-4111-8111-111111111111"
 compose=(docker compose -f "$here/docker-compose.yml")
 "${compose[@]}" up -d ${SMOKE_BUILD:+--build}
 
-declare -A port=([tinytroupe]=8101 [concordia]=8102 [mirofish]=8103 [agentsociety]=8104)
-declare -A scenario=([tinytroupe]=focus_group [concordia]=buyer_conversation [mirofish]=graph [agentsociety]=public_goods)
+declare -A port=([tinytroupe]=8101 [concordia]=8102 [mirofish]=8103 [agentsociety]=8104 [mesa]=8105)
+declare -A scenario=([tinytroupe]=focus_group [concordia]=buyer_conversation [mirofish]=graph [agentsociety]=public_goods [mesa]=adoption)
 declare -A inputs=(
   [tinytroupe]='{"pitch":"A tea subscription for offices","question":"Would you buy it?","personas":[{"name":"Ada"},{"name":"Bo"}]}'
   [concordia]='{"product":"A tea subscription for offices","buyer_profile":"Office manager","turns":2}'
   [mirofish]='{"seed_text":"Acme sells tea subscriptions to offices.","goal":"Who would buy?"}'
   [agentsociety]='{"agents":2,"rounds":1}'
+  [mesa]='{"stated":[0.2,0.4],"quarters":4}'
 )
 fail=0
 printf '%-13s %-9s %-10s %-10s %s\n' engine health run tokens calls
-for e in tinytroupe concordia mirofish agentsociety; do
+for e in tinytroupe concordia mirofish agentsociety mesa; do
   url="http://127.0.0.1:${port[$e]}"
   health=down
   for _ in $(seq 1 60); do
@@ -56,7 +57,7 @@ for e in tinytroupe concordia mirofish agentsociety; do
 done
 echo
 echo "llm.usage log lines per engine:"
-for e in tinytroupe concordia mirofish agentsociety; do
+for e in tinytroupe concordia mirofish agentsociety mesa; do
   printf '  %-13s %s\n' "$e" "$("${compose[@]}" logs --no-log-prefix "$e" 2>/dev/null | grep -c '"event": "llm.usage"' || true)"
 done
 [ "${SMOKE_KEEP:-}" = 1 ] || "${compose[@]}" down

@@ -959,7 +959,7 @@
   "llm_model": "fake-model",
   "persona_count": 12,
   "rounds": 1,
-  "duration_ms": 585
+  "duration_ms": 518
  },
  "diagnostics": {
   "engine": "mesa",

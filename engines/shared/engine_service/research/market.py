@@ -203,15 +203,16 @@ def run_market(plan: MarketPlan, ctx, chat: Chat, hooks: MarketHooks, seed: int 
         raise RuntimeError("the run was stopped before two markets had participants")
     stated = {p.name: dict(p.probability) for p in panels}
 
-    # 2 and 3. Engine dynamics per year, with a discussion after each year.
-    dynamics: dict[str, Dynamics] = {}
+    # 2. Engine dynamics from the stated views (what the discussion rounds are shown), then 3. a discussion each year.
+    ctx.report_phase("group_discussion")
+    first = {panel.name: hooks.adoption(panel, plan, horizon, rng) for panel in panels}
     for year in range(1, years + 1):
         if ctx.should_stop():
             break
         ctx.report_phase("group_discussion")
         for panel in panels:
-            dynamics[panel.name] = hooks.adoption(panel, plan, horizon, rng)
-            adopted = dynamics[panel.name].adoption[min(len(dynamics[panel.name].adoption) - 1, year * 4)]
+            curve = first[panel.name].adoption
+            adopted = curve[min(len(curve) - 1, year * 4)]
             voices = [panel.views[k].reason for k in rng.sample(list(panel.views), min(3, len(panel.views)))]
             for j, p in enumerate(panel.personas):
                 if ctx.should_stop():
@@ -222,8 +223,8 @@ def run_market(plan: MarketPlan, ctx, chat: Chat, hooks: MarketHooks, seed: int 
                               f"Your earlier view: {panel.probability[p.key]:.2f}. Update it only if this changes your mind.", Rethink, seed=seed + 1000 * year + j)
                 panel.probability[p.key] = rt.adopt_probability
                 tr.add("group_discussion", p.key, rt.says, round_=year)
-    for panel in panels:
-        dynamics[panel.name] = hooks.adoption(panel, plan, horizon, rng)
+    # Final dynamics from the views after discussion.
+    dynamics: dict[str, Dynamics] = {panel.name: hooks.adoption(panel, plan, horizon, rng) for panel in panels}
     done_years = max(1, min(years, len({e.get("round") for e in tr.to_dict()["stages"][1]["entries"]}) or 1))
 
     # 4. Assessment per market, critic, interviews.

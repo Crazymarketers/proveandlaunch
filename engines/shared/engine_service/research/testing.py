@@ -23,6 +23,15 @@ class ScriptedChat:
             return "Sorry, I can't help with that."
         r = random.Random((seed or 0) * 7919 + self.calls)
         props = system.split("matching this JSON schema:", 1)[-1]
+        if "Reply only: YES" in user + system:
+            return ("YES - Worth it for what I pay now." if r.random() < 0.3 else "NO - Too expensive for now.")
+        if "matching this JSON schema:" not in system and ("entity_types" in system or "实体类型" in user):
+            # The MiroFish engine's own ontology step.
+            return json.dumps({"entity_types": [{"name": n, "description": d, "attributes": [], "examples": []} for n, d in
+                                                (("Customer", "A paying client of the business"), ("Journalist", "Local press reporter"),
+                                                 ("Person", "Any individual"), ("Organization", "Any organisation"))],
+                               "edge_types": [{"name": "REPORTS_ON", "description": "covers in the press", "source_targets": [], "attributes": []}],
+                               "analysis_summary": "Clients and local press react to a price change."})
         if '"share"' in props:
             s = r.randint(-90, 60)
             return json.dumps({"sentiment": s, "reaction": f"I think the price change is {'unfair' if s < 0 else 'fine'} for loyal customers.",
@@ -100,3 +109,12 @@ def market_plan(per_market: int = 4) -> dict:
     p = base(inputs, [("Kenya", per_market), ("Lagos", per_market), ("Ghana", per_market)], 1, market=market)
     p["evidence"].append({"ref": "E2", "title": "World Bank, World Development Indicators: Nigeria", "snippet": "Internet users: 45 % of population (2023)", "kind": "dataset", "publishedAt": None})
     return p
+
+
+def scripted_llm(chat: "ScriptedChat"):
+    """Adapts ScriptedChat to engine_service.testing.fake_context(llm=...), for scenarios that call the gateway."""
+    def reply(messages: list[dict]) -> str:
+        system = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
+        user = "\n".join(str(m.get("content", "")) for m in messages if m.get("role") != "system")
+        return chat.complete(system, user, seed=len(chat.prompts))
+    return reply

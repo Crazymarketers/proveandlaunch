@@ -105,6 +105,36 @@ def graph(inputs: OntologyInputs, ctx: RunContext) -> dict:
     }
 
 
+def _situation_graph(plan, ctx: RunContext) -> dict:
+    """The MiroFish engine's own graph stage for a Reaction run: concepts and facts about the situation.
+
+    With our self-hosted memory, the engine builds its knowledge graph from the announcement and seed documents and
+    we pass on the facts it found. Without it, the engine's ontology step still names the kinds of actors and
+    relations involved. Either way these are graph concepts, not participants: participants are the approved panel.
+    """
+    rx = plan.reaction()
+    seed = plan.brief + "\n\n" + "\n\n".join(f"{d.get('title', '')}\n{d.get('text', '')}" for d in rx.seed_documents)
+    goal = f"How will {', '.join(s.label for s in rx.stakeholders)} react to this {rx.announcement_type.replace('_', ' ')}?"
+    inputs = OntologyInputs(seed_text=seed[:20000], goal=goal[:500])
+    if _memory_ready():
+        g = graph(inputs, ctx)
+        facts = [f["fact"] for f in g["graph"]["facts"]] or [f"{e['name']}: {e['summary']}" for e in g["graph"]["entities"]]
+        return {"facts": facts[:20], "graph": {"mode": "knowledge_graph", **{k: g["graph"][k] for k in ("node_count", "edge_count", "types_found")},
+                                               "entities": g["graph"]["entities"][:25], "facts": g["graph"]["facts"][:40]}}
+    o = ontology(inputs, ctx)
+    facts = [f"{t.get('name', '')}: {t.get('description', '')}" for t in o.get("entity_types", []) if isinstance(t, dict)]
+    return {"facts": facts[:20], "graph": {"mode": "ontology_only", "entity_types": o.get("entity_types", [])[:20],
+                                           "relation_types": o.get("relation_types", [])[:20], "summary": o.get("summary", "")}}
+
+
+def reaction(inputs, ctx: RunContext) -> dict:
+    """The Reaction research model: the engine's graph stage, then the shared Reaction protocol."""
+    from engine_service.research.llm import GatewayChat  # noqa: PLC0415
+    from engine_service.research.reaction import ReactionHooks, run_reaction  # noqa: PLC0415
+
+    return run_reaction(inputs, ctx, GatewayChat(ctx), ReactionHooks(context=lambda plan: _situation_graph(plan, ctx), engine_label="mirofish"))
+
+
 def _memory_ready() -> bool:
     try:
         import mirofish_memory  # noqa: PLC0415
@@ -117,7 +147,10 @@ def health_checks(settings) -> list[str]:
     return [] if _memory_ready() else ["memory_not_configured"]
 
 
-SCENARIOS = {"ontology": ScenarioSpec(run=ontology, inputs=OntologyInputs)}
+from engine_service.research.reaction import ReactionPlan  # noqa: E402
+
+SCENARIOS = {"ontology": ScenarioSpec(run=ontology, inputs=OntologyInputs),
+             "reaction": ScenarioSpec(run=reaction, inputs=ReactionPlan)}
 if _memory_ready():
     SCENARIOS["graph"] = ScenarioSpec(run=graph, inputs=OntologyInputs)
 # The full social simulation ("simulate") is not offered yet: it also needs the OASIS runtime's known
