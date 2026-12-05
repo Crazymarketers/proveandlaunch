@@ -25,7 +25,15 @@ from .tokens import estimate, messages_text
 from .usage_log import emit
 
 HOST = "127.0.0.1"
-UPSTREAM_TIMEOUT = 120.0
+# Fields some hosted models accept that local servers (Ollama) refuse with a 400, e.g. sent by upstream Concordia.
+LOCAL_UNSUPPORTED = ("reasoning_effort", "verbosity")
+
+
+def upstream_body(body: dict, mode: str) -> dict:
+    """The request as forwarded upstream: in local mode, without the fields local model servers reject."""
+    if mode != "local":
+        return body
+    return {k: v for k, v in body.items() if k not in LOCAL_UNSUPPORTED}
 
 
 def _err(status: int, code: str) -> JSONResponse:
@@ -50,8 +58,8 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
 
     async def forward(run, path: str, body: dict) -> httpx.Response:
         base, key = upstream(run)
-        async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT) as client:
-            return await client.post(f"{base}/{path}", json=body, headers={"Authorization": f"Bearer {key}"})
+        async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
+            return await client.post(f"{base}/{path}", json=upstream_body(body, settings.llm_mode), headers={"Authorization": f"Bearer {key}"})
 
     def app_model(run, kind: str) -> str | None:
         """In app mode the super admin's choice wins over whatever model the engine asks for."""

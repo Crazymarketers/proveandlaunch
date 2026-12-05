@@ -89,3 +89,8 @@ def buyer_conversation(inputs: BuyerConversationInputs, ctx: RunContext) -> dict
 
 
 SCENARIOS = {"buyer_conversation": ScenarioSpec(run=buyer_conversation, inputs=BuyerConversationInputs)}
+
+# The product scenarios live in scenarios/; the service offers them alongside the original one.
+from scenarios import SCENARIOS as _PRODUCT_SCENARIOS  # noqa: E402
+
+SCENARIOS = {**SCENARIOS, **_PRODUCT_SCENARIOS}

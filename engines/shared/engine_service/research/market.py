@@ -26,7 +26,7 @@ from typing import Callable, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..prompts import fence
-from .assemble import Mention, Transcript, clamp, clean, concern_label, evidence_list, meta, one_sentence, shift, stance_from_intent, themes
+from .assemble import Mention, Transcript, cites, clamp, clean, concern_label, evidence_list, meta, one_sentence, shift, stance_from_intent, themes
 from .llm import Chat, ask_json
 from .plan import MarketFigures, Persona, RunPlanInputs
 
@@ -353,7 +353,8 @@ def _assemble(plan, mi, panels, dynamics, assess, critic, interviews, stated, ho
         "scores": [{"kind": "segment", "label": r["name"], "score": r["score"], "n": len(p.personas)} for r, p in zip(rows, panels_sorted)][:20],
         "personaReactions": reactions or [{"personaId": "P01", "summary": "-", "firstReaction": "-", "finalStance": "neutral", "finalPosition": "-", "quote": "-", "objections": []}],
         "themes": themes([Mention(k, v.reason) for p, k, v in all_views if p.probability[k] >= 0.5], n),
-        "objections": themes([Mention(k, b, [c for c in v.cites]) for p, k, v in all_views for b in v.barriers], n),
+        "objections": themes([Mention(k, b, cites(v.cites, plan.evidence_refs())) for p, k, v in all_views for b in v.barriers], n,
+                             known=plan.evidence_refs()),
         "segments": {"best": [seg(r) for r in rows[:2]], "worst": [seg(r) for r in rows[::-1][:2]]},
         "recommendations": [{"rank": i + 1, "change": clean(f"{r['name']}: {r['entryStrategy']['firstSteps'][0] if r['entryStrategy']['firstSteps'] else 'start with a small pilot'}", 300),
                              "why": clean(r["entryStrategy"]["pricingAdvice"], 600), "expectedImpact": "high" if i == 0 else "medium", "lever": "audience",
