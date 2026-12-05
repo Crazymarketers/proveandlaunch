@@ -8,6 +8,7 @@ import type { Audience, ExperimentInputs as Inputs, ModelType, ResearchResult, S
  */
 
 export type Experiment = {
+  parentId?: string | null;
   id: string; tenantId: string; createdBy: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs;
   status: Status; percent: number; engineKey: string | null; engineRef: string | null; result: ResearchResult | null; error: string | null;
   queuedAt: Date | null; startedAt: Date | null; finishedAt: Date | null; createdAt: Date; updatedAt: Date;
@@ -22,6 +23,7 @@ type Db = {
   study_id: string | null; competitors: string[] | null; estimate: Estimate | null; credits_held: number | null; credits_charged: number | null; prepare_fee: number | null;
 };
 const toRow = (r: Db): Experiment => ({
+  parentId: (r as Db & { parent_id?: string | null }).parent_id ?? null,
   id: r.id, tenantId: r.tenant_id, createdBy: r.created_by, modelType: r.model_type, brief: r.brief, audience: r.audience, inputs: r.inputs, status: r.status,
   percent: r.percent, engineKey: r.engine_key, engineRef: r.engine_ref, result: r.result, error: r.error, queuedAt: r.queued_at, startedAt: r.started_at,
   finishedAt: r.finished_at, createdAt: r.created_at, updatedAt: r.updated_at,
@@ -33,10 +35,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isId = (id: string) => UUID.test(id);
 const ACTIVE_SQL = "('queued','building_personas','individual_evaluation','group_discussion','adversarial_review','interviews','synthesising')";
 
-export async function insert(q: Queryable, tenantId: string, e: { createdBy: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs; studyId?: string | null; competitors?: string[] }): Promise<string> {
-  return (await q.query<{ id: string }>(`insert into research.experiments(tenant_id, created_by, model_type, brief, audience, inputs, study_id, competitors)
-    values ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8::jsonb) returning id`, [tenantId, e.createdBy, e.modelType, e.brief, JSON.stringify(e.audience), JSON.stringify(e.inputs),
-    e.studyId ?? null, JSON.stringify(e.competitors ?? [])])).rows[0].id;
+export async function insert(q: Queryable, tenantId: string, e: { createdBy: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs; studyId?: string | null; competitors?: string[]; parentId?: string | null }): Promise<string> {
+  return (await q.query<{ id: string }>(`insert into research.experiments(tenant_id, created_by, model_type, brief, audience, inputs, study_id, competitors, parent_id)
+    values ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8::jsonb,$9) returning id`, [tenantId, e.createdBy, e.modelType, e.brief, JSON.stringify(e.audience), JSON.stringify(e.inputs),
+    e.studyId ?? null, JSON.stringify(e.competitors ?? []), e.parentId ?? null])).rows[0].id;
 }
 
 export async function get(q: Queryable, tenantId: string, id: string, lock = false): Promise<Experiment | null> {
@@ -107,8 +109,8 @@ export async function finish(q: Queryable, tenantId: string, id: string, f: { st
 
 // ---------- Jobs ----------
 
-export type Operation = "prepare" | "start" | "poll" | "cancel";
-export type Job = { id: number; tenantId: string; experimentId: string; operation: Operation; attempts: number; maxAttempts: number };
+export type Operation = "prepare" | "start" | "poll" | "cancel" | "ask";
+export type Job = { id: number; tenantId: string; experimentId: string; operation: Operation; attempts: number; maxAttempts: number; chatId: string | null };
 
 export async function enqueue(q: Queryable, tenantId: string, j: { experimentId: string; operation: Operation; afterMs?: number; maxAttempts: number }): Promise<void> {
   await q.query(`insert into research.jobs(tenant_id, experiment_id, operation, run_after, max_attempts)
@@ -117,13 +119,13 @@ export async function enqueue(q: Queryable, tenantId: string, j: { experimentId:
 
 /** Platform only. Takes the next due job; skip locked, so two schedulers never run the same one. */
 export async function claim(q: Queryable, onlyTenants: string[] | null = null): Promise<Job | null> {
-  const r = await q.query<{ id: string; tenant_id: string; experiment_id: string; operation: Operation; attempts: number; max_attempts: number }>(
+  const r = await q.query<{ id: string; tenant_id: string; experiment_id: string; operation: Operation; attempts: number; max_attempts: number; chat_id: string | null }>(
     `update research.jobs set status = 'running', attempts = attempts + 1, started_at = now() where id = (
        select id from research.jobs where status = 'queued' and run_after <= now() and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
        order by run_after, id limit 1 for update skip locked)
-     returning id, tenant_id, experiment_id, operation, attempts, max_attempts`, [onlyTenants]);
+     returning id, tenant_id, experiment_id, operation, attempts, max_attempts, chat_id`, [onlyTenants]);
   const j = r.rows[0];
-  return j ? { id: Number(j.id), tenantId: j.tenant_id, experimentId: j.experiment_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts } : null;
+  return j ? { id: Number(j.id), tenantId: j.tenant_id, experimentId: j.experiment_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts, chatId: j.chat_id } : null;
 }
 
 export async function jobDone(q: Queryable, id: number): Promise<void> {

@@ -76,6 +76,9 @@ the evidence without links, the protocol and the accepted token cap, and returns
 (links and phone numbers the business didn't write are scrubbed from it) with `price_acceptance` findings per tested
 price and `purchase_intent` at the proposed price. Scenario: `engines/concordia/service/scenarios/idea_test.py`.
 
+Optional: `ask(ref, personaIds | "all", question)` answers follow-up questions for persona chat after a run. It is only
+called from the job queue (operation `ask`), never while a request waits. Engines without it hide persona chat.
+
 ## The standard ResearchResult (`modules/research/types.ts`)
 
 Checked with `ResearchResultSchema` before anything is stored; an invalid answer fails the run.
@@ -167,6 +170,25 @@ Design: `docs/superpowers/specs/2026-12-04-ad-test-design.md`. Plan: `docs/super
   weaknesses, top objections and movement in discussion; segment differences; up to 3 rewrites; a shortlist of 2 to 3).
   Overall scores and ranks are recomputed on our side from the per-dimension scores with `GOAL_WEIGHTS`.
 - Engine side: `engines/tinytroupe/service/scenarios/ad_test` (scenario `ad_test`).
+
+Optional fields (older results stay valid without them): per persona `segment`, `initialStance`, `reasoning` and
+`interview`; per recommendation `lever` (message, offer, price, feature, audience, timing) and `proposal`; and
+`opinionShift`, counts per stance for each round (2 to 20 entries; the Reaction model gives one per round).
+
+## Results, desired outcomes and persona chat
+
+Screens: `/marketing/experiments/[id]/results` (plus `/results/print` for the PDF export) and `/marketing/experiments/[id]/outcome`.
+Module calls: `resultsPage`, `followUp`, `recordExport`, `startOutcome`, `approveRound`, `stopOutcome`, `getOutcome`,
+`askPersonas`, `listChats`. Tables in migration 0042: `outcome_goals`, `outcome_rounds`, `outcome_variants`,
+`persona_chats`. A desired outcome tests one run per change, up to 3 changes a round, and stops when the target is met,
+when the best result gains under 2 points two rounds running, or at the plan's round limit (3 for now). Each round shows
+an "up to N credits" estimate and only runs when a marketing lead accepts it.
+
+Credits: each round's estimate is the shared research layer's estimate for one run of the base experiment, times the
+changes ticked. A variant reuses the base run's evidence and approved focus group, so it goes straight to running, and
+its credits are held and refunded like any run (`variantRunCredits`, `queueVariantRun`). Rounds pass the Marketing
+department's budget gate. A persona-chat question costs one credit per persona asked, charged when asked and refunded
+if it can't be answered. Still a stand-in in `modules/research/ports.ts`: the plan's limit on rounds (3 for every plan).
 
 ## Not built yet
 

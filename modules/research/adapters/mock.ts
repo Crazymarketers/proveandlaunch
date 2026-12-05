@@ -115,6 +115,23 @@ function companySize(sizes: string[]) {
   return { minEmployees: Math.max(1, Math.min(lo, hi)), maxEmployees: Math.max(lo, hi), label: `${Math.min(lo, hi)}–${Math.max(lo, hi)}` };
 }
 
+type Shifty = { initialStance: (typeof STANCES)[number]; finalStance: (typeof STANCES)[number] };
+const countOf = (xs: (typeof STANCES)[number][]) => ({ strong_yes: 0, yes: 0, neutral: 0, no: 0, strong_no: 0, ...Object.fromEntries(
+  ["strong_yes", "yes", "neutral", "no", "strong_no"].map((k) => [k, xs.filter((x) => x === k).length])) });
+/** Reaction: a timeline across rounds (each persona moves one step at a time). Others: before and after. */
+function shift(m: ModelType, rounds: number, ps: Shifty[]) {
+  const order = ["strong_no", "no", "neutral", "yes", "strong_yes"] as const;
+  const before = { round: 0, label: "Before discussion", counts: countOf(ps.map((p) => p.initialStance)) };
+  const after = (round: number, label: string) => ({ round, label, counts: countOf(ps.map((p) => p.finalStance)) });
+  if (m !== "reaction" || rounds < 2) return [before, after(1, "After discussion")];
+  const mid = Array.from({ length: rounds - 1 }, (_, i) => ({ round: i + 1, label: `Round ${i + 1}`, counts: countOf(ps.map((p) => {
+    const a = order.indexOf(p.initialStance as never), b = order.indexOf(p.finalStance as never);
+    const step = Math.round(a + ((b - a) * (i + 1)) / rounds);
+    return order[step];
+  })) }));
+  return [before, ...mid, after(rounds, `Round ${rounds}`)];
+}
+
 function build(s: State, durationMs: number): ResearchResultInput {
   const r = buildCommon(s, durationMs);
   if (s.m === "reaction" && s.rx) return withReaction(r, s);
@@ -262,14 +279,24 @@ function buildCommon(s: State, durationMs: number): ResearchResultInput {
 
   // Personas: up to 12 shown, whatever the panel size.
   const objectionPool = r.shuffle(OBJECTIONS).slice(0, 5);
+  const personaSegs = s.g.length ? s.g : titles;
   const personaReactions = Array.from({ length: Math.min(s.pc, 12) }, (_, i) => {
     const stance = r.pick(STANCES);
     const objs = r.shuffle(objectionPool).slice(0, r.int(1, 3));
     const title = titles[i % titles.length];
+    const initial = r.pick(STANCES);
+    const first = r.pick(FIRST);
     return {
+      segment: personaSegs[i % personaSegs.length],
+      initialStance: initial,
+      reasoning: `Demo reasoning. Started at "${initial.replace("_", " ")}": ${first} After hearing the group, ended at "${stance.replace("_", " ")}". Main concern: ${objs[0].label.toLowerCase()}.`,
+      interview: [
+        { question: "What would make you say yes today?", answer: `Seeing ${objs[0].label.toLowerCase().replace(/^worried /, "")} handled, ideally by a business like mine.` },
+        { question: "What did the group change for you?", answer: stance === initial ? "Not much; I held my view." : "Hearing how others use it moved me." },
+      ],
       personaId: `P${String(i + 1).padStart(2, "0")}`,
       summary: `${title} at a ${r.pick(["small", "growing", "busy", "two-site", "family-run"])} ${industry.toLowerCase()} business in ${r.pick(where)}.`,
-      firstReaction: r.pick(FIRST),
+      firstReaction: first,
       finalStance: stance,
       finalPosition: POSITION[stance],
       quote: r.pick(QUOTES),
@@ -330,11 +357,16 @@ function buildCommon(s: State, durationMs: number): ResearchResultInput {
       worst: ordered.slice(-Math.min(2, ordered.length - half || 1)).reverse().map((g) => ({ ...g, why: `Raised ${topObjection} most often and wanted proof first.` })),
     },
     recommendations: [
-      { rank: 1, change: `Answer "${objections[0]?.label ?? "price"}" on the first screen, with a number.`, why: "It was the most serious objection and came up early in most conversations.", expectedImpact: "high" as const, evidenceIds: cite(1) },
-      { rank: 2, change: "Add one short case study from a business of the same size and type.", why: "Personas who heard proof from a peer moved towards yes in the group round.", expectedImpact: "high" as const },
-      { rank: 3, change: "Offer a monthly plan with no long contract for the first three months.", why: "Commitment worries stopped several otherwise positive buyers.", expectedImpact: "medium" as const },
-      { rank: 4, change: "Show the setup steps and how long each takes.", why: "Setup time was a quiet worry for managers rather than owners.", expectedImpact: "low" as const },
+      { rank: 1, change: `Answer "${objections[0]?.label ?? "price"}" on the first screen, with a number.`, why: "It was the most serious objection and came up early in most conversations.", expectedImpact: "high" as const, evidenceIds: cite(1),
+        lever: "message" as const, proposal: `Lead with a plain answer to "${objections[0]?.label ?? "price"}", backed by one number.` },
+      { rank: 2, change: "Add one short case study from a business of the same size and type.", why: "Personas who heard proof from a peer moved towards yes in the group round.", expectedImpact: "high" as const,
+        lever: "message" as const, proposal: "Add a three-line case study from a business of the same size and type." },
+      { rank: 3, change: "Offer a monthly plan with no long contract for the first three months.", why: "Commitment worries stopped several otherwise positive buyers.", expectedImpact: "medium" as const,
+        lever: "offer" as const, proposal: "Monthly plan, cancel any time, for the first three months." },
+      { rank: 4, change: "Show the setup steps and how long each takes.", why: "Setup time was a quiet worry for managers rather than owners.", expectedImpact: "low" as const,
+        lever: "feature" as const, proposal: "Show the setup steps, with how long each one takes." },
     ],
+    opinionShift: shift(s.m, s.r, personaReactions),
     suggestedTests: [
       { name: "Headline test", method: "landing_page" as const, hypothesis: `Leading with "${plain(best.label, 60)}" lifts sign-ups against the current page.`, successMetric: "Sign-up rate up by a fifth or more over two weeks", effort: "low" as const },
       { name: "Objection-first email", method: "cold_email" as const, hypothesis: `Naming "${plain(objections[0]?.label ?? "price", 60)}" in line one raises replies.`, successMetric: "Reply rate up by a quarter on 200 sends", effort: "low" as const },
@@ -478,5 +510,17 @@ export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): Res
       return { result: build(s, durationMs), transcript: transcript(s) };
     },
     async cancel() { /* nothing is running anywhere: the research module records the cancel */ },
+    async ask(ref, personaIds, question) {
+      const st = decode(ref);
+      if (status(st).status !== "complete") throw new Error("The run hasn't finished yet");
+      const people = build(st, durationMs).personaReactions;
+      const chosen = personaIds === "all" ? people.slice(0, 6) : people.filter((p) => personaIds.includes(p.personaId));
+      // Demo answers built from each persona's own stance and concern; the question is only echoed as a short topic.
+      const topic = plain(question, 60).toLowerCase();
+      return chosen.map((p) => ({
+        personaId: p.personaId,
+        answer: `Demo answer. On "${topic}": ${POSITION[p.finalStance]} My main concern is still ${p.objections[0].toLowerCase()}.`,
+      }));
+    },
   };
 }

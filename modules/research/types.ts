@@ -280,15 +280,33 @@ export const BASIS_LABELS = { evidence: "Backed by evidence", simulated_opinion:
 /** Ranked lists come back best first, numbered 1, 2, 3... with no gaps. */
 const ranked = <T extends { rank: number }>(items: T[]) => items.every((x, i) => x.rank === i + 1);
 
+export const STANCE_VALUES = ["strong_yes", "yes", "neutral", "no", "strong_no"] as const;
+export type Stance = (typeof STANCE_VALUES)[number];
+const StanceEnum = z.enum(STANCE_VALUES);
+
 const Persona = z.object({
   personaId: Short(60),
   summary: Short(400),
   firstReaction: Short(600),
-  finalStance: z.enum(["strong_yes", "yes", "neutral", "no", "strong_no"]),
+  finalStance: StanceEnum,
   finalPosition: Short(600),
   quote: Short(400),
   objections: z.array(Short(200)).max(8),
+  // Optional, for the results page (added after PR 31; older results simply don't have them).
+  /** Which audience segment this persona stands for. */
+  segment: Short(120).optional(),
+  /** Stance before any group discussion. */
+  initialStance: StanceEnum.optional(),
+  /** The persona's full reasoning, as plain text. */
+  reasoning: Short(4000).optional(),
+  /** The interview, question by question. */
+  interview: z.array(z.object({ question: Short(300), answer: Short(1500) })).max(12).optional(),
 });
+
+/** The levers desired-outcome mode can pull. */
+export const LEVERS = ["message", "offer", "price", "feature", "audience", "timing"] as const;
+export type Lever = (typeof LEVERS)[number];
+const StanceCounts = z.object(Object.fromEntries(STANCE_VALUES.map((s) => [s, z.number().int().min(0)])) as Record<Stance, z.ZodNumber>);
 
 const Theme = z.object({
   rank: z.number().int().min(1),
@@ -455,9 +473,19 @@ export const ResearchResultSchema = z.object({
     change: Short(300),
     why: Short(600),
     expectedImpact: Level,
+    /** Which lever the change pulls (optional; desired-outcome mode only proposes changes that have one). */
+    lever: z.enum(LEVERS).optional(),
+    /** The concrete new wording, offer or value to try, when the change is specific enough to test as is. */
+    proposal: Short(600).optional(),
     evidenceIds: Cites,
     basis: Basis,
   })).min(1).max(10).refine(ranked, "Recommendations must be ranked 1, 2, 3..."),
+  /**
+   * How opinion moved: stance counts per round, first round first (optional). The Social reaction model sends every
+   * round; the others send "Before discussion" and "After discussion".
+   */
+  opinionShift: z.array(z.object({ round: z.number().int().min(0).max(100), label: Short(60), counts: StanceCounts })).min(2).max(20)
+    .refine((xs) => xs.every((x, i) => i === 0 || x.round > xs[i - 1].round), "Opinion rounds must be in order").optional(),
   suggestedTests: z.array(z.object({
     name: Short(120),
     method: z.enum(["landing_page", "cold_email", "ad", "call_script", "pricing_page", "survey", "interview", "other"]),
