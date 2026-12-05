@@ -248,7 +248,7 @@ Integration Rulebook 3 (email). `modules/integrations` (outreach contract, `adap
 
 ## Personal mailboxes (Gmail, Outlook, other providers)
 
-Integration Rulebook 3 (email). `modules/integrations` (mailbox contract `ports/mailbox.ts`, `adapters/gmail.ts`, `adapters/outlook-mail.ts`, `adapters/imap-smtp.ts` with `smtp.ts`, `imap.ts`, `mail-socket.ts` and `mime.ts`, `mailbox.ts`), `modules/sales/email.ts`, migration 0049. Platform email (Resend) is separate and is never used for outreach.
+Integration Rulebook 3 (email). `modules/integrations` (mailbox contract `ports/mailbox.ts`, `adapters/gmail.ts`, `adapters/outlook-mail.ts`, `adapters/imap-smtp.ts` with `smtp.ts`, `imap.ts`, `mail-socket.ts` and `mime.ts`, `mailbox.ts`), `modules/sales/email.ts`, migration 0051. Platform email (Resend) is separate and is never used for outreach.
 
 - **One mailbox per person.** The owner connects theirs in Sales setup → Email & deliverability; reps connect theirs in Your settings. Gmail and Outlook use sign-in on Google's or Microsoft's page (reusing the calendar apps' client ids and vaulted secrets, with extra scopes). Yahoo, iCloud, Zoho, AOL, Fastmail, GMX and "Other" use an app password, checked against the mail server before it is saved and stored encrypted for that person only (`integrations.user_connections`). Connecting one disconnects the other.
 - **Scopes.** Gmail asks only for `gmail.send` (sensitive: free Google review). Reading Gmail replies (`gmail.readonly`, restricted) is built but off behind `GMAIL_READ_REPLIES=on` until Google's CASA assessment passes. Outlook asks for `Mail.Send` and `Mail.Read`. IMAP/SMTP reads the inbox headers and the first 2 KB of each new message.
