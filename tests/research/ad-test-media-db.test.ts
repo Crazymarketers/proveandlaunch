@@ -72,7 +72,7 @@ describe("Ad test experiments with video and audio", () => {
 });
 
 describe("running an Ad test with video and audio", () => {
-  it("waits until every file has been seen and heard, and says why one was refused", async () => {
+  it("prepares and runs only once every file has been seen and heard, and says why one was refused", async () => {
     const { setJobTimingForTests, setJobTenantsForTests, runResearchJobs } = Research;
     const { setEngineForTests } = await import("@/modules/research/engine");
     const { mockEngine } = await import("@/modules/research/adapters/mock");
@@ -84,15 +84,16 @@ describe("running an Ad test with video and audio", () => {
     try {
       const v = await upload(owner, "video"), a = await upload(owner, "audio");
       const id = ok(await Research.createExperiment(owner, meta, INPUT(v, a) as never)).experimentId;
+      expect(err(await Research.prepare(owner, meta, id))).toMatch(/still looking at and listening/);
+      await asOwner("update research.media_assets set status = 'ready' where id = $1", [v]);
+      expect(err(await Research.prepare(owner, meta, id))).toMatch(/still looking at and listening/);
+      await asOwner("update research.media_assets set status = 'ready' where id = $1", [a]);
       ok(await Research.prepare(owner, meta, id));
       for (let i = 0; i < 5; i++) { const r = await runResearchJobs(20); if (!r.done && !r.failed) break; }
       ok(await Research.approveFocusGroup(owner, meta, id));
-
-      expect(err(await Research.run(owner, meta, id))).toMatch(/still watching and listening/);
-      await asOwner("update research.media_assets set status = 'ready' where id = $1", [v]);
-      expect(err(await Research.run(owner, meta, id))).toMatch(/still watching and listening/);
+      // A file refused or deleted after preparing still stops the run, with the reason.
       await asOwner("update research.media_assets set status = 'refused', refusal = 'That file has no sound.' where id = $1", [a]);
-      expect(err(await Research.run(owner, meta, id))).toBe("One of the videos or sound files couldn’t be used: That file has no sound. Replace it and copy the experiment.");
+      expect(err(await Research.run(owner, meta, id))).toBe("One of your files couldn’t be used: That file has no sound. Replace it and copy the experiment.");
       await asOwner("update research.media_assets set status = 'ready', refusal = null where id = $1", [a]);
       // Past the media check, the run stops at the cost check as usual.
       expect(err(await Research.run(owner, meta, id))).toMatch(/This run will cost up to \d+ credits/);

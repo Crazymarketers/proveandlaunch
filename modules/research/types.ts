@@ -210,6 +210,8 @@ export const ReactionInputsSchema = z.object({
   questions: list(8, 300, "Questions").default([]),
   rounds: z.number().int().min(3, "At least 3 rounds").max(10, "Up to 10 rounds").default(5),
   personaCount: z.number().int().min(20, "At least 20 people").max(200, "Up to 200 people").default(60),
+  /** The post's pictures, video or sound from the research media store, seen and heard before the run. */
+  media: z.array(z.uuid("Upload the file again")).max(5, "Up to 5 files").refine(uniqueBy((x: string) => x), "Each file once").default([]),
 }).strict();
 
 // ---------- Market inputs ----------
@@ -249,6 +251,14 @@ export { isIdeaTestInputs };
 /** Whether stored inputs are the Reaction model's shape. */
 export const isReactionInputs = (i: unknown): i is ReactionInputs => !!i && typeof i === "object" && "stakeholders" in i && "announcementType" in i;
 /** Whether stored inputs are the Ad test's shape. */
+/** Every research media file an experiment's inputs use: video and audio ads, and the Idea and Reaction tests' files. */
+export function mediaIdsOf(i: unknown): string[] {
+  if (!i || typeof i !== "object") return [];
+  const o = i as { ads?: { mediaAssetId?: unknown }[]; media?: unknown };
+  const ads = Array.isArray(o.ads) ? o.ads.flatMap((a) => (typeof a?.mediaAssetId === "string" ? [a.mediaAssetId] : [])) : [];
+  const own = Array.isArray(o.media) ? o.media.filter((x): x is string => typeof x === "string") : [];
+  return [...new Set([...ads, ...own])];
+}
 export const isAdTestInputs = (i: unknown): i is AdTestInputs => !!i && typeof i === "object" && "ads" in i && "goal" in i;
 /** Whether stored inputs are the Market model's shape. */
 export const isMarketInputs = (i: unknown): i is MarketInputs => !!i && typeof i === "object" && "markets" in i && "product" in i;

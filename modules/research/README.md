@@ -44,7 +44,15 @@ is the business's own and of the right kind; `run` waits until every file is rea
 The TinyTroupe adapter sends a video's storyboard as its picture plus what was seen and heard; personas answer extra
 questions (first 3 seconds, sound off, brand recognition, where they'd stop) and an expert critic scores every ad on
 the 0-5 rubric (`CRITIQUE_WEIGHTS` in `ad-test.ts`). Results carry `adTest.ads[].critique` and `.media` (timestamp
-feedback), both optional so older results still read. Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
+feedback), both optional so older results still read.
+
+Other models (step 4): the Idea test (`inputs.media`: product photos, packaging, landing pages, demo video) and the
+Reaction test (`inputs.media`: the post's pictures, video or sound) take up to 5 files. `media/evidence-source.ts`
+registers a `media` evidence source: each file becomes one guarded `business_data` item (on-screen words, price or
+offer shown, scenes, speech), so personas are drafted with it and every engine can cite it. Prepare and run wait
+until every file is ready. The Market model takes no files (its inputs are numbers); a price seen in a file is offered
+by the smart brief instead. Persona chat about frames waits for a real engine to support follow-up questions (only
+the demo engine does today). Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
 
 ## Tables (`research` schema)
 
