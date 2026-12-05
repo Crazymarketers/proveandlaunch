@@ -117,7 +117,7 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
           <input id="sb-aud" className="input" maxLength={1000} value={text.audience} onChange={(e) => setText({ ...text, audience: e.target.value })} /></div>
       </div>
       <MediaFiles id="sb-media" label="Pictures, video or sound" help="Ads, product shots, a demo or a pitch. We look at and listen to them, and the personas use them." kinds={["image", "video", "audio"]} max={5} files={files} update={setFiles} />
-      <div className="row"><span className="sp" /><button type="button" className="btn lime" onClick={() => void suggest()} disabled={busy || b?.status === "suggesting"}>
+      <div className="row"><span className="sp" /><button type="button" className="btn" onClick={() => void suggest()} disabled={busy || b?.status === "suggesting"}>
         {b?.status === "suggesting" ? "Working on suggestions…" : b?.status === "ready" ? "Suggest again" : "Suggest the rest"}</button></div>
       {err && <p className="ferr" role="alert">{err}</p>}
 
@@ -133,7 +133,7 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
           {b.fields.filter((x) => x.suggested || x.kept).map((x) => <Field key={x.field} f={x} save={field} />)}
         </ul>
         {recValue && recValue !== modelType && <p className="small">We suggest the <b>{showValue("recommended_test", recValue)}</b> for this. <button type="button" className="btn ghost sm" onClick={() => onPickTest(recValue)}>Switch to it</button></p>}
-        <div className="row"><span className="sp" /><button type="button" className="btn lime" onClick={() => void use()} disabled={busy}>Use these answers</button></div>
+        <div className="row"><span className="sp" /><button type="button" className="btn" onClick={() => void use()} disabled={busy}>Use these answers</button></div>
       </>}
       {note && <p className="small" role="status">{note}</p>}
     </section>

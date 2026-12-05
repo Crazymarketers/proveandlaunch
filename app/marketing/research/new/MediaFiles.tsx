@@ -33,13 +33,13 @@ export function fileProblem(fs: FileRef[]): string | null {
 }
 
 type Props = {
-  id: string; label: string; help: string; files: FileRef[]; kinds: MediaKind[]; max: number;
+  id: string; label: string; help: string; files: FileRef[]; kinds: MediaKind[]; max: number; required?: boolean;
   /** Functional update, because uploads finish after the form has moved on. */
   update: (fn: (fs: FileRef[]) => FileRef[]) => void;
 };
 
 /** The picker, its list of files and what was found in each. */
-export function MediaFiles({ id, label, help, files, kinds, max, update }: Props) {
+export function MediaFiles({ id, label, help, files, kinds, max, required, update }: Props) {
   const patch = (key: string, p: Partial<FileRef>) => update((fs) => fs.map((f) => (f.key === key ? { ...f, ...p } : f)));
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
@@ -84,10 +84,10 @@ export function MediaFiles({ id, label, help, files, kinds, max, update }: Props
 
   return (
     <div className="field">
-      <label htmlFor={id}>{label}<span className="muted"> (optional)</span></label>
+      <label htmlFor={id}>{label}{!required && <span className="muted"> (optional)</span>}</label>
       {files.length < max && <input id={id} type="file" multiple={max - files.length > 1} accept={kinds.map((k) => ACCEPT[k]).join(",")} aria-describedby={`${id}-h`}
         onChange={(e) => { void choose(e.target.files); e.target.value = ""; }} />}
-      <span className="help" id={`${id}-h`}>{help} {kinds.map((k) => LIMITS[k]).join("; ")}. Up to {max}.</span>
+      <span className="help" id={`${id}-h`}>{help} {kinds.map((k) => LIMITS[k]).join("; ")}.{max > 1 ? ` Up to ${max}.` : ""}</span>
       {files.length > 0 && <ul className="list panel" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-live="polite">
         {files.map((f) => (
           <li key={f.key} className="li" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>

@@ -54,6 +54,7 @@ export default async function ResearchOverview() {
       <div className="models">
         {RESEARCH_MODELS.map((m) => <Link key={m.key} className={m.cls} href={`/marketing/research/new?model=${m.key}`}><strong>{m.name}<br />Model</strong><span>{m.question} {m.description}</span><em>Start a test →</em></Link>)}
       </div>
+      {files.ok && files.data.length > 0 && <MediaStorage files={files.data} quotaBytes={Research.BUSINESS_MEDIA_QUOTA} />}
     </div>
   );
 

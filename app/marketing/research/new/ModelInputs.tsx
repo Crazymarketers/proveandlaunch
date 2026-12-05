@@ -166,7 +166,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
       {model.key === "ad" && <>
         <F id="m-goal" label="What the ads should get"><Sel id="m-goal" value={i.goal} onChange={(v) => set({ goal: v as Inputs["goal"] })} opts={[["clicks", "Clicks"], ["sign_ups", "Sign-ups"], ["purchases", "Purchases"]]} /></F>
         {i.ads.map((a, n) => (
-          <fieldset key={n} className="panel pad stack s12" style={{ margin: 0 }}>
+          <fieldset key={n} className="panel pad stack s12" style={{ margin: 0, minWidth: 0 }}>
             <legend className="small"><b>Ad {n + 1}</b></legend>
             <div className="g2">
               <F id={`ad-${n}-name`} label="Name"><input id={`ad-${n}-name`} className="input" maxLength={80} value={a.name} onChange={(e) => setAd(n, { name: e.target.value })} /></F>
@@ -178,7 +178,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
             {a.format === "video_script" && <F id={`ad-${n}-script`} label="Video script"><textarea id={`ad-${n}-script`} className="input" rows={4} maxLength={4000} value={a.script} onChange={(e) => setAd(n, { script: e.target.value })} /></F>}
             {a.format === "image" && <F id={`ad-${n}-img`} label="Image" help={a.imageAssetId ? `Uploaded: ${a.imageName}` : a.imageName || "PNG, JPEG or WebP, up to 1.5 MB."}>
               <input id={`ad-${n}-img`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => upload(n, e.target.files?.[0])} aria-describedby={`ad-${n}-img-h`} /></F>}
-            {(a.format === "video" || a.format === "audio") && <MediaFiles id={`ad-${n}-media`} max={1} kinds={[a.format]} files={a.file} update={adFiles(n)}
+            {(a.format === "video" || a.format === "audio") && <MediaFiles id={`ad-${n}-media`} required max={1} kinds={[a.format]} files={a.file} update={adFiles(n)}
               label={a.format === "video" ? "Video" : "Sound file"} help={a.format === "video" ? "The finished ad, as people will see it. We note what is on screen and said, second by second." : "The finished ad, as people will hear it. We write out what is said and check the sound."} />}
             {i.ads.length > 2 && <div className="row"><span className="sp" /><button type="button" className="btn ghost sm" onClick={() => set({ ads: i.ads.filter((_, k) => k !== n) })}>Remove ad {n + 1}</button></div>}
           </fieldset>))}
