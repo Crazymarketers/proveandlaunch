@@ -122,12 +122,11 @@ async function settle(key: string, providerId_: string, job: number, attempts: n
     const was = (await q.query<{ status: string }>("select status from integrations.providers where id = $1", [providerId_])).rows[0]?.status;
     await q.query("update integrations.provider_state set breaker = 'open', opened_at = now() where provider_id = $1", [providerId_]);
     await q.query("update integrations.providers set status = $2, last_error = $3 where id = $1", [providerId_, status, clean(err.message)]);
-    if (was !== status) {
-      await publish(q, { type: "integration.status_changed", tenantId: null, payload: { providerKey: key, from: was ?? "connected", to: status } });
-      // The super admin sees this on the console overview and status page.
-      await openSystemIncident(q, { title: `${key} ${status === "disconnected" ? "rejected our key" : "is failing"}`, affected: affectedBy(key),
-        summary: `Calls are paused for ${Math.round(lim.coolDownMs / 1000)} s, then retried. ${fallbackNote(key)} Last error: ${clean(err.message)}` });
-    }
+    if (was !== status) await publish(q, { type: "integration.status_changed", tenantId: null, payload: { providerKey: key, from: was ?? "connected", to: status } });
+    // Every trip (not only a status change) opens an incident, so a re-trip after the admin resolved the last one is
+    // seen again. openSystemIncident keeps it to one open incident per failure. The scheduled job sends it to Slack/email.
+    await openSystemIncident(q, { title: `${key} ${status === "disconnected" ? "rejected our key" : "is failing"}`, affected: affectedBy(key),
+      summary: `Calls are paused for ${Math.round(lim.coolDownMs / 1000)} s, then retried. ${fallbackNote(key)} Last error: ${clean(err.message)}` });
   });
 }
 

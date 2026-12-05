@@ -64,6 +64,9 @@ export async function getProvider(q: Queryable, key: string): Promise<ProviderRe
 export async function setProviderPaused(q: Queryable, id: string, paused: boolean): Promise<void> {
   await q.query("update integrations.providers set paused = $2 where id = $1", [id, paused]);
 }
+export async function setProviderStatus(q: Queryable, id: string, status: "connected" | "disconnected"): Promise<void> {
+  await q.query("update integrations.providers set status = $2, last_error = null where id = $1", [id, status]);
+}
 export async function setSpendCap(q: Queryable, id: string, cents: number): Promise<void> {
   await q.query("update integrations.providers set spend_cap_cents = $2 where id = $1", [id, cents]);
 }

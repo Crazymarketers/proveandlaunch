@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Mapping
 
-MODES = ("mock", "local", "live")
+MODES = ("mock", "local", "live", "app")  # app: each run brings the model key from the app
 DEFAULT_LOCAL_URL = "http://ollama:11434/v1"
 DEFAULT_LOCAL_MODEL = "qwen2.5:0.5b"
 
@@ -56,7 +56,7 @@ class Settings:
                  "LLM_EMBEDDING_MODEL", "RUN_MAX_TOKENS_DEFAULT", "LOG_LEVEL"}
         extra = {k: v for k, v in env.items() if k.startswith(("ZEP_", "ENGINE_")) and k not in known}
         return cls(service_token=token, llm_mode=mode, llm_api_key=key, llm_base_url=base,
-                   llm_model=model or ("mock-model" if mode == "mock" else "gpt-4o-mini"),
-                   llm_embedding_model=env.get("LLM_EMBEDDING_MODEL", "") or (
-                       "mock-embedding" if mode == "mock" else "text-embedding-3-small"),
+                   llm_model=model or {"mock": "mock-model", "app": ""}.get(mode, "gpt-4o-mini"),
+                   llm_embedding_model=env.get("LLM_EMBEDDING_MODEL", "") or {
+                       "mock": "mock-embedding", "app": ""}.get(mode, "text-embedding-3-small"),
                    run_max_tokens_default=max_tokens, log_level=env.get("LOG_LEVEL", "INFO"), extra=extra)

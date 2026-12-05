@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
 import { partners } from "@/modules/admin/console";
-import { hasWebhookSecret } from "@/modules/integrations";
+import { getResearchModelSettings, hasWebhookSecret, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY } from "@/modules/integrations";
 import { ago, money, num } from "@/shared/format";
 import { PartnerView, type PartnerProps } from "./PartnerView";
 
@@ -36,6 +36,10 @@ export default async function Partner({ params }: PageProps<"/console/integratio
       errors: h.recentErrors,
       businesses: p.businesses.map((b) => ({ id: b.id, name: b.name, role: b.role, used: num(b.used), share: p.cost ? money((p.cost * b.used) / totalUsed) : "—" })),
       mailHook: p.key === "Resend" ? { saved: await hasWebhookSecret(q, "Resend") } : null,
+      researchModel: p.key === RESEARCH_MODEL_KEY ? await (async () => {
+        const s = await getResearchModelSettings(q);
+        return s ? { baseUrl: s.baseUrl, chatModel: s.chatModel, embeddingModel: s.embeddingModel, saved: true } : { ...RESEARCH_MODEL_DEFAULTS, saved: false };
+      })() : null,
       keyInfo: [["Key", p.revoked ? "Revoked" : p.mask], ["Rotates", p.rotates], ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
     };
   });

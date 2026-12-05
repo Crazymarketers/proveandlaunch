@@ -58,5 +58,9 @@ export type EngineOptions = {
   /** HTTP adapters only: the engine service's URL and token, instead of the environment (tests). */
   url?: string;
   token?: string;
+  /** HTTP adapters only: where the research AI model comes from (tests pass a fake). Default: the console card. */
+  llm?: () => Promise<RunLlm | null>;
 };
+/** The research AI model the super admin set on the console. Sent with each run's create call (engines in LLM_MODE=app). */
+export type RunLlm = { base_url: string; api_key: string; model: string; embedding_model: string };
 export type EngineFactory = (o?: EngineOptions) => ResearchEngine;

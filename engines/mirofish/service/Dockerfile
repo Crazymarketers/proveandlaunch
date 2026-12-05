@@ -14,6 +14,13 @@ RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && ex
 RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
     pip install -c /app/constraints.txt -r /app/engine-requirements.txt'
 COPY mirofish/upstream /app/upstream
+# Our own memory (Graphiti on a self-hosted Neo4j) in place of Zep Cloud. camel-oasis pins neo4j==5.23.0, Graphiti needs
+# 5.26+, so this step drops that one pin from the constraints. Telemetry off: business data stays on our machines.
+COPY mirofish/memory /app/memory
+RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
+    grep -v "^neo4j==" /app/constraints.txt > /tmp/memory-constraints.txt \
+    && pip install -c /tmp/memory-constraints.txt -r /app/memory/requirements.txt /app/memory && rm /tmp/memory-constraints.txt'
+ENV GRAPHITI_TELEMETRY_ENABLED=false
 RUN mkdir -p /licenses/mirofish && cp /app/upstream/LICENSE /licenses/mirofish/LICENSE
 # Bake tiktoken's encodings into the image so token counting works without network access at run time.
 ENV TIKTOKEN_CACHE_DIR=/app/tiktoken-cache
@@ -52,4 +59,4 @@ USER root
 RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
     pip install -c /app/constraints.txt pytest'
 USER 10001
-CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/app/service/tests"]
+CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/app/service/tests", "/app/memory/tests"]

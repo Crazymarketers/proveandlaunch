@@ -17,7 +17,7 @@ import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
-import { setWebhookSecret } from "@/modules/integrations";
+import { RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { checkProviderKey, recordKeyCheck, type KeyCheck } from "@/modules/integrations/live";
 import { matchAudit, type AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
@@ -397,6 +397,7 @@ export function rotateKey(actor: Actor, meta: Meta, input: { key: string; reason
     const p = z.object({ key: z.string(), reason: Reason, typed: z.string().optional(), requireTyped: z.boolean().optional() }).parse(input);
     const pr = await provider(q, p.key);
     if (pr.key_type !== "Platform key") refuse("Each business holds this key. They rotate it in their own account.");
+    if (pr.key === RESEARCH_MODEL_KEY) refuse("Create a new key with the AI provider, then paste it on this card.");
     if (hasLiveAdapter(pr.key)) refuse(`Create a new key in ${pr.display_name}, then paste it under “Replace key”.`);
     if (p.requireTyped && (p.typed ?? "").trim() !== pr.display_name) refuse(`Type “${pr.display_name}” exactly to confirm.`);
     const old = await Reg.latestKey(q, pr.id, { working: true });
@@ -470,6 +471,36 @@ export async function checkKey(actor: Actor, meta: Meta, input: { key: string; s
     await log(q, meta, { action: "key.checked", reason: check.ok ? "Checked with the provider" : check.reason, field: found.name, before: "—", after: check.ok ? "Works" : check.refused ? "Refused" : "Couldn’t check" });
   });
   return check.ok ? { ...ok(`${found.name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
+}
+
+/**
+ * The research engines' AI model: address, model names and (the first time, or to replace it) the key. The key is
+ * encrypted into the vault with only its last four characters in the clear; the previous key works for 24 more hours.
+ * The audit entry records the address, model names and ••••last4, never the key.
+ */
+export function setResearchModel(actor: Actor, meta: Meta, input: { baseUrl: string; chatModel: string; embeddingModel: string; secret?: string; reason: string }) {
+  return run(actor, "integrations.manage", async (q) => {
+    const p = ResearchModelSettings.extend({ secret: Secret.optional().or(z.literal("")), reason: Reason }).parse(input);
+    const pr = await provider(q, RESEARCH_MODEL_KEY);
+    const before = await getResearchModelSettings(q);
+    const old = await Reg.latestKey(q, pr.id, { working: true });
+    if (!p.secret && !old) refuse("Paste the key from your AI provider’s settings.");
+    let last4 = old?.last4 ?? "";
+    if (p.secret) {
+      last4 = p.secret.slice(-4);
+      const ref = `vault://providers/${pr.key.toLowerCase()}/production/${Date.now()}`;
+      await Reg.putSecret(q, ref, encryptVault(p.secret));
+      await Reg.addKey(q, { providerId: pr.id, prefix: "", last4, vaultRef: ref });
+      if (old) await Reg.setKeyRevokedAt(q, old.id, new Date(Date.now() + 24 * 3_600_000));
+    }
+    await saveResearchModelSettings(q, { baseUrl: p.baseUrl, chatModel: p.chatModel, embeddingModel: p.embeddingModel }, actor.userId);
+    await Reg.setProviderStatus(q, pr.id, "connected");
+    const show = (s: { baseUrl: string; chatModel: string; embeddingModel: string } | null, k: string) =>
+      s ? `${s.baseUrl} · ${s.chatModel} · ${s.embeddingModel || "no embeddings"} · ${k ? `••••${k}` : "no key"}` : "—";
+    await log(q, meta, { action: "research_model.updated", reason: p.reason, field: pr.display_name, before: show(before, old?.last4 ?? ""), after: show(p, last4) });
+    if (p.secret) await publish(q, { type: "integration.key_rotated", tenantId: null, payload: { providerKey: pr.key, last4 } });
+    return ok(p.secret && old ? "Research AI model saved. The old key works for 24 more hours." : "Research AI model saved");
+  });
 }
 
 const MailHookSecret = z.string().trim().regex(/^whsec_[A-Za-z0-9+/=]{22,200}$/, "Paste the signing secret from the email provider’s webhook page. It starts with whsec_.");

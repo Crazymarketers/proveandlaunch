@@ -1,4 +1,6 @@
 """Shared Zep Cloud client, request limits, and retry policy."""
+# Modified by ProveAndLaunch, 2026-12-05: get_zep_client() returns our self-hosted memory (Graphiti + Neo4j,
+# engines/mirofish/memory) when MIROFISH_MEMORY=graphiti, so no business data goes to Zep Cloud.
 
 from __future__ import annotations
 
@@ -64,6 +66,12 @@ def _cached_zep_client(api_key: str, timeout: float) -> Zep:
 
 def get_zep_client(api_key: str | None = None, timeout: float | None = None) -> Zep:
     """Return a process-shared, explicitly configured Zep Cloud client."""
+
+    # ProveAndLaunch: our own memory instead of Zep Cloud. Same calls, same response types.
+    if os.environ.get("MIROFISH_MEMORY", "").strip().lower() == "graphiti":
+        from mirofish_memory import current_client
+
+        return current_client()
 
     # zep-cloud gives ZEP_API_URL precedence even when base_url is explicit.
     # Reject it so this Cloud-only integration cannot silently target a

@@ -14,7 +14,7 @@ businesses or salespeople.
 |---|---|---|---|---|---|
 | TinyTroupe | MIT | https://github.com/microsoft/TinyTroupe | tag `v0.7.0`, commit `a6244b358a1fe1c71bf751f7ba0f8dfa368ec5a4` | git submodule `engines/tinytroupe/upstream` | none |
 | Concordia | Apache 2.0 | https://github.com/google-deepmind/concordia | tag `v2.4.0`, commit `702998f57da71f87bf4e607abc1325ee51cca21f` | git submodule `engines/concordia/upstream` | none |
-| MiroFish engine | AGPL-3.0 | https://github.com/666ghj/MiroFish | commit `7657031ac01184afe2cb220f5ee3545573b5e843` (main, 2026-10-02; no newer tag) | vendored copy `engines/mirofish/upstream` | see `engines/mirofish/CHANGES.md` (none yet) |
+| MiroFish engine | AGPL-3.0 | https://github.com/666ghj/MiroFish | commit `7657031ac01184afe2cb220f5ee3545573b5e843` (main, 2026-10-02; no newer tag) | vendored copy `engines/mirofish/upstream` | see `engines/mirofish/CHANGES.md` (one file: `backend/app/utils/zep.py`) |
 | AgentSociety | Apache 2.0, except `packages/agentsociety/agentsociety/commercial` (commercial license) | https://github.com/tsinghua-fib-lab/AgentSociety | commit `e7186aad430e4c392b6d1c252120bffea8d9c900` (agentsociety2 2.12.0 release; no tag) | vendored copy of `packages/agentsociety2` only, in `engines/agentsociety/upstream` | none |
 
 Each engine folder has a `PINNED` file with the same URL, tag and commit. Moving a pin means changing that file and the
@@ -24,7 +24,7 @@ submodule or copy, re-running that engine's tests, and updating this table.
 
 | Code | Licence | Files |
 |---|---|---|
-| MiroFish engine wrapper, `engines/mirofish/service/` | AGPL-3.0-only, to match the engine it sits beside | `LICENSE`, `SPDX-License-Identifier: AGPL-3.0-only` in each Python file |
+| MiroFish engine wrapper and its memory, `engines/mirofish/service/` and `engines/mirofish/memory/` | AGPL-3.0-only, to match the engine it sits beside | `LICENSE`, `SPDX-License-Identifier: AGPL-3.0-only` in each Python file |
 | TinyTroupe, Concordia and AgentSociety wrappers, `engines/<engine>/service/` | Apache-2.0 | `LICENSE`, `NOTICE`, `SPDX-License-Identifier: Apache-2.0` in each Python file |
 | Shared engine service kit, `engines/shared/` | Apache-2.0 | `LICENSE`, `NOTICE`, `license` in `pyproject.toml`, SPDX lines |
 | `engines/scripts/`, `engines/docker-compose.yml` and the engine CI workflow | Apache-2.0 (SPDX lines on the scripts) | |
@@ -73,8 +73,15 @@ Open question for a lawyer before research goes live: businesses would see resul
 through ProveAndLaunch, but the brief says engine names never reach them. Does the `source_url` on the service, plus a
 link in the super admin console, satisfy section 13, or must businesses see a source offer too?
 
-Third-party services and libraries the MiroFish engine uses: Zep Cloud (hosted memory graph, key `ZEP_API_KEY`, its own
-terms; on the integration register as "local only, not live"), and `camel-oasis` / `camel-ai` (Apache 2.0).
+Third-party libraries and services the MiroFish engine uses: `camel-oasis` / `camel-ai` (Apache 2.0). The engine was
+written for Zep Cloud (a hosted memory graph). We don't use it: its terms allow training on customer data (owner's
+decision 2026-12-05). Our replacement, `engines/mirofish/memory/`, uses:
+- `graphiti-core` 0.32.1 (Apache-2.0, https://github.com/getzep/graphiti): a library, installed from PyPI into the
+  MiroFish engine image. Apache-2.0 code may be combined into the AGPL-3.0 service. Its anonymous telemetry is off.
+- `neo4j` Python driver 5.28.8 (Apache-2.0).
+- Neo4j Community Edition 5.26 (GPL-3.0), the official `neo4j:5.26-community` image, run unmodified as its own
+  container and reached over the Bolt protocol. Nothing of it is copied into our code, so the GPL doesn't extend to
+  the engine or the app. If we ever change Neo4j itself we must publish those changes.
 
 ## AgentSociety (Apache 2.0, except the commercial folder)
 

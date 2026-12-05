@@ -64,6 +64,7 @@ class Run:
     last_partial: dict | None = None
     gateway_key: str = field(default_factory=lambda: "gw-" + secrets.token_urlsafe(32), repr=False)
     proc: object = None
+    llm: object = field(default=None, repr=False)  # LlmCredentials from the app (LLM_MODE=app); dropped at finish
 
 
 def _child_main(spec: ScenarioSpec, inputs: dict, ctx: RunContext) -> None:
@@ -104,6 +105,7 @@ class RunRegistry:
                 expired_created = run.status == "created" and now - run.created_at > CREATED_TTL
                 expired_final = run.status in FINAL and run.finished_at is not None and now - run.finished_at > FINISHED_TTL
                 if expired_created or expired_final:
+                    run.llm = None
                     shutil.rmtree(run.workdir, ignore_errors=True)
                     del self.runs[rid]
 
@@ -127,12 +129,13 @@ class RunRegistry:
                     return run
         return None
 
-    def create(self, tenant_id: str, scenario: str, inputs: dict, max_tokens: int, max_seconds: int) -> Run:
+    def create(self, tenant_id: str, scenario: str, inputs: dict, max_tokens: int, max_seconds: int,
+               llm: object = None) -> Run:
         self.sweep()
         rid = str(uuid.uuid4())
         run = Run(run_id=rid, tenant_id=tenant_id, scenario=scenario, inputs=inputs, max_tokens=max_tokens,
                   max_seconds=max_seconds, created_at=self.clock(),
-                  workdir=Path(tempfile.mkdtemp(prefix=f"run-{rid[:8]}-")))
+                  workdir=Path(tempfile.mkdtemp(prefix=f"run-{rid[:8]}-")), llm=llm)
         with self.lock:
             self.runs[rid] = run
         return run
@@ -184,6 +187,7 @@ class RunRegistry:
                 return 200
             if run.status == "created":
                 run.status = "cancelled"
+                run.llm = None
                 run.finished_at = self.clock()
                 shutil.rmtree(run.workdir, ignore_errors=True)
                 return 202
@@ -218,7 +222,9 @@ class RunRegistry:
         parent, child = self._mp.Pipe(duplex=False)
         spec = self.scenarios[run.scenario]
         ctx = RunContext(run_id=run.run_id, tenant_id=run.tenant_id, llm_base_url=self.gateway_url,
-                         llm_api_key=run.gateway_key, llm_model=self.llm_model, embedding_model=self.embedding_model,
+                         llm_api_key=run.gateway_key,
+                         llm_model=run.llm.model if run.llm else self.llm_model,
+                         embedding_model=run.llm.embedding_model if run.llm else self.embedding_model,
                          workdir=run.workdir, assets=[run.assets[n] for n in sorted(run.assets)],
                          _conn=child, _stop=run.stop_event)
         proc = None
@@ -285,6 +291,7 @@ class RunRegistry:
                 run.partial = run.result is not None
             run.finished_at = self.clock()
             run.proc = None
+            run.llm = None
             duration_ms = int((time.monotonic() - (run.started_mono or time.monotonic())) * 1000)
             usage = run.usage.as_dict()
         if error is not None:

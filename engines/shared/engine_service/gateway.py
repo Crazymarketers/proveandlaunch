@@ -41,10 +41,23 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
         token = header[7:] if header.lower().startswith("bearer ") else request.headers.get("api-key", "")
         return registry.run_for_key(token)
 
-    async def forward(path: str, body: dict) -> httpx.Response:
+    def upstream(run) -> tuple[str, str]:
+        """Where this run's calls go: the app's model settings in app mode, else the service's own."""
+        llm = run.llm
+        if settings.llm_mode == "app" and llm is not None:
+            return llm.base_url, llm.api_key.get_secret_value()
+        return settings.llm_base_url, settings.llm_api_key
+
+    async def forward(run, path: str, body: dict) -> httpx.Response:
+        base, key = upstream(run)
         async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT) as client:
-            return await client.post(f"{settings.llm_base_url}/{path}", json=body,
-                                     headers={"Authorization": f"Bearer {settings.llm_api_key}"})
+            return await client.post(f"{base}/{path}", json=body, headers={"Authorization": f"Bearer {key}"})
+
+    def app_model(run, kind: str) -> str | None:
+        """In app mode the super admin's choice wins over whatever model the engine asks for."""
+        if settings.llm_mode != "app" or run.llm is None:
+            return None
+        return run.llm.model if kind == "chat" else run.llm.embedding_model
 
     @app.get("/v1/models")
     async def models(request: Request):
@@ -62,6 +75,9 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
             return _err(429, "budget_exhausted")
         body = await request.json()
         stream = bool(body.get("stream"))
+        forced = app_model(run, "chat")
+        if forced:
+            body = {**body, "model": forced}
         model = body.get("model") or settings.llm_model
         if settings.llm_mode == "mock":
             if stream:
@@ -73,7 +89,7 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
         if stream:
             body = {**body, "stream_options": {**(body.get("stream_options") or {}), "include_usage": True}}
         try:
-            upstream = await forward("chat/completions", body)
+            upstream = await forward(run, "chat/completions", body)
         except httpx.HTTPError as e:
             emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, kind=type(e).__name__)
             return _err(502, "upstream_error")
@@ -104,13 +120,18 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
         if not registry.budget_left(run):
             return _err(429, "budget_exhausted")
         body = await request.json()
+        if settings.llm_mode == "app":
+            forced = app_model(run, "embedding")
+            if not forced:
+                return _err(409, "embeddings_not_configured")
+            body = {**body, "model": forced}
         model = body.get("model") or settings.llm_embedding_model
         if settings.llm_mode == "mock":
             reply = mock_model.embeddings(body)
             registry.record_usage(run, model, reply["usage"]["prompt_tokens"], 0, False)
             return reply
         try:
-            upstream = await forward("embeddings", body)
+            upstream = await forward(run, "embeddings", body)
         except httpx.HTTPError as e:
             emit("llm.upstream_error", engine=registry.engine_id, run_id=run.run_id, kind=type(e).__name__)
             return _err(502, "upstream_error")

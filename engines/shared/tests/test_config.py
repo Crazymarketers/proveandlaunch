@@ -29,3 +29,8 @@ def test_settings_repr_hides_secrets():
     s = Settings.from_env({"ENGINE_SERVICE_TOKEN": "x" * 32, "LLM_MODE": "live", "LLM_API_KEY": "sk-abc",
                            "LLM_BASE_URL": "https://a/v1"})
     assert "sk-abc" not in repr(s) and "x" * 32 not in repr(s)
+
+
+def test_settings_app_mode_needs_no_key():
+    s = Settings.from_env({"ENGINE_SERVICE_TOKEN": "x" * 32, "LLM_MODE": "app"})
+    assert s.llm_mode == "app" and s.llm_api_key == ""
