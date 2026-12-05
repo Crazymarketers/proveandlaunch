@@ -1,19 +1,27 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";
+import { useRun } from "@/components/console/useRun";
+import * as A from "../actions";
 
 export type SecurityProps = { rows: { id: string; title: string; kind: string; business: string; who: string; when: string; severity: string; status: string }[] };
 const STATUSES = ["Open", "Investigating", "Closed", "All"];
 export const sevCls = (s: string) => "st " + ({ High: "bad", Medium: "warn", Low: "off" }[s] ?? "off");
 
-export function SecurityView({ rows }: SecurityProps) {
+export function SecurityView({ rows, staffDomain }: SecurityProps & { staffDomain: string }) {
+  const { run } = useRun();
+  const [staffOpen, setStaffOpen] = useState(false);
   const [f, setF] = useState("Open");
   const [k, setK] = useState("All kinds");
   const kinds = Array.from(new Set(rows.map((r) => r.kind)));
   const byKind = rows.filter((r) => k === "All kinds" || r.kind === k);
   const list = byKind.filter((r) => f === "All" || r.status === f);
-  const header = <div className="ph"><div className="ph-l"><span className="eyebrow">Protect</span><h1 className="display d-m">Security alerts</h1><p className="lede">Sign-ins, exports and refused requests that don’t look right.</p></div></div>;
-  if (!rows.length) return (<>{header}<section className="panel empty"><h2 className="h2">No alerts yet</h2><span className="small" style={{ maxWidth: 440 }}>Unusual sign-ins, mass exports and refused requests show up here as they happen.</span><Link className="btn lime" href="/console/audit">View audit log</Link></section></>);
+  const header = <div className="ph"><div className="ph-l"><span className="eyebrow">Protect</span><h1 className="display d-m">Security alerts</h1><p className="lede">Sign-ins, exports and refused requests that don’t look right.</p></div>
+    <div className="ph-r"><button type="button" className="btn ghost" onClick={() => setStaffOpen(true)}>Add platform staff</button></div></div>;
+  const staffDialog = staffOpen && <CreateLoginDialog title="Add platform staff" eyebrow="Console access · two-step sign-in required" staffDomain={staffDomain} run={run}
+    submit={(i) => A.createStaffLogin({ name: i.name, email: i.login, password: i.password, reason: i.reason })} onClose={() => setStaffOpen(false)} />;
+  if (!rows.length) return (<>{header}<section className="panel empty"><h2 className="h2">No alerts yet</h2><span className="small" style={{ maxWidth: 440 }}>Unusual sign-ins, mass exports and refused requests show up here as they happen.</span><Link className="btn lime" href="/console/audit">View audit log</Link></section>{staffDialog}</>);
   return (
     <>
       {header}
@@ -28,6 +36,7 @@ export function SecurityView({ rows }: SecurityProps) {
             <span className="tiny muted" style={{ whiteSpace: "nowrap" }}>{a.when}</span><span className="tag">{a.status}</span></Link>))}
         {!list.length && <div className="empty"><h2 className="h2">Nothing here</h2><span className="small">Choose another status to see other alerts.</span><button type="button" className="btn ghost sm" onClick={() => { setF("All"); setK("All kinds"); }}>Clear all filters</button></div>}
       </div></section>
+      {staffDialog}
     </>
   );
 }

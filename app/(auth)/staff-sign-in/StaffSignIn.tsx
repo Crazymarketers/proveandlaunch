@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { submitCode, submitPassword, submitRecovery, type Step } from "./actions";
+import { ChooseOwnPassword } from "../ChooseOwnPassword";
+import { submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
 
 /** Design: flow-sa-01-staffsignin. Setup and recovery-code steps are added in the same style. */
 export function StaffSignIn({ domain }: { domain: string }) {
@@ -13,14 +14,18 @@ export function StaffSignIn({ domain }: { domain: string }) {
   const [blurErr, setBlurErr] = useState("");
   const [busy, start] = useTransition();
   const [enrolling, setEnrolling] = useState(false);
+  // Recovery codes from a just-finished setup, kept while the person chooses their own password, then shown once.
+  const [held, setHeld] = useState<string[] | undefined>();
   const re = new RegExp(`^[^\\s@]+@${domain.replace(/\./g, "\\.")}$`, "i");
 
   const go = (p: Promise<Step>, focus?: string) => start(async () => {
-    const n = await p;
+    let n = await p;
+    if (n.step === "newpw" && n.recoveryCodes) setHeld(n.recoveryCodes);
+    if (n.step === "done" && !n.recoveryCodes && held) { n = { ...n, recoveryCodes: held }; setHeld(undefined); }
     if (n.step === "setup") setEnrolling(true);
     if (n.step === "done" || n.step === "pw") setEnrolling(false);
     setS(n); setCode(""); setPw("");
-    setTimeout(() => document.getElementById(focus ?? (n.step === "pw" ? ((n.e1 ? "em" : "pw")) : n.step === "rec" ? "rc" : "cd"))?.focus(), 30);
+    setTimeout(() => document.getElementById(focus ?? (n.step === "pw" ? ((n.e1 ? "em" : "pw")) : n.step === "rec" ? "rc" : n.step === "newpw" ? "np" : "cd"))?.focus(), 30);
   });
 
   const e1 = s.step === "pw" ? (s.e1 ?? blurErr) : "";
@@ -68,6 +73,7 @@ export function StaffSignIn({ domain }: { domain: string }) {
             <button className="btn quiet" type="button" onClick={() => { setS({ step: "code" }); setTimeout(() => document.getElementById("cd")?.focus(), 30); }}>Use my authenticator app</button>
           </form>
         )}
+        {s.step === "newpw" && <ChooseOwnPassword error={s.e4} busy={busy} onSubmit={(p) => go(submitNewPassword(p))} />}
         {s.step === "lock" && (<><h2 className="h1">Sign-in is paused for 15 minutes</h2><p>There were 3 codes that didn’t match, so the account is protected for now. It opens again at {s.lockT}, or you can use a recovery code.</p><button className="btn lime wide" type="button" onClick={() => setS({ step: "pw", e2: "Sign in again, then choose Use a recovery code." })}>Use a recovery code</button></>)}
         {s.step === "done" && (
           <>

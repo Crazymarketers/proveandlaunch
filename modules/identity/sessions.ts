@@ -31,6 +31,8 @@ type Row = {
   session_id: string; user_id: string; tenant_id: string | null; role: Role; name: string; email: string;
   mfa_passed: boolean; expires_at: Date; last_seen_at: Date; revoked_at: Date | null;
   user_status: string; tenant_status: string | null; mfa_enabled: boolean;
+  /** A temporary password still stands: only the change-password step accepts this session. */
+  must_change_password: boolean;
 };
 
 /** Raw row for a token, with no validity checks. Used by the MFA step on pending tokens. */
@@ -53,6 +55,7 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   if (s.user_status !== "active") return null;
   if (s.role !== "super_admin" && s.tenant_status !== "active") return null;
   if ((MFA_REQUIRED.includes(s.role) || s.mfa_enabled) && !s.mfa_passed) return null;
+  if (s.must_change_password) return null;
   await withAnonymous((q) => q.query("select identity.touch_session($1)", [s.session_id]));
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email };
 }

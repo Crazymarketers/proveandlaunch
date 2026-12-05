@@ -1,23 +1,29 @@
 import "server-only";
-import { withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
+import { actAs, actAsPlatform, withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { checkLock, recordAttempt } from "@/shared/security/rate-limit";
 import { randomInt } from "node:crypto";
 import { decryptSecret, encryptSecret, hashToken } from "@/shared/security/crypto";
-import { hashPassword, verifyPassword } from "./passwords";
+import { hashPassword, validateNewPassword, verifyPassword } from "./passwords";
 import { createSession, isLive, lookupToken, MFA_REQUIRED, revokeSession } from "./sessions";
 import { newTotpSecret, otpauthUrl, verifyTotp } from "./totp";
 import type { Role } from "./permissions";
 
+/** A temporary password (a login someone made for them) must be replaced before the person gets a session. */
+export type PasswordChangeRequired = { status: "password_change_required"; pendingToken: string; recoveryCodes?: string[] };
+
 export type SignInResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null }
   | { status: "mfa_required" | "mfa_setup_required"; pendingToken: string }
+  | PasswordChangeRequired
   | { status: "invalid" }
+  | { status: "temp_expired" }
   | { status: "locked"; until: Date }
   | { status: "suspended" };
 
 export type MfaResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null; recoveryCodes?: string[] }
+  | PasswordChangeRequired
   | { status: "invalid_code"; triesLeft?: number }
   | { status: "expired" }
   | { status: "locked"; until: Date };
@@ -35,6 +41,7 @@ function dummy() { return (dummyHash ??= hashPassword("not-a-real-password-" + M
 type LoginRow = {
   id: string; tenant_id: string | null; role: Role; name: string; password_hash: string; mfa_enabled: boolean;
   status: string; tenant_status: string | null; locked_until: Date | null; tenant_require_mfa: boolean;
+  email: string; must_change_password: boolean; temp_password_expires_at: Date | null;
 };
 
 /**
@@ -56,16 +63,26 @@ export async function signIn(input: { email: string; password: string; ip: strin
   }
   if (u.locked_until && new Date(u.locked_until).getTime() > Date.now()) return { status: "locked", until: new Date(u.locked_until) };
   if (u.role !== "super_admin" && u.tenant_status !== "active") return { status: "suspended" };
+  // Only someone who knows the temporary password learns that it has expired.
+  if (u.must_change_password && !(u.temp_password_expires_at && new Date(u.temp_password_expires_at).getTime() > Date.now())) return { status: "temp_expired" };
 
   const meta = { ip: input.ip, userAgent: input.ua };
   if (u.mfa_enabled || MFA_REQUIRED.includes(u.role) || u.tenant_require_mfa) {
     const pending = await createSession(u.id, { ...meta, mfaPassed: false, pending: true });
     return { status: u.mfa_enabled ? "mfa_required" : "mfa_setup_required", pendingToken: pending.token };
   }
-  return finish(u.id, u.role, email, meta);
+  return finish(u.id, u.role, u.email, meta, "password", u.must_change_password);
 }
 
-async function finish(userId: string, role: Role, email: string, meta: { ip: string; userAgent: string }, how = "password") {
+/**
+ * The last step of every sign-in. A person with a temporary password gets a short, fully verified pending session instead,
+ * which only completePasswordChange accepts (getSession refuses it while the temporary password stands).
+ */
+async function finish(userId: string, role: Role, email: string, meta: { ip: string; userAgent: string }, how = "password", mustChange = false) {
+  if (mustChange) {
+    const pending = await createSession(userId, { ...meta, mfaPassed: true, pending: true });
+    return { status: "password_change_required" as const, pendingToken: pending.token };
+  }
   const previous = (await withAnonymous((q) => q.query<{ t: Date | null }>("select identity.last_login($1) t", [userId]))).rows[0].t;
   const s = await createSession(userId, { ...meta, mfaPassed: true });
   await recordAttempt(email, meta.ip, true);
@@ -114,7 +131,7 @@ async function checkCode(pendingToken: string, code: string, meta: Meta, wantEna
   if (!spent) return codeFailed(s.session_id, s.email, meta);
   // New token after the second factor: the pending token can't be replayed (no session fixation).
   await revokeSession(pendingToken);
-  const out = await finish(s.user_id, s.role, s.email, { ip: meta.ip, userAgent: meta.ua }, wantEnabled ? "password + code" : "password + new code");
+  const out = await finish(s.user_id, s.role, s.email, { ip: meta.ip, userAgent: meta.ua }, wantEnabled ? "password + code" : "password + new code", s.must_change_password);
   return wantEnabled ? out : { ...out, recoveryCodes: await newRecoveryCodes(s.user_id) };
 }
 
@@ -155,7 +172,7 @@ export async function useRecoveryCode(pendingToken: string, code: string, meta: 
     q.query<{ ok: boolean }>("select identity.use_recovery_code($1, $2) ok", [s.user_id, hashToken(norm)]))).rows[0].ok;
   if (!ok) return codeFailed(s.session_id, s.email, meta);
   await revokeSession(pendingToken);
-  return finish(s.user_id, s.role, s.email, { ip: meta.ip, userAgent: meta.ua }, "password + recovery code");
+  return finish(s.user_id, s.role, s.email, { ip: meta.ip, userAgent: meta.ua }, "password + recovery code", s.must_change_password);
 }
 
 /** Finishes enrolment with the first code from the authenticator app. */
@@ -166,4 +183,38 @@ export function confirmMfa(userId: string, pendingToken: string, code: string, m
 
 export function completeMfa(pendingToken: string, code: string, meta: Meta): Promise<MfaResult> {
   return checkCode(pendingToken, code, meta, true);
+}
+
+export type PasswordChangeResult =
+  | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null }
+  | { status: "invalid"; error: string }
+  | { status: "expired" };
+
+/**
+ * First sign-in with a temporary password: the person chooses their own (same rules as everywhere: 12+ characters, not
+ * breached, and not the temporary one). Every session ends, the change is audited, and they get a fresh session.
+ */
+export async function completePasswordChange(pendingToken: string, newPassword: string, meta: Meta): Promise<PasswordChangeResult> {
+  const s = await lookupToken(pendingToken);
+  if (!s || !isLive(s) || !s.mfa_passed || !s.must_change_password || s.user_status !== "active") return { status: "expired" };
+  if (s.role !== "super_admin" && s.tenant_status !== "active") return { status: "expired" };
+  const password = String(newPassword ?? "");
+  const problems = await validateNewPassword(password);
+  if (problems.length) return { status: "invalid", error: problems[0].endsWith(".") ? problems[0] : problems[0] + "." };
+  const current = (await withAnonymous((q) => q.query<{ password_hash: string }>("select password_hash from identity.login_lookup($1)", [s.email]))).rows[0];
+  if (current && (await verifyPassword(current.password_hash, password))) return { status: "invalid", error: "Choose a password that’s different from the temporary one." };
+
+  const hash = await hashPassword(password);
+  const done = await withAnonymous(async (q) => {
+    const r = (await q.query<{ user_id: string; tenant_id: string | null; role: Role }>("select * from identity.finish_password_change($1, $2)", [s.session_id, hash])).rows[0];
+    if (!r) return null;
+    const entry = { action: "auth.password_changed", targetType: "user", targetId: r.user_id, ip: meta.ip, userAgent: meta.ua, metadata: { reason: "temporary password replaced at first sign-in" } };
+    if (r.role === "super_admin") await actAsPlatform(q, r.user_id);
+    else await actAs(q, { tenantId: r.tenant_id!, userId: r.user_id, role: r.role as Exclude<Role, "super_admin"> });
+    await audit(q, entry);
+    return r;
+  });
+  if (!done) return { status: "expired" };
+  const out = await finish(s.user_id, s.role, s.email, { ip: meta.ip, userAgent: meta.ua }, "password + new password");
+  return out.status === "ok" ? out : { status: "expired" };
 }

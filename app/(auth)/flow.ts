@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { signIn, completeMfa, confirmMfa, beginMfaEnrollment, useRecoveryCode as redeemRecoveryCode, type MfaResult } from "@/modules/identity/login";
+import { signIn, completeMfa, confirmMfa, beginMfaEnrollment, completePasswordChange, useRecoveryCode as redeemRecoveryCode, type MfaResult } from "@/modules/identity/login";
 import { lookupToken, SESSION } from "@/modules/identity/sessions";
 import { requestMeta, setSessionCookie } from "@/shared/security/request-context";
 import { whenWithTime, time } from "@/shared/format";
@@ -19,6 +19,8 @@ export type Step =
   | { step: "setup"; qr: string; secret: string; e3?: string }
   | { step: "rec"; e3?: string }
   | { step: "lock"; lockT: string }
+  /** First sign-in with a temporary password: choose your own. Recovery codes from a just-finished MFA setup wait here. */
+  | { step: "newpw"; e4?: string; recoveryCodes?: string[] }
   | { step: "done"; last: string; recoveryCodes?: string[] };
 
 export async function setPending(token: string) {
@@ -35,7 +37,9 @@ export async function passwordStep(audience: "staff" | "business", email: string
   const meta = await requestMeta();
   const r = await signIn({ email: em, password: String(password).slice(0, 1024), ip: meta.ip, ua: meta.userAgent, audience });
   switch (r.status) {
-    case "invalid": return { step: "pw", e2: "That email and password don’t match. Check them and try again." };
+    case "invalid": return { step: "pw", e2: `That ${audience === "business" ? "login" : "email"} and password don’t match. Check them and try again.` };
+    case "temp_expired": return { step: "pw", e2: "That temporary password has expired. Ask whoever made your login for a new one." };
+    case "password_change_required": await setPending(r.pendingToken); return { step: "newpw" };
     case "locked": return { step: "pw", e2: `Sign-in is paused until ${time(r.until)} after several attempts. Try again then.` };
     case "suspended": return { step: "pw", e2: "This account’s business is suspended. Contact your administrator." };
     case "ok": await setSessionCookie(r.token, r.expiresAt); return { step: "done", last: lastText(r.previousLogin) };
@@ -69,6 +73,7 @@ async function afterCode(r: MfaResult, from: "code" | "setup" | "rec"): Promise<
       await clearPending();
       await setSessionCookie(r.token, r.expiresAt);
       return { step: "done", last: lastText(r.previousLogin), recoveryCodes: r.recoveryCodes };
+    case "password_change_required": await setPending(r.pendingToken); return { step: "newpw", recoveryCodes: r.recoveryCodes };
     case "locked": await clearPending(); return { step: "lock", lockT: time(r.until) };
     case "expired": await clearPending(); return { step: "pw", e2: "That took too long, so we stopped for safety. Sign in again." };
     case "invalid_code": {
@@ -102,4 +107,19 @@ export async function recoveryStep(code: string): Promise<Step> {
   if (!token) return { step: "pw", e2: "That took too long, so we stopped for safety. Sign in again." };
   const meta = await requestMeta();
   return afterCode(await redeemRecoveryCode(token, code, { ip: meta.ip, ua: meta.userAgent }), "rec");
+}
+
+/** First sign-in with a temporary password. On success the person is signed in with a fresh session. */
+export async function newPasswordStep(password: string): Promise<Step> {
+  const pw = String(password ?? "").slice(0, 1024);
+  if (pw.length < 12) return { step: "newpw", e4: "Use 12 characters or more. A short sentence works well." };
+  const token = await pending();
+  if (!token) return { step: "pw", e2: "That took too long, so we stopped for safety. Sign in again." };
+  const meta = await requestMeta();
+  const r = await completePasswordChange(token, pw, { ip: meta.ip, ua: meta.userAgent });
+  if (r.status === "invalid") return { step: "newpw", e4: r.error };
+  await clearPending();
+  if (r.status === "expired") return { step: "pw", e2: "That took too long, so we stopped for safety. Sign in again with the temporary password." };
+  await setSessionCookie(r.token, r.expiresAt);
+  return { step: "done", last: "Your new password is saved. Use it next time." };
 }

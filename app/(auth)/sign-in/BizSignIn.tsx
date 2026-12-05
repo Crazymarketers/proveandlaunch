@@ -2,9 +2,12 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
-import { forgotPassword, submitCode, submitPassword, submitRecovery, type Step } from "./actions";
+import { ChooseOwnPassword } from "../ChooseOwnPassword";
+import { forgotPassword, submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
 
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
+/** A username someone made for you: 3 to 40 letters, numbers, dots, dashes or underscores. */
+const okLogin = (e: string) => okMail(e) || /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(e.trim());
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
 type View = Step | { step: "sent"; email: string };
 
@@ -14,13 +17,17 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
   const [e, setE] = useState(""); const [p, setP] = useState(""); const [c, setC] = useState(""); const [rec, setRec] = useState("");
   const [local, setLocal] = useState<{ ee?: string; ep?: string; ec?: string }>({});
   const [enrolling, setEnrolling] = useState(start.step === "setup");
+  // Recovery codes from a just-finished setup, kept while the person chooses their own password, then shown once.
+  const [held, setHeld] = useState<string[] | undefined>();
   const [busy, go] = useTransition();
 
   const after = (n: Step) => {
+    if (n.step === "newpw" && n.recoveryCodes) setHeld(n.recoveryCodes);
+    if (n.step === "done" && !n.recoveryCodes && held) { n = { ...n, recoveryCodes: held }; setHeld(undefined); }
     if (n.step === "setup") setEnrolling(true);
     if (n.step === "done" || n.step === "pw") setEnrolling(false);
     setS(n); setC(""); setP(""); setLocal({});
-    foc(n.step === "pw" ? (n.e1 ? "e" : "p") : n.step === "rec" ? "rc" : "c");
+    foc(n.step === "pw" ? (n.e1 ? "e" : "p") : n.step === "rec" ? "rc" : n.step === "newpw" ? "np" : "c");
   };
   const ee = local.ee ?? (s.step === "pw" ? s.e1 : undefined);
   const ep = local.ep ?? (s.step === "pw" ? s.e2 : undefined);
@@ -28,7 +35,7 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
 
   const signIn = (ev: React.FormEvent) => {
     ev.preventDefault();
-    const a = okMail(e) ? "" : "Enter an email like name@business.com.", b = p ? "" : "Enter your password.";
+    const a = okLogin(e) ? "" : "Enter your work email or username.", b = p ? "" : "Enter your password.";
     if (a || b) { setLocal({ ee: a || undefined, ep: b || undefined }); foc(a ? "e" : "p"); return; }
     go(async () => after(await submitPassword(e, p)));
   };
@@ -53,8 +60,8 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
         <form noValidate onSubmit={signIn} aria-busy={busy}>
           <h2 className="h1">Sign in</h2>
           {reset && <p className="small" role="status">Your password is changed. Sign in with the new one.</p>}
-          <div className="field"><label htmlFor="e">Work email</label>
-            <input id="e" className="input" value={e} onChange={(x) => { setE(x.target.value); setLocal({ ...local, ee: undefined }); if (s.step === "pw" && s.e1) setS({ step: "pw", e2: s.e2 }); }} aria-invalid={!!ee} aria-describedby={ee ? "ex" : undefined} type="email" autoComplete="username" spellCheck={false} maxLength={320} />
+          <div className="field"><label htmlFor="e">Work email or username</label>
+            <input id="e" className="input" value={e} onChange={(x) => { setE(x.target.value); setLocal({ ...local, ee: undefined }); if (s.step === "pw" && s.e1) setS({ step: "pw", e2: s.e2 }); }} aria-invalid={!!ee} aria-describedby={ee ? "ex" : undefined} type="text" inputMode="email" autoCapitalize="none" autoComplete="username" spellCheck={false} maxLength={320} />
             {ee && <p className="ferr" id="ex" role="alert">{ee}</p>}</div>
           <div className="field"><label htmlFor="p">Password</label>
             <input id="p" className="input" value={p} onChange={(x) => { setP(x.target.value); setLocal({ ...local, ep: undefined }); if (s.step === "pw" && s.e2) setS({ step: "pw", e1: s.e1 }); }} aria-invalid={!!ep} aria-describedby={ep ? "px" : undefined} type="password" autoComplete="current-password" maxLength={1024} />
@@ -95,6 +102,7 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
           <button className="btn quiet" type="button" onClick={() => { setS({ step: "code" }); foc("c"); }}>Use my authenticator app</button>
         </form>
       )}
+      {s.step === "newpw" && <ChooseOwnPassword error={s.e4} busy={busy} onSubmit={(pw) => go(async () => after(await submitNewPassword(pw)))} />}
       {s.step === "lock" && (
         <div className="box">
           <h2 className="h1">Sign-in is paused for 15 minutes</h2>
