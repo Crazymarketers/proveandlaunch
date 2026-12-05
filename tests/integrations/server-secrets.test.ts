@@ -65,7 +65,7 @@ const card = async (key: string) => (await withPlatform(PLATFORM_ACTOR, (q) => p
 describe("server-secret partners on Console → Integrations", () => {
   it("are listed by the migration: Stripe under Payments, both AI models under AI", async () => {
     const rows = await db<{ key: string; pillar: string; key_type: string; category: string }>(
-      "select key, pillar, key_type, category from integrations.providers where key in ('Stripe','assistant_llm','research_llm') order by key");
+      "select key, pillar, key_type, category from integrations.providers where key in ('Stripe','assistant_llm','research_llm') order by key collate "C"");
     expect(rows).toEqual([
       { key: "Stripe", pillar: "Payments", key_type: "Server secret", category: "payments" },
       { key: "assistant_llm", pillar: "AI", key_type: "Server secret", category: "ai" },
