@@ -12,6 +12,7 @@ import { mockData } from "./adapters/mock-data";
 import { mockOutreach, mockWebhook } from "./adapters/mock-outreach";
 import { mockCalling } from "./adapters/mock-calling";
 import { mockCalendar } from "./adapters/mock-calendar";
+import { mockMailbox } from "./adapters/mock-mailbox";
 import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV, GOOGLE_TOKEN_URL, googleCalendar, googleOAuth } from "./adapters/google-calendar";
 import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV, MICROSOFT_SCOPES, microsoftCalendar, microsoftLogin, microsoftOAuth } from "./adapters/microsoft-calendar";
 import { RC_CLIENT_ID_ENV, RC_KEY, RC_SERVER, rcHandshake, rcVerify, ringcentralCalling, ringcentralOAuth, type RcDeps } from "./adapters/ringcentral";
@@ -20,6 +21,9 @@ import { TELNYX_KEY, telnyxAdapter, telnyxCheckKey, telnyxWebhook } from "./adap
 import { RESEND_KEY, resendCheckKey, resendMailer, resendWebhook, type PlatformMailer } from "./adapters/resend";
 import { checkOAuthClient } from "./adapters/oauth-check";
 import { MAIL_FLAG } from "@/shared/mail/mailer";
+import { GMAIL_KEY, gmail, gmailRequired, gmailScopes } from "./adapters/gmail";
+import { OUTLOOK_KEY, OUTLOOK_REQUIRED, OUTLOOK_SCOPES, outlookMail } from "./adapters/outlook-mail";
+import { IMAP_SMTP_KEY, imapSmtp } from "./adapters/imap-smtp";
 
 /**
  * The adapter registry. Each provider is one adapter that implements one or more contracts (ports). The rest of
@@ -216,7 +220,8 @@ export function supports(key: string, port: Port, op: string): boolean {
   return !!def?.ports[port] && !(def.unsupported ?? []).includes(op);
 }
 
-const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar };
+/** The demo implementation of each port. */
+const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox };
 /** The demo implementation of a port. */
 export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 
@@ -307,7 +312,7 @@ registerAdapter({
 });
 registerAdapter({
   key: "mock", version: "1.0.0", flag: null, ownership: "platform",
-  ports: { data: () => mockData, outreach: () => mockOutreach, calling: () => mockCalling, calendar: () => mockCalendar },
+  ports: { data: () => mockData, outreach: () => mockOutreach, calling: () => mockCalling, calendar: () => mockCalendar, mailbox: () => mockMailbox },
   limits: DEFAULT_LIMITS, creditCents: 0, webhook: mockWebhook,
 });
 
@@ -353,4 +358,34 @@ registerAdapter({
     refresh: (t, signal) => rcOAuth().refresh(t, signal),
     revoke: (t, signal) => rcOAuth().revoke(t, signal),
   },
+});
+
+/**
+ * Each person's own mailbox, for sending one-to-one outreach from their own address and reading the replies (mailbox.ts).
+ * Gmail and Outlook sign in through the calendar's own Google and Microsoft apps (same client id env var, client secret
+ * in the vault under the calendar's key), so the super admin sets up one app per company, not two. IMAP/SMTP mailboxes
+ * sign in with an app password the person types in. Flags: GMAIL_ADAPTER / OUTLOOK_MAIL_ADAPTER / IMAP_SMTP_ADAPTER = live.
+ * maxAttempts 1: a send the provider may already have accepted is never repeated (a duplicate email to a prospect is
+ * worse than a failed one the rep can retry), and replies are read again on the next scheduled run anyway.
+ */
+const MAILBOX_LIMITS: Limits = { perMinute: 300, timeoutMs: 15_000, maxAttempts: 1, breakerAfter: 8, coolDownMs: 60_000, budgetMs: 20_000 };
+registerAdapter({
+  key: GMAIL_KEY, displayName: "Gmail", version: "1.0.0", flag: "GMAIL_ADAPTER", ownership: "user",
+  ports: { mailbox: (d) => gmail({ http: d.http }) },
+  limits: MAILBOX_LIMITS, creditCents: 0,
+  oauth: googleOAuth({ clientIdEnv: GOOGLE_CLIENT_ID_ENV, client: () => oauthClient(GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV), http: liveHttp, scopes: gmailScopes, required: gmailRequired }),
+});
+registerAdapter({
+  key: OUTLOOK_KEY, displayName: "Outlook", version: "1.0.0", flag: "OUTLOOK_MAIL_ADAPTER", ownership: "user",
+  ports: { mailbox: (d) => outlookMail({ http: d.http }) },
+  limits: MAILBOX_LIMITS, creditCents: 0,
+  oauth: microsoftOAuth({ clientIdEnv: MICROSOFT_CLIENT_ID_ENV, client: () => oauthClient(MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV), http: liveHttp,
+    scopes: () => OUTLOOK_SCOPES, required: () => OUTLOOK_REQUIRED }),
+});
+// SMTP and IMAP are slower to open than an HTTPS call (TCP + TLS + sign-in), so they get a longer deadline. Per-provider sending
+// caps (Yahoo, iCloud, Zoho each limit daily sends) are well above the daily limit an owner can set per mailbox.
+registerAdapter({
+  key: IMAP_SMTP_KEY, displayName: "Email (IMAP/SMTP)", version: "1.0.0", flag: "IMAP_SMTP_ADAPTER", ownership: "user",
+  ports: { mailbox: () => imapSmtp() },
+  limits: { ...MAILBOX_LIMITS, perMinute: 120, timeoutMs: 25_000, budgetMs: 30_000 }, creditCents: 0,
 });

@@ -58,7 +58,8 @@ export type EventPayloads = {
   "signal_search.matched": { searchId: string; matches: number };
   "lead.created": { leadId: string; source: string };
   "call.logged": { leadId: string; outcome: string };
-  "email.replied": { leadId: string; threadId: string };
+  /** source "mailbox" = a reply to an email sent from the rep's own mailbox; absent or "sequence" = from an email sequence. */
+  "email.replied": { leadId: string; threadId: string; source?: "sequence" | "mailbox" };
   /** Calls, whichever provider carried them. callId is our own id (integrations.calls), never the provider's; never a phone number. */
   "call.started": { callId: string; leadId: string | null; recorded: boolean };
   "call.answered": { callId: string; leadId: string | null };
@@ -75,7 +76,7 @@ export type EventPayloads = {
   "phone_number.suspended": { numberId: string; reason: string };
   "texting.registration_changed": { status: string };
   /** Never the person's address: the opt-out list holds that, hashed. */
-  "prospect.unsubscribed": { leadId: string | null; channel: "email" | "sms" | "call" };
+  "prospect.unsubscribed": { leadId: string | null; channel: "email" | "sms" | "call"; source?: "sequence" | "mailbox" };
   // Email sequences (outreach). Never the person's address or any message text.
   "sequence.enrolled": { leadId: string; sequenceId: string };
   "sequence.paused": { leadId: string; sequenceId: string };
@@ -83,7 +84,8 @@ export type EventPayloads = {
   "sequence.removed": { leadId: string; sequenceId: string };
   "sequence.finished": { leadId: string };
   "sequence.outcome_changed": { leadId: string; outcome: string };
-  "email.sent": { leadId: string; step: number | null };
+  /** source "mailbox" = sent one-to-one from the rep's own mailbox (the sales module already put it on the timeline). */
+  "email.sent": { leadId: string; step: number | null; source?: "sequence" | "mailbox" };
   "email.opened": { leadId: string };
   "email.clicked": { leadId: string };
   /** The address bounced. leadId is null when no lead of this business matches. */

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { runScheduled } from "@/modules/integrations/live";
+import { myMailbox } from "@/modules/integrations";
 import { checkDeadlines } from "@/modules/privacy";
 import { deliverAlerts } from "@/modules/admin/notify";
 import { retryDueSubscriptions } from "@/modules/billing/stripe";
@@ -15,7 +16,8 @@ import "@/modules/learning"; // registers the learning loop consumer (sales sign
 
 /**
  * Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
- * searches that are due (new matches notify the salesperson who saved them), calendar sync, alerts for
+ * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
+ * people's own mailboxes, alerts for
  * deletion requests close to their 30-day deadline, then sending new alerts and incidents to Slack/email, and handing new
  * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, and moving
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
@@ -31,6 +33,8 @@ export async function POST(req: Request) {
     const jobs = await runScheduled();
     // Two-way calendar sync: anyone whose calendar sent a notice, or is due a check, and channel renewals.
     const meetings = await syncDueMeetings().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "meeting sync failed", error: e.message.slice(0, 200) })); return { people: 0, changed: 0, failed: 1 }; });
+    // Replies to emails people sent from their own mailboxes (every 15 minutes per mailbox; ids older than 180 days are deleted).
+    const mail = await myMailbox.syncReplies().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "mailbox reply sync failed", error: e.message.slice(0, 200) })); return { people: 0, replies: 0, optOuts: 0, failed: 1 }; });
     const searches = await refreshSignalSearches();
     // Subscriptions a Stripe outage left behind a plan change.
     const subs = await retryDueSubscriptions().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "subscription retry failed", error: e.message.slice(0, 200) })); return { synced: 0, failed: 1 }; });
@@ -45,7 +49,7 @@ export async function POST(req: Request) {
     const adImagesPurged = await purgeAdImages().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "ad image purge failed", error: e.message.slice(0, 200) })); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ adImagesPurged, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ adImagesPurged, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
     return new Response("Try again", { status: 500 });
