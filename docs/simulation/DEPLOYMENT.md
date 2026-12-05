@@ -32,8 +32,8 @@ Results land in `reviews/engine-acceptance/<engine>-<model>.json`; copy the numb
 `HARDWARE-BENCHMARKS.md`.
 
 ## Database
-Migration `0049_research_engine_registry.sql` adds the Mesa row to `research.engines`. Apply with the other
-pending migrations through the "Deploy database changes to Supabase" thread. Note: PRs 49 and 50 both use 0047.
+Migration `0050_research_engine_registry.sql` adds the Mesa row to `research.engines`. Apply with the other
+pending migrations through the "Deploy database changes to Supabase" thread. Merge order 50 → 52 (0049) → 53 (0050).
 
 ## Production (needs approval)
 Open choices for the owner: where engines run (a VM with Docker, or a container host), private network between the
