@@ -95,7 +95,7 @@ export function CompanyView({ company, people, lists, cost }: { company: Company
           ) : (
             <div className="panel empty" style={{ border: 0 }}><span className="eyebrow">No people yet</span><h3 className="h3">We haven’t found anyone at this company.</h3><span className="small muted">Look for more people, or add the company to a list and check back after the next refresh.</span></div>
           )}
-          <span className="tiny muted" style={{ display: "block", padding: "12px 16px" }}>Email and phone stay hidden until you reveal them. An email costs {price} and a phone number {phonePrice}. Nothing is charged when no verified detail is found, or for numbers on a do not call list. People who opted out never appear.</span>
+          <span className="tiny muted" style={{ display: "block", padding: "12px 16px" }}>Email and phone stay hidden until you reveal them. An email costs {price} and a phone number {phonePrice}. Nothing is charged when no verified detail is found. Numbers on a do not call list are charged and marked, so nobody cold-calls them. People who opted out never appear.</span>
         </section>
       </div>
       {add.drawer}

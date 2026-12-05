@@ -35,9 +35,10 @@ export const TREG_CREDIT_CENTS = 1;
 /** Vendors Treg must never route to for us. Apollo and Lusha are own-business-only (see terms.ts); add more via TREG_EXCLUDE. */
 const EXCLUDE = ["apollo", "lusha"];
 const exclude = () => [...new Set([...EXCLUDE, ...(process.env.TREG_EXCLUDE ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9-]{2,40}$/.test(s))])].join(",");
-/** Dollar ceilings per call (the whole waterfall). Env overrides are clamped to $0.01–$1. */
+/** Dollar ceilings per call (the whole waterfall). Env overrides are clamped to $0.01–$1. Email $0.05 and phone $0.25 since the
+ * pricing review of 2026-12-05: a dearer answer would cost more than the business pays for the lookup (2 and 15 credits). */
 const cap = (name: string, dflt: number) => { const v = Number(process.env[name]); return (Number.isFinite(v) && v > 0 ? Math.min(Math.max(v, 0.01), 1) : dflt).toFixed(2); };
-const CAPS = { email: () => cap("TREG_MAX_COST_EMAIL", 0.25), phone: () => cap("TREG_MAX_COST_PHONE", 0.35), company: () => cap("TREG_MAX_COST_COMPANY", 0.1), research: () => cap("TREG_MAX_COST_RESEARCH", 0.05) };
+const CAPS = { email: () => cap("TREG_MAX_COST_EMAIL", 0.05), phone: () => cap("TREG_MAX_COST_PHONE", 0.25), company: () => cap("TREG_MAX_COST_COMPANY", 0.1), research: () => cap("TREG_MAX_COST_RESEARCH", 0.05) };
 
 // ---------- Cleaning what we send ----------
 const clean = (s: string | null | undefined, max: number) => (s ?? "").replace(/<[^>]*>/g, "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);

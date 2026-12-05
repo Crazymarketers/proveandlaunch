@@ -15,7 +15,7 @@ import { pollOutreach } from "./outreach-poll";
 import { stopOptedOutEnrolments } from "./outreach";
 import { saveRecordingJob } from "./telephony";
 import { chargeDueNumbers, settleOrders } from "./numbers";
-import { checkRegistrations } from "./texting";
+import { chargeDueRegistrations, checkRegistrations } from "./texting";
 import { dncStatus } from "./dnc";
 import { openSystemIncident } from "@/modules/admin/alerts";
 
@@ -93,6 +93,7 @@ export async function runScheduled(): Promise<{ done: number; failed: number; ou
   await settleOrders();
   const numbers = await chargeDueNumbers();
   await checkRegistrations();
+  await chargeDueRegistrations();
   if (isLive("Telnyx")) await asPlatform(async (q) => {
     if (!(await dncStatus(q)).fresh) await openSystemIncident(q, { title: "Do Not Call list out of date: calls are paused",
       summary: "The national Do Not Call list hasn’t been refreshed in 31 days, so no calls can be placed. Import a fresh FTC download in Integrations → Calling.", affected: ["Calling"] });

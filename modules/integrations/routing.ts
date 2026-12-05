@@ -23,10 +23,11 @@ export const LABELS: Record<Capability, [string, string]> = {
   ai: ["AI model", "Assistant"],
 };
 
-/** Partner cost per verified lead, in dollars. */
+/** Partner cost per lookup, in dollars. Signals and the default contact route use the pricing review of 2026-12-05
+ * (TheirStack 3 credits a company at up to 1.27¢; Apollo → Lusha → Treg 7.2¢ a lookup at the conservative end). */
 export const COST: Record<string, number> = {
-  "TheirStack": 0.02, "TheirStack + Trigify": 0.03, "Off": 0,
-  "Apollo → Lusha → treg": 0.092, "Apollo → Lusha": 0.09, "Lusha → Apollo": 0.12, "Apollo only": 0.07,
+  "TheirStack": 0.038, "TheirStack + Trigify": 0.048, "Off": 0,
+  "Apollo → Lusha → treg": 0.072, "Apollo → Lusha": 0.09, "Lusha → Apollo": 0.12, "Apollo only": 0.07,
   "treg": 0.004, "ZeroBounce": 0.008, "NeverBounce": 0.007, "MillionVerifier": 0.0037,
   "Telnyx": 0, "Customer RingCentral": 0,
   "OpenAI": 0.02, "Claude": 0.025, "Grok": 0.015,

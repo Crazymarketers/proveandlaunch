@@ -9,6 +9,7 @@ import { SYSTEM_USER_ID, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result } from "./common";
 import * as R from "./repo";
+import { chargeSignalHits, markSignalsCharged } from "./signal-billing";
 
 /**
  * Saved signal searches. A salesperson saves a prospect search ("companies in Texas hiring bookkeepers"); a background
@@ -215,8 +216,12 @@ async function refreshOne(q: Queryable, s: Due): Promise<number> {
   const known = (await q.query<{ ref: string }>(`select co.ref from sales.saved_search_matches m join sales.companies co on co.id = m.company_id
     where m.tenant_id = $1 and m.search_id = $2 order by m.found_at desc limit 1000`, [s.tenant_id, s.id])).rows.map((x) => x.ref);
   const hits = await Data.findCompanies(q, { ...cleanFilters(s.filters), ...(known.length ? { excludeRefs: known } : {}) }, { fresh: true });
-  const keep = hits.filter((h) => !known.includes(h.ref) && (!h.website || !blocked.has(h.website.toLowerCase())));
-  const rows = await R.upsertCompanies(q, s.tenant_id, keep);
+  const visible = hits.filter((h) => !known.includes(h.ref) && (!h.website || !blocked.has(h.website.toLowerCase())));
+  // New companies cost the business 1 credit each (pricing review 2026-12-05). What it can't pay for now isn't saved as a
+  // match, so the next refresh finds it again once the business has topped up.
+  const bill = await chargeSignalHits(q, s.tenant_id, s.created_by, cleanFilters(s.filters), visible);
+  const rows = await R.upsertCompanies(q, s.tenant_id, bill.keep);
+  await markSignalsCharged(q, s.tenant_id, bill.charged);
   const why = describe(s.filters);
   const added = rows.length ? (await q.query<{ id: string }>(`insert into sales.saved_search_matches(tenant_id, search_id, company_id, why)
     select $1, $2, x, $3 from unnest($4::uuid[]) x on conflict do nothing returning id`, [s.tenant_id, s.id, why, rows.map((r) => r.id)])).rowCount ?? 0 : 0;

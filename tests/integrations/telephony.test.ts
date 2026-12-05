@@ -66,22 +66,22 @@ describe("business numbers, billed in credits", () => {
     await expect(as(rep, (q) => I.calling.searchNumbers(q, rep, { areaCode: "512" }))).rejects.toBeInstanceOf(ForbiddenError);
     const choices = await as(owner, (q) => I.calling.searchNumbers(q, owner, { areaCode: "512" }));
     expect(choices.length).toBeGreaterThan(0);
-    expect(choices[0]).toMatchObject({ credits: 20, texting: true });
+    expect(choices[0]).toMatchObject({ credits: 30, texting: true });
     expect(JSON.stringify(choices)).not.toMatch(/telnyx|mock/i);
-    await expect(as(owner, (q) => I.calling.buyNumber(q, owner, { e164: choices[0].e164, credits: 5 }))).rejects.toThrow(/monthly price is now 20 credits/);
+    await expect(as(owner, (q) => I.calling.buyNumber(q, owner, { e164: choices[0].e164, credits: 5 }))).rejects.toThrow(/monthly price is now 30 credits/);
     const before = await credits(t);
-    const n = await as(owner, (q) => I.calling.buyNumber(q, owner, { e164: choices[0].e164, credits: 20 }));
+    const n = await as(owner, (q) => I.calling.buyNumber(q, owner, { e164: choices[0].e164, credits: 30 }));
     numberId = n.id;
-    expect(n).toMatchObject({ e164: choices[0].e164, status: "active", texting: "unregistered", monthlyCredits: 20 });
-    expect(await credits(t)).toBe(before - 20);
+    expect(n).toMatchObject({ e164: choices[0].e164, status: "active", texting: "unregistered", monthlyCredits: 30 });
+    expect(await credits(t)).toBe(before - 30);
     expect(await audits(t, "phone_number.bought")).toHaveLength(1);
   });
 
   it("charges each number monthly and pauses it when the business runs out of credits", async () => {
-    const poor = await business("Poor Calls", 25);
+    const poor = await business("Poor Calls", 35);
     const o = { userId: await makeUser(poor, "owner"), tenantId: poor, role: "owner" } as Actor;
     const [c] = await as(o, (q) => I.calling.searchNumbers(q, o, { areaCode: "214" }));
-    const n = await as(o, (q) => I.calling.buyNumber(q, o, { e164: c.e164, credits: 20 }));
+    const n = await as(o, (q) => I.calling.buyNumber(q, o, { e164: c.e164, credits: 30 }));
     expect(await credits(poor)).toBe(5);
     await db("update integrations.phone_numbers set next_charge_at = now() - interval '1 minute' where id = $1", [n.id]);
     const r = await chargeDueNumbers();
@@ -94,7 +94,7 @@ describe("business numbers, billed in credits", () => {
     await db("update integrations.phone_numbers set next_charge_at = now() - interval '1 minute' where id = $1", [n.id]);
     await chargeDueNumbers();
     expect((await db<{ status: string }>("select status from integrations.phone_numbers where id = $1", [n.id]))[0].status).toBe("active");
-    expect(await credits(poor)).toBe(85);
+    expect(await credits(poor)).toBe(75);
   });
 });
 

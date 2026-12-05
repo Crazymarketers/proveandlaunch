@@ -14,6 +14,7 @@ import { invoke } from "./call";
 import { onCallEvent, recordCallEvent } from "./telephony";
 import { onTextEvent } from "./texting";
 import { onMailEvents } from "./mail";
+import { countLentEmail } from "./outreach-usage";
 import { parseResend } from "./adapters/resend";
 
 /**
@@ -108,6 +109,9 @@ export async function processEvent(q: Queryable, providerKey: string, tenantId: 
   const outcome = publishable ? "published" : "ignored";
   const claimed = (await q.query<{ ok: boolean }>("select integrations.claim_webhook($1, $2, $3, $4, $5) ok", [providerKey, claimKey, tenantId, e.kind, outcome])).rows[0].ok;
   if (!claimed) return "duplicate";
+  // Emails sent on the platform's lent sequence account are charged to the business (each event counted once, after its claim).
+  // An event matched to several businesses (shared) can't say which one sent it, so none is charged for it.
+  if (e.kind === "email.sent" && !shared) await countLentEmail(q, providerKey, tenantId);
   if (via === "webhook" && getAdapter(providerKey)?.ownership === "tenant")
     await q.query("update integrations.tenant_connections set webhook_last_event_at = now(), webhook_ok = true where provider_key = $1 and status = 'active'", [providerKey]);
   if (!publishable) return "ignored";

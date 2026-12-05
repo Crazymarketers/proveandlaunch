@@ -19,7 +19,8 @@ export class TelephonyRefused extends Error { constructor(msg: string) { super(m
 const refuse = (msg: string): never => { throw new TelephonyRefused(msg); };
 
 /** Credits per operation from the price book, with the published defaults if the console hasn't set one. */
-export const DEFAULT_PRICES = { number: 20, minute: 3, sms: 2 } as const;
+// Used only when the price book has no entry for the operation (pricing review 2026-12-05 figures).
+export const DEFAULT_PRICES = { number: 30, minute: 3, sms: 2, text_registration: 850, text_registration_monthly: 140 } as const;
 export async function priceOf(q: Queryable, key: keyof typeof DEFAULT_PRICES): Promise<number> {
   // Loaded when needed: the console module reads the integrations registry, so a static import would be circular.
   const { priceBook } = await import("@/modules/admin/console");

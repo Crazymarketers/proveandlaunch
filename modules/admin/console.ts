@@ -4,6 +4,7 @@ import { withDefaults, type RouteChoices } from "@/modules/integrations/routing"
 import { hasLiveAdapter, providerHealth, takesAppSecret } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
+import { waterfallCost, type WaterfallStep } from "./pricing-math";
 import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
 import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing/ledger";
 import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
@@ -40,6 +41,39 @@ export async function priceBook(q: Queryable): Promise<PriceBook> {
     plans: plans.rows.sort((a, b) => a.price_cents - b.price_cents).map((p) => ({ id: p.id, key: p.key, name: p.name, fee: p.price_cents / 100, seats: p.seats_included, credits: p.credits_included, version: p.version })),
     ops: ops.rows.map((o) => ({ key: o.key, name: o.name, description: o.description, credits: Number(o.credits), cost: Number(o.partner_cost_cents) / 100 })),
     versions: v.rows.map((r, i) => ({ version: r.version, note: r.note, starts: r.starts, live: i === 0 })),
+  };
+}
+
+export type ProviderCostRow = { provider: string; item: string; label: string; unit: string; expected: number; worst: number; chargedOnMiss: boolean; source: string; checked: string };
+export type WaterfallRoute = { route: string; name: string; opKey: string; successRate: number; steps: WaterfallStep[];
+  perLookup: { expected: number; worst: number }; perSuccess: { expected: number; worst: number } };
+export type ProviderCosts = { providers: { name: string; items: ProviderCostRow[] }[]; routes: WaterfallRoute[] };
+
+/**
+ * What each provider charges us, grouped by provider, and each waterfall's cost per lookup and per success (cents).
+ * Names providers, so it is for the super admin console only (platform-only tables: a business reads nothing here).
+ */
+export async function providerCosts(q: Queryable): Promise<ProviderCosts> {
+  const rows = (await q.query<{ provider_key: string; item: string; label: string; unit: string; expected_cents: string; worst_cents: string; charged_on_miss: boolean; source: string; checked: string }>(
+    "select provider_key, item, label, unit, expected_cents, worst_cents, charged_on_miss, source, to_char(checked, 'YYYY-MM-DD') checked from admin.provider_costs order by sort, provider_key, item")).rows.map((r): ProviderCostRow => ({ provider: r.provider_key, item: r.item, label: r.label, unit: r.unit,
+      expected: Number(r.expected_cents), worst: Number(r.worst_cents), chargedOnMiss: r.charged_on_miss, source: r.source, checked: r.checked }));
+  const providers: ProviderCosts["providers"] = [];
+  for (const r of rows) {
+    const g = providers.find((p) => p.name === r.provider) ?? (providers.push({ name: r.provider, items: [] }), providers[providers.length - 1]);
+    g.items.push(r);
+  }
+  const byKey = new Map(rows.map((r) => [`${r.provider}:${r.item}`, r]));
+  const routes = (await q.query<{ route: string; name: string; op_key: string; success_rate: string }>("select * from admin.waterfall_routes order by sort")).rows;
+  const steps = (await q.query<{ route: string; provider_key: string; item: string; asked: string; charged: string }>("select * from admin.waterfall_steps order by route, position")).rows;
+  return {
+    providers,
+    routes: routes.map((r) => {
+      const st: WaterfallStep[] = steps.filter((x) => x.route === r.route).map((x) => {
+        const c = byKey.get(`${x.provider_key}:${x.item}`);
+        return { provider: x.provider_key, item: x.item, label: c?.label ?? x.item, asked: Number(x.asked), charged: Number(x.charged), expected: c?.expected ?? 0, worst: c?.worst ?? 0 };
+      });
+      return { route: r.route, name: r.name, opKey: r.op_key, successRate: Number(r.success_rate), steps: st, ...waterfallCost(st, Number(r.success_rate)) };
+    }),
   };
 }
 
@@ -224,7 +258,7 @@ export type AuditRow = { id: string; at: Date; who: string; kind: "Staff" | "Bus
 const ACTION_LABEL: Record<string, string> = {
   "routing.changed": "Routing changed", "campaign.approved": "Campaign approved", "routing.failover_started": "Failover started",
   "credits.promo_added": "Promotional credits added", "support_access.requested": "Support access requested", "billing.payment_failed": "Payment failed", "billing.subscription_changed": "Subscription changed", "billing.portal_opened": "Billing portal opened", "billing.payment_recovered": "Overdue payment collected",
-  "business.suspended": "Business suspended", "business.reactivated": "Business reactivated", "pricing.published": "Pricing version published",
+  "business.suspended": "Business suspended", "business.reactivated": "Business reactivated", "pricing.published": "Pricing version published", "pricing.losses_accepted": "Prices published below cost",
   "business.created": "Business created", "business.deletion_started": "Business deletion started", "business.restored": "Business restored",
   "plan.changed": "Plan changed", "seats.changed": "Seat limit changed", "credits.added": "Credits added", "credits.corrected": "Credits corrected",
   "credits.refunded": "Credits refunded", "owner.changed": "Owner changed", "product.turned_on": "Product turned on", "product.turned_off": "Product turned off",
