@@ -36,6 +36,12 @@ Hosting decision (2026-12-04): local only for now. The production home is decide
 - `local`: a tiny free model in the optional Ollama container (`docker compose --profile local-llm up`, then
   `docker compose exec ollama ollama pull qwen2.5:0.5b`).
 - `live`: a real provider (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`). Costs money; only with the owner's OK.
+- `app` (the production setting): the service holds no key at all. The super admin enters one key, address and
+  model on the console card **Integrations → Research AI model**, and the app sends them with each run as
+  `llm: {base_url, api_key, model, embedding_model}`. The service keeps them in memory for that run only, never logs
+  or returns them, and drops them when the run ends. The gateway always uses the console's model names, whatever
+  the engine asks for. A run without `llm` gets `422 llm_not_configured`; the other modes refuse `llm` with
+  `422 credentials_not_accepted`. Embeddings are refused (`409`) when no embedding model is set.
 
 ### Keys and token usage
 
@@ -53,7 +59,7 @@ All `/runs` routes need `Authorization: Bearer $ENGINE_SERVICE_TOKEN`. Every `/r
 | Route | What it does |
 |---|---|
 | `GET /health` | `{status: ok/degraded, engine, version, upstream_commit, llm_mode, source_url, issues}`. No auth. |
-| `POST /runs` | `{tenant_id, scenario, inputs, limits: {max_tokens, max_seconds}, start: true}` → `202 {run_id, status}`. Body ≤ 256 KB. Bad inputs `422`. Busy `429` + `Retry-After: 30`. With `start: false` the run is `created`: it holds no slot, takes assets, and is dropped after 1 hour if never started. |
+| `POST /runs` | `{tenant_id, scenario, inputs, limits: {max_tokens, max_seconds}, start: true, llm?}` → `202 {run_id, status}`. `llm` is required in `app` mode and refused otherwise (see LLM modes); `base_url` must be https. Body ≤ 256 KB. Bad inputs `422`. Busy `429` + `Retry-After: 30`. With `start: false` the run is `created`: it holds no slot, takes assets, and is dropped after 1 hour if never started. |
 | `PUT /runs/{id}/assets/{n}` | `n` 0 to 19, only while `created`. PNG, JPEG or WebP (magic bytes checked), 8 MB each, 64 MB per run. |
 | `POST /runs/{id}/start` | `202`; `409` unless `created`; `429` when busy. |
 | `POST /runs/{id}/cancel` | `202`. Created runs end at once; running runs get `should_stop()` and are ended after 10 s. Finished runs: `200`, no change. |
