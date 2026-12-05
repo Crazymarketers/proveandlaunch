@@ -34,6 +34,10 @@ const RULES = {
   "team.manage": ["owner"],
   "audit.read_own": ["owner"],
   "integrations.connect": ["owner"],
+  /** Connect the business's own Stripe account and set the products the team can invoice for. */
+  "payments.manage": ["owner"],
+  /** Send and void invoices to customers from the selling screens. Never marketing. */
+  "payments.invoice": ["owner", "sales"],
   "sales.workspace": ["owner", "sales"],
   // Marketing department. Sales never sees research, campaigns or approvals.
   "research.workspace": ["owner", "marketing_lead", "marketing_member"],

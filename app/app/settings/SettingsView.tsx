@@ -6,22 +6,23 @@ import { useToast } from "@/components/ui/Toast";
 import * as A from "../actions";
 import { ConnectionsTab, type ConnectionView } from "./ConnectionsTab";
 import { PhoneTab, type PhoneView } from "./PhoneTab";
+import { PaymentsTab, type PaymentsView } from "./PaymentsTab";
 
 type V = { name: string; website: string; industry: string; logo: string; accent: string; allowedDomain: string; signOutAfter: string; keepRecordings: string };
-type Tab = "p" | "b" | "s" | "c" | "t" | "d";
-const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Security"], ["c", "Connections"], ["t", "Phone"], ["d", "Your data"]];
+type Tab = "p" | "b" | "s" | "c" | "m" | "t" | "d";
+const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Security"], ["c", "Connections"], ["m", "Payments"], ["t", "Phone"], ["d", "Your data"]];
 const TAB_OF: Partial<Record<string, Tab>> = { name: "p", website: "p", industry: "p", logo: "b", accent: "b", allowedDomain: "s", signOutAfter: "s", keepRecordings: "s" };
 const FOCUS: Partial<Record<string, string>> = { name: "sn", website: "sw", industry: "si", logo: "sl", accent: "sc", allowedDomain: "sd", signOutAfter: "so", keepRecordings: "sk" };
 
-export function SettingsView({ base, requireMfa, closing, options, connections, phone, initialTab, ringCentral = null }: {
+export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null }: {
   base: V; requireMfa: boolean; closing: string | null; options: { industries: string[]; signOut: string[]; keep: string[] };
-  connections: ConnectionView[] | null; phone: PhoneView; initialTab?: string;
+  connections: ConnectionView[] | null; phone: PhoneView; payments?: PaymentsView; initialTab?: string;
   ringCentral?: { enabled: boolean; confirmed: boolean; confirmedOn: string | null } | null;
 }) {
   const { run, fire, pending } = useRun();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
-  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "phone" ? "t" : "p");
+  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "payments" ? "m" : initialTab === "phone" ? "t" : "p");
   const [d, setD] = useState<Partial<V>>({});
   const [err, setErr] = useState<{ field: string; msg: string } | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -61,7 +62,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
 
   return (
     <>
-      <div className="ph"><div className="ph-l"><span className="eyebrow">Business</span><h1 className="display d-m">Settings</h1><p className="lede">Profile, branding, security, connections and your data.</p></div></div>
+      <div className="ph"><div className="ph-l"><span className="eyebrow">Business</span><h1 className="display d-m">Settings</h1><p className="lede">Profile, branding, security, connections, payments and your data.</p></div></div>
       <div className="tabs" role="tablist" aria-label="Settings">
         {TABS.map(([k, l], i) => (
           <button key={k} ref={(el) => { tabRefs.current[i] = el; }} type="button" id={`tab-${k}`} className={"tab" + (tab === k ? " on" : "")} role="tab" aria-selected={tab === k}
@@ -105,6 +106,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
           </section>
         )}
         {tab === "c" && <ConnectionsTab connections={connections} />}
+        {tab === "m" && <PaymentsTab data={payments} />}
         {tab === "t" && (
           <>
             <PhoneTab phone={phone} />

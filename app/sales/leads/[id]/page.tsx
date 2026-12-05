@@ -9,6 +9,7 @@ import type { AssistantData } from "./AssistantPanel";
 import type { CalendarView, MeetingView } from "./MeetingPanel";
 import type { SequenceData } from "./SequencePanel";
 import type { CallData, CallSummaryView } from "./CallPanel";
+import type { InvoiceData } from "./InvoicePanel";
 
 export const metadata: Metadata = { title: "Lead" };
 
@@ -52,6 +53,11 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
   const cs = ai?.callSummary;
   const callSummary: CallSummaryView = cs ? { id: cs.id, status: cs.status as NonNullable<CallSummaryView>["status"], when: whenWithTime(cs.createdAt),
     points: (cs.content as AI.Summary).points ?? [], outcome: (cs.content as AI.Summary).outcome ?? null, nextStep: (cs.content as AI.Summary).nextStep ?? "" } : null;
+  const ivr = await S.invoicePanel(actor, id).catch(() => null); // an invoice failure shows in its panel
+  const iv = ivr?.ok ? ivr.data : null;
+  const invoices: InvoiceData = iv && { state: iv.state, products: iv.products, blocked: iv.blocked, email: iv.email,
+    invoices: iv.invoices.map((i) => ({ id: i.id, number: i.number, amount: i.amount, status: i.status, statusLabel: i.statusLabel, payUrl: i.payUrl, pdfUrl: i.pdfUrl,
+      sent: i.paidAt ? `paid ${whenWithTime(i.paidAt).toLowerCase()}` : `sent ${whenWithTime(i.sentAt).toLowerCase()}`, canVoid: i.canVoid, lines: i.lines, problem: i.problem })) };
   const pb = await S.playbookPanel(actor, { leadId: id }).catch(() => null); // a playbook failure shows in its panel
   const playbooks = pb?.ok ? pb.data : null;
   const insight = ai?.brief ? (ai.brief.content as AI.Brief).research[0]?.text ?? "" : "";
@@ -72,6 +78,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
       callSummary={d.optedOut ? null : callSummary}
       isOwner={actor.role === "owner"}
       playbooks={playbooks}
+      invoices={invoices}
     />
   );
 }

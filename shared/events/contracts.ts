@@ -88,6 +88,12 @@ export type EventPayloads = {
   "meeting.responded": { leadId: string; meetingId: string; response: "needs_action" | "accepted" | "declined" | "tentative" };
   "outcome.tagged": { leadId: string; tag: string };
   "deal.won": { dealId: string; value: number };
+  // Business payments: the business's own Stripe account and the invoices its team sends. Never a card or bank detail.
+  "payments.account_changed": { status: "onboarding" | "ready" | "restricted" | "disconnected" };
+  "payments.invoice_sent": { invoiceId: string; leadId: string | null; amountCents: number; currency: string };
+  "payments.invoice_paid": { invoiceId: string; leadId: string | null; amountCents: number; currency: string; number: string | null };
+  "payments.invoice_failed": { invoiceId: string; leadId: string | null };
+  "payments.invoice_voided": { invoiceId: string; leadId: string | null };
   "deal.lost": { dealId: string; reason: string };
   "leads.transferred": { transferId: string; from: string; to: string; count: number };
   "leads.transfer_undone": { transferId: string; count: number };

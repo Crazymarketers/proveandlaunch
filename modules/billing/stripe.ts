@@ -366,6 +366,8 @@ const INVOICE_STATUS: Record<string, string> = { draft: "draft", open: "open", p
 
 /** Handles one verified Stripe event, once. Returns what happened, for the route's log line. */
 export async function handleStripeEvent(e: Stripe.Event): Promise<string> {
+  // A business's own Stripe account (Connect) is never platform billing, even if its events reach this endpoint.
+  if (e.account) return "ignored: connected account";
   const obj = e.data.object as unknown as { object?: string; id?: string; metadata?: Stripe.Metadata | null; customer?: string | null };
   const tenantId = await withAnonymous((q) => tenantOf(q, obj));
   if (!tenantId) return "ignored: no business";
