@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
+import type { PanelPlaybook } from "@/modules/sales";
 import { useRef, useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";
@@ -14,7 +16,7 @@ type Lead = { id: string; name: string; title: string; company: string; city: st
   nextStep: string; nextAt: string; overdue: boolean; owner: string; ownerId: string; lastOutcome: string; size: string; signals: string[]; website: string | null; insight: string; hot: string; optedOut: boolean };
 const KINDS: [string, string][] = [["call", "Call"], ["email", "Email"], ["meeting", "Meeting"], ["text", "Text"], ["note", "Note"]];
 
-export function LeadView({ lead, history, outcomes, team, assistant, sequences, calls, callSummary, isOwner, meeting }: { lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
+export function LeadView({ lead, history, outcomes, team, assistant, sequences, calls, callSummary, isOwner, meeting, playbooks }: { playbooks: PanelPlaybook[] | null; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
   meeting: { calendar: CalendarView; meetings: MeetingView[]; blocked: string | null; connectError: string | null } }) {
   const { run, fire, pending } = useRun();
   const { move, drawer } = useStageMove();
@@ -101,6 +103,7 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
 
       {!lead.optedOut && <CallPanel leadId={lead.id} name={lead.name} data={calls} summary={callSummary} outcomes={outcomes} />}
       {!lead.optedOut && <AssistantPanel leadId={lead.id} data={assistant} outcomes={outcomes} />}
+      {!lead.optedOut && <PlaybookPanel playbooks={playbooks} where="lead" />}
       {!lead.optedOut && <SequencePanel leadId={lead.id} name={lead.name} data={sequences} isOwner={isOwner} />}
 
       <form ref={form} className="card" onSubmit={submit} noValidate aria-labelledby="c-log" style={{ scrollMarginTop: 80 }}>

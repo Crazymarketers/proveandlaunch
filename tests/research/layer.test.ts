@@ -14,6 +14,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { publish } from "@/shared/events/outbox";
 import { dispatchEvents } from "@/shared/events/consume";
+import * as Marketing from "@/modules/marketing";
 import { PLATFORM_ACTOR, acceptDisclaimer, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
@@ -436,6 +437,68 @@ describe("7. cost control", () => {
     } finally {
       await setResearchSettings(admin, meta, DEFAULT_RESEARCH_SETTINGS);
     }
+  });
+});
+
+describe("7b. the marketing department's monthly budget", () => {
+  async function team() {
+    const biz = await business("Budget Co");
+    const bOwner: Actor = { userId: await makeUser(biz, "owner"), tenantId: biz, role: "owner" };
+    const lead: Actor = { userId: await makeUser(biz, "marketing_lead"), tenantId: biz, role: "marketing_lead" };
+    const member: Actor = { userId: await makeUser(biz, "marketing_member"), tenantId: biz, role: "marketing_member" };
+    await acceptDisclaimer(bOwner, lead, member);
+    return { biz, bOwner, lead, member };
+  }
+  const spent = async (biz: string) => (await db<{ n: number }>("select coalesce(sum(credits),0)::int n from marketing.spend where tenant_id = $1", [biz]))[0].n;
+
+  it("a member runs within budget; the run's net charge is counted against the month", async () => {
+    const { biz, bOwner, lead, member } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 100_000 }));
+    const id = await prepared(member);
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    const before = await balance(biz);
+    await runToEnd(member, id);
+    expect(ok(await Research.getStatus(member, id)).status).toBe("complete");
+    const charged = before - (await balance(biz));
+    expect(charged).toBeGreaterThan(0);
+    expect(await spent(biz)).toBe(charged); // held, then the unused part handed back
+  });
+
+  it("over budget, a member's run waits for a lead: nothing is held, and it goes through once approved", async () => {
+    const { biz, bOwner, lead, member } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));
+    const id = await prepared(member);
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    const est = ok(await Research.estimateCost(member, id));
+    const before = await balance(biz);
+    const r = await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId });
+    expect(r).toMatchObject({ ok: false, field: "budget" });
+    expect(err(r)).toMatch(/budget/i);
+    expect(await balance(biz)).toBe(before);
+    expect(ok(await Research.getStatus(member, id)).status).toBe("awaiting_approval");
+    const waiting = ok(await Marketing.inbox(lead));
+    const a = waiting.find((x) => x.experimentId === id)!;
+    expect(a).toMatchObject({ kind: "over_budget_run", credits: est.credits, status: "pending" });
+    // Pressing run again files nothing new.
+    expect(await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId })).toMatchObject({ ok: false, field: "budget" });
+    expect(ok(await Marketing.inbox(lead)).filter((x) => x.experimentId === id)).toHaveLength(1);
+    ok(await Marketing.decide(lead, meta, { approvalId: a.id, decision: "approve" }));
+    ok(await Research.run(member, meta, id, { acceptedEstimateId: est.estimateId }));
+    expect(await balance(biz)).toBe(before - est.credits);
+    const rows = await db<{ credits: number; approval_id: string | null }>("select credits, approval_id from marketing.spend where tenant_id = $1", [biz]);
+    expect(rows).toEqual([{ credits: est.credits, approval_id: a.id }]);
+  });
+
+  it("the owner is never stopped by the budget, and a cancelled run gives its budget back", async () => {
+    const { biz, bOwner } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));
+    const id = await prepared(bOwner);
+    ok(await Research.approveFocusGroup(bOwner, meta, id));
+    const est = ok(await Research.estimateCost(bOwner, id));
+    ok(await Research.run(bOwner, meta, id, { acceptedEstimateId: est.estimateId }));
+    expect(await spent(biz)).toBe(est.credits);
+    ok(await Research.cancel(bOwner, meta, id));
+    expect(await spent(biz)).toBe(0);
   });
 });
 

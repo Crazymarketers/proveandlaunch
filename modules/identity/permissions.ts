@@ -26,6 +26,8 @@ const RULES = {
   "plans.manage": ["super_admin"],
   "audit.read_all": ["super_admin"],
   "privacy.manage": ["super_admin"],
+  /** Research engines, usage and margin per business, plan limits, engine on/off and rollback. Never a business's experiment content. */
+  "platform.research": ["super_admin"],
   "business.read_own": ["owner", "marketing_lead", "marketing_member", "sales"],
   "business.settings": ["owner"],
   "billing.manage": ["owner"],

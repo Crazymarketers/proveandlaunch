@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 const NAMES: [RegExp, string][] = [
   [/^\/console$/, "overview"], [/revenue/, "revenue"], [/businesses\/new/, "the new business form"], [/businesses\/./, "this business"], [/businesses/, "businesses"],
   [/products/, "products"], [/plans\/credits/, "credit balances"], [/plans/, "plans"], [/integrations\/keys/, "keys"], [/integrations\/./, "this integration"],
-  [/integrations/, "integrations"], [/routing\/./, "routing"], [/routing/, "routing"], [/oversight\/access/, "support access"], [/oversight/, "oversight"],
+  [/integrations/, "integrations"], [/research/, "research engines"], [/routing\/./, "routing"], [/routing/, "routing"], [/oversight\/access/, "support access"], [/oversight/, "oversight"],
   [/security\/./, "this alert"], [/security/, "security alerts"], [/health\/./, "this incident"], [/health/, "system health"], [/audit\/./, "this audit event"], [/audit/, "the audit log"],
 ];
 
