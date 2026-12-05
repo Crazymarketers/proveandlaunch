@@ -21,7 +21,7 @@ from . import audio, frames as F, images, observe, timeline
 from .probe import probe
 from .sandbox import ToolFailed
 from .scan import ScanUnavailable, default_scanner
-from .sniff import LIMITS, MIMES, sniff
+from .sniff import LIMITS, matches, sniff
 from .speech import default_transcriber
 
 SOURCE = "media/source"
@@ -77,7 +77,7 @@ def run(inputs: AnalyseInputs, ctx, *, scanner=None, transcriber=None, observer_
         return _refused("size", "The file isn’t the size it should be. Upload it again.")
     with src.open("rb") as f:
         found = sniff(f.read(64))
-    if found is None or found != (inputs.kind, inputs.mime) or inputs.mime not in MIMES[inputs.kind]:
+    if not matches(found, inputs.kind, inputs.mime):
         return _refused("type", "The file isn’t the type it claims to be.")
 
     ctx.report_phase("scanning")

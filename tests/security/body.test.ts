@@ -24,3 +24,20 @@ describe("readCapped", () => {
     expect(await readCapped(new Request("https://x.test", { method: "POST", body: "café ✓" }), 100)).toBe("café ✓");
   });
 });
+
+describe("readCappedBytes and sameOrigin (upload routes)", () => {
+  it("reads bytes up to the cap and refuses past it", async () => {
+    const { readCappedBytes } = await import("@/shared/security/body");
+    expect(await readCappedBytes(new Request("https://x.test", { method: "PUT", body: new Uint8Array([1, 2, 3]) }), 3)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await readCappedBytes(new Request("https://x.test", { method: "PUT", body: new Uint8Array(4) }), 3)).toBeNull();
+  });
+  it("accepts only our own https origin, and refuses a missing one", async () => {
+    const { sameOrigin } = await import("@/shared/security/body");
+    const req = (origin?: string) => new Request("https://app.test/api/x", { method: "PUT", headers: { host: "app.test", ...(origin ? { origin } : {}) } });
+    expect(sameOrigin(req("https://app.test"))).toBe(true);
+    expect(sameOrigin(req("https://evil.test"))).toBe(false);
+    expect(sameOrigin(req("http://app.test"))).toBe(false);
+    expect(sameOrigin(req())).toBe(false);
+    expect(sameOrigin(req("null"))).toBe(false);
+  });
+});

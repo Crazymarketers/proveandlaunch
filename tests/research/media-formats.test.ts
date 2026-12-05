@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sniffMedia, MEDIA_LIMITS, PART_BYTES, partsFor, BUSINESS_MEDIA_QUOTA, refusedFormatMessage } from "@/modules/research/media/formats";
+import { sniffMedia, sniffAs, MEDIA_LIMITS, PART_BYTES, partsFor, BUSINESS_MEDIA_QUOTA, refusedFormatMessage } from "@/modules/research/media/formats";
 
 /** Builds a file that starts with the given bytes (numbers or ASCII), padded to `size`. */
 const file = (head: (number | string)[], size = 64) => {
@@ -81,5 +81,14 @@ describe("limits", () => {
   });
   it("refusedFormatMessage lists what we accept", () => {
     expect(refusedFormatMessage("video")).toMatch(/MP4, MOV, M4V or WebM/);
+  });
+});
+
+describe("sniffAs: a recording in WebM", () => {
+  const webm = file([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, "webm"]);
+  it("is a sound file when claimed as sound (what browsers record), a video otherwise", () => {
+    expect(sniffAs(webm, "audio")).toEqual({ ok: true, kind: "audio", mime: "audio/webm" });
+    expect(sniffAs(webm, "video")).toEqual({ ok: true, kind: "video", mime: "video/webm" });
+    expect(sniffAs(file(["OggS", 0]), "audio")).toEqual({ ok: true, kind: "audio", mime: "audio/ogg" });
   });
 });

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
 import { decryptMediaPart, encryptMediaPart } from "@/shared/security/crypto";
 import {
-  BUSINESS_MEDIA_QUOTA, MAX_OPEN_UPLOADS, MEDIA_LIMITS, PART_BYTES, partsFor, refusedFormatMessage, sniffMedia,
+  BUSINESS_MEDIA_QUOTA, MAX_OPEN_UPLOADS, MEDIA_LIMITS, PART_BYTES, partsFor, refusedFormatMessage, sniffAs,
   type MediaKind, type MediaMime,
 } from "./formats";
 
@@ -69,7 +69,7 @@ export async function startUpload(q: Queryable, p: { tenantId: string; userId: s
   if (voice && p.kind !== "audio") refuse("A spoken answer is a sound recording.");
   if (voice && p.bytes > VOICE_MAX_BYTES) refuse("Keep each recording under 2 minutes.");
   if (!Number.isSafeInteger(p.bytes) || p.bytes < 1) refuse("That file is empty.");
-  const sniffed = sniffMedia(p.head);
+  const sniffed = sniffAs(p.head, p.kind);
   if (!sniffed.ok) refuse(sniffed.message);
   if (sniffed.ok && sniffed.kind !== p.kind) refuse(refusedFormatMessage(p.kind));
   if (p.bytes > limit.maxBytes) refuse(`Each ${p.kind === "audio" ? "sound file" : p.kind} can be up to ${limit.label}.`);
@@ -104,7 +104,7 @@ export async function putPart(q: Queryable, p: { tenantId: string; assetId: stri
   const sha = createHash("sha256").update(p.bytes).digest("hex");
   if (!SHA.test(p.sha256) || sha !== p.sha256) refuse("That part was damaged on the way. Try again.");
   if (p.n === 0) {
-    const sniffed = sniffMedia(p.bytes.subarray(0, 64));
+    const sniffed = sniffAs(p.bytes.subarray(0, 64), a.kind);
     if (!sniffed.ok || sniffed.mime !== a.mime) refuse("The file doesn’t match what was checked at the start. Start the upload again.");
   }
   const enc = encryptMediaPart(p.bytes, p.tenantId, p.assetId, p.n);

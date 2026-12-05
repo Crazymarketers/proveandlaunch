@@ -16,7 +16,7 @@ from . import audio
 from .probe import probe
 from .sandbox import ToolFailed
 from .scan import ScanUnavailable, default_scanner
-from .sniff import MIMES, sniff
+from .sniff import matches, sniff
 from .speech import default_transcriber
 
 SOURCE = "media/source"
@@ -51,7 +51,7 @@ def run(inputs: TranscribeInputs, ctx, *, scanner=None, transcriber=None) -> dic
         return _refused("size", "The recording isn’t the size it should be. Try again.")
     with src.open("rb") as f:
         found = sniff(f.read(64))
-    if found is None or found != ("audio", inputs.mime) or inputs.mime not in MIMES["audio"]:
+    if not matches(found, "audio", inputs.mime):
         return _refused("type", "The recording isn’t a sound file we can read.")
     ctx.report_phase("scanning")
     try:

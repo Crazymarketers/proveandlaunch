@@ -63,3 +63,73 @@ export async function cancelExperiment(id: string) {
 export async function experimentProgress(id: string) {
   return Research.progress(await who(), id);
 }
+
+const fromB64 = (s: string) => Uint8Array.from(Buffer.from(String(s).slice(0, 200), "base64"));
+
+/**
+ * Starts a research file upload (video, sound, picture, or a spoken brief answer). `head` is the file's first 64
+ * bytes, base64: its real type is checked on the server before any part is sent. Parts then go to
+ * /api/research/media/{assetId}/parts/{n}.
+ */
+export async function startMediaUploadAction(input: { kind: Research.MediaKind; bytes: number; head: string; purpose?: "research" | "voice" }) {
+  return Research.startMediaUpload(await who(), await requestMeta(), { kind: input.kind, bytes: Number(input.bytes), head: fromB64(input.head), purpose: input.purpose });
+}
+/** Finishes an upload once every part is in; the file is then checked and looked at in the background. */
+export async function completeMediaUploadAction(assetId: string) {
+  return Research.completeMediaUpload(await who(), await requestMeta(), { assetId: String(assetId) });
+}
+/** Deletes a research file (its uploader, an owner or a marketing lead). */
+export async function deleteMediaAction(assetId: string) {
+  const r = await Research.deleteMediaAsset(await who(), await requestMeta(), String(assetId));
+  revalidatePath("/app/research");
+  return r;
+}
+/** Where each of these files is: checking, ready or refused (with the reason), for the upload rows to follow along. */
+export async function mediaStatusAction(ids: string[]) {
+  const r = await Research.listMediaAssets(await who());
+  if (!r.ok) return r;
+  const want = new Set(ids.slice(0, 20).map(String));
+  return { ok: true as const, data: r.data.filter((a) => want.has(a.assetId)).map((a) => ({ assetId: a.assetId, kind: a.kind, status: a.status })) };
+}
+/** "What we saw and heard" in one file, once it is ready. */
+export async function mediaEvidenceAction(assetId: string) {
+  return Research.mediaSummaryFor(await who(), String(assetId));
+}
+
+/*
+ * The smart brief. Each action checks research.workspace here and again in the research module; the business's words
+ * stay in its own rows and are never written to the audit log.
+ */
+type BriefBasics = { description: string; url?: string | null; audience?: string | null; media?: string[] };
+/** Starts a brief from what the business says it does, its website, audience and files. */
+export async function startBriefAction(input: BriefBasics) {
+  return Research.startBrief(await who(), await requestMeta(), input);
+}
+/** Changes what the brief says (its words, website, audience or files). */
+export async function updateBriefAction(briefId: string, input: BriefBasics) {
+  return Research.updateBrief(await who(), await requestMeta(), String(briefId), input);
+}
+/** A typed answer to one of our questions. */
+export async function answerBriefAction(briefId: string, input: { question: string; answer: string }) {
+  return Research.addTextTurn(await who(), await requestMeta(), String(briefId), input);
+}
+/** A spoken answer: a recording uploaded with purpose "voice", written out by our own speech-to-text, then deleted. */
+export async function answerBriefAloudAction(briefId: string, input: { question: string; assetId: string }) {
+  return Research.addSpokenTurn(await who(), await requestMeta(), String(briefId), input);
+}
+/** Asks for suggestions for every field (worked on in the background). */
+export async function suggestBriefAction(briefId: string) {
+  return Research.suggestBrief(await who(), await requestMeta(), String(briefId));
+}
+/** The brief with every field's suggestion, where it came from, and what was kept. */
+export async function briefAction(briefId: string) {
+  return Research.briefFor(await who(), String(briefId));
+}
+/** Keeps a suggestion, sets a person's own value, or (value null) goes back to the suggestion. */
+export async function setBriefFieldAction(briefId: string, input: { field: string; value?: unknown; keepSuggestion?: boolean }) {
+  return Research.setBriefField(await who(), await requestMeta(), String(briefId), input);
+}
+/** The chosen model's form, filled in from the brief. Nothing is saved. */
+export async function briefPrefillAction(briefId: string, modelType: "ad_test" | "idea_test" | "reaction" | "market") {
+  return Research.briefPrefill(await who(), String(briefId), modelType);
+}

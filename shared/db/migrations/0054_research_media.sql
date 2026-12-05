@@ -16,7 +16,7 @@ create table research.media_assets (
   mime text not null check (mime in (
     'image/png','image/jpeg','image/webp','image/gif','image/heic','image/heif','image/avif',
     'video/mp4','video/quicktime','video/x-m4v','video/webm',
-    'audio/mpeg','audio/wav','audio/mp4','audio/aac','audio/ogg','audio/flac')),
+    'audio/mpeg','audio/wav','audio/mp4','audio/aac','audio/ogg','audio/flac','audio/webm')),
   bytes bigint not null check (bytes between 1 and 209715200),                      -- 200 MB, the largest kind
   parts int not null check (parts between 1 and 25),                                -- 8 MB parts
   -- uploading → uploaded (all parts in) → checking (media service) → ready, or refused (never analysed).

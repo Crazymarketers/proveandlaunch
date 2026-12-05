@@ -133,3 +133,11 @@ class TestSound:
     def test_detects_clipping(self, media, tmp_path):
         s = audio.measure(audio.extract_wav(media["clipped.wav"], tmp_path, 300))
         assert s.clipped_share > 0.01
+
+
+def test_a_sound_only_webm_may_be_claimed_as_sound():
+    from media_core.sniff import matches
+    webm = sniff(b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84webm" + b"\0" * 50)
+    assert matches(webm, "audio", "audio/webm") and matches(webm, "video", "video/webm")
+    assert not matches(webm, "audio", "audio/ogg") and not matches(("audio", "audio/ogg"), "audio", "audio/webm")
+    assert not matches(None, "audio", "audio/webm")

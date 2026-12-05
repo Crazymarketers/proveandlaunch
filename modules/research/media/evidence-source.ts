@@ -1,7 +1,9 @@
 import "server-only";
 import { registerEvidenceSource, type EvidenceDraft } from "../evidence";
 import { mediaIdsOf } from "../types";
-import { evidenceForEngine, type CreativeEvidence } from "./analysis";
+import type { Actor } from "@/modules/identity/permissions";
+import type { Result } from "../tx";
+import { evidenceForEngine, mediaEvidenceFor, type CreativeEvidence } from "./analysis";
 import { engineMediaFacts } from "./facts";
 
 /**
@@ -38,6 +40,26 @@ export function mediaEvidenceDraft(e: CreativeEvidence, n: number): EvidenceDraf
     title: `Your ${NAMES[f.kind]} ${n}${len}: what it shows and says`,
     snippet: (parts.join(" ") || "Nothing readable was found in it.").slice(0, SNIPPET),
   };
+}
+
+/** "What we saw and heard" on the upload screen: the evidence text, problems found with their times, and what couldn't be checked. */
+export type MediaSummary = { title: string; snippet: string; problems: { at: string; severity: "high" | "medium" | "low"; message: string }[]; limits: string[]; complete: boolean };
+
+/** One file's summary for the person who uploaded it. Built from the guarded facts; no tool or model names. */
+export function mediaSummary(e: CreativeEvidence): MediaSummary {
+  const d = mediaEvidenceDraft(e, 0);
+  const rank = { high: 0, medium: 1, low: 2 } as const;
+  return {
+    title: d.title.replace(/ 0(?= |:)/, ""), snippet: d.snippet,
+    problems: [...e.flags].sort((a, b) => rank[a.severity] - rank[b.severity] || a.from - b.from).slice(0, 6).map((f) => ({ at: f.range, severity: f.severity, message: f.message })),
+    limits: e.limitations.slice(0, 4), complete: e.coverage === "complete",
+  };
+}
+
+/** mediaSummary for one of the business's files (research.workspace), or why it isn't ready. */
+export async function mediaSummaryFor(actor: Actor, assetId: string): Promise<Result<MediaSummary>> {
+  const r = await mediaEvidenceFor(actor, assetId);
+  return r.ok ? { ...r, data: mediaSummary({ ...r.data, analysedBy: { scanner: "", transcriber: "", visionModel: null, ...r.data.analysedBy } }) } : r;
 }
 
 registerEvidenceSource({

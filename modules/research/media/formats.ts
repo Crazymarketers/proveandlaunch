@@ -17,7 +17,7 @@ export type MediaKind = (typeof MEDIA_KINDS)[number];
 export const MEDIA_MIMES = {
   image: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif", "image/avif"],
   video: ["video/mp4", "video/quicktime", "video/x-m4v", "video/webm"],
-  audio: ["audio/mpeg", "audio/wav", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac"],
+  audio: ["audio/mpeg", "audio/wav", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac", "audio/webm"],
 } as const satisfies Record<MediaKind, readonly string[]>;
 /** One accepted media type. */
 export type MediaMime = (typeof MEDIA_MIMES)[MediaKind][number];
@@ -45,6 +45,16 @@ export const ACCEPTED_LABELS: Record<MediaKind, string> = {
   video: "MP4, MOV, M4V or WebM",
   audio: "MP3, WAV, M4A, AAC, OGG or FLAC",
 };
+
+/**
+ * The file's type as claimed for `kind`: what sniffMedia found, except that a WebM claimed as sound is audio/webm.
+ * WebM is one container for both, and a sound-only WebM is what most browsers record; the media service's ffprobe
+ * then checks the streams.
+ */
+export function sniffAs(b: Uint8Array, kind: MediaKind): Sniffed {
+  const s = sniffMedia(b);
+  return s.ok && kind === "audio" && s.mime === "video/webm" ? { ok: true, kind: "audio", mime: "audio/webm" } : s;
+}
 
 /** The message for a file of the wrong kind or type. */
 export const refusedFormatMessage = (kind: MediaKind) => `Upload a ${kind === "audio" ? "sound file" : kind}: ${ACCEPTED_LABELS[kind]}.`;

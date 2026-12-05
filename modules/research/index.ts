@@ -65,6 +65,7 @@ export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from 
 export { type Result } from "./tx";
 export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
+export { mediaSummaryFor, type MediaSummary } from "./media/evidence-source";
 export { type MediaAsset, type MediaStatus } from "./media/store";
 export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, type MediaKind, type MediaMime } from "./media/formats";
 export { startBrief, updateBrief, addTextTurn, addSpokenTurn, suggestBrief, briefFor, listBriefs, setBriefField, briefPrefill, type BriefView } from "./brief/actions";

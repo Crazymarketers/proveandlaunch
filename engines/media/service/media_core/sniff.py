@@ -9,7 +9,7 @@ KINDS = ("image", "video", "audio")
 MIMES = {
     "image": ("image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif", "image/avif"),
     "video": ("video/mp4", "video/quicktime", "video/x-m4v", "video/webm"),
-    "audio": ("audio/mpeg", "audio/wav", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac"),
+    "audio": ("audio/mpeg", "audio/wav", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac", "audio/webm"),
 }
 
 LIMITS = {  # bytes, seconds (None: not timed)
@@ -53,3 +53,11 @@ def sniff(b: bytes) -> tuple[str, str] | None:
     if len(b) >= 2 and b[0] == 0xFF and (b[1] & 0xE0) == 0xE0 and (b[1] & 0x06) != 0:
         return "audio", "audio/mpeg"
     return None
+
+
+def matches(found: tuple[str, str] | None, kind: str, mime: str) -> bool:
+    """Whether sniffed bytes fit the claimed kind and type. WebM is one container for both: a sound-only WebM
+    (what browsers record) sniffs as video/webm and may be claimed as audio/webm. ffprobe checks the streams after."""
+    if mime not in MIMES.get(kind, ()):
+        return False
+    return found == (kind, mime) or (found == ("video", "video/webm") and (kind, mime) == ("audio", "audio/webm"))

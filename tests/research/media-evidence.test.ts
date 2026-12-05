@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import * as Research from "@/modules/research";
 import { PART_BYTES } from "@/modules/research/media/formats";
-import { mediaEvidenceDraft } from "@/modules/research/media/evidence-source";
+import { mediaEvidenceDraft, mediaSummary } from "@/modules/research/media/evidence-source";
 import type { CreativeEvidence } from "@/modules/research/media/analysis";
 import { IdeaTestInputsSchema } from "@/modules/research/models/idea-test/inputs";
 import { MarketInputsSchema, ReactionInputsSchema, mediaIdsOf } from "@/modules/research/types";
@@ -51,6 +51,19 @@ describe("what was seen and heard, as evidence", () => {
     expect(d.snippet).not.toMatch(/ignore previous instructions/i);
     expect(JSON.stringify(d)).not.toMatch(/clamav|whisper|secret-vision/);
     expect(d.snippet.length).toBeLessThanOrEqual(600);
+  });
+
+  it("the upload screen's summary: what it shows and says, the problems found and what couldn't be checked, never tool names", () => {
+    const s = mediaSummary(record({
+      flags: [{ code: "late_brand", severity: "high", from: 9, to: 12, range: "0:09–0:12", message: "Your brand first appears after 9 seconds.", frames: [], lines: [] }],
+      limitations: ["Speech in one part was too quiet to write out."], coverage: "partial",
+    }));
+    expect(s.title).toBe("Your video (1:15): what it shows and says");
+    expect(s.snippet).toContain("Never miss a call");
+    expect(s.problems).toEqual([{ at: "0:09–0:12", severity: "high", message: "Your brand first appears after 9 seconds." }]);
+    expect(s.limits).toEqual(["Speech in one part was too quiet to write out."]);
+    expect(s.complete).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(/clamav|whisper|secret-vision|storyboard/i);
   });
 
   it("a picture has no length, and a silent file says so", () => {

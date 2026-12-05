@@ -2,17 +2,23 @@
 import type { ReactNode } from "react";
 import type { ResearchModel } from "@/modules/research/models";
 import { uploadAdImageAction } from "../actions";
+import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
 
 /**
  * The wizard's Inputs step, one form per research model. Each model's inputs are its own (the research module's schemas
  * check them again on the server): Ad compares ads, Idea tests a price against alternatives, Reaction plays an
  * announcement to stakeholder groups, Market compares 2 to 10 markets for one product and price.
+ *
+ * Video and sound ads, and the Idea and Reaction tests' own pictures, video and sound, are uploaded here (MediaFiles):
+ * what is seen and heard in them goes to the personas and the engine. Market takes no files.
  */
 
 const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
 
 /** One ad in the Ad test form. */
-export type Ad = { name: string; format: "text" | "image" | "video_script"; headline: string; body: string; cta: string; script: string; imageAssetId: string; imageName: string };
+export type Ad = { name: string; format: "text" | "image" | "video_script" | "video" | "audio"; headline: string; body: string; cta: string; script: string; imageAssetId: string; imageName: string;
+  /** The video or sound file of a video or audio ad (one at most). */
+  file: FileRef[] };
 /** One stakeholder group in the Reaction form. */
 export type Stakeholder = { kind: string; label: string };
 /** One market in the Market form. */
@@ -20,6 +26,8 @@ export type MarketRow = { name: string; kind: "country" | "state" | "city"; coun
 /** Everything the new-experiment form holds for any model. */
 export type Inputs = {
   segments: string; questions: string; personas: number; rounds: number;
+  /** Idea and Reaction: the business's own pictures, video and sound (up to 5). */
+  media: FileRef[];
   // Ad
   goal: "clicks" | "sign_ups" | "purchases"; ads: Ad[];
   // Idea
@@ -30,7 +38,7 @@ export type Inputs = {
   product: string; category: string; period: "one_time" | "monthly" | "yearly"; markets: MarketRow[]; horizon: 12 | 24 | 36;
 };
 
-const blankAd = (n: number): Ad => ({ name: `Ad ${n}`, format: "text", headline: "", body: "", cta: "", script: "", imageAssetId: "", imageName: "" });
+const blankAd = (n: number): Ad => ({ name: `Ad ${n}`, format: "text", headline: "", body: "", cta: "", script: "", imageAssetId: "", imageName: "", file: [] });
 
 /** Each model's own bounds on focus group size and rounds, before the plan's caps. */
 export const BOUNDS: Record<ResearchModel["key"], { personas: [number, number]; rounds: [number, number]; personasLabel: string }> = {
@@ -46,7 +54,7 @@ export const DEFAULTS: Record<ResearchModel["key"], { personas: number; rounds: 
 
 /** An empty form. */
 export const blankInputs = (): Inputs => ({
-  segments: "", questions: "", personas: 20, rounds: 2,
+  segments: "", questions: "", personas: 20, rounds: 2, media: [],
   goal: "clicks", ads: [blankAd(1), blankAd(2)],
   problem: "", sells: "b2b", currency: "USD", price: "", pricing: "subscription_monthly", alternatives: "", features: "",
   announcementType: "launch", channels: ["social"], stakeholders: [{ kind: "customers", label: "Customers" }],
@@ -66,9 +74,12 @@ export function checkInputs(key: ResearchModel["key"], i: Inputs, caps: { person
       if (!a.name.trim()) return "Give each ad a name.";
       if (a.format === "image" && !a.imageAssetId) return `Upload the image for “${a.name}”.`;
       if (a.format === "video_script" && !a.script.trim()) return `Add the script for “${a.name}”.`;
-      if (!a.headline.trim() && !a.body.trim() && !a.script.trim() && !a.imageAssetId) return `“${a.name}” needs a headline, body copy, a script or an image.`;
+      if ((a.format === "video" || a.format === "audio") && !a.file.length) return `Upload the ${a.format === "video" ? "video" : "sound file"} for “${a.name}”.`;
+      if (a.format === "video" || a.format === "audio") { const m = fileProblem(a.file); if (m) return m; }
+      if (a.format !== "video" && a.format !== "audio" && !a.headline.trim() && !a.body.trim() && !a.script.trim() && !a.imageAssetId) return `“${a.name}” needs a headline, body copy, a script or an image.`;
     }
   }
+  if (key === "idea" || key === "reaction") { const m = fileProblem(i.media); if (m) return m; }
   if (key === "idea") {
     if (i.problem.trim().length < 10) return "Describe the problem the idea solves in at least 10 characters.";
     if (!(Number(i.price) > 0)) return "Enter the price you plan to charge.";
@@ -91,15 +102,16 @@ export function toInputs(key: ResearchModel["key"], i: Inputs): Record<string, u
   if (key === "ad") return {
     goal: i.goal, segments, questions, personaCount: i.personas, rounds: i.rounds,
     ads: i.ads.map((a, n) => ({ id: `ad-${n + 1}`, name: a.name.trim(), format: a.format, headline: a.headline || undefined, body: a.body || undefined, cta: a.cta || undefined,
-      script: a.format === "video_script" ? a.script || undefined : undefined, imageAssetId: a.format === "image" ? a.imageAssetId || undefined : undefined })),
+      script: a.format === "video_script" ? a.script || undefined : undefined, imageAssetId: a.format === "image" ? a.imageAssetId || undefined : undefined,
+      mediaAssetId: a.format === "video" || a.format === "audio" ? usable(a.file)[0] : undefined })),
   };
   if (key === "idea") {
     const alts = lines(i.alternatives).map((name) => ({ name, kind: "competitor" as const }));
     return { problem: i.problem, market: i.sells, pricing: { currency: i.currency.toUpperCase(), proposedPrice: Number(i.price), model: i.pricing },
-      alternatives: alts.length ? alts : [{ name: "Doing nothing", kind: "do_nothing" }], features: lines(i.features), segments, questions, personaCount: i.personas, rounds: i.rounds };
+      alternatives: alts.length ? alts : [{ name: "Doing nothing", kind: "do_nothing" }], features: lines(i.features), segments, questions, personaCount: i.personas, rounds: i.rounds, media: usable(i.media) };
   }
   if (key === "reaction") return {
-    announcementType: i.announcementType, channels: i.channels, questions, personaCount: i.personas, rounds: i.rounds,
+    announcementType: i.announcementType, channels: i.channels, questions, personaCount: i.personas, rounds: i.rounds, media: usable(i.media),
     stakeholders: i.stakeholders.filter((s) => s.label.trim()).map((s) => ({ kind: s.kind, label: s.label.trim() })),
   };
   return {
@@ -128,11 +140,15 @@ const Sel = ({ id, value, onChange, opts }: { id: string; value: string; onChang
 );
 
 /** Renders the inputs step for the chosen model. */
-export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: Inputs; set: (patch: Partial<Inputs>) => void; caps: { personas: number; rounds: number; ads: number } }) {
+export function ModelInputs({ model, i, set, update, caps }: { model: ResearchModel; i: Inputs; set: (patch: Partial<Inputs>) => void;
+  /** Functional update, for uploads that finish after the form has moved on. */
+  update: (fn: (cur: Inputs) => Partial<Inputs>) => void; caps: { personas: number; rounds: number; ads: number } }) {
   const b = BOUNDS[model.key];
   const maxP = model.key === "market" ? Math.min(b.personas[1], Math.floor(caps.personas / Math.max(2, i.markets.filter((m) => m.name.trim()).length))) : Math.min(b.personas[1], caps.personas);
   const maxR = Math.min(b.rounds[1], caps.rounds);
   const setAd = (n: number, p: Partial<Ad>) => set({ ads: i.ads.map((a, k) => (k === n ? { ...a, ...p } : a)) });
+  const adFiles = (n: number) => (fn: (fs: FileRef[]) => FileRef[]) => update((cur) => ({ ads: cur.ads.map((a, k) => (k === n ? { ...a, file: fn(a.file) } : a)) }));
+  const ownFiles = (fn: (fs: FileRef[]) => FileRef[]) => update((cur) => ({ media: fn(cur.media) }));
   const upload = async (n: number, file: File | undefined) => {
     if (!file) return;
     const fd = new FormData(); fd.set("image", file);
@@ -154,7 +170,7 @@ export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: 
             <legend className="small"><b>Ad {n + 1}</b></legend>
             <div className="g2">
               <F id={`ad-${n}-name`} label="Name"><input id={`ad-${n}-name`} className="input" maxLength={80} value={a.name} onChange={(e) => setAd(n, { name: e.target.value })} /></F>
-              <F id={`ad-${n}-format`} label="Format"><Sel id={`ad-${n}-format`} value={a.format} onChange={(v) => setAd(n, { format: v as Ad["format"] })} opts={[["text", "Text"], ["image", "Image"], ["video_script", "Video script"]]} /></F>
+              <F id={`ad-${n}-format`} label="Format"><Sel id={`ad-${n}-format`} value={a.format} onChange={(v) => setAd(n, { format: v as Ad["format"] })} opts={[["text", "Text"], ["image", "Image"], ["video", "Video"], ["audio", "Sound"], ["video_script", "Video script"]]} /></F>
             </div>
             <F id={`ad-${n}-headline`} label="Headline" optional><input id={`ad-${n}-headline`} className="input" maxLength={150} value={a.headline} onChange={(e) => setAd(n, { headline: e.target.value })} /></F>
             <F id={`ad-${n}-body`} label="Body copy" optional><textarea id={`ad-${n}-body`} className="input" rows={3} maxLength={1500} value={a.body} onChange={(e) => setAd(n, { body: e.target.value })} /></F>
@@ -162,6 +178,8 @@ export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: 
             {a.format === "video_script" && <F id={`ad-${n}-script`} label="Video script"><textarea id={`ad-${n}-script`} className="input" rows={4} maxLength={4000} value={a.script} onChange={(e) => setAd(n, { script: e.target.value })} /></F>}
             {a.format === "image" && <F id={`ad-${n}-img`} label="Image" help={a.imageAssetId ? `Uploaded: ${a.imageName}` : a.imageName || "PNG, JPEG or WebP, up to 1.5 MB."}>
               <input id={`ad-${n}-img`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => upload(n, e.target.files?.[0])} aria-describedby={`ad-${n}-img-h`} /></F>}
+            {(a.format === "video" || a.format === "audio") && <MediaFiles id={`ad-${n}-media`} max={1} kinds={[a.format]} files={a.file} update={adFiles(n)}
+              label={a.format === "video" ? "Video" : "Sound file"} help={a.format === "video" ? "The finished ad, as people will see it. We note what is on screen and said, second by second." : "The finished ad, as people will hear it. We write out what is said and check the sound."} />}
             {i.ads.length > 2 && <div className="row"><span className="sp" /><button type="button" className="btn ghost sm" onClick={() => set({ ads: i.ads.filter((_, k) => k !== n) })}>Remove ad {n + 1}</button></div>}
           </fieldset>))}
         {i.ads.length < caps.ads && <div><button type="button" className="btn" onClick={() => set({ ads: [...i.ads, blankAd(i.ads.length + 1)] })}>Add another ad</button> <span className="small muted">Up to {caps.ads} on your plan.</span></div>}
@@ -177,6 +195,7 @@ export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: 
         </div>
         <F id="m-alts" label="What buyers use today" optional help="Competitors or alternatives, one per line. “Doing nothing” is always included."><textarea id="m-alts" className="input" rows={3} value={i.alternatives} onChange={(e) => set({ alternatives: e.target.value })} aria-describedby="m-alts-h" /></F>
         <F id="m-feat" label="Key features" optional help="One per line, up to 10."><textarea id="m-feat" className="input" rows={3} value={i.features} onChange={(e) => set({ features: e.target.value })} aria-describedby="m-feat-h" /></F>
+        <MediaFiles id="m-media" label="Pictures, video or sound of it" help="Product photos, packaging, a demo or a pitch: the personas see and hear them." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />
       </>}
 
       {model.key === "reaction" && <>
@@ -195,6 +214,7 @@ export function ModelInputs({ model, i, set, caps }: { model: ResearchModel; i: 
             </div>))}
           {i.stakeholders.length < 6 && <div><button type="button" className="btn" onClick={() => set({ stakeholders: [...i.stakeholders, { kind: "customers", label: "" }] })}>Add a group</button></div>}
         </fieldset>
+        <MediaFiles id="m-media" label="The post, video or recording" help="What people will see or hear: each group reacts to it." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />
       </>}
 
       {model.key === "market" && <>
