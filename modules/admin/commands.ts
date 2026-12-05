@@ -18,7 +18,7 @@ import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
 import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
-import { checkProviderKey, checkResearchModelKey, recordKeyCheck, type KeyCheck } from "@/modules/integrations/live";
+import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSecret, listResearchModels, recordKeyCheck, recordServerSecretCheck, serverSecretStatus, type KeyCheck } from "@/modules/integrations/live";
 import { matchAudit, type AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
 
@@ -396,6 +396,7 @@ export function rotateKey(actor: Actor, meta: Meta, input: { key: string; reason
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ key: z.string(), reason: Reason, typed: z.string().optional(), requireTyped: z.boolean().optional() }).parse(input);
     const pr = await provider(q, p.key);
+    if (isServerSecret(pr.key)) refuse(`The ${pr.display_name} key is a server secret. Create a new key with the provider, then change ${serverSecretStatus(pr.key)?.envName ?? "it"} in Cloudflare.`);
     if (pr.key_type !== "Platform key") refuse("Each business holds this key. They rotate it in their own account.");
     if (pr.key === RESEARCH_MODEL_KEY) refuse("Create a new key with the AI provider, then paste it on this card.");
     if (hasLiveAdapter(pr.key)) refuse(`Create a new key in ${pr.display_name}, then paste it under “Replace key”.`);
@@ -427,6 +428,8 @@ export async function setProviderKey(actor: Actor, meta: Meta, input: { key: str
   // Checked before the transaction: a provider call must not hold a database connection open.
   const found = await withPlatform({ userId: actor.userId }, (q) => Reg.getProvider(q, p.key));
   if (!found) return fail("That provider isn’t set up any more.");
+  // Server secrets never go into the vault from the console: they stay Worker secrets, changed in Cloudflare.
+  if (isServerSecret(found.key)) return fail(`The ${found.name} key is a server secret and can’t be entered here. Change ${serverSecretStatus(found.key)?.envName ?? "it"} in Cloudflare.`);
   if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to connect yet.`);
   const check = await checkProviderKey(found.key, p.secret);
   if (!check.ok) return { ...fail(`${check.reason} Nothing was saved.`), check };
@@ -459,6 +462,7 @@ export async function checkKey(actor: Actor, meta: Meta, input: { key: string; s
   const found = await withPlatform({ userId: actor.userId }, (q) => Reg.getProvider(q, key));
   if (!found) return fail("That provider isn’t set up any more.");
   if (found.key === RESEARCH_MODEL_KEY) return checkResearchModelSaved(actor, meta, found.name, secret);
+  if (isServerSecret(found.key)) return checkServerSecretKey(actor, meta, found.key, found.name, !!secret);
   if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to check.`);
   if (secret) {
     const check = await checkProviderKey(found.key, secret);
@@ -472,6 +476,44 @@ export async function checkKey(actor: Actor, meta: Meta, input: { key: string; s
     await log(q, meta, { action: "key.checked", reason: check.ok ? "Checked with the provider" : check.reason, field: found.name, before: "—", after: check.ok ? "Works" : check.refused ? "Refused" : "Couldn’t check" });
   });
   return check.ok ? { ...ok(`${found.name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
+}
+
+/**
+ * A server secret (platform Stripe, the assistant's AI model), checked with its provider. Only the key set in Cloudflare
+ * is ever checked: a pasted key is refused, so nobody can use the console to test keys that aren't ours. Audited.
+ */
+async function checkServerSecretKey(actor: Actor, meta: Meta, key: string, name: string, pasted: boolean): Promise<Result & { check?: KeyCheck }> {
+  const env = serverSecretStatus(key)!;
+  if (pasted) return fail(`The ${name} key is a server secret and can’t be pasted here. Change ${env.envName} in Cloudflare, then check it.`);
+  if (!env.set) return fail(`There is no ${name} key yet. Add ${env.envName} in ${env.where}, then check it.`);
+  const check = (await checkServerSecret(key))!;
+  await withPlatform({ userId: actor.userId }, async (q) => {
+    await recordServerSecretCheck(q, key, check);
+    await log(q, meta, { action: "key.checked", reason: check.ok ? "Checked with the provider" : check.reason, field: name, before: "—",
+      after: `${check.ok ? "Works" : check.refused ? "Refused" : "Couldn’t check"} · ${env.prefix}••••${env.last4}` });
+  });
+  return check.ok ? { ...ok(`${name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
+}
+
+/**
+ * The models the research AI provider offers, for the console card's model pickers. A pasted key is asked at the
+ * address typed with it; the saved key is only ever sent to the saved address, so editing the address field can't
+ * send the saved key somewhere new. Read-only and free (GET /models); nothing is saved.
+ */
+export async function researchModelOptions(actor: Actor, _meta: Meta, input: { baseUrl?: string; secret?: string }): Promise<Result & { models?: string[] }> {
+  assertCan(actor, "integrations.manage");
+  const parsed = z.object({ baseUrl: ResearchModelSettings.shape.baseUrl.optional(), secret: Secret.optional().or(z.literal("")) }).safeParse(input ?? {});
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  const pasted = parsed.data.secret || null;
+  if (pasted && !parsed.data.baseUrl) return fail("Enter the provider’s address first.");
+  const target = pasted ? { baseUrl: parsed.data.baseUrl!, secret: pasted } : await withPlatform({ userId: actor.userId }, async (q) => {
+    const s = await getResearchModelSettings(q);
+    const c = s ? await Reg.workingCiphertext(q, RESEARCH_MODEL_KEY) : null;
+    return s && c ? { baseUrl: s.baseUrl, secret: decryptVault(c) } : null;
+  });
+  if (!target) return fail("Paste the key first. The list comes from your AI provider.");
+  const r = await listResearchModels(target.baseUrl, target.secret);
+  return r.ok ? { ...ok(r.models.length ? `${r.models.length} models found.` : "This provider doesn’t list its models. Type the model name."), models: r.models } : fail(r.reason);
 }
 
 /**

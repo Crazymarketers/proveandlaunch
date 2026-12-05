@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, takesAppSecret, type PartnerStatus } from "@/modules/integrations/live";
+import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
@@ -129,6 +129,8 @@ export type Partner = {
   businesses: { id: string; name: string; used: number; role: "First choice" | "Backup" }[]; health: ProviderHealth; live: boolean; liveAdapter: boolean; revoked: boolean; rotatedRecently: boolean;
   /** The last check of the key in use with the provider; null when there is no key or it was never checked. */
   keyCheck: { ok: boolean; note: string; at: Date } | null;
+  /** Stripe and the assistant's model: the key is a Worker secret (set or not, masked), never a vault key. Null for others. */
+  serverSecret: ServerSecretStatus | null;
 };
 
 const USES: Record<string, (r: RouteChoices) => "First choice" | "Backup" | null> = {
@@ -155,6 +157,8 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
   // One after another: they share one connection, which runs one query at a time.
   const healths = new Map<string, Awaited<ReturnType<typeof providerHealth>>>();
   for (const x of r.rows) healths.set(x.key, await providerHealth(q, x.key));
+  const serverChecks = new Map<string, Awaited<ReturnType<typeof storedServerSecretCheck>>>();
+  for (const x of r.rows) if (serverSecretStatus(x.key)) serverChecks.set(x.key, await storedServerSecretCheck(q, x.key));
   return r.rows.map((x) => {
     const h = healths.get(x.key)!;
     const health: ProviderHealth = { ...h, recentErrors: h.recentErrors.map(({ tenantId, ...e }) => ({ ...e, business: tenantId ? (names.get(tenantId) ?? "A closed business") : e.business })) };
@@ -162,17 +166,21 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const uses = USES[x.key];
     const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
     const takesKey = hasLiveAdapter(x.key) || takesAppSecret(x.key);
-    const hasKey = !!x.last4 && !revoked;
-    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: hasKey ? x.check_ok : null, live: h.live,
+    // A server secret's key is the Worker secret: set or not, and only the check made for the key set now counts.
+    const srv = serverSecretStatus(x.key);
+    const srvCheck = srv ? (serverChecks.get(x.key) ?? null) : null;
+    const hasKey = srv ? srv.set : !!x.last4 && !revoked;
+    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: srv ? (srvCheck?.ok ?? null) : hasKey ? x.check_ok : null, live: h.live,
       calls24h: Number(String(h.calls).replace(/[^0-9]/g, "")) || 0, errors24h: health.errors24h, latencyMs: health.latencyMs });
     return {
       key: x.key, name: x.display_name, pillar: x.pillar, seenAs: x.business_label, keyType: x.key_type, usedFor: x.used_for, backup: x.backup, paused: x.paused,
-      status, mask: x.last4 ? `${x.prefix}••••${x.last4}` : x.key_type === "Customer sign-in" ? "Held by each business" : "Runs on our servers",
+      status, mask: srv ? (srv.set ? `${srv.prefix}••••${srv.last4}` : "Not set") : x.last4 ? `${x.prefix}••••${x.last4}` : x.key_type === "Customer sign-in" ? "Held by each business" : "Runs on our servers",
       rotates: x.rotate_by ? shortDate(x.rotate_by) : "—",
       capCents: x.spend_cap_cents ? Number(x.spend_cap_cents) : null, cost: Number(x.cost_cents) / 100, costShare: Number(x.cost_cents) / totalCost,
       businesses: using.map((b) => ({ id: b.id, name: b.name, used: b.used, role: uses?.(b.route) ?? "First choice" })),
-      keyCheck: hasKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
-      health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
+      keyCheck: srv ? srvCheck : hasKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
+      serverSecret: srv,
+      health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked: srv ? false : revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
     };
   });
 }

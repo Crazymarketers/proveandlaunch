@@ -4,7 +4,7 @@ import { decryptVault } from "@/shared/security/crypto";
 import { checkKeyWith, getAdapter, getCatalogHttp } from "./catalog";
 import { ProviderError } from "./errors";
 import { workingCiphertext } from "./registry";
-import { checkResearchModel } from "./research-model";
+import { checkResearchModel, fetchModelIds } from "./research-model";
 
 
 /**
@@ -39,6 +39,20 @@ export async function checkResearchModelKey(baseUrl: string, chatModel: string, 
     return { ok: true, note: clip(await checkResearchModel({ baseUrl, chatModel, secret: secret.trim(), signal: ac.signal, http: getCatalogHttp() })) };
   } catch (e) {
     return explain("the AI provider", e, secret);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The models the research AI provider offers with this key, for the console's model pickers. Nothing is saved. */
+export async function listResearchModels(baseUrl: string, secret: string): Promise<{ ok: true; models: string[] } | { ok: false; reason: string }> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
+  try {
+    return { ok: true, models: await fetchModelIds({ baseUrl, secret: secret.trim(), signal: ac.signal, http: getCatalogHttp() }) };
+  } catch (e) {
+    const r = explain("the AI provider", e, secret);
+    return { ok: false, reason: r.ok ? "" : r.reason };
   } finally {
     clearTimeout(timer);
   }
