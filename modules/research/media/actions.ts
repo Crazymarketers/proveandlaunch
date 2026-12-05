@@ -22,14 +22,16 @@ async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) { if (e instanceof MediaRefused) refuse(e.message, "file"); throw e; }
 }
 
-const StartSchema = z.object({ kind: z.enum(MEDIA_KINDS, { message: "Pick an image, a video or a sound file" }), bytes: z.number().int(), head: z.instanceof(Uint8Array) }).strict();
+const StartSchema = z.object({ kind: z.enum(MEDIA_KINDS, { message: "Pick an image, a video or a sound file" }), bytes: z.number().int(), head: z.instanceof(Uint8Array),
+  /** "voice": a spoken answer for the smart brief (audio, up to 10 MB, kept a day at most). */
+  purpose: z.enum(["research", "voice"]).default("research") }).strict();
 
 /** Starts an upload: checks the file's real type from its first bytes, its size and the business's storage. */
-export function startMediaUpload(actor: Actor, _meta: Meta, input: { kind: MediaKind; bytes: number; head: Uint8Array }): Promise<Result<{ assetId: string; kind: MediaKind; mime: MediaMime; partBytes: number; parts: number }>> {
+export function startMediaUpload(actor: Actor, _meta: Meta, input: { kind: MediaKind; bytes: number; head: Uint8Array; purpose?: "research" | "voice" }): Promise<Result<{ assetId: string; kind: MediaKind; mime: MediaMime; partBytes: number; parts: number }>> {
   return tx(actor, async (c) => {
     const p = StartSchema.parse(input);
     await writable(c);
-    const s = await guarded(() => startUpload(c.q, { tenantId: c.tenantId, userId: c.userId, kind: p.kind, bytes: p.bytes, head: p.head }));
+    const s = await guarded(() => startUpload(c.q, { tenantId: c.tenantId, userId: c.userId, kind: p.kind, bytes: p.bytes, head: p.head, purpose: p.purpose }));
     return ok({ assetId: s.assetId, kind: s.kind, mime: s.mime, partBytes: s.partBytes, parts: s.parts }, "Upload started");
   });
 }

@@ -22,6 +22,9 @@ create table research.media_assets (
   -- uploading → uploaded (all parts in) → checking (media service) → ready, or refused (never analysed).
   status text not null default 'uploading' check (status in ('uploading','uploaded','checking','ready','refused')),
   storage text not null check (storage in ('r2','db')),
+  -- research: a file for research (analysed by the media service). voice: one spoken answer for the smart brief,
+  -- read by the transcribe scenario and deleted the next day at the latest.
+  purpose text not null default 'research' check (purpose in ('research','voice')),
   -- sha256 over the parts' own sha256s in order (each part's hash is checked as it arrives). Set on completion.
   sha256 text check (sha256 ~ '^[0-9a-f]{64}$'),
   refusal text check (char_length(refusal) <= 300),
@@ -35,6 +38,7 @@ create table research.media_assets (
   check ((status = 'uploading') = (sha256 is null)),
   check (kind <> 'image' or bytes <= 10485760),                                     -- 10 MB
   check (kind <> 'audio' or bytes <= 52428800),                                     -- 50 MB
+  check (purpose <> 'voice' or (kind = 'audio' and bytes <= 10485760)),            -- a spoken answer: 10 MB
   unique (tenant_id, id)
 );
 create index on research.media_assets(tenant_id, created_at desc);

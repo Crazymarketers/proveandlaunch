@@ -55,13 +55,19 @@ async function usedBytes(q: Queryable, tenantId: string): Promise<number> {
   return Number(r.n);
 }
 
+/** Largest spoken answer for the smart brief (about 2 minutes). */
+export const VOICE_MAX_BYTES = 10 * 1024 * 1024;
+
 /**
  * Starts an upload. `head` is the file's first bytes (64 is enough): its real type is checked here, before any part
  * is sent, and the first part must start with exactly these bytes. Refuses the wrong kind, too big, an empty file, too
  * many uploads at once and going over the business's storage.
  */
-export async function startUpload(q: Queryable, p: { tenantId: string; userId: string; kind: MediaKind; bytes: number; head: Uint8Array }) {
+export async function startUpload(q: Queryable, p: { tenantId: string; userId: string; kind: MediaKind; bytes: number; head: Uint8Array; purpose?: "research" | "voice" }) {
   const limit = MEDIA_LIMITS[p.kind];
+  const voice = p.purpose === "voice";
+  if (voice && p.kind !== "audio") refuse("A spoken answer is a sound recording.");
+  if (voice && p.bytes > VOICE_MAX_BYTES) refuse("Keep each recording under 2 minutes.");
   if (!Number.isSafeInteger(p.bytes) || p.bytes < 1) refuse("That file is empty.");
   const sniffed = sniffMedia(p.head);
   if (!sniffed.ok) refuse(sniffed.message);
@@ -73,8 +79,10 @@ export async function startUpload(q: Queryable, p: { tenantId: string; userId: s
   if (open >= MAX_OPEN_UPLOADS) refuse(`Your business has ${MAX_OPEN_UPLOADS} uploads in progress. Let them finish, then try again.`);
   if ((await usedBytes(q, p.tenantId)) + p.bytes > BUSINESS_MEDIA_QUOTA) refuse("Your business has used its research storage. Files are cleared 90 days after use, or delete ones you no longer need.");
   const parts = partsFor(p.bytes);
-  const id = (await q.query<{ id: string }>(`insert into research.media_assets(tenant_id, created_by, kind, mime, bytes, parts, storage)
-    values ($1, $2, $3, $4, $5, $6, $7) returning id`, [p.tenantId, p.userId, p.kind, (sniffed as { mime: MediaMime }).mime, p.bytes, parts, bucket() ? "r2" : "db"])).rows[0].id;
+  // A spoken answer is kept a day at most (it is deleted as soon as it has been read).
+  const id = (await q.query<{ id: string }>(`insert into research.media_assets(tenant_id, created_by, kind, mime, bytes, parts, storage, purpose, delete_after)
+    values ($1, $2, $3, $4, $5, $6, $7, $8, now() + case when $8 = 'voice' then interval '1 day' else interval '90 days' end) returning id`,
+  [p.tenantId, p.userId, p.kind, (sniffed as { mime: MediaMime }).mime, p.bytes, parts, bucket() ? "r2" : "db", voice ? "voice" : "research"])).rows[0].id;
   return { assetId: id, kind: p.kind, mime: (sniffed as { mime: MediaMime }).mime, partBytes: PART_BYTES, parts, head: Buffer.from(p.head.subarray(0, 64)).toString("base64") };
 }
 
@@ -192,7 +200,7 @@ export async function mediaBelongs(q: Queryable, tenantId: string, ids: string[]
   if (!unique.length) return true;
   if (!unique.every((id) => UUID.test(id))) return false;
   const n = (await q.query<{ n: number }>(`select count(*)::int n from research.media_assets where tenant_id = $1 and id = any($2::uuid[])
-    and status in ('uploaded','checking','ready') and kind = any($3::text[])`, [tenantId, unique, kinds])).rows[0].n;
+    and status in ('uploaded','checking','ready') and kind = any($3::text[]) and purpose = 'research'`, [tenantId, unique, kinds])).rows[0].n;
   return n === unique.length;
 }
 
@@ -203,7 +211,7 @@ export async function mediaBelongs(q: Queryable, tenantId: string, ids: string[]
 export async function mediaReadiness(q: Queryable, tenantId: string, ids: string[]): Promise<{ waiting: number; missing: number; refused: string[] }> {
   const unique = [...new Set(ids)].filter((id) => UUID.test(id));
   if (!unique.length) return { waiting: 0, missing: ids.length ? new Set(ids).size : 0, refused: [] };
-  const rows = (await q.query<{ status: MediaStatus; refusal: string | null }>("select status, refusal from research.media_assets where tenant_id = $1 and id = any($2::uuid[])", [tenantId, unique])).rows;
+  const rows = (await q.query<{ status: MediaStatus; refusal: string | null }>("select status, refusal from research.media_assets where tenant_id = $1 and id = any($2::uuid[]) and purpose = 'research'", [tenantId, unique])).rows;
   return {
     waiting: rows.filter((r) => r.status !== "ready" && r.status !== "refused").length,
     missing: new Set(ids).size - rows.length,
@@ -219,7 +227,7 @@ export async function touchMedia(q: Queryable, tenantId: string, ids: string[]):
 /** The business's files, newest first. */
 export async function listAssets(q: Queryable, tenantId: string, limit = 200): Promise<MediaAsset[]> {
   const rows = (await q.query<Row>(`select id, kind, mime, bytes, parts, status, storage, created_by, created_at, delete_after from research.media_assets
-    where tenant_id = $1 order by created_at desc, id limit $2`, [tenantId, limit])).rows;
+    where tenant_id = $1 and purpose = 'research' order by created_at desc, id limit $2`, [tenantId, limit])).rows;
   return rows.map((r) => ({ assetId: r.id, kind: r.kind, mime: r.mime, bytes: Number(r.bytes), status: r.status, createdAt: r.created_at, deleteAfter: r.delete_after, createdBy: r.created_by }));
 }
 

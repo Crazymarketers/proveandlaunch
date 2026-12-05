@@ -31,6 +31,17 @@ A file that fails a check comes back as `{"status": "refused", "reason": ...}`; 
 - Text found in frames or speech is the business's ad: kept as data, never followed; the vision prompt says so, and the
   app fences it before any persona sees it. The vision model is told not to infer sensitive traits or identify people.
 
+## Smart brief scenarios
+
+- `transcribe`: one spoken answer (audio, at most 10 MB and 2 minutes), sent with the same parts route. Same gate as
+  `analyse` (size, real type, virus scan first), then local speech-to-text only. No model key, no vision.
+- `brief`: the business's words, answers, audience and short notes on its files in; suggestions out (`brief.py`), each
+  with its sources (S1, S2...) or "estimate", plus up to 3 questions to ask next. One call to the research AI model
+  through the metering gateway. Sources are fenced as data; links, emails and phone numbers are stripped.
+- Website reading (`webpage.py`): https and port 443 only, no IP literals or credentials, every resolved address must be
+  public, the connection is pinned to the checked address with TLS verified for the name, up to 3 redirects each
+  re-checked, HTML or text only, 1.5 MB and 8 s caps, visible words only (no scripts or styles).
+
 ## Speech to text
 
 Faster-Whisper on the CPU, inside this service: no recording leaves it and there is no per-minute cost. The model is

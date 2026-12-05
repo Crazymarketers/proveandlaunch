@@ -4,11 +4,12 @@ import type { Actor } from "@/modules/identity/permissions";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
-import { engineUrlOk } from "../adapters/http";
 import { runLlm } from "../adapters/llm";
-import type { EngineOptions } from "../contract";
+import { Busy, Gone, RUN_ID, mediaCall, mediaConf } from "./client";
 import { ok, refuse, tx, type Result } from "../tx";
 import { readMediaParts } from "./store";
+
+export { setMediaServiceForTests } from "./client";
 
 /**
  * Sends finished uploads to the media service and keeps what comes back (the creative evidence record).
@@ -25,11 +26,8 @@ import { readMediaParts } from "./store";
  * checked record through evidenceForEngine, still inside the business's own context.
  */
 
-const URL_ENV = "RESEARCH_MEDIA_URL";
-const TIMEOUT_MS = 30_000;
 const POLL_SECONDS = 15;
 const MAX_ATTEMPTS = 5;
-const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID = RUN_ID;
 
 /** Our own words for each reason the media service may refuse a file. */
@@ -43,32 +41,8 @@ const REFUSALS: Record<string, string> = {
 };
 const GAVE_UP = "We couldn’t analyse this file after several tries. Upload it again, or try a shorter or smaller version.";
 
-let override: EngineOptions | null = null;
-/** Tests only: the media service's fetch, URL, token and model (null puts the environment back). */
-export function setMediaServiceForTests(o: EngineOptions | null) { override = o; }
-
-function conf() {
-  const o = override ?? {};
-  const baseUrl = (o.url ?? process.env[URL_ENV] ?? "").replace(/\/+$/, "");
-  const token = o.token ?? process.env.ENGINE_SERVICE_TOKEN ?? "";
-  return engineUrlOk(baseUrl) && token.length >= 32 ? { baseUrl, token, f: o.fetch ?? fetch, o } : null;
-}
-
-class Busy extends Error {}
-class Gone extends Error {}
-
-async function call<T>(c: NonNullable<ReturnType<typeof conf>>, method: "GET" | "POST" | "PUT", path: string, tenantId: string | null, body?: unknown, raw?: Uint8Array): Promise<T> {
-  const headers: Record<string, string> = { authorization: `Bearer ${c.token}`, accept: "application/json" };
-  if (tenantId) headers["x-tenant-id"] = tenantId;
-  if (body !== undefined) headers["content-type"] = "application/json";
-  if (raw) headers["content-type"] = "application/octet-stream";
-  const res = await c.f(`${c.baseUrl}${path}`, { method, headers, body: raw ? (raw as BodyInit) : body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
-  if (res.status === 429) throw new Busy();
-  if (res.status === 404) throw new Gone();
-  if (!res.ok) throw new Error(`Media service answered HTTP ${res.status}`);
-  const text = await res.text();
-  try { return (text ? JSON.parse(text) : {}) as T; } catch { throw new Error("Media service answered with something that isn't JSON"); }
-}
+const conf = mediaConf;
+const call = mediaCall;
 
 // ---------- the record, checked ----------
 
@@ -219,13 +193,13 @@ export async function runMediaJobs(limit = 5): Promise<{ started: number; finish
   const c = conf();
   const out = { started: 0, finished: 0, refused: 0, waiting: 0 };
   if (!c) {
-    out.waiting = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await q.query<{ n: number }>("select count(*)::int n from research.media_assets where status in ('uploaded','checking')")).rows[0].n);
+    out.waiting = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await q.query<{ n: number }>("select count(*)::int n from research.media_assets where status in ('uploaded','checking') and purpose = 'research'")).rows[0].n);
     return out;
   }
   // Claim: push each file's next check ten minutes out, so a second tick running at the same time leaves it alone.
   const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await q.query<Due>(
     `update research.media_assets m set next_check_at = now() + interval '10 minutes'
-     where m.id in (select id from research.media_assets where status in ('uploaded','checking') and next_check_at <= now() order by next_check_at limit $1 for update skip locked)
+     where m.id in (select id from research.media_assets where status in ('uploaded','checking') and purpose = 'research' and next_check_at <= now() order by next_check_at limit $1 for update skip locked)
      returning m.id, m.tenant_id, m.status, m.engine_run_id, m.attempts, m.kind, m.mime, m.bytes`, [limit])).rows);
   for (const a of due) {
     try {

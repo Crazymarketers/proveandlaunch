@@ -9,6 +9,10 @@ bigger than the kit's 8 MB image assets:
 
 Flow: POST /runs {"scenario": "analyse", "start": false, "inputs": {kind, mime, bytes, quality}} → PUT every part →
 POST /runs/{id}/start → GET /runs/{id} until it finishes. The result is the creative evidence record.
+
+The smart brief adds two scenarios: `transcribe` (one spoken turn, sent with the same parts route, at most 10 MB and
+2 minutes, local speech-to-text only) and `brief` (text in, suggestions out: reads the business's website through a
+locked-down fetcher and asks the research AI model once, through the metering gateway).
 """
 import hmac
 import os
@@ -19,7 +23,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from engine_service import ScenarioSpec, Settings, create_app
-from media_core import analyse
+from media_core import analyse, brief, transcribe
 from media_core.sniff import LIMITS
 
 SOURCE_URL = "https://github.com/Crazymarketers/proveandlaunch/tree/main/engines/media"
@@ -30,7 +34,21 @@ def _run(inputs: analyse.AnalyseInputs, ctx) -> dict:
     return analyse.run(inputs, ctx)
 
 
-SCENARIOS = {"analyse": ScenarioSpec(run=_run, inputs=analyse.AnalyseInputs)}
+def _transcribe(inputs: transcribe.TranscribeInputs, ctx) -> dict:
+    return transcribe.run(inputs, ctx)
+
+
+def _brief(inputs: brief.BriefInputs, ctx) -> dict:
+    return brief.run(inputs, ctx)
+
+
+SCENARIOS = {
+    "analyse": ScenarioSpec(run=_run, inputs=analyse.AnalyseInputs),
+    # The smart brief: one spoken turn to text (no model), and the suggestions (one model call, website read safely).
+    "transcribe": ScenarioSpec(run=_transcribe, inputs=transcribe.TranscribeInputs),
+    "brief": ScenarioSpec(run=_brief, inputs=brief.BriefInputs),
+}
+UPLOADS = {"analyse": lambda kind: LIMITS.get(kind, (0, None))[0], "transcribe": lambda kind: transcribe.MAX_BYTES}
 
 
 def health_checks(settings: Settings) -> list[str]:
@@ -63,12 +81,12 @@ def build(settings: Settings | None = None, **kw):
         except ValueError:
             tenant = None
         run = registry.get(run_id, tenant)
-        if run is None or run.scenario != "analyse":
+        if run is None or run.scenario not in UPLOADS:
             return error(404, "not_found", "No run with that id.")
         if run.status != "created":
             return error(409, "not_accepting_media", "The file can only be sent before the run starts.")
         declared = int(run.inputs.get("bytes") or 0)
-        cap = min(declared, LIMITS.get(str(run.inputs.get("kind")), (0, None))[0])
+        cap = min(declared, UPLOADS[run.scenario](str(run.inputs.get("kind"))))
         src = run.workdir / analyse.SOURCE
         src.parent.mkdir(exist_ok=True)
         have = src.stat().st_size if src.exists() else 0

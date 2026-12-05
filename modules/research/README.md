@@ -52,13 +52,21 @@ registers a `media` evidence source: each file becomes one guarded `business_dat
 offer shown, scenes, speech), so personas are drafted with it and every engine can cite it. Prepare and run wait
 until every file is ready. The Market model takes no files (its inputs are numbers); a price seen in a file is offered
 by the smart brief instead. Persona chat about frames waits for a real engine to support follow-up questions (only
-the demo engine does today). Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
+the demo engine does today).
+
+Smart brief (step 5, `brief/`): a business describes itself (typed, or spoken answers uploaded with purpose "voice"),
+gives its website, audience and files; `suggestBrief` asks the media service's `brief` scenario for every field
+(`brief/fields.ts`: offer, price, B2B/B2C, goal, industries, segments, buyer roles, job titles, company sizes,
+locations, team size, competitors, test to run, focus group size, questions, outcome target), each with its sources,
+named by us ("What you told us", "Your website", "Your video 1", "Our estimate"). People keep, change or clear each
+field (`setBriefField`, audited by field name only); `briefPrefill` fills any research model's form. Spoken answers are
+written out by `transcribe` and the recording deleted. Tables `briefs`, `brief_turns` (migration 0055). Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
 
 ## Tables (`research` schema)
 
 `experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
 `validations`, `grounding`, `plan_limits`, `engines`, `outcome_goals`, `outcome_rounds`, `outcome_variants`,
-`persona_chats`, `ad_assets`, `public_figures`, `media_assets`, `media_parts`, `creative_evidence`.
+`persona_chats`, `ad_assets`, `public_figures`, `media_assets`, `media_parts`, `creative_evidence`, `briefs`, `brief_turns`.
 
 ## Events
 

@@ -64,3 +64,15 @@ def test_a_real_video_analysed_over_http(client, media):
     r = body["result"]
     assert r["status"] == "ready" and r["kind"] == "video" and len(r["scene_cuts"]) == 2 and r["frames"]
     assert r["analysed_by"]["scanner"] == "off"
+
+
+def test_spoken_turns_use_the_parts_route_and_briefs_do_not(client, media):
+    data = media["tone.mp3"].read_bytes()
+    r = client.post("/runs", headers=H, json={"tenant_id": T1, "scenario": "transcribe", "start": False, "inputs": {"mime": "audio/mpeg", "bytes": len(data)}})
+    assert r.status_code == 202, r.text
+    assert client.put(f"/runs/{r.json()['run_id']}/media/parts/0", content=data, headers=H).status_code == 201
+    too_big = client.post("/runs", headers=H, json={"tenant_id": T1, "scenario": "transcribe", "start": False, "inputs": {"mime": "audio/mpeg", "bytes": 11 * 1024 * 1024}})
+    assert too_big.status_code == 422
+    b = client.post("/runs", headers=H, json={"tenant_id": T1, "scenario": "brief", "start": False, "inputs": {"description": "We sell things."}})
+    assert b.status_code == 202, b.text
+    assert client.put(f"/runs/{b.json()['run_id']}/media/parts/0", content=b"x", headers=H).status_code == 404
