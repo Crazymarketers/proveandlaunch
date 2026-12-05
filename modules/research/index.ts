@@ -61,6 +61,9 @@ export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
+export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
+export { type MediaAsset, type MediaStatus } from "./media/store";
+export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, type MediaKind, type MediaMime } from "./media/formats";
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
 /** One experiment in lists: model, brief preview, status and credits. */

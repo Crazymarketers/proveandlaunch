@@ -31,11 +31,18 @@ cross-model comparison), `limits.ts` (plan limits), `figures.ts` (public country
 `ad-guard.ts` (ad test inputs, images encrypted per business), `results-page.ts`, `results-view.ts`, `exports.ts`,
 `console.ts` (super admin engine console). Data access is in `repo.ts`, `layer-repo.ts` and `repo-outcomes.ts`.
 
+## Media: research that sees and listens
+
+`media/formats.ts` (accepted types by real bytes, size limits, refused formats with a clear message),
+`media/store.ts` (uploads in encrypted 8 MB parts, R2 or database, 90-day delete, abandoned uploads cleared after a
+day) and `media/actions.ts` (permission-checked, audited actor functions). The media service (step 2) checks each file
+again in a sandbox, then writes `creative_evidence`. Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
+
 ## Tables (`research` schema)
 
 `experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
 `validations`, `grounding`, `plan_limits`, `engines`, `outcome_goals`, `outcome_rounds`, `outcome_variants`,
-`persona_chats`, `ad_assets`, `public_figures`.
+`persona_chats`, `ad_assets`, `public_figures`, `media_assets`, `media_parts`, `creative_evidence`.
 
 ## Events
 
