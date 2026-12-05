@@ -1,0 +1,29 @@
+# TinyTroupe v0.7.0's dependencies (from its pyproject.toml) minus the ones we never use:
+#  - llama-index-embeddings-huggingface: only referenced in a commented-out line; it pulls torch (GB of GPU wheels).
+#  - jupyter: notebooks only (ipython and ipywidgets, which the package imports, are kept below).
+pandas
+pytest
+pytest-cov
+pytest-timeout
+pytest-html
+openai>=1.65
+httpx
+tiktoken
+msal
+rich
+requests
+chevron
+llama-index
+llama-index-readers-web
+llama-index-embeddings-azure-openai
+pypandoc
+python-docx
+markdown
+matplotlib
+seaborn
+pydantic>=2.5.0
+textdistance
+scipy
+ipython
+ipywidgets
+azure-identity

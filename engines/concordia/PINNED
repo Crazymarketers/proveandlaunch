@@ -1,0 +1,6 @@
+url=https://github.com/google-deepmind/concordia
+tag=v2.4.0
+commit=702998f57da71f87bf4e607abc1325ee51cca21f
+subpath=.
+retrieved=2026-12-04
+how=git submodule at upstream/

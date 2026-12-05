@@ -1,0 +1,1 @@
+# The Concordia service needs nothing beyond Concordia (with its openai extra) and the shared kit.

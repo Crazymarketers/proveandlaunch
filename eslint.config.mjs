@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".open-next/**",
     ".wrangler/**",
+    // Research engines are separate Python services.
+    "engines/**",
   ]),
 ]);
 

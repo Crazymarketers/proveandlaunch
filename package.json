@@ -2,6 +2,7 @@
   "name": "proveandlaunch",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -15,7 +16,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "engines:up": "docker compose -f engines/docker-compose.yml up --build",
+    "engines:smoke": "bash engines/scripts/smoke.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

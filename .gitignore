@@ -43,6 +43,14 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# Research engines (Python services)
+engines/**/.venv/
+engines/**/__pycache__/
+engines/**/.pytest_cache/
+engines/.env
+.superpowers/
+engines/.ca.pem
 __pycache__/
 engines/**/tinytroupe.*.log
 .pytest_cache/

@@ -1,0 +1,6 @@
+url=https://github.com/tsinghua-fib-lab/AgentSociety
+tag=none (agentsociety2 2.12.0 release commit)
+commit=e7186aad430e4c392b6d1c252120bffea8d9c900
+subpath=packages/agentsociety2
+retrieved=2026-12-04
+how=vendored copy of packages/agentsociety2 only in upstream/ (git archive); packages/agentsociety/agentsociety/commercial is never copied

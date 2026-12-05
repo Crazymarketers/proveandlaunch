@@ -202,6 +202,30 @@ SPF, DKIM and DMARC on the sending subdomain; transactional only (CAN-SPAM's uns
 
 Adapter built, switched off (RESEND_ADAPTER=off). Checklist: /mnt/project-files/resend/go-live-checklist.md
 
+Research engines (internal services: TinyTroupe, Concordia, MiroFish engine, AgentSociety)
+
+Simulated buyers, focus groups and social reactions for the research workspace (later phase). Separate HTTP services in engines/, never imported by the app
+
+Nothing kept: each run lives in memory for 24 hours and its temp folder is deleted when it ends. Logs hold token counts, tenant and run ids only (no prompts or replies)
+
+Open-source code we run ourselves, not a data provider: MIT, Apache 2.0, AGPL-3.0 (MiroFish engine, published in engines/mirofish), Apache 2.0 (agentsociety2 only; the commercial folder is never copied). See docs/engine-licenses.md. Engine names are never shown to businesses
+
+Prompt-injection guard on all business and lead text sent to an engine; the LLM provider the engines call needs its own terms and data-processing review before live mode; simulated output must be labelled as AI simulation
+
+Local only (decided 2026-12-04), mock model by default. Not live
+
+Zep Cloud (MiroFish engine memory graph)
+
+Builds the knowledge graph for the MiroFish engine's full social simulation
+
+Whatever seed text is sent to it (would include business documents)
+
+Not reviewed. Terms, data processing agreement, storage region and retention to read before any business data is sent
+
+Privacy (it would hold business documents), deletion on request
+
+Not used: the MiroFish engine service offers only the ontology step until ZEP_API_KEY is set. Local only, not live
+
 Meta, Google Ads
 
 Ads (research phase)

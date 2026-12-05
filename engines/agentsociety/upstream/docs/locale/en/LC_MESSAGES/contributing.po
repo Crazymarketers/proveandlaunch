@@ -1,0 +1,117 @@
+# English translations for AgentSociety 2 package.
+# Copyright (C) 2026, FIBLAB
+# This file is distributed under the same license as the AgentSociety 2 package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: AgentSociety 2 2.6.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-03-05 23:36+0800\n"
+"PO-Revision-Date: 2026-03-06 00:15+0800\n"
+"Last-Translator: AgentSociety Team\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../contributing.rst:2
+msgid "为 AgentSociety 2 贡献"
+msgstr "Contributing to AgentSociety 2"
+
+#: ../../contributing.rst:4
+msgid "问题报告应尽量让维护者能复现；改文档时，请同时说明适用版本、实际操作入口与验证方式。"
+msgstr ""
+"Make issue reports reproducible. Documentation changes should identify the applicable"
+" version, actual entry points and validation performed."
+
+#: ../../contributing.rst:6
+msgid ""
+"本页提供贡献入口；安装、检查与构建命令统一维护在 :doc:`development`，完整 PR 与发布约定见仓库的 `CONTRIBUTING.md "
+"<https://github.com/tsinghua-fib-lab/agentsociety/blob/main/CONTRIBUTING.md>`_。"
+msgstr ""
+"This page provides contribution entry points. Installation, checks and build commands"
+" are maintained in :doc:`development`; full PR and release conventions are in the "
+"repository `CONTRIBUTING.md <https://github.com/tsinghua-fib-"
+"lab/agentsociety/blob/main/CONTRIBUTING.md>`_."
+
+#: ../../contributing.rst:9
+msgid "报告错误"
+msgstr "Report Bugs"
+
+#: ../../contributing.rst:11
+msgid "报告错误时，请包括："
+msgstr "When reporting bugs, please include:"
+
+#: ../../contributing.rst:13
+msgid "Python 版本"
+msgstr "Python version"
+
+#: ../../contributing.rst:14
+msgid "AgentSociety 2 版本"
+msgstr "AgentSociety 2 version"
+
+#: ../../contributing.rst:15
+msgid "最小的可重现示例"
+msgstr "Minimal reproducible example"
+
+#: ../../contributing.rst:16
+msgid "预期行为与实际行为"
+msgstr "Expected vs actual behavior"
+
+#: ../../contributing.rst:17
+msgid "任何错误消息或回溯"
+msgstr "Any error messages or tracebacks"
+
+#: ../../contributing.rst:20
+msgid "提交更改"
+msgstr "Submit Changes"
+
+#: ../../contributing.rst:22
+msgid "修改应说明具体问题、预期行为与验证结果。行为变更补充相应测试，文档和界面变更同步检查示例、翻译与图片引用。"
+msgstr ""
+"Describe the concrete problem, expected behavior and validation results. Add "
+"appropriate tests for behavior changes, and check examples, translations and image "
+"references when changing documentation or UI."
+
+#: ../../contributing.rst:24
+msgid "新增环境或智能体：参阅 :doc:`custom_modules`。"
+msgstr "New environments or agents: see :doc:`custom_modules`."
+
+#: ../../contributing.rst:25
+msgid "新增智能体技能：参阅 :doc:`skill_guide`。"
+msgstr "New agent skills: see :doc:`skill_guide`."
+
+#: ../../contributing.rst:26
+msgid "运行测试、检查与构建文档：参阅 :doc:`development`。"
+msgstr "Tests, checks and documentation builds: see :doc:`development`."
+
+#: ../../contributing.rst:27
+msgid "公开 Python 接口应提供文档字符串，说明参数、返回值、异常与必要的使用条件。同一模块保持一种格式；现有 reST 字段与 NumPy 风格都可由文档构建解析。"
+msgstr ""
+"Public Python interfaces should document parameters, return values, exceptions, and relevant "
+"usage conditions. Keep a consistent style within a module; the documentation builder supports "
+"both reST fields and NumPy-style docstrings."
+
+#: ../../contributing.rst:29
+msgid ""
+"格式参考 `PEP 257 <https://peps.python.org/pep-0257/>`_ 与 `NumPy 文档字符串指南 "
+"<https://numpydoc.readthedocs.io/en/latest/format.html>`_。函数名、参数名与示例必须与代码一致，说明文字随文档语言提供翻译。"
+msgstr ""
+"See `PEP 257 <https://peps.python.org/pep-0257/>`_ and the `NumPy docstring guide "
+"<https://numpydoc.readthedocs.io/en/latest/format.html>`_. Function names, parameter names, and "
+"examples must match the code. Provide translations of explanatory text for each documentation "
+"language."
+
+#: ../../contributing.rst:32
+msgid "许可证"
+msgstr "License"
+
+#: ../../contributing.rst:34
+msgid "通过贡献 AgentSociety 2，您同意您的贡献将根据 Apache License 2.0 获得许可。"
+msgstr ""
+"By contributing to AgentSociety 2, you agree that your contributions will be licensed"
+" under the Apache License 2.0."

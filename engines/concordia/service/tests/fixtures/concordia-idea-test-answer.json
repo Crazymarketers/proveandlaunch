@@ -1,0 +1,739 @@
+{
+ "version": 1,
+ "scenario": "idea_test",
+ "market": "b2b",
+ "persona_count": 12,
+ "partial": false,
+ "stages_completed": [
+  "individual_evaluation",
+  "group_discussion",
+  "adversarial_review",
+  "interviews",
+  "synthesising"
+ ],
+ "meta": {
+  "llm_model": "fake-model",
+  "upstream_commit": "702998f57da71f87bf4e607abc1325ee51cca21f"
+ },
+ "personas": [
+  {
+   "id": "P01",
+   "segment": "Solo clinics",
+   "role": "user",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the day-to-day user in company 1.",
+   "first_reaction": "Buyer 1 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 1 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 1 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P02",
+   "segment": "Two-site clinics",
+   "role": "budget_holder",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the budget holder in company 1.",
+   "first_reaction": "Buyer 2 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 2 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 2 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P03",
+   "segment": "Solo clinics",
+   "role": "decision_maker",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the decision maker in company 1.",
+   "first_reaction": "Buyer 3 It would save hours of phone time.",
+   "final_stance": "neutral",
+   "final_position": "Not sure at $99 a month.",
+   "quote": "Buyer 3 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 3 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P04",
+   "segment": "Two-site clinics",
+   "role": "user",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the day-to-day user in company 2.",
+   "first_reaction": "Buyer 4 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 4 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 4 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P05",
+   "segment": "Solo clinics",
+   "role": "budget_holder",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the budget holder in company 2.",
+   "first_reaction": "Buyer 5 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 5 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 5 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P06",
+   "segment": "Two-site clinics",
+   "role": "decision_maker",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the decision maker in company 2.",
+   "first_reaction": "Buyer 6 It would save hours of phone time.",
+   "final_stance": "neutral",
+   "final_position": "Not sure at $99 a month.",
+   "quote": "Buyer 6 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 6 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P07",
+   "segment": "Solo clinics",
+   "role": "user",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the day-to-day user in company 3.",
+   "first_reaction": "Buyer 7 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 7 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 7 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P08",
+   "segment": "Two-site clinics",
+   "role": "budget_holder",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the budget holder in company 3.",
+   "first_reaction": "Buyer 8 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 8 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 8 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P09",
+   "segment": "Solo clinics",
+   "role": "decision_maker",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the decision maker in company 3.",
+   "first_reaction": "Buyer 9 It would save hours of phone time.",
+   "final_stance": "neutral",
+   "final_position": "Not sure at $99 a month.",
+   "quote": "Buyer 9 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 9 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P10",
+   "segment": "Two-site clinics",
+   "role": "user",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the day-to-day user in company 4.",
+   "first_reaction": "Buyer 10 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 10 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 10 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P11",
+   "segment": "Solo clinics",
+   "role": "budget_holder",
+   "summary": "Practice owner in Solo clinics in Austin. Acts as the budget holder in company 4.",
+   "first_reaction": "Buyer 11 It would save hours of phone time.",
+   "final_stance": "yes",
+   "final_position": "Probably would buy at $99 a month.",
+   "quote": "Buyer 11 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 11 The price is too high for us right now."
+   ]
+  },
+  {
+   "id": "P12",
+   "segment": "Two-site clinics",
+   "role": "decision_maker",
+   "summary": "Practice owner in Two-site clinics in Austin. Acts as the decision maker in company 4.",
+   "first_reaction": "Buyer 12 It would save hours of phone time.",
+   "final_stance": "neutral",
+   "final_position": "Not sure at $99 a month.",
+   "quote": "Buyer 12 Sounds useful if it really books appointments.",
+   "objections": [
+    "Buyer 12 The price is too high for us right now."
+   ]
+  }
+ ],
+ "aggregates": {
+  "demand": {
+   "share_before": 0.67,
+   "share_after": 0.67,
+   "changed_mind": 0.0,
+   "by_segment": [
+    {
+     "segment": "Solo clinics",
+     "share": 0.67,
+     "n": 6
+    },
+    {
+     "segment": "Two-site clinics",
+     "share": 0.67,
+     "n": 6
+    }
+   ]
+  },
+  "pricing": {
+   "points": [
+    {
+     "price": 59.0,
+     "purchase_rate": 1.0,
+     "revenue_index": 79,
+     "n": 12
+    },
+    {
+     "price": 99.0,
+     "purchase_rate": 0.75,
+     "revenue_index": 100,
+     "n": 12
+    },
+    {
+     "price": 139.0,
+     "purchase_rate": 0.42,
+     "revenue_index": 78,
+     "n": 12
+    },
+    {
+     "price": 199.0,
+     "purchase_rate": 0.0,
+     "revenue_index": 0,
+     "n": 12
+    }
+   ],
+   "acceptable_range": null,
+   "optimal_price": null,
+   "recommended_price": 99.0,
+   "price_fit": "inside",
+   "model_preference": {
+    "subscription_monthly": 0.5,
+    "subscription_annual": 0.5,
+    "one_time": 0.0,
+    "usage_based": 0.0,
+    "per_seat": 0.0,
+    "freemium": 0.0
+   },
+   "recommended_model": "subscription_monthly"
+  },
+  "switching": {
+   "main_alternative": "Answering service",
+   "average_effort": 6.0,
+   "lock_ins": [
+    "Buyer 1 Sounds useful if it really books appointments.",
+    "Buyer 2 Sounds useful if it really books appointments.",
+    "Buyer 3 Sounds useful if it really books appointments.",
+    "Buyer 4 Sounds useful if it really books appointments.",
+    "Buyer 5 Sounds useful if it really books appointments."
+   ],
+   "triggers": [
+    "Buyer 1 Sounds useful if it really books appointments.",
+    "Buyer 2 Sounds useful if it really books appointments.",
+    "Buyer 3 Sounds useful if it really books appointments.",
+    "Buyer 4 Sounds useful if it really books appointments.",
+    "Buyer 5 Sounds useful if it really books appointments."
+   ]
+  },
+  "features": [
+   {
+    "feature": "Calendar booking",
+    "must_have_share": 1.0,
+    "source": "given"
+   }
+  ],
+  "retention": {
+   "measure": "still_paying",
+   "curve": [
+    {
+     "month": 1,
+     "share": 1.0
+    },
+    {
+     "month": 3,
+     "share": 1.0
+    },
+    {
+     "month": 6,
+     "share": 0.75
+    },
+    {
+     "month": 12,
+     "share": 0.75
+    }
+   ],
+   "reasons_to_leave": [
+    {
+     "reason": "Price",
+     "frequency": 0.25
+    }
+   ]
+  },
+  "barriers": [
+   {
+    "barrier": "Price",
+    "frequency": 1.0,
+    "severity": "high",
+    "who": "day-to-day user"
+   }
+  ],
+  "objections": [
+   {
+    "label": "Price",
+    "detail": "Buyer 1 The price is too high for us right now.",
+    "frequency": 1.0,
+    "severity": "high"
+   }
+  ],
+  "themes": [
+   {
+    "label": "Saves time",
+    "detail": "Buyer 1 It would save hours of phone time.",
+    "frequency": 1.0,
+    "severity": "high"
+   }
+  ],
+  "buying_group": {
+   "accounts": 4,
+   "sign_off": {
+    "approve": 0.5,
+    "approve_with_conditions": 0.5,
+    "reject": 0.0
+   },
+   "roles": [
+    {
+     "role": "user",
+     "stance": "yes",
+     "top_concern": "Price",
+     "quote": "Buyer 1 Sounds useful if it really books appointments."
+    },
+    {
+     "role": "budget_holder",
+     "stance": "yes",
+     "top_concern": "Price",
+     "quote": "Buyer 2 Sounds useful if it really books appointments."
+    },
+    {
+     "role": "decision_maker",
+     "stance": "neutral",
+     "top_concern": "Price",
+     "quote": "Buyer 3 Sounds useful if it really books appointments."
+    }
+   ],
+   "blockers": [],
+   "conditions": [
+    "Buyer 6 Sounds useful if it really books appointments.",
+    "Buyer 12 Sounds useful if it really books appointments."
+   ],
+   "sign_off_price": 99.0
+  },
+  "viability": {
+   "rating": "strong",
+   "score": 81.8
+  }
+ },
+ "written": {
+  "verdict": "67% of simulated buyers would buy at $99 a month, and $99 a month earned the most.",
+  "viability_summary": "Demand is 67% after the sceptic's challenge; the main objection is price.",
+  "elasticity_note": "Demand drops most between $139 a month and $199 a month (42 points).",
+  "best_customers": [
+   {
+    "segment": "Solo clinics",
+    "why": "Most likely to buy at the tested prices."
+   }
+  ],
+  "product_changes": [
+   {
+    "change": "Answer \"Price\" up front",
+    "why": "It was the most common reason to say no.",
+    "barrier_addressed": "Price"
+   }
+  ],
+  "recommendations": [
+   {
+    "change": "Test $99 a month with real buyers",
+    "why": "It earned the most in the simulation.",
+    "expected_impact": "high"
+   }
+  ],
+  "validation_scenarios": [
+   {
+    "name": "Price test",
+    "method": "pricing_page",
+    "hypothesis": "$99 a month earns at least as much as $99 a month.",
+    "success_metric": "Revenue per visitor over 2 weeks",
+    "effort": "low",
+    "checks": "Price point $99 a month"
+   },
+   {
+    "name": "Objection interviews",
+    "method": "interview",
+    "hypothesis": "Real buyers name price as their main worry.",
+    "success_metric": "6 of 10 interviews",
+    "effort": "medium",
+    "checks": "Price"
+   }
+  ],
+  "confidence_reasons": []
+ },
+ "buyer_profile": {
+  "industries": [
+   "Dental clinics"
+  ],
+  "company_size": {
+   "min_employees": 5,
+   "max_employees": 50,
+   "label": "5\u201350"
+  },
+  "locations": [
+   "Texas"
+  ],
+  "job_titles": [
+   "Practice owner",
+   "Office manager"
+  ],
+  "signals": []
+ },
+ "transcript": {
+  "stages": [
+   {
+    "stage": "individual_evaluation",
+    "entries": [
+     {
+      "speaker": "P01",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 1 It would save hours of phone time. No because: Buyer 1 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P02",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 2 It would save hours of phone time. No because: Buyer 2 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P03",
+      "text": "Not sure at $99 a month. Yes because: Buyer 3 It would save hours of phone time. No because: Buyer 3 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P04",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 4 It would save hours of phone time. No because: Buyer 4 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P05",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 5 It would save hours of phone time. No because: Buyer 5 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P06",
+      "text": "Not sure at $99 a month. Yes because: Buyer 6 It would save hours of phone time. No because: Buyer 6 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P07",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 7 It would save hours of phone time. No because: Buyer 7 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P08",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 8 It would save hours of phone time. No because: Buyer 8 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P09",
+      "text": "Not sure at $99 a month. Yes because: Buyer 9 It would save hours of phone time. No because: Buyer 9 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P10",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 10 It would save hours of phone time. No because: Buyer 10 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P11",
+      "text": "Probably would buy at $99 a month. Yes because: Buyer 11 It would save hours of phone time. No because: Buyer 11 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     },
+     {
+      "speaker": "P12",
+      "text": "Not sure at $99 a month. Yes because: Buyer 12 It would save hours of phone time. No because: Buyer 12 The price is too high for us right now.",
+      "cites": [
+       "E1"
+      ]
+     }
+    ]
+   },
+   {
+    "stage": "group_discussion",
+    "entries": [
+     {
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P02",
+      "text": "Buyer 2 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P03",
+      "text": "Buyer 3 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P02",
+      "text": "Buyer 2 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P03",
+      "text": "Buyer 3 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P04",
+      "text": "Buyer 4 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P05",
+      "text": "Buyer 5 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P06",
+      "text": "Buyer 6 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P04",
+      "text": "Buyer 4 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P05",
+      "text": "Buyer 5 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P06",
+      "text": "Buyer 6 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P07",
+      "text": "Buyer 7 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P08",
+      "text": "Buyer 8 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P09",
+      "text": "Buyer 9 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P07",
+      "text": "Buyer 7 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P08",
+      "text": "Buyer 8 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P09",
+      "text": "Buyer 9 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P10",
+      "text": "Buyer 10 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P11",
+      "text": "Buyer 11 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P12",
+      "text": "Buyer 12 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
+      "speaker": "P10",
+      "text": "Buyer 10 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P11",
+      "text": "Buyer 11 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
+      "speaker": "P12",
+      "text": "Buyer 12 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     }
+    ]
+   },
+   {
+    "stage": "adversarial_review",
+    "entries": [
+     {
+      "speaker": "critic",
+      "text": "$99 a month is a lot when Answering service already does the job. What if it doesn't work for you and you've wasted the money and the setup time?",
+      "cites": []
+     },
+     {
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P02",
+      "text": "Buyer 2 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P04",
+      "text": "Buyer 4 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P05",
+      "text": "Buyer 5 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P07",
+      "text": "Buyer 7 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P08",
+      "text": "Buyer 8 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P10",
+      "text": "Buyer 10 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     },
+     {
+      "speaker": "P11",
+      "text": "Buyer 11 Sounds useful if it really books appointments. Now: probably would buy.",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "interviews",
+    "entries": [
+     {
+      "speaker": "moderator",
+      "text": "What would make Buyer 1 change their mind about buying it? One or two sentences.",
+      "cites": []
+     },
+     {
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments.",
+      "cites": []
+     },
+     {
+      "speaker": "moderator",
+      "text": "What would make Buyer 12 change their mind about buying it? One or two sentences.",
+      "cites": []
+     },
+     {
+      "speaker": "P12",
+      "text": "Buyer 12 Sounds useful if it really books appointments.",
+      "cites": []
+     }
+    ]
+   },
+   {
+    "stage": "synthesising",
+    "entries": [
+     {
+      "speaker": "moderator",
+      "text": "Summary written from the figures and quotes above.",
+      "cites": []
+     }
+    ]
+   }
+  ]
+ }
+}

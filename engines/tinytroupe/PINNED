@@ -1,0 +1,6 @@
+url=https://github.com/microsoft/TinyTroupe
+tag=v0.7.0
+commit=a6244b358a1fe1c71bf751f7ba0f8dfa368ec5a4
+subpath=.
+retrieved=2026-12-04
+how=git submodule at upstream/

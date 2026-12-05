@@ -1,0 +1,6 @@
+url=https://github.com/666ghj/MiroFish
+tag=none (main, after v0.1.2)
+commit=7657031ac01184afe2cb220f5ee3545573b5e843
+subpath=.
+retrieved=2026-12-04
+how=vendored copy in upstream/ (git archive, AGPL-3.0)

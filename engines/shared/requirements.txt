@@ -1,0 +1,8 @@
+# Shared kit for the research engine services. Installed into every engine image.
+# Ranges, not pins: each engine image pins the exact versions in its own service/constraints.txt,
+# because the engines disagree (for example camel-ai needs tiktoken < 0.8).
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+pydantic>=2.5
+tiktoken>=0.7
