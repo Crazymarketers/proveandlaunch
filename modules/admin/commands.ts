@@ -17,8 +17,7 @@ import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
-import { RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings } from "@/modules/integrations/research-model";
-import { setWebhookSecret } from "@/modules/integrations";
+import { RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { matchAudit, type AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
 

@@ -1,0 +1,5 @@
+# Our own memory for the MiroFish engine (replaces Zep Cloud). Graphiti is Apache-2.0; Neo4j's Python driver is
+# Apache-2.0. neo4j is newer than camel-oasis's own pin (5.23.0): Graphiti needs 5.26 or later, and the MiroFish
+# engine's tests pass with it (camel's Neo4j storage is not used by the engine).
+graphiti-core==0.32.1
+neo4j==5.28.8

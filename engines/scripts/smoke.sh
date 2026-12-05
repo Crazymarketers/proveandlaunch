@@ -8,13 +8,18 @@ if [ ! -f .env ]; then
   printf 'ENGINE_SERVICE_TOKEN=%s\nLLM_MODE=mock\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > .env
   echo "created engines/.env with a random token (mock mode)"
 fi
+if ! grep -q '^NEO4J_PASSWORD=.' .env; then
+  sed -i '/^NEO4J_PASSWORD=/d' .env
+  printf 'NEO4J_PASSWORD=%s\n' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env
+  echo "added a random NEO4J_PASSWORD to engines/.env"
+fi
 token="$(grep '^ENGINE_SERVICE_TOKEN=' .env | cut -d= -f2-)"
 tenant="11111111-1111-4111-8111-111111111111"
 compose=(docker compose -f "$here/docker-compose.yml")
 "${compose[@]}" up -d ${SMOKE_BUILD:+--build}
 
 declare -A port=([tinytroupe]=8101 [concordia]=8102 [mirofish]=8103 [agentsociety]=8104)
-declare -A scenario=([tinytroupe]=focus_group [concordia]=buyer_conversation [mirofish]=ontology [agentsociety]=public_goods)
+declare -A scenario=([tinytroupe]=focus_group [concordia]=buyer_conversation [mirofish]=graph [agentsociety]=public_goods)
 declare -A inputs=(
   [tinytroupe]='{"pitch":"A tea subscription for offices","question":"Would you buy it?","personas":[{"name":"Ada"},{"name":"Bo"}]}'
   [concordia]='{"product":"A tea subscription for offices","buyer_profile":"Office manager","turns":2}'

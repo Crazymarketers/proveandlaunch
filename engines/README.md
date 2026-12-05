@@ -12,7 +12,7 @@ shown to businesses or salespeople.
 |---|---|---|---|---|---|
 | `tinytroupe/` | microsoft/TinyTroupe | MIT | v0.7.0 `a6244b3` (submodule) | 8101 | `focus_group` |
 | `concordia/` | google-deepmind/concordia | Apache 2.0 | v2.4.0 `702998f` (submodule) | 8102 | `buyer_conversation` |
-| `mirofish/` | 666ghj/MiroFish | AGPL-3.0 | main `7657031` (vendored) | 8103 | `ontology` |
+| `mirofish/` | 666ghj/MiroFish | AGPL-3.0 | main `7657031` (vendored) | 8103 | `ontology`, `graph` |
 | `agentsociety/` | tsinghua-fib-lab/AgentSociety, `packages/agentsociety2` only | Apache 2.0 | `e7186aa` (vendored) | 8104 | `public_goods` |
 
 Licenses, obligations and changed files: [`docs/engine-licenses.md`](../docs/engine-licenses.md). Each folder's
@@ -22,12 +22,26 @@ Licenses, obligations and changed files: [`docs/engine-licenses.md`](../docs/eng
 
 ```bash
 git submodule update --init engines/tinytroupe/upstream engines/concordia/upstream
-cp engines/.env.example engines/.env      # set ENGINE_SERVICE_TOKEN to a long random string
+cp engines/.env.example engines/.env      # set ENGINE_SERVICE_TOKEN and NEO4J_PASSWORD to long random strings
 npm run engines:up                        # all four, ports 8101-8104 on 127.0.0.1 only
 npm run engines:smoke                     # start, check /health, one mock run each, then stop
 ```
 
 Hosting decision (2026-12-04): local only for now. The production home is decided when the research screens exist.
+
+### MiroFish engine memory
+
+The MiroFish engine was written for Zep Cloud, a hosted memory service. We don't send business data there (its
+terms allow training on customer data; owner's decision 2026-12-05). Instead `mirofish/memory/` answers the same
+calls with our own store: [Graphiti](https://github.com/getzep/graphiti) (Apache-2.0) on a self-hosted Neo4j
+Community container (`neo4j` in docker-compose, internal network, no host port). The one engine change is in
+`get_zep_client()`, listed in `mirofish/CHANGES.md`.
+
+- Every graph is stored under the tenant's namespace, so a run can't reach another business's graph.
+- The `graph` scenario builds the engine's knowledge graph from the seed text, returns the entities and facts, and
+  deletes the graph before the run ends.
+- Graphiti's anonymous telemetry is switched off (`GRAPHITI_TELEMETRY_ENABLED=false`, set in code and in the image).
+- Its LLM and embedding calls go through the run's metering gateway like every other model call.
 
 ### LLM modes
 
@@ -109,8 +123,8 @@ Ollama model can be downloaded.
 
 ## Known gaps
 
-- MiroFish engine: the full social simulation needs Zep Cloud (`ZEP_API_KEY`) and isn't offered yet; only the
-  `ontology` step runs. Its pinned dependencies (via `camel-oasis==0.2.5`) include old `pillow`, `unstructured` and
+- MiroFish engine: the full social simulation (`simulate`) isn't offered yet; `ontology` and `graph` run. Its memory
+  is ready (see above); what's left is the OASIS runtime below. Its pinned dependencies (via `camel-oasis==0.2.5`) include old `pillow`, `unstructured` and
   `transformers` with known vulnerabilities. Our scenario passes text only, but this must be fixed upstream or
   re-pinned before `simulate` or any production use.
 - MiroFish image: the CPU-only torch wheel is used by default (`TORCH_INDEX_URL`). Where that index is blocked the

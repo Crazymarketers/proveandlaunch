@@ -8,4 +8,4 @@ Every file we change in `upstream/` carries a header line `Modified by ProveAndL
 
 | Date | File | Change |
 |---|---|---|
-| (none yet) | | |
+| 2026-12-05 | `upstream/backend/app/utils/zep.py` | `get_zep_client()` returns our self-hosted memory (`memory/`, Graphiti on Neo4j) when `MIROFISH_MEMORY=graphiti`, instead of a Zep Cloud client. Nothing else in the engine changes. |
