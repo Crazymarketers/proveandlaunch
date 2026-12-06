@@ -27,8 +27,9 @@ const TURN_REFUSALS: Record<string, string> = {
 };
 const TURN_FAILED = "We couldn’t write out this recording. Type your answer instead.";
 const safe = (s: unknown, max: number) => (typeof s === "string" ? neutralize(cleanText(s, max)).text.trim() : "");
-const later = (q: Queryable, table: string, id: string, seconds: number, set = "") =>
-  q.query(`update research.${table} set next_check_at = now() + make_interval(secs => $2)${set} where id = $1`, [id, seconds]);
+/** Puts a row's next check off. `table` and `set` are fixed SQL from this file; any value `set` uses comes in `extra` as $3, $4... */
+const later = (q: Queryable, table: "briefs" | "brief_turns", id: string, seconds: number, set = "", extra: unknown[] = []) =>
+  q.query(`update research.${table} set next_check_at = now() + make_interval(secs => $2)${set} where id = $1`, [id, seconds, ...extra]);
 
 type View = { status?: string; result?: Record<string, unknown>; usage?: { total_tokens?: number } };
 
@@ -61,7 +62,7 @@ async function turnStep(c: MediaConf, t: DueTurn): Promise<"started" | "done" | 
       for await (const part of readMediaParts(q, t.tenant_id, t.asset_id!)) await mediaCall(c, "PUT", `/runs/${runId}/media/parts/${n++}`, t.tenant_id, undefined, part);
     });
     await mediaCall(c, "POST", `/runs/${runId}/start`, t.tenant_id, {});
-    await withSystem(t.tenant_id, (q) => later(q, "brief_turns", t.id, POLL_SECONDS, `, engine_run_id = '${runId}'`));
+    await withSystem(t.tenant_id, (q) => later(q, "brief_turns", t.id, POLL_SECONDS, `, engine_run_id = $3`, [runId]));
     return "started";
   }
   const v = await mediaCall<View>(c, "GET", `/runs/${t.engine_run_id}`, t.tenant_id);
@@ -105,7 +106,7 @@ async function briefStep(c: MediaConf, b: DueBrief): Promise<"started" | "done" 
       limits: { max_tokens: 20_000, max_seconds: 300 }, ...(await runLlm(c.o)) });
     const runId = created.run_id;
     if (typeof runId !== "string" || !RUN_ID.test(runId)) throw new Error("The media service didn't return a run id");
-    await withSystem(b.tenant_id, (q) => later(q, "briefs", b.id, POLL_SECONDS, `, engine_run_id = '${runId}'`));
+    await withSystem(b.tenant_id, (q) => later(q, "briefs", b.id, POLL_SECONDS, `, engine_run_id = $3`, [runId]));
     return "started";
   }
   const v = await mediaCall<View>(c, "GET", `/runs/${b.engine_run_id}`, b.tenant_id);

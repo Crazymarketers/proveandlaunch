@@ -188,6 +188,15 @@ describe("lists, leads and activity", () => {
     expect((await events(t, "lead.created")).at(-1)!.payload).toEqual({ leadId, source: "search" });
   });
 
+  it("only hands a lead to an active owner or salesperson (security review 2026-12-06)", async () => {
+    const gone = await makeUser(t, "sales");
+    await db("update identity.users set status = 'disabled' where id = $1", [gone]);
+    for (const to of [mkt.userId, gone]) expect(await S.reassignLead(owner, meta, { leadId, to })).toMatchObject({ ok: false, error: "Pick someone on your team." });
+    await expect(S.reassignLead(rep, meta, { leadId, to: rep2.userId })).rejects.toBeInstanceOf(ForbiddenError);
+    ok(await S.reassignLead(owner, meta, { leadId, to: rep2.userId }));
+    ok(await S.reassignLead(owner, meta, { leadId, to: rep.userId }));
+  });
+
   it("keeps each salesperson to their own leads; the owner sees everyone's", async () => {
     expect(ok(await S.pipeline(rep)).leads.map((l) => l.id)).toContain(leadId);
     expect(ok(await S.pipeline(rep2)).leads.map((l) => l.id)).not.toContain(leadId);

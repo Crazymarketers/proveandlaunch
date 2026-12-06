@@ -547,9 +547,18 @@ export async function setResearchModel(actor: Actor, meta: Meta, input: { baseUr
   assertCan(actor, "integrations.manage");
   const parsed = ResearchModelSettings.extend({ secret: Secret.optional().or(z.literal("")), reason: Reason }).safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  // The saved key is only ever used at the saved address. Changing the address needs the key pasted again, so nobody can
+  // point the console at another server and have the saved key sent there (security review 2026-12-06, M1).
+  const saved = parsed.data.secret ? null : await withPlatform({ userId: actor.userId }, async (q) => {
+    const s = await getResearchModelSettings(q);
+    const c = await Reg.workingCiphertext(q, RESEARCH_MODEL_KEY);
+    return { baseUrl: s?.baseUrl ?? null, secret: c ? decryptVault(c) : null };
+  });
+  if (saved?.secret && saved.baseUrl !== null && saved.baseUrl !== parsed.data.baseUrl)
+    return fail("You changed the provider’s address, so paste the key again. The saved key is only ever sent to the saved address.");
   // The key (new, or the saved one) is checked at the address it will be used with, before anything is saved and outside
   // the transaction. A refused key isn't saved; a provider without a model list is saved with a note.
-  const secret = parsed.data.secret || (await withPlatform({ userId: actor.userId }, async (q) => { const c = await Reg.workingCiphertext(q, RESEARCH_MODEL_KEY); return c ? decryptVault(c) : null; }));
+  const secret = parsed.data.secret || saved?.secret || null;
   const check = secret ? await checkResearchModelKey(parsed.data.baseUrl, parsed.data.chatModel, secret) : null;
   if (check && !check.ok && check.refused) return { ...fail(`${check.reason} Nothing was saved.`), check };
   const r = await run(actor, "integrations.manage", async (q) => {

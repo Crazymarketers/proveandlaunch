@@ -124,8 +124,9 @@ export function checkRecord(raw: unknown, kind: CreativeEvidence["kind"], mime: 
 type Due = { id: string; tenant_id: string; status: "uploaded" | "checking"; engine_run_id: string | null; attempts: number; kind: CreativeEvidence["kind"]; mime: string; bytes: string };
 type View = { status?: string; result?: unknown; usage?: { total_tokens?: number } };
 
-const later = (q: Queryable, id: string, seconds: number, set = "") =>
-  q.query(`update research.media_assets set next_check_at = now() + make_interval(secs => $2)${set} where id = $1`, [id, seconds]);
+/** Puts a file's next check off. `set` is fixed SQL from this file; any value it uses comes in `extra` as $3, $4... */
+const later = (q: Queryable, id: string, seconds: number, set = "", extra: unknown[] = []) =>
+  q.query(`update research.media_assets set next_check_at = now() + make_interval(secs => $2)${set} where id = $1`, [id, seconds, ...extra]);
 
 async function fail(tenantId: string, a: Due): Promise<"refused" | "retry"> {
   return withSystem(tenantId, async (q) => {
@@ -153,7 +154,7 @@ async function start(c: NonNullable<ReturnType<typeof conf>>, a: Due): Promise<v
     for await (const part of readMediaParts(q, a.tenant_id, a.id)) await call(c, "PUT", `/runs/${runId}/media/parts/${n++}`, a.tenant_id, undefined, part);
   });
   await call(c, "POST", `/runs/${runId}/start`, a.tenant_id, {});
-  await withSystem(a.tenant_id, (q) => later(q, a.id, POLL_SECONDS, `, status = 'checking', engine_run_id = '${runId}'`));
+  await withSystem(a.tenant_id, (q) => later(q, a.id, POLL_SECONDS, `, status = 'checking', engine_run_id = $3`, [runId]));
 }
 
 async function poll(c: NonNullable<ReturnType<typeof conf>>, a: Due): Promise<"finished" | "refused" | "waiting" | "failed"> {
