@@ -35,8 +35,8 @@ export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
-export { OutreachRefused, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
-export type { SequenceReadiness } from "./ports";
+export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
+export type { SequenceReadiness, SequenceStep, SequenceStepChannel } from "./ports";
 
 /** The person asked not to be contacted (the shared opt-out list). Nothing was sent to any provider. */
 export class OptedOut extends Error {
@@ -134,6 +134,8 @@ export const outreach = {
   enrolmentsFor: O.enrolmentsFor,
   enrol: O.enrol,
   changeEnrolment: O.changeEnrolment,
+  stepEditing: O.stepEditing, sequenceSteps: O.sequenceSteps, saveSequenceSteps: O.saveSequenceSteps, createSequence: O.createSequence,
+  setDemoSequenceActive: O.setDemoSequenceActive, allEnrolments: O.allEnrolments, checkSteps: O.checkSteps,
   sequencerConnections: O.sequencerConnections,
   connectSequencer: O.connectSequencer,
   disconnectSequencer: O.disconnectSequencer,

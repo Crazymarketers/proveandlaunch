@@ -29,3 +29,4 @@ export { floor, priority, FLOOR_TABS, type FloorLead, type FloorSignal, type Flo
 export { inbox, inboxThread, markReplyDone, classifyReply, tabsFor, INBOX_TABS, REPLY_KIND, type InboxItem, type InboxTab, type ReplyKind, type ThreadMessage } from "./inbox";
 export { conversations, conversation, phoneSystem, clock, type CallRowView } from "./conversations";
 export { meetingBoard, meetingDetail, logMeetingOutcome, sendMeetingReminder, MEETING_OUTCOMES, MEETING_OUTCOME_LABEL, type BoardMeeting, type MeetingOutcome } from "./meeting-board";
+export { sequenceLibrary, sequenceEditor, saveSequence, newSequence, setSequenceActive, CHANNEL_LABEL, STOP_RULES, type Library, type LibraryRow, type EnrolmentRow, type SequenceEditor } from "./sequence-library";

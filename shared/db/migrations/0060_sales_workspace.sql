@@ -123,3 +123,25 @@ alter table sales.meetings add column outcome text check (outcome in ('went_well
 alter table sales.meetings add column outcome_at timestamptz;
 alter table sales.meetings add column outcome_by uuid references identity.users(id);
 alter table sales.meetings add column reminded_at timestamptz;
+
+-- ======================= Follow-up sequences (3.14, 3.15) =======================
+-- Steps are written to the business's own email sequencer. With no sequencer connected the screens run on the demo
+-- sequencer, and this table keeps each business's demo sequences and their steps (fictional, nothing is ever sent), so
+-- the editor can be tried for real. Only the owner changes them (checked in code with assertCan, and here).
+create table integrations.demo_sequences (
+  tenant_id uuid not null references identity.tenants(id),
+  sequence_id text not null check (sequence_id ~ '^demo-[a-z0-9-]{1,60}$'),
+  name text not null check (length(name) between 1 and 120),
+  active boolean not null default true,
+  steps jsonb not null default '[]' check (jsonb_typeof(steps) = 'array' and jsonb_array_length(steps) <= 12 and length(steps::text) <= 40000),
+  updated_by uuid not null references identity.users(id),
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, sequence_id)
+);
+alter table integrations.demo_sequences enable row level security;
+alter table integrations.demo_sequences force row level security;
+create policy tenant_isolation on integrations.demo_sequences using (app.is_platform() or tenant_id = app.current_tenant()) with check (app.is_platform() or tenant_id = app.current_tenant());
+create policy no_marketing on integrations.demo_sequences as restrictive for all using (not app.is_marketing()) with check (not app.is_marketing());
+-- Salespeople read the business's sequences but never change them.
+create policy sales_read_demo_sequences on integrations.demo_sequences as restrictive for all using (true) with check (not app.is_sales());
+grant select, insert, update on integrations.demo_sequences to proveandlaunch_app;

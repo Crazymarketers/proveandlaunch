@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { OutreachActivity, OutreachProvider, Sequence } from "../ports";
+import type { OutreachActivity, OutreachProvider, Sequence, SequenceStep } from "../ports";
 import { z } from "zod";
 import { hmacSha256Verify } from "@/shared/security/webhook-signature";
 import type { NormalizedWebhook, WebhookSpec } from "../catalog";
@@ -14,7 +14,33 @@ export const MOCK_SEQUENCES: Sequence[] = [
   { id: "demo-followup", name: "Follow-up after a call", active: true, firstStepId: "demo-followup-1" },
   { id: "demo-paused", name: "Old offer (paused)", active: false, firstStepId: "demo-paused-1" },
 ];
-const known = (externalId: string) => { const p = prospects.get(externalId); if (!p) throw new Error("Unknown prospect"); return p; };
+/**
+ * The sample sequences' steps. The demo adapter only reads them: a business's own edits to its demo sequences are kept
+ * per business in its database (integrations/outreach.ts), never in this shared module.
+ */
+export const MOCK_STEPS: Record<string, SequenceStep[]> = {
+  "demo-intro": [
+    { day: 0, channel: "email", message: "Hi [first name], noticed [signal] at [company]. We help teams like yours book more first meetings without more headcount. Worth a 15-minute look?" },
+    { day: 3, channel: "email", message: "Quick follow-up, [first name]: two teams your size cut their research time in half last quarter. Happy to share how." },
+    { day: 10, channel: "email", message: "Last note from me, [first name]. If now isn’t the time, reply “later” and I’ll check back next quarter." },
+  ],
+  "demo-followup": [
+    { day: 0, channel: "email", message: "Thanks for the call, [first name]. As promised, here’s the short summary and the next step we agreed." },
+    { day: 2, channel: "call", message: "Call to check the summary landed and answer questions." },
+    { day: 4, channel: "text", message: "Hi [first name], it’s [rep name]. Any questions on the summary I sent? Reply STOP to opt out." },
+  ],
+  "demo-paused": [
+    { day: 0, channel: "email", message: "Hi [first name], our spring offer for [company] ends soon." },
+    { day: 5, channel: "email", message: "Last reminder about the spring offer, [first name]." },
+  ],
+};
+/** A prospect we pushed, or one from the demo data (external ids "demo:seq:…"), which this memory never saw. */
+const known = (externalId: string) => {
+  let p = prospects.get(externalId);
+  if (!p && externalId.startsWith("demo:seq:")) { p = { sequences: new Map(), activity: [] }; prospects.set(externalId, p); }
+  if (!p) throw new Error("Unknown prospect");
+  return p;
+};
 const set = (status: "active" | "paused" | "finished") => async (externalId: string, sequenceId: string) => {
   const p = known(externalId);
   for (const id of sequenceId ? [sequenceId] : [...p.sequences.keys()]) if (p.sequences.has(id)) p.sequences.set(id, status);
@@ -48,6 +74,11 @@ export const mockOutreach: OutreachProvider = {
   async blockAddress() {},
   async registerWebhook() { return { id: "mock-webhook" }; },
   async webhookHealthy() { return true; },
+  async listSteps(sequenceId) {
+    const steps = MOCK_STEPS[sequenceId];
+    if (!steps) throw new Error("Unknown sequence");
+    return steps.map((x) => ({ ...x }));
+  },
 };
 
 // ---------- Webhooks (the mock providers' format; used by tests and demos) ----------

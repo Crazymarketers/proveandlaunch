@@ -59,3 +59,20 @@ export async function logMeetingOutcome(i: { meetingId: string; outcome: S.Meeti
 }
 /** Emails the contact a reminder about the meeting from the person's own mailbox. */
 export async function sendMeetingReminder(i: { meetingId: string }) { return act((a, m) => S.sendMeetingReminder(a, m, { meetingId: String(i?.meetingId ?? "") })); }
+
+// ---------- Follow-up sequences (3.14, 3.15): the owner changes them; everyone in sales reads them ----------
+
+/** Runs an owner-only sequence change; a salesperson gets a plain refusal (the module checks again on the server). */
+function ownerAct(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>): Promise<Out> {
+  return act((a, m) => (can(a, "business.settings", { tenantId: a.tenantId }) ? fn(a, m) : Promise.resolve({ ok: false as const, error: "Only the owner can change sequences." })));
+}
+/** Saves a sequence's steps (and its name on the demo sequencer). */
+export async function saveSequence(i: { sequenceId: string; name?: string; steps: { day: number; channel: string; message: string }[] }) {
+  return ownerAct((a, m) => S.saveSequence(a, m, { sequenceId: String(i?.sequenceId ?? ""), name: i?.name, steps: Array.isArray(i?.steps) ? i.steps : [] }));
+}
+/** Starts a new, paused sequence and returns its id. */
+export async function newSequence(i: { name: string }) { return ownerAct((a, m) => S.newSequence(a, m, { name: String(i?.name ?? "") })); }
+/** Turns a demo sequence on or off. */
+export async function setSequenceActive(i: { sequenceId: string; active: boolean }) {
+  return ownerAct((a, m) => S.setSequenceActive(a, m, { sequenceId: String(i?.sequenceId ?? ""), active: i?.active === true }));
+}

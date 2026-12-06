@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { encryptForTenant } from "@/shared/security/crypto";
+import { hashSubject } from "@/modules/privacy/subject";
 
 type Q = Pick<Client, "query">;
 const DAY = 86_400_000;
@@ -51,6 +52,14 @@ const LEADS: Seed[] = [
     acts: [{ kind: "call", days: 12, outcome: "too_expensive", notes: "Budget is too small this year." }] },
 ];
 
+/** Demo leads in the demo sequencer's sample sequences (Sequences screen): sequence id and name, status, days since added. */
+const ENROL: Record<string, [string, string, string, number]> = {
+  lonestar: ["demo-intro", "Intro · 3 emails over 10 days", "replied", 3], tidewater: ["demo-intro", "Intro · 3 emails over 10 days", "active", 2],
+  vela: ["demo-intro", "Intro · 3 emails over 10 days", "active", 1], redwood: ["demo-intro", "Intro · 3 emails over 10 days", "active", 2],
+  harborview: ["demo-followup", "Follow-up after a call", "replied", 5], pinecrest: ["demo-followup", "Follow-up after a call", "active", 1],
+  northstar: ["demo-followup", "Follow-up after a call", "finished", 9],
+};
+
 /** Result of a load: how many leads and meetings were added, or why nothing was. */
 export type DemoResult = { leads: number; meetings: number; skipped?: string };
 
@@ -87,6 +96,11 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes, at) values ($1,$2,$3,$4,$5,$6,$7)",
         [tenantId, lead, a.reply ? null : who, a.kind, a.outcome ?? null, a.notes, at]);
       if (a.kind === "call") await demoCall(q, tenantId, { lead, who, key: l.key, at, phone, talk: a.outcome ? 240 + (LEADS.indexOf(l) * 97) % 480 : 0, transcript: TRANSCRIPTS[l.key] });
+    }
+    const en = ENROL[l.key];
+    if (en) {
+      await q.query(`insert into integrations.outreach_enrolments(tenant_id, lead_id, provider_key, external_id, sequence_id, sequence_name, subject_hash, status, last_event_at, created_by, created_at)
+        values ($1,$2,'mock',$3,$4,$5,$6,$7,$8,$9,$10)`, [tenantId, lead, `demo:seq:${l.key}`, en[0], en[1], hashSubject("email", email), en[2], ago(Math.max(0, en[3] - 1)), who, ago(en[3])]);
     }
     if (l.meeting) {
       const start = l.meeting.days < 0 ? new Date(Date.now() + l.meeting.days * DAY) : ahead(l.meeting.days);
@@ -130,6 +144,7 @@ export async function removeSalesDemo(q: Q, tenantId: string): Promise<void> {
   // deleting a company removes its contacts and list entries.
   await q.query("delete from sales.leads where tenant_id = $1 and company_id in (select id from sales.companies where tenant_id = $1 and ref like 'demo:%')", [tenantId]);
   await q.query("delete from sales.companies where tenant_id = $1 and ref like 'demo:%'", [tenantId]);
+  await q.query("delete from integrations.outreach_enrolments where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:seq:%'", [tenantId]);
   await q.query("delete from integrations.calls where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:call:%'", [tenantId]);
   await q.query("update integrations.phone_numbers set status = 'released', released_at = now() where tenant_id = $1 and external_id = 'demo:number' and status = 'active'", [tenantId]);
 }
