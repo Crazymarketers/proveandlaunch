@@ -13,7 +13,8 @@ const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(
 type View = Step | { step: "sent"; email: string };
 
 /** Design: flow-biz-03-signin, with the setup and recovery-code steps in the same style as the staff sign-in. */
-export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
+/** `sales` is the salespeople's version (3.1, flow-sales-signin): same sign-in, their own headline, and it opens the sales app. */
+export function BizSignIn({ start, reset, sales = false }: { start: Step; reset: boolean; sales?: boolean }) {
   const [s, setS] = useState<View>(start);
   const [e, setE] = useState(""); const [p, setP] = useState(""); const [c, setC] = useState(""); const [rec, setRec] = useState("");
   const [local, setLocal] = useState<{ ee?: string; ep?: string; ec?: string }>({});
@@ -56,10 +57,10 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
   );
 
   return (
-    <AuthFrame title="Welcome back." lede="Pick up where your team left off.">
+    <AuthFrame title={sales ? "LISTEN. CALL. CLOSE." : "Welcome back."} lede={sales ? "Your leads, calls and follow-ups, in one place." : "Pick up where your team left off."}>
       {s.step === "pw" && (
         <form noValidate onSubmit={signIn} aria-busy={busy}>
-          <h2 className="h1">Sign in</h2>
+          <h2 className="h1">{sales ? "Sign in to Sales" : "Sign in"}</h2>
           {reset && <p className="small" role="status">Your password is changed. Sign in with the new one.</p>}
           <div className="field"><label htmlFor="e">Work email or username</label>
             <input id="e" className="input" value={e} onChange={(x) => { setE(x.target.value); setLocal({ ...local, ee: undefined }); if (s.step === "pw" && s.e1) setS({ step: "pw", e2: s.e2 }); }} aria-invalid={!!ee} aria-describedby={ee ? "ex" : undefined} type="text" inputMode="email" autoCapitalize="none" autoComplete="username" spellCheck={false} maxLength={320} />
@@ -69,7 +70,7 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
             {ep && <p className="ferr" id="px" role="alert">{ep}</p>}</div>
           <button className="btn lime wide" type="submit" disabled={busy}>Sign in</button>
           <button className="btn quiet" type="button" onClick={forgot} disabled={busy}>Reset my password</button>
-          <span className="small">New here? <Link href="/sign-up">Create an account</Link></span>
+          {sales ? <span className="small">No account? Ask your business owner to invite you.</span> : <span className="small">New here? <Link href="/sign-up">Create an account</Link></span>}
         </form>
       )}
       {s.step === "code" && (
@@ -130,7 +131,7 @@ export function BizSignIn({ start, reset }: { start: Step; reset: boolean }) {
               <button className="btn ghost sm" type="button" onClick={() => navigator.clipboard?.writeText(s.recoveryCodes!.join("\n"))}>Copy codes</button>
             </div>
           )}
-          <Link className="btn lime wide" href="/app">Open dashboard</Link>
+          {sales ? <Link className="btn lime wide" href="/sales">Open Sales</Link> : <Link className="btn lime wide" href="/app">Open dashboard</Link>}
         </div>
       )}
     </AuthFrame>
