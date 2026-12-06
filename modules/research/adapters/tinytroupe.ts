@@ -82,7 +82,7 @@ type RunView = {
  */
 export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; baseUrl?: string; token?: string; images?: ImageReader } = {}): ResearchEngine {
   const cfg = () => {
-    const base = (o.baseUrl ?? process.env.RESEARCH_TINYTROUPE_URL ?? "").replace(/\/+$/, "");
+    const base = (o.baseUrl ?? o.url ?? process.env.RESEARCH_TINYTROUPE_URL ?? "").replace(/\/+$/, "");
     const token = o.token ?? process.env.ENGINE_SERVICE_TOKEN ?? "";
     if (!base || !token) throw new EngineUnavailable("The TinyTroupe engine service is not configured");
     return { base, token };

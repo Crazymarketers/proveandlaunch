@@ -392,8 +392,8 @@ def idea_test(inputs: IdeaTestInputs, ctx: RunContext) -> dict:
   return out
 
 
-def _gpt(ctx):  # pragma: no cover - live mode only
-  from concordia.language_model.gpt_model import GptLanguageModel
+def _gpt(ctx):
+  from concordia.contrib.language_models.openai.gpt_model import GptLanguageModel
   return GptLanguageModel(ctx.llm_model, api_key=ctx.llm_api_key, api_base=ctx.llm_base_url)
 
 

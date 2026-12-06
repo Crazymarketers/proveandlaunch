@@ -26,17 +26,24 @@ _REF = re.compile(r"^E[0-9]{1,3}$")
 
 # Concerns grouped by keyword, so the top real concerns come out as stable labels with real quotes behind them.
 CONCERNS = (
-    ("Price and value", ("price", "expensive", "cost", "afford", "budget", "cheap", "money", "pay", "fee", "value")),
-    ("Trust and proof", ("trust", "proof", "evidence", "reviews", "risk", "unknown", "reliable", "honest", "transparen")),
+    ("Price and value", ("price", "expensive", "cost", "afford", "budget", "cheap", "money", "pay", "fee", "value", "income",
+                         "currency", "exchange rate", "inflation", "margin")),
+    # Before trust: "unreliable electricity" is about access, not about trusting the seller.
+    ("Availability and access", ("access", "available", "distribution", "stock", "internet", "infrastructure", "delivery",
+                                 "electric", "power supply", "connectiv", "network coverage", "rural", "bandwidth")),
+    ("Trust and proof", ("trust", "proof", "evidence", "reviews", "risk", "unknown", "reliable", "honest", "transparen",
+                         "privacy", "secur", "fraud", "scam")),
+    ("Competition and alternatives", ("competit", "alternative", "rival", "other providers", "spreadsheet", "free tool")),
+    ("Awareness and skills", ("aware", "literacy", "skills", "unfamiliar", "understand", "know about", "knowledge")),
     ("Effort and change", ("setup", "set up", "install", "time", "effort", "learn", "training", "complicated", "change")),
     ("Switching and lock-in", ("switch", "contract", "already", "current", "existing", "locked", "cancel")),
     ("Fairness", ("fair", "unfair", "loyal", "existing customers", "notice", "warning")),
     ("Quality and service", ("quality", "service", "support", "slow", "worse", "better")),
     ("Jobs and people", ("job", "staff", "employee", "layoff", "team", "people")),
-    ("Availability and access", ("access", "available", "distribution", "stock", "internet", "infrastructure", "delivery")),
     ("Rules and regulation", ("regulat", "law", "legal", "licen", "compliance", "policy", "tax")),
     ("Timing", ("now", "later", "next year", "busy", "priority", "wait")),
 )
+
 
 
 def clean(text: object, n: int) -> str:
@@ -110,8 +117,12 @@ class Mention:
     weight: float = 1.0  # e.g. how strongly negative
 
 
-def themes(mentions: list[Mention], population: int, label_of=concern_label, limit: int = 8) -> list[dict]:
-    """Group mentions by label, rank by how many participants raised them, quote a real participant for each."""
+def themes(mentions: list[Mention], population: int, label_of=concern_label, limit: int = 8,
+           known: Optional[set[str]] = None) -> list[dict]:
+    """Group mentions by label, rank by how many participants raised them, quote a real participant for each.
+
+    Evidence ids are kept only when well formed (E1...) and, given `known`, only those the app sent: a model's
+    free text in a cites field must never become an evidence id."""
     by: dict[str, list[Mention]] = {}
     for m in mentions:
         if m.text.strip():
@@ -122,7 +133,8 @@ def themes(mentions: list[Mention], population: int, label_of=concern_label, lim
         freq = len(people) / max(1, population)
         weight = sum(m.weight for m in ms) / len(ms)
         severity = "high" if freq >= 0.4 or weight >= 0.75 else "medium" if freq >= 0.15 or weight >= 0.4 else "low"
-        refs = sorted({r for m in ms for r in m.refs})[:10]
+        refs = sorted({str(r).strip() for m in ms for r in m.refs
+                       if _REF.match(str(r).strip()) and (known is None or str(r).strip() in known)})[:10]
         rows.append((len(people), label, ms[0].text, freq, severity, refs))
     rows.sort(key=lambda r: (-r[0], r[1]))
     return [{"rank": i + 1, "label": clean(label, 120), "detail": clean(f"{n} participant(s) raised this. For example: \"{quote}\"", 600),
