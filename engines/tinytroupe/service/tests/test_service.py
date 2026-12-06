@@ -39,3 +39,9 @@ def test_mock_run_completes_or_fails_cleanly(c):
     assert body["usage"]["llm_calls"] >= 1
     text = json.dumps(body)
     assert "Traceback" not in text and "File \"" not in text
+
+
+def test_the_ad_test_scenario_is_offered(c):
+    """The product scenario must be registered, not only the original demo one (found on the first real-model run)."""
+    r = c.post("/runs", json={"tenant_id": contract.TENANT, "scenario": "ad_test", "inputs": {}}, headers=contract.headers())
+    assert r.status_code == 422 and "unknown_scenario" not in r.text  # known scenario, bad inputs

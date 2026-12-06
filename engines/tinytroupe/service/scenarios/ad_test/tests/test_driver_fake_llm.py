@@ -29,3 +29,27 @@ def test_driver_runs_the_whole_protocol_on_tinytroupe(tmp_path, monkeypatch):
     assert list(stages) == ["individual_evaluation", "group_discussion", "adversarial_review", "interviews", "synthesising"]
     assert {e["speaker"] for e in stages["individual_evaluation"]} == {f"P{i:02d}" for i in range(1, 11)}
     assert any(e["speaker"] == "critic" for e in stages["adversarial_review"])
+
+
+def test_an_unparseable_memory_consolidation_is_skipped_not_fatal(monkeypatch):
+    """A small model's unparseable answer made upstream consolidation return None, and TinyPerson crashed on
+    `.get("consolidation")` 44 minutes into a real run. The driver's guard turns that into "nothing to consolidate"."""
+    from tinytroupe.agent.memory import EpisodicConsolidator
+
+    from ..driver import guard_memory_consolidation
+
+    guard_memory_consolidation()
+    guard_memory_consolidation()  # idempotent
+    monkeypatch.setattr(EpisodicConsolidator, "_consolidate", lambda self, *a, **k: None)
+    assert EpisodicConsolidator().process([{"type": "action", "content": "x"}]) == {}
+
+
+def test_the_driver_works_in_the_runs_own_folder(tmp_path, monkeypatch):
+    """TinyTroupe writes a log file into the working directory, which is read-only in the image."""
+    from ..driver import TinyTroupeAgents
+    import os
+
+    monkeypatch.chdir(tmp_path.parent)
+    c = ctx(tmp_path, workdir=tmp_path)
+    TinyTroupeAgents(c)
+    assert os.getcwd() == str(c.workdir)

@@ -69,7 +69,8 @@ const CASES: { engine: string; model: ModelType; inputs: ExperimentInputs; extra
 ];
 
 function planFor(c: (typeof CASES)[number]): RunPlan {
-  const personas = c.model === "idea_test" ? Math.max(9, SIZE - (SIZE % 3)) : c.model === "market" ? SIZE * 2 : SIZE;
+  // Idea and Ad tests take at least 10 people (the app's and the engines' minimum); Idea groups come in threes.
+  const personas = c.model === "idea_test" ? Math.max(12, SIZE - (SIZE % 3)) : c.model === "ad_test" ? Math.max(10, SIZE) : c.model === "market" ? SIZE * 2 : SIZE;
   const p = testPlan({ tenantId: TENANT, modelType: c.model, inputs: c.inputs, brief: BRIEF, audience: audienceB2B, personas, maxTokens: 2_000_000, ...(c.extra?.market ? { market: c.extra.market } : {}) });
   if (c.model === "market") p.evidence = [...p.evidence.slice(0, 1), { ref: "E2", title: "World Bank, World Development Indicators: Nigeria", snippet: "Internet users: 45 % of population (2023)", kind: "dataset", publishedAt: null }];
   return p;

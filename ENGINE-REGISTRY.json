@@ -87,8 +87,8 @@
         "gpu": false,
         "note": "Hashed embeddings: no embedding model needed."
       },
-      "status": "adapter_built",
-      "next": "Real-model run (owner's Mac, Ollama).",
+      "status": "e2e_tested",
+      "next": "Passed a real-model Idea test on qwen2.5:7b (Ollama, owner's Mac, 2026-12-05): 12 people, 781 s. Benchmark against SOTOPIA once added.",
       "sharesWith": []
     },
     {
@@ -127,8 +127,8 @@
         "gpu": false,
         "note": "Graph memory: self-hosted Graphiti + Neo4j. Reaction also needs RESEARCH_REACTION_LIVE=true."
       },
-      "status": "adapter_built",
-      "next": "Real-model run. The engine's own OASIS social-platform simulation ('simulate') waits on its pinned vulnerable packages (camel-oasis 0.2.5) being re-pinned.",
+      "status": "e2e_tested",
+      "next": "Passed a real-model Reaction run on qwen2.5:7b (owner's Mac, 2026-12-05): 6 people, 3 rounds, 484 s. The engine's own OASIS social-platform simulation ('simulate') waits on its pinned vulnerable packages (camel-oasis 0.2.5) being re-pinned.",
       "sharesWith": [
         "oasis"
       ]
@@ -168,8 +168,8 @@
         "gpu": false,
         "note": "Its env router executes model-written code; market_entry doesn't use it."
       },
-      "status": "adapter_built",
-      "next": "Real-model run (owner's Mac, Ollama).",
+      "status": "e2e_tested",
+      "next": "Passed a real-model Market run on qwen2.5:7b (owner's Mac, 2026-12-05): 12 people, 623 s. Benchmark against Mesa on the same brief.",
       "sharesWith": []
     },
     {
@@ -207,8 +207,8 @@
         "gpu": false,
         "note": "'adoption' needs no model; market_entry uses the model for participants' views only."
       },
-      "status": "smoke_tested",
-      "next": "Real-model market_entry run; benchmark against AgentSociety on the same brief.",
+      "status": "e2e_tested",
+      "next": "Passed a real-model Market run on qwen2.5:7b (owner's Mac, 2026-12-05): 12 people, 384 s. Benchmark against AgentSociety on the same brief.",
       "sharesWith": []
     },
     {

@@ -6,14 +6,35 @@ key), never at a real provider with a real key; the gateway counts tokens and st
 from __future__ import annotations
 
 import os
+import tempfile
 from typing import Any
 
 from .core import parse_json
 
 
+def guard_memory_consolidation() -> None:
+    """Upstream TinyPerson calls `EpisodicConsolidator().process(...).get(...)`, and process() returns None when the
+    model's answer can't be parsed as JSON (seen with a 3B local model, 44 minutes into a run). Memory consolidation
+    is an optimisation, not part of the protocol: treat an unparseable answer as nothing to consolidate."""
+    from tinytroupe.agent.memory import EpisodicConsolidator
+
+    if getattr(EpisodicConsolidator.process, "_pal_guarded", False):
+        return
+    original = EpisodicConsolidator.process
+
+    def process(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        return {} if result is None else result
+
+    process._pal_guarded = True
+    EpisodicConsolidator.process = process
+
+
 class TinyTroupeAgents:
     """The real agent backend for the Ad test: TinyTroupe personas, discussions and expert reviewers behind the Agents protocol."""
     def __init__(self, ctx: Any) -> None:
+        # TinyTroupe writes its log into the working directory; the image's own folders are read-only.
+        os.chdir(getattr(ctx, "workdir", None) or tempfile.gettempdir())
         os.environ["OPENAI_BASE_URL"] = ctx.llm_base_url
         os.environ["OPENAI_API_KEY"] = ctx.llm_api_key
         import tinytroupe  # noqa: F401  (reads config on import)
@@ -27,6 +48,7 @@ class TinyTroupeAgents:
             config_manager.update("vision_model", model)
         config_manager.update("vision_detail", "low")  # cheaper image looks; matches the app's estimate
         config_manager.update("cache_api_calls", False)
+        guard_memory_consolidation()
         self._Person = TinyPerson
         self._World = TinyWorld
         self._n = 0

@@ -8,7 +8,8 @@ from ..inputs import AdTestInputs
 from ..prompts import fence_ad
 from .fakes import Asset, FakeAgents, FakeContext
 
-ROOT = Path(__file__).resolve().parents[6]
+_P = Path(__file__).resolve().parents
+ROOT = _P[6] if len(_P) > 6 else None  # the repo root; absent inside the engine image
 
 
 def inputs(**over):
@@ -36,6 +37,8 @@ def ctx(tmp_path, **kw):
     return FakeContext(assets=[Asset(0, img, "image/png")], **kw)
 
 
+@pytest.mark.skipif(ROOT is None or not (ROOT / "tests/research/fixtures/goal-weights.json").is_file(),
+                    reason="the app's fixtures are not in the engine image")
 def test_goal_weights_match_the_app():
     app = json.loads((ROOT / "tests/research/fixtures/goal-weights.json").read_text())
     assert app == GOAL_WEIGHTS

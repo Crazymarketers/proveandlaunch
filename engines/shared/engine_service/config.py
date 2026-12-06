@@ -24,6 +24,7 @@ class Settings:
     llm_model: str = "mock-model"
     llm_embedding_model: str = "mock-embedding"
     run_max_tokens_default: int = 20000
+    upstream_timeout: float = 120.0  # seconds per model call; local models on a laptop can need several minutes
     log_level: str = "INFO"
     extra: Mapping[str, str] = field(default_factory=dict, repr=False)
 
@@ -52,11 +53,18 @@ class Settings:
             max_tokens = int(env.get("RUN_MAX_TOKENS_DEFAULT", "20000"))
         except ValueError as e:
             raise ConfigError("RUN_MAX_TOKENS_DEFAULT must be a whole number") from e
+        raw_timeout = env.get("LLM_UPSTREAM_TIMEOUT", "") or ("600" if mode == "local" else "120")
+        try:
+            timeout = float(raw_timeout)
+        except ValueError as e:
+            raise ConfigError("LLM_UPSTREAM_TIMEOUT must be a number of seconds") from e
+        if not 10 <= timeout <= 1800:
+            raise ConfigError("LLM_UPSTREAM_TIMEOUT must be between 10 and 1800 seconds")
         known = {"ENGINE_SERVICE_TOKEN", "LLM_MODE", "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL",
-                 "LLM_EMBEDDING_MODEL", "RUN_MAX_TOKENS_DEFAULT", "LOG_LEVEL"}
+                 "LLM_EMBEDDING_MODEL", "RUN_MAX_TOKENS_DEFAULT", "LOG_LEVEL", "LLM_UPSTREAM_TIMEOUT"}
         extra = {k: v for k, v in env.items() if k.startswith(("ZEP_", "ENGINE_")) and k not in known}
         return cls(service_token=token, llm_mode=mode, llm_api_key=key, llm_base_url=base,
                    llm_model=model or {"mock": "mock-model", "app": ""}.get(mode, "gpt-4o-mini"),
                    llm_embedding_model=env.get("LLM_EMBEDDING_MODEL", "") or {
                        "mock": "mock-embedding", "app": ""}.get(mode, "text-embedding-3-small"),
-                   run_max_tokens_default=max_tokens, log_level=env.get("LOG_LEVEL", "INFO"), extra=extra)
+                   run_max_tokens_default=max_tokens, upstream_timeout=timeout, log_level=env.get("LOG_LEVEL", "INFO"), extra=extra)
