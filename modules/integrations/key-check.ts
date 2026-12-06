@@ -72,7 +72,13 @@ function explain(name: string, e: unknown, secret?: string): KeyCheck {
     return { ok: false, refused: true, reason: `${N} refused this key. Copy it again from ${name}’s API settings and check that it hasn’t been deleted.` };
   }
   if (kind === "unsupported") return { ok: false, refused: false, reason: `${N} has no key check yet.` };
-  if (kind === "rate_limited") return { ok: false, refused: false, reason: `${N} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
+  if (kind === "rate_limited") {
+    // The adapter turns a spent daily or hourly allowance into a long wait; "try again in a minute" would be wrong then.
+    const wait = e instanceof ProviderError ? e.retryAfterMs ?? 0 : 0;
+    if (wait >= 3_600_000) return { ok: false, refused: false, reason: `${N} has used up today’s API requests for this account, so the key couldn’t be checked. It resets within a day; you can still connect the key now.` };
+    if (wait >= 600_000) return { ok: false, refused: false, reason: `${N} has used up this hour’s API requests for this account, so the key couldn’t be checked. Try again later; you can still connect the key now.` };
+    return { ok: false, refused: false, reason: `${N} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
+  }
   if (kind === "bad_request" && raw && !/^\w+ (answered )?\d{3}/.test(raw)) return { ok: false, refused: false, reason: clip(`${raw.replace(/\.$/, "")}.`) };
   if (kind === "timeout") return { ok: false, refused: false, reason: `${N} took too long to answer, so the key couldn’t be checked. Try again in a minute.` };
   return { ok: false, refused: false, reason: `We couldn’t reach ${name} to check the key. Try again in a minute.` };
