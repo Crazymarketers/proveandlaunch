@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import * as C from "@/modules/admin/commands";
 import type { Permission } from "@/modules/identity/permissions";
+import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
 import * as I from "@/modules/integrations";
@@ -42,6 +43,36 @@ export async function researchModelOptions(i: Parameters<typeof C.researchModelO
 export async function setProviderKey(i: Parameters<typeof C.setProviderKey>[2]) { return action("integrations.manage", C.setProviderKey)(i); }
 /** Checks a pasted key with the provider without saving it, or re-checks the saved key when no secret is given. */
 export async function checkProviderKey(i: Parameters<typeof C.checkKey>[2]) { return action("integrations.manage", C.checkKey)(i); }
+/**
+ * Starts "Sign in with <partner>": remembers the attempt (state, PKCE verifier, reason) in an encrypted HttpOnly cookie
+ * and returns the partner's sign-in address for the browser to open. A server action, so Next's origin check guards it
+ * and the reason travels in the request body, not in a URL.
+ */
+export async function beginPartnerSignIn(i: { key: string; reason: string }): Promise<C.Result> {
+  const actor = await requireActor("integrations.manage");
+  try {
+    const { url, cookie } = I.startPlatformSignIn(actor, String(i?.key ?? "").slice(0, 80), String(i?.reason ?? ""));
+    (await cookies()).set(I.CONSOLE_OAUTH_COOKIE, cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: I.SIGN_IN_TTL_MS / 1000 });
+    return { ok: true, message: "Opening the sign-in page…", data: { url } };
+  } catch (e) {
+    if (e instanceof Error && e.name === "ZodError") return { ok: false, error: "Add a short reason. It’s saved in the audit log." };
+    return { ok: false, error: e instanceof I.ProviderError ? `Sign-in isn’t ready: ${e.message}.` : "That didn’t go through. Try again." };
+  }
+}
+/** Signs the platform out of a partner (ends the grant, wipes the tokens). Audited with the reason. */
+export async function signOutPartner(i: { key: string; reason: string }): Promise<C.Result> {
+  const actor = await requireActor("integrations.manage");
+  const r = await I.signOutPlatform(actor, await requestMeta(), String(i?.key ?? "").slice(0, 80), String(i?.reason ?? ""));
+  revalidatePath("/console", "layout");
+  return r;
+}
+/** Asks the partner to renew the platform's sign-in now and records the answer (the sign-in's red/green). */
+export async function checkPartnerSignIn(i: { key: string }): Promise<C.Result> {
+  const actor = await requireActor("integrations.manage");
+  const r = await I.checkPlatformSignIn(actor, await requestMeta(), String(i?.key ?? "").slice(0, 80));
+  revalidatePath("/console", "layout");
+  return r;
+}
 export async function syncProviderNow(i: Parameters<typeof C.syncProviderNow>[2]) { return action("integrations.manage", C.syncProviderNow)(i); }
 export async function setSpendCap(i: Parameters<typeof C.setSpendCap>[2]) { return action("integrations.manage", C.setSpendCap)(i); }
 export async function setMailWebhookSecret(i: Parameters<typeof C.setMailWebhookSecret>[2]) { return action("integrations.manage", C.setMailWebhookSecret)(i); }

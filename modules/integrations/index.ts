@@ -245,6 +245,11 @@ export async function afterUserConnect(actor: import("@/modules/identity/permiss
   return fn ? fn(actor) : "ok";
 }
 export { startConnect, finishConnect, safeReturnTo, OAUTH_COOKIE, STATE_TTL_MS, type ConnectError } from "./oauth";
+export {
+  CONSOLE_OAUTH_COOKIE, SIGN_IN_TTL_MS, startPlatformSignIn, finishPlatformSignIn, signOutPlatform, checkPlatformSignIn, renewPlatformSignIns,
+  platformSignIns, signInSpec, signInRedirectUri, type SignInError, type SignInSummary,
+} from "./platform-oauth";
+export { signInClient } from "./adapters/platform-sign-in";
 
 // ---------- Each person's own calendar (booking from a lead, two-way sync) ----------
 import * as MyCal from "./calendar";

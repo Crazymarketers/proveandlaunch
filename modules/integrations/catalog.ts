@@ -4,6 +4,7 @@ import { decryptVault } from "@/shared/security/crypto";
 import { ProviderError } from "./errors";
 import type { LegState, Limits, Port, PortImpl } from "./ports";
 import { workingCiphertext } from "./registry";
+import { platformToken } from "./platform-oauth";
 import { APOLLO_CREDIT_CENTS, apolloAdapter, type Http } from "./adapters/apollo";
 import { LUSHA_CREDIT_CENTS, lushaAdapter } from "./adapters/lusha";
 import { TREG_CREDIT_CENTS, tregAdapter } from "./adapters/treg";
@@ -31,7 +32,13 @@ import { IMAP_SMTP_KEY, imapSmtp } from "./adapters/imap-smtp";
  * Adding a provider = write its adapter and register it here. Nothing else changes.
  */
 
-export type Deps = { apiKey: () => Promise<string>; http?: Http; sleep?: (ms: number) => Promise<void> };
+/**
+ * What an adapter gets to call its provider. apiKey() is the secret to send (a pasted key, or the access token from the
+ * super admin's "Sign in with <partner>"); credential() also says which, for providers that send the two differently.
+ */
+export type Deps = { apiKey: () => Promise<string>; credential?: () => Promise<Credential>; http?: Http; sleep?: (ms: number) => Promise<void> };
+/** The platform's secret for a provider and what it is: a pasted API key, or an OAuth access token from a sign-in. */
+export type Credential = { kind: "key" | "bearer"; secret: string };
 
 /** Kinds of webhook event an adapter can produce. */
 export type WebhookKind = "call.completed" | "email.replied" | "prospect.unsubscribed" | "email.sent" | "email.opened" | "email.clicked" | "email.bounced"
@@ -136,12 +143,24 @@ export function setCatalogHttp(h?: Http) { http = h; instances.clear(); }
 /** The test transport, when one is set (key checks outside the registry use it too). */
 export const getCatalogHttp = () => http;
 
-/** The platform key, read from the vault per call and decrypted only in memory. */
+/** The pasted platform key, read from the vault per call and decrypted only in memory. */
 const vaultKey = (key: string) => async () => {
   const c = await withPlatform({ userId: SYSTEM_USER_ID }, (q) => workingCiphertext(q, key));
   if (!c) throw new ProviderError("auth", "No key in the vault");
   return decryptVault(c);
 };
+/**
+ * The platform's credential for a provider, per call: the super admin's "Sign in with <partner>" when it is active
+ * (refreshed as needed, see platform-oauth.ts), otherwise the pasted key from the vault. The call during which a partner
+ * refuses to renew the sign-in fails; later calls use the pasted key if there is one, while the console shows the sign-in
+ * red ("Sign in again") and raises integration.connection_expired.
+ */
+const platformCredential = (key: string) => async (): Promise<Credential> => {
+  const token = await platformToken(key);
+  return token ? { kind: "bearer", secret: token } : { kind: "key", secret: await vaultKey(key)() };
+};
+/** What a platform adapter is built with: the credential, and the secret alone for adapters that send both the same way. */
+const platformDeps = (key: string): Deps => { const credential = platformCredential(key); return { apiKey: async () => (await credential()).secret, credential, http }; };
 
 /**
  * An OAuth app's credentials: the client id from the environment (it isn't secret, and is public in the sign-in URL),
@@ -162,7 +181,7 @@ export function resolve<P extends Port>(port: P, key: string): PortImpl<P> | nul
   const make = def?.ports[port];
   if (!def || !make || !isSwitchedOn(def)) return null;
   const id = `${key}:${port}`;
-  if (!instances.has(id)) instances.set(id, make({ apiKey: vaultKey(key), http }));
+  if (!instances.has(id)) instances.set(id, make(platformDeps(key)));
   return instances.get(id) as PortImpl<P>;
 }
 
@@ -180,7 +199,7 @@ export function resolveMail(key: string): PlatformMailer | null {
   const def = defs.get(key);
   if (!def?.mail || !isSwitchedOn(def)) return null;
   const id = `${key}:mail`;
-  if (!instances.has(id)) instances.set(id, def.mail({ apiKey: vaultKey(key), http }));
+  if (!instances.has(id)) instances.set(id, def.mail(platformDeps(key)));
   return instances.get(id) as PlatformMailer;
 }
 
@@ -240,6 +259,7 @@ export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 registerAdapter({
   key: "Apollo", version: "1.2.0", flag: "APOLLO_ADAPTER", ownership: "platform", tenantsEnv: "APOLLO_TENANTS",
   ports: { data: (d) => apolloAdapter(d) }, unsupported: ["getSignals"],
+  // Once Apollo approves our partner app, the super admin can sign in with Apollo instead of pasting the master key.
   limits: { perMinute: 90, timeoutMs: 8000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 15_000 },
   creditCents: APOLLO_CREDIT_CENTS,
 });

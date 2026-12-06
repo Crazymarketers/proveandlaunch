@@ -67,6 +67,14 @@ export function hashToken(token: string): string {
 export const encryptVault = (plain: string) => encryptSecret(plain, vaultKey());
 /** Opens a provider key from the vault. Server-only; never send the result to a browser. */
 export const decryptVault = (enc: string) => decryptSecret(enc, vaultKey());
+/**
+ * The platform's own partner sign-ins (OAuth tokens from "Sign in with <partner>" on the console) use the vault key, bound
+ * by `aad` to the partner and column, so a ciphertext moved to another partner or from the refresh to the access column
+ * doesn't open.
+ */
+export const encryptVaultBound = (plain: string, aad: string) => encryptSecret(plain, vaultKey(), aad);
+/** Opens a platform sign-in token. Server-only; never send the result to a browser. */
+export const decryptVaultBound = (enc: string, aad: string) => decryptSecret(enc, vaultKey(), aad);
 /** Businesses' own account tokens (OAuth) use a third key, bound by `aad` to the business and provider they belong to. */
 export const encryptConnection = (plain: string, aad: string) => encryptSecret(plain, connectionsKey(), aad);
 /** Opens a business's OAuth token. `aad` must match the business and provider it was stored for. */

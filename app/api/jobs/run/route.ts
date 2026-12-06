@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { runScheduled } from "@/modules/integrations/live";
-import { myMailbox } from "@/modules/integrations";
+import { myMailbox, renewPlatformSignIns } from "@/modules/integrations";
 import { checkDeadlines } from "@/modules/privacy";
 import { deliverAlerts } from "@/modules/admin/notify";
 import { retryDueSubscriptions } from "@/modules/billing/stripe";
@@ -24,6 +24,7 @@ import "@/modules/learning"; // registers the learning loop consumer (sales sign
  * approval queue (it prepares work for a person; it never sends), and moving
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
  * whose webhooks aren't delivering runs inside runScheduled.
+ * Partner sign-ins made on the console ("Sign in with <partner>") are renewed weekly so refresh tokens never lapse.
  * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
  */
 export async function POST(req: Request) {
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
     // Replies to emails people sent from their own mailboxes (every 15 minutes per mailbox; ids older than 180 days are deleted).
     const mail = await myMailbox.syncReplies().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "mailbox reply sync failed", error: e.message.slice(0, 200) })); return { people: 0, replies: 0, optOuts: 0, failed: 1 }; });
     const searches = await refreshSignalSearches();
+    // Partner sign-ins not renewed for a week (refresh tokens like Resend's lapse after 60 days unused).
+    const signIns = await renewPlatformSignIns().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "partner sign-in renewal failed", error: e.message.slice(0, 200) })); return { renewed: 0, failed: 1 }; });
     // Subscriptions a Stripe outage left behind a plan change.
     const subs = await retryDueSubscriptions().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "subscription retry failed", error: e.message.slice(0, 200) })); return { synced: 0, failed: 1 }; });
     const privacy = await checkDeadlines();
@@ -57,7 +60,7 @@ export async function POST(req: Request) {
     const mediaPurged = await purgeMedia().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research media purge failed", error: e.message.slice(0, 200) })); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
     return new Response("Try again", { status: 500 });

@@ -115,8 +115,13 @@ function growthSignal(pct: number | null | undefined): Signal[] {
  * The Apollo data adapter: company search, people search and contact enrichment behind the DataProvider contract. The
  * key is read on the server per call.
  */
-export function apolloAdapter(o: { apiKey: () => Promise<string>; http?: Http }): DataProvider {
+export function apolloAdapter(o: { apiKey: () => Promise<string>; credential?: () => Promise<{ kind: "key" | "bearer"; secret: string }>; http?: Http }): DataProvider {
   const http: Http = o.http ?? ((url, init) => fetch(url, init));
+  /** A pasted master key goes in x-api-key; an access token from "Sign in with Apollo" (approved partner apps) as a Bearer token. */
+  const authHeader = async (): Promise<Record<string, string>> => {
+    const c = o.credential ? await o.credential() : { kind: "key" as const, secret: await o.apiKey() };
+    return c.kind === "bearer" ? { authorization: `Bearer ${c.secret}` } : { "x-api-key": c.secret };
+  };
 
   /** Calls Apollo. 404s whose error code says a phone result is still being found are returned, not thrown. */
   async function post(path: string, body: unknown, signal: AbortSignal, method = "POST", pass404?: (code: string, json: unknown) => boolean): Promise<unknown> {
@@ -124,7 +129,7 @@ export function apolloAdapter(o: { apiKey: () => Promise<string>; http?: Http })
     try {
       res = await http(`${APOLLO_BASE}${path}`, {
         method, signal, ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
-        headers: { "content-type": "application/json", accept: "application/json", "cache-control": "no-cache", "x-api-key": await o.apiKey() },
+        headers: { "content-type": "application/json", accept: "application/json", "cache-control": "no-cache", ...(await authHeader()) },
       });
     } catch (e) {
       if (signal.aborted) throw new ProviderError("timeout", "Request cancelled after the time limit");

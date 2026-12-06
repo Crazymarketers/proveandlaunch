@@ -7,11 +7,16 @@ import { getResearchModelSettings, hasWebhookSecret, RESEARCH_MODEL_DEFAULTS, RE
 import { ago, money, num } from "@/shared/format";
 import { PartnerView, type PartnerProps } from "./PartnerView";
 
+const SIGN_IN_ERRORS = ["denied", "expired", "mismatch", "scopes", "failed", "unavailable"];
+
 export const metadata: Metadata = { title: "Integration" };
 
 /** Design: flow-sa-11-partner. Console only: names the provider and shows the masked key. */
-export default async function Partner({ params }: PageProps<"/console/integrations/[key]">) {
+export default async function Partner({ params, searchParams }: PageProps<"/console/integrations/[key]">) {
   const { key: raw } = await params;
+  // After "Sign in with <partner>": the callback sends back ?signed_in=1 or ?sign_in_error=<reason> (a fixed word list).
+  const sp = await searchParams;
+  const signInResult = sp.signed_in === "1" ? "ok" : typeof sp.sign_in_error === "string" && SIGN_IN_ERRORS.includes(sp.sign_in_error) ? sp.sign_in_error : null;
   let key = raw;
   try { key = decodeURIComponent(raw); } catch { notFound(); }
   const actor = await requireActor("integrations.manage");
@@ -41,13 +46,20 @@ export default async function Partner({ params }: PageProps<"/console/integratio
         return s ? { baseUrl: s.baseUrl, chatModel: s.chatModel, embeddingModel: s.embeddingModel, saved: true } : { ...RESEARCH_MODEL_DEFAULTS, saved: false };
       })() : null,
       // A server secret (Stripe, the assistant's model): set or not, masked, and where it lives. Never the key itself.
+      // "Sign in with <partner>": our app's setup and the sign-in's state. Never a token.
+      signIn: p.signIn ? { ready: p.signIn.ready, clientIdEnv: p.signIn.clientIdEnv, clientSecretEnv: p.signIn.clientSecretEnv, callback: p.signIn.callback, setup: p.signIn.setup,
+        state: p.signIn.state ? { status: p.signIn.state.status === "active" ? "active" : "needs_reconnect", since: ago(p.signIn.state.connectedAt).toLowerCase(),
+          scopes: p.signIn.state.scopes.join(" ") || "Set by the app" } : null, result: signInResult } : null,
       serverSecret: p.serverSecret ? { envName: p.serverSecret.envName, where: p.serverSecret.where, switchedOn: p.serverSecret.switchedOn, switchLabel: p.serverSecret.switchLabel } : null,
       keyInfo: p.serverSecret ? [
         ["Key", p.mask], ["Kept in", `Worker secret ${p.serverSecret.envName}`],
         ...(p.serverSecret.mode ? [["Mode", p.serverSecret.mode === "Test" ? "Test (no real charges)" : "Live"] as const] : []),
         ...p.serverSecret.extras.map((x) => [x.label, x.set ? "Set" : "Not set"] as const),
         ...(p.serverSecret.switchLabel ? [["Switched on", p.serverSecret.switchedOn ? "Yes" : "No, demo writer in use"] as const] : []),
-      ] : [["Key", p.revoked ? "Revoked" : p.mask], ["Rotates", p.rotates], ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
+      ] : [
+        ...(p.signIn?.state ? [["Connected by", `Signing in with ${p.name}`] as const, ["Pasted key", p.revoked || !p.mask.includes("••••") ? "None" : `${p.mask} (used if you sign out)`] as const]
+          : [["Key", p.revoked ? "Revoked" : p.mask] as const, ["Rotates", p.rotates] as const]),
+        ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
     };
   });
   if (!props) notFound();
