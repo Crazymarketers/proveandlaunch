@@ -49,9 +49,9 @@ export const ENGINE_REGISTRY: readonly EngineEntry[] = [
   {
     id: "tinytroupe", name: "TinyTroupe", upstream: { url: "https://github.com/microsoft/TinyTroupe", ref: "v0.7.0", commit: "a6244b358a1fe1c71bf751f7ba0f8dfa368ec5a4", checked: "2026-12-04" },
     license: { spdx: "MIT", commercialUse: "yes", notes: "Wrapper Apache-2.0." }, products: ["ad", "idea"], role: "primary", runs: ["ad_test"],
-    scenarios: ["focus_group", "ad_test"], urlEnv: "RESEARCH_TINYTROUPE_URL", how: "submodule", modalities: ["text", "image"],
-    resources: { llm: "required", gpu: false, note: "One run at a time per service." }, status: "adapter_built",
-    next: "Real-model run (owner's Mac, Ollama). Video and audio ads are not ingested yet: text and images only.", sharesWith: [],
+    scenarios: ["focus_group", "ad_test"], urlEnv: "RESEARCH_TINYTROUPE_URL", how: "submodule", modalities: ["text", "image", "video", "audio"],
+    resources: { llm: "required", gpu: false, note: "One run at a time per service. Video and audio are seen and heard by the media service first (storyboard + transcript); needs an image-capable model." }, status: "adapter_built",
+    next: "Real-model run (owner's Mac, Ollama, with a vision model for image and video ads).", sharesWith: [],
   },
   {
     id: "concordia", name: "Concordia", upstream: { url: "https://github.com/google-deepmind/concordia", ref: "v2.4.0", commit: "702998f57da71f87bf4e607abc1325ee51cca21f", checked: "2026-12-04" },

@@ -38,15 +38,17 @@
       "how": "submodule",
       "modalities": [
         "text",
-        "image"
+        "image",
+        "video",
+        "audio"
       ],
       "resources": {
         "llm": "required",
         "gpu": false,
-        "note": "One run at a time per service."
+        "note": "One run at a time per service. Video and audio are seen and heard by the media service first (storyboard + transcript); needs an image-capable model."
       },
       "status": "adapter_built",
-      "next": "Real-model run (owner's Mac, Ollama). Video and audio ads are not ingested yet: text and images only.",
+      "next": "Real-model run (owner's Mac, Ollama, with a vision model for image and video ads).",
       "sharesWith": []
     },
     {

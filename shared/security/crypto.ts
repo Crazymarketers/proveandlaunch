@@ -113,3 +113,7 @@ export const decryptRecording = (enc: Uint8Array, tenantId: string, callId: stri
 export const encryptAdImage = (bytes: Uint8Array, tenantId: string, assetId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${assetId}:ad-image`);
 /** Opens an ad image made by encryptAdImage. */
 export const decryptAdImage = (enc: Uint8Array, tenantId: string, assetId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${assetId}:ad-image`);
+/** One 8 MB part of a research media file (image, video or sound): the business's own key, bound to the file and part. */
+export const encryptMediaPart = (bytes: Uint8Array, tenantId: string, assetId: string, n: number) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);
+/** Opens a part made by encryptMediaPart. Throws if it was changed or belongs to another file, part or business. */
+export const decryptMediaPart = (enc: Uint8Array, tenantId: string, assetId: string, n: number) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);

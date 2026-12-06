@@ -10,10 +10,10 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { Kpi, KpiRow } from "@/components/ui/Kpi";
 import { ago, num } from "@/shared/format";
-import type { EngineRow, PlanLimitRow, UsageRow } from "@/modules/research/console";
+import type { EngineRow, MediaOverview, PlanLimitRow, UsageRow } from "@/modules/research/console";
 import { rollbackEngine, setEngineEnabled, setPlanLimits } from "./actions";
 
-type Props = { engines: EngineRow[]; usage: UsageRow[]; limits: PlanLimitRow[]; month: string; months: { value: string; label: string }[] };
+type Props = { engines: EngineRow[]; usage: UsageRow[]; media: MediaOverview; limits: PlanLimitRow[]; month: string; months: { value: string; label: string }[] };
 
 const usd = (c: number) => (c < 0 ? "−$" : "$") + (Math.abs(c) / 100).toFixed(2);
 const dur = (ms: number | null) => (ms == null ? "—" : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
@@ -24,7 +24,7 @@ type LimitField = "maxExperimentsMonth" | "maxPersonas" | "maxRounds" | "maxAdsP
 const LIMIT_COLS: [LimitField, string][] = [["maxExperimentsMonth", "Experiments a month"], ["maxPersonas", "Personas per run"], ["maxRounds", "Rounds per run"], ["maxAdsPerTest", "Ads per Ad test"]];
 
 /** Super admin research console. Design: none drawn; built from the console's existing page, KPI, table and dialog patterns. */
-export function ResearchConsoleView({ engines, usage, limits, month, months }: Props) {
+export function ResearchConsoleView({ engines, usage, media, limits, month, months }: Props) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
   const router = useRouter();
@@ -102,6 +102,31 @@ export function ResearchConsoleView({ engines, usage, limits, month, months }: P
           </tbody></table></div>
         ) : <div className="panel empty"><h2 className="h2">No research this month</h2><span className="small">Businesses that run experiments show here with their cost, credits and margin.</span></div>}
         <p className="small muted" style={{ padding: "0 16px 14px" }}>Margin is credits charged at the live credit price minus what the engines cost. Credits show once research charging is switched on.</p>
+      </section>
+
+      <section className="panel" aria-labelledby="see-h">
+        <div className="panel-h row between"><h2 className="h2" id="see-h">Seeing and listening</h2>
+          <span className={healthCls(media.health.state)} title={media.health.detail}>Media service: {healthLabel(media.health.state)}</span></div>
+        <div className="pad stack s12">
+          <p className="small muted" style={{ margin: 0 }}>Pictures, video and sound businesses upload: virus scan, key frames, speech written out inside the media service, and what is on screen read by the chat model on the Research AI model card, which must accept pictures. {media.health.detail}.</p>
+          <KpiRow cols={4}>
+            <Kpi label="Files looked at" value={num(media.ready)} delta={`${num(media.minutes)} minutes watched and heard`} />
+            <Kpi label="Refused" value={num(media.refused)} delta={`${num(media.refusedBy.virus)} by the virus scan`} />
+            <Kpi label="Waiting" value={num(media.waiting)} delta="being checked now" />
+            <Kpi label="Storage held" value={`${(media.storageBytes / 1024 ** 3).toFixed(2)} GB`} delta={`${num(media.tokens)} AI tokens this month`} />
+          </KpiRow>
+        </div>
+        {media.businesses.length ? (
+          <div className="tbl-wrap" role="region" aria-label="Seeing and listening by business" tabIndex={0}><table className="tbl"><thead><tr>
+            <th>Business</th><th className="r">Files</th><th className="r">Refused</th><th className="r">Minutes</th><th className="r">Smart briefs</th><th className="r">Tokens</th><th className="r">Storage</th>
+          </tr></thead><tbody>
+            {media.businesses.map((b) => (
+              <tr key={b.tenantId}><td className="nm">{b.name}{b.waiting ? <small>{b.waiting} being checked</small> : null}</td><td className="r num">{num(b.ready)}</td><td className="r num">{num(b.refused)}</td>
+                <td className="r num">{num(b.minutes)}</td><td className="r num">{num(b.briefs)}{b.voice ? <small className="muted" style={{ display: "block" }}>{b.voice} spoken answers</small> : null}</td>
+                <td className="r num">{num(b.tokens)}</td><td className="r num">{(b.storageBytes / 1024 ** 2).toFixed(1)} MB</td></tr>))}
+          </tbody></table></div>
+        ) : <div className="panel empty"><h2 className="h2">No files this month</h2><span className="small">Businesses that upload pictures, video or sound, or use the smart brief, show here.</span></div>}
+        <p className="small muted" style={{ padding: "0 16px 14px" }}>Counts only: files, transcripts and briefs stay with each business. File analysis and brief suggestions are not charged to businesses yet; their tokens show here so you can see the cost.</p>
       </section>
 
       <section className="panel" aria-labelledby="lim-h"><div className="panel-h"><h2 className="h2" id="lim-h">Plan limits</h2></div>

@@ -84,6 +84,8 @@ export const IdeaTestInputsSchema = z.object({
   rounds: z.number().int().min(1, "At least 1 round").max(3, "Up to 3 rounds").default(2),
   /** Specific questions the interviews should ask, on top of the Idea test's own. */
   questions: z.array(text(1, 300, "Each question")).max(8, "Up to 8 questions").default([]),
+  /** Product photos, packaging, landing page screenshots or a demo video from the research media store, seen and heard before the run. */
+  media: z.array(z.uuid("Upload the file again")).max(5, "Up to 5 files").refine((xs) => new Set(xs).size === xs.length, "Each file once").default([]),
   horizonMonths: z.union(HORIZONS.map((h) => z.literal(h)) as [z.ZodLiteral<3>, z.ZodLiteral<6>, z.ZodLiteral<12>], { message: "Pick 3, 6 or 12 months" }).default(12),
 }).strict().superRefine((v, ctx) => {
   if (v.market === "b2b" && v.personaCount % PANEL.b2bGroup !== 0)

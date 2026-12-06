@@ -22,6 +22,8 @@ import { marketContext } from "./reaction-market";
 import { engineByKey, engineFor, engineKeyFor } from "./engine";
 import "./ad-test"; // registers the Ad test profile with the shared layer
 import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAssets } from "./ad-images";
+import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
+import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
 import { gather } from "./evidence";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
@@ -36,7 +38,7 @@ import { experimentsThisMonth, modelPaused, monthStart, planLimitsFor, type Plan
 import { modelByKey, modelName, RESEARCH_MODELS } from "./models";
 import { MODEL_TYPES, STAGES, STATUSES } from "./types";
 import {
-  CreateExperimentSchema, MODEL_LABELS, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
+  CreateExperimentSchema, MODEL_LABELS, mediaIdsOf, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
 } from "./types";
 
@@ -61,6 +63,14 @@ export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
+export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
+export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
+export { mediaSummaryFor, type MediaSummary } from "./media/evidence-source";
+export { type MediaAsset, type MediaStatus } from "./media/store";
+export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, BUSINESS_MEDIA_QUOTA, type MediaKind, type MediaMime } from "./media/formats";
+export { startBrief, updateBrief, addTextTurn, addSpokenTurn, suggestBrief, briefFor, listBriefs, setBriefField, briefPrefill, type BriefView } from "./brief/actions";
+export { runBriefJobs } from "./brief/jobs";
+export { BRIEF_FIELDS, FIELD_LABELS, type BriefField } from "./brief/fields";
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
 /** One experiment in lists: model, brief preview, status and credits. */
@@ -142,6 +152,16 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
       const ids = p.inputs.ads.flatMap((a) => (a.imageAssetId ? [a.imageAssetId] : []));
       if (!(await assetsBelong(c.q, c.tenantId, ids))) refuse("One of the images isn’t available. Upload it again.", "inputs.ads");
       await touchAssets(c.q, c.tenantId, ids);
+      // Video and audio ads use the business's own files, of the right kind, not yet refused or deleted.
+      const videos = p.inputs.ads.flatMap((a) => (a.format === "video" && a.mediaAssetId ? [a.mediaAssetId] : []));
+      const sounds = p.inputs.ads.flatMap((a) => (a.format === "audio" && a.mediaAssetId ? [a.mediaAssetId] : []));
+      if (!(await mediaBelongs(c.q, c.tenantId, videos, ["video"]))) refuse("One of the videos isn’t available. Upload it again.", "inputs.ads");
+      if (!(await mediaBelongs(c.q, c.tenantId, sounds, ["audio"]))) refuse("One of the sound files isn’t available. Upload it again.", "inputs.ads");
+      await touchMedia(c.q, c.tenantId, [...videos, ...sounds]);
+    }
+    if (p.modelType === "idea_test" || p.modelType === "reaction") {
+      if (!(await mediaBelongs(c.q, c.tenantId, p.inputs.media))) refuse("One of the files isn’t available. Upload it again.", "inputs.media");
+      await touchMedia(c.q, c.tenantId, p.inputs.media);
     }
     const id = await R.insert(c.q, c.tenantId, { createdBy: c.userId, modelType: p.modelType, brief: p.brief, audience: p.audience, inputs: p.inputs, studyId: p.studyId, competitors: p.competitors });
     // The brief and audience are the business's own words: kept out of the audit log and events.
@@ -185,6 +205,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
       refuse(e.status === "preparing" ? "This experiment is already being prepared." : "This experiment has already been run. Copy it to prepare it again.");
     if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
+    await mediaReady(c, e.inputs);
     await writable(c);
     const fee = s.prepareFeeCredits;
     if (fee > 0) {
@@ -589,6 +610,7 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     if (e.status === "draft" || e.status === "preparing") refuse("Prepare the experiment and approve its focus group first.");
     const g = await L.focusGroup(c.q, c.tenantId, e.id);
     if (!g || g.status !== "approved") refuse("Nothing runs until the focus group is approved.");
+    await mediaReady(c, e.inputs);
     await writable(c);
     // Serialise per business, so two clicks at once can't both get past the limits or spend the same credits.
     await c.q.query("select pg_advisory_xact_lock(hashtextextended('research.active:' || $1, 0))", [c.tenantId]);
@@ -626,6 +648,20 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     await publish(c.q, { type: "research.experiment_queued", payload: { experimentId: e.id } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Research run queued");
   });
+}
+
+/**
+ * Refuses to prepare or run while any of the experiment's files is still being seen and heard, or was refused, so the
+ * evidence and the engine always get the finished record. Keeps the files 90 more days.
+ */
+async function mediaReady(c: Ctx, inputs: unknown): Promise<void> {
+  const ids = mediaIdsOf(inputs);
+  if (!ids.length) return;
+  const r = await mediaReadiness(c.q, c.tenantId, ids);
+  if (r.missing) refuse("One of your files has been deleted. Upload it again and copy the experiment.");
+  if (r.refused.length) refuse(`One of your files couldn’t be used: ${r.refused[0]} Replace it and copy the experiment.`);
+  if (r.waiting) refuse("We’re still looking at and listening to your files. This usually takes a few minutes. Try again soon.");
+  await touchMedia(c.q, c.tenantId, ids);
 }
 
 // ---------- Desired outcome: variant runs ----------
@@ -799,6 +835,26 @@ export async function predictionFor(q: Queryable, experimentId: string): Promise
     experimentId, modelType: e.model_type, predictionId: stored?.id ?? null,
     topObjections: p.topObjections, bestSegments: p.bestSegments, optionScores: p.optionScores,
   };
+}
+
+/** One ad the Ad test judged, for the Learning area's "predicted vs real" table (labels match the ads' option labels). */
+export type AdCreative = { adId: string; label: string; format: string; hasFile: boolean; predictedRank: number; audienceScore: number; expertScore: number | null };
+/**
+ * The ads of one complete Ad test in the caller's business, in predicted order, for another module in the caller's
+ * transaction (learning). Says whether each ad was a picture, video or sound file we looked at or listened to; no file
+ * contents, names or links leave this module. Empty for any other model or an unknown experiment.
+ */
+export async function adCreatives(q: Queryable, experimentId: string): Promise<AdCreative[]> {
+  if (!R.isId(experimentId)) return [];
+  const e = (await q.query<{ inputs: { ads?: { id: string; name: string; format: string; imageAssetId?: string; mediaAssetId?: string }[] }; result: ResearchResult }>(
+    "select inputs, result from research.experiments where id = $1 and tenant_id = app.current_tenant() and status = 'complete' and model_type = 'ad_test'", [experimentId])).rows[0];
+  if (!e?.result?.adTest) return [];
+  const inputs = new Map((e.inputs.ads ?? []).map((a) => [a.id, a]));
+  return e.result.adTest.ads.map((a) => {
+    const i = inputs.get(a.adId);
+    return { adId: a.adId, label: (i?.name ?? a.name).slice(0, 300), format: i?.format ?? (a.media?.kind ?? "text"), hasFile: !!(i?.imageAssetId || i?.mediaAssetId),
+      predictedRank: a.rank, audienceScore: a.overall, expertScore: a.critique?.score ?? null };
+  });
 }
 
 /** The business view of a complete result, for another module in the caller's transaction (ad drafts). */

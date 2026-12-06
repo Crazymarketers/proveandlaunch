@@ -10,6 +10,7 @@ import * as Learning from "@/modules/learning";
 import { RESEARCH_MODELS } from "@/modules/research/models";
 import { money, num, when } from "@/shared/format";
 import { ownerPage } from "../owner";
+import { MediaStorage } from "./MediaStorage";
 
 export const metadata: Metadata = { title: "Research" };
 
@@ -18,7 +19,8 @@ const usd = (c: number) => money(c / 100);
 /**
  * Owner: the research overview. How much research ran, what it cost, and which experiments turned into revenue.
  * Design: the owner's view of the "Research department" (flow-client-05-ideas) — the model cards and the results table —
- * with the business shell's page head and KPI row. The research itself happens in the marketing workspace.
+ * with the business shell's page head and KPI row, plus the research files kept and when each is deleted. The research
+ * itself happens in the marketing workspace.
  */
 export default async function ResearchOverview() {
   const actor = await ownerPage("research.owner_summary");
@@ -27,6 +29,7 @@ export default async function ResearchOverview() {
   const s = await Learning.ownerSummary(actor);
   const funnel = await Learning.experimentFunnel(actor);
   const lib = await Research.library(actor, {});
+  const files = await Research.listMediaAssets(actor);
   if (!o.ok || !s.ok) throw new Error("research read refused"); // the error boundary shows the error state
   const names = new Map((lib.ok ? lib.data : []).map((e) => [e.id, e]));
   const earned = (funnel.ok ? funnel.data : []).filter((f) => f.revenueCents > 0 || f.dealsWon > 0).sort((a, b) => b.revenueCents - a.revenueCents);
@@ -51,6 +54,7 @@ export default async function ResearchOverview() {
       <div className="models">
         {RESEARCH_MODELS.map((m) => <Link key={m.key} className={m.cls} href={`/marketing/research/new?model=${m.key}`}><strong>{m.name}<br />Model</strong><span>{m.question} {m.description}</span><em>Start a test →</em></Link>)}
       </div>
+      {files.ok && files.data.length > 0 && <MediaStorage files={files.data} quotaBytes={Research.BUSINESS_MEDIA_QUOTA} />}
     </div>
   );
 
@@ -86,6 +90,8 @@ export default async function ResearchOverview() {
           {v.byModel.map((m) => <div className="li" key={m.name}><b>{m.name}</b><span className="grow small muted">{m.question}</span><span className="num">{num(m.count)}</span></div>)}
         </div>
       </section>
+
+      {files.ok && <MediaStorage files={files.data} quotaBytes={Research.BUSINESS_MEDIA_QUOTA} />}
 
       <section className="panel" aria-labelledby="rec-h">
         <div className="panel-h row between"><h2 className="h2" id="rec-h">Latest experiments</h2><Link className="btn ghost sm" href="/marketing/experiments">All experiments</Link></div>

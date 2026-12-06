@@ -180,3 +180,56 @@ export function Evidence({ r, print }: { r: BusinessResult; print?: boolean }) {
     </section>
   );
 }
+
+const RUBRIC_LABELS: Record<string, string> = { hook: "Hook", relevance: "Relevance", clarity: "Clarity", offer: "Offer", trust: "Trust", differentiation: "Stands out", cta: "Call to action", execution: "Craft" };
+const share = (n: number) => `${Math.round(n * 100)}%`;
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const evidenceText = (e: string) => e.replace(/^said /, "Said at ").replace(/^measured:/, "Measured: ").replace(/_/g, " ");
+
+/**
+ * Ad test only, after the scoreboard: each ad's expert review (eight criteria, 0 to 5, weighted to 100, with the times
+ * or parts it points to), kept apart from the simulated audience's scores, and for a video or sound ad the moments
+ * people stopped watching or listening. Renders nothing when no ad has either.
+ */
+export function AdBreakdown({ r }: { r: BusinessResult }) {
+  const ads = (r.adTest?.ads ?? []).filter((a) => a.critique || a.media);
+  if (!ads.length) return null;
+  return (
+    <section className="panel" aria-labelledby="ads-h">
+      <div className="panel-h"><h2 className="h2" id="ads-h">Ad by ad</h2><span className="tag">{ads.length} ad{ads.length === 1 ? "" : "s"}</span></div>
+      <div className="pad stack s20">
+        {ads.map((a) => (
+          <article key={a.adId} className="stack s12" aria-labelledby={`ad-${a.adId}-h`}>
+            <div className="row"><h3 className="h3" id={`ad-${a.adId}-h`} style={{ flex: 1 }}><b className="num">{a.rank}.</b> {a.name}</h3>
+              <span className="tag">Audience {pct(a.overall)}</span>{a.critique && <span className="tag ink">Expert review {pct(a.critique.score)}</span>}</div>
+            {a.media && <div className="stack s8">
+              <div className="row" style={{ gap: 8 }}>
+                <span className="tag">First 3 seconds held {share(a.media.hookHold)}</span>
+                <span className="tag">{a.media.kind === "video" ? "Watched" : "Listened"} to the end {share(a.media.watchedThrough)}</span>
+                {a.media.soundOff !== null && <span className="tag">Works with sound off {pct(a.media.soundOff)}</span>}
+                {a.media.voiceMatch !== null && <span className="tag">Voice matches pictures {pct(a.media.voiceMatch)}</span>}
+                <span className="tag">{a.media.brandAt !== null ? `Brand recognised at ${clock(a.media.brandAt)}` : "Brand not recognised"} · {share(a.media.brandShare)} of people</span>
+              </div>
+              {a.media.moments.length > 0 && <ol className="small" style={{ margin: 0, paddingLeft: 18 }} aria-label={`Where people stopped ${a.media.kind === "video" ? "watching" : "listening"}`}>
+                {a.media.moments.map((m) => (
+                  <li key={m.range}><b className="num">{m.range}</b> · {share(m.stopped)} stopped{m.reasons.length ? `: ${m.reasons.join("; ")}` : ""}
+                    {(m.seen || m.said) && <span className="muted">{m.seen ? ` On screen: ${m.seen}.` : ""}{m.said ? ` Said: “${m.said}”` : ""}</span>}</li>))}
+              </ol>}
+              {a.media.coverage === "partial" && <span className="tiny muted">Part of the file couldn’t be checked, so some moments may be missing.</span>}
+            </div>}
+            {a.critique && <div className="stack s8">
+              {a.critique.criteria.map((c) => (
+                <div className="hbar" key={c.key}>
+                  <span>{RUBRIC_LABELS[c.key] ?? c.key}</span>
+                  <div className="bar" role="img" aria-label={`${RUBRIC_LABELS[c.key] ?? c.key}: ${c.score} of 5`}><span style={{ width: `${Math.max(2, c.score * 20)}%` }} /></div>
+                  <span className="num">{c.score} of 5</span>
+                  {(c.why || c.evidence.length > 0) && <span className="small muted" style={{ gridColumn: "1 / -1" }}>{c.why}{c.evidence.length > 0 && <> {c.evidence.map((e) => <span key={e} className="tag ghost">{evidenceText(e)}</span>)}</>}</span>}
+                </div>))}
+              {a.critique.topFixes.length > 0 && <div className="small"><b>Fix first</b><ul style={{ margin: 0, paddingLeft: 18 }}>{a.critique.topFixes.map((f) => <li key={f}>{f}</li>)}</ul></div>}
+            </div>}
+          </article>))}
+        <span className="tiny muted">The expert review is an AI creative strategist’s score against eight criteria, not by the simulated audience. Times point to the moment in your file.</span>
+      </div>
+    </section>
+  );
+}

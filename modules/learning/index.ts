@@ -1,6 +1,6 @@
 import "server-only";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { predictionFor, enginesForConsole } from "@/modules/research";
+import { adCreatives, predictionFor, enginesForConsole } from "@/modules/research";
 import { usageByOp } from "@/modules/billing/ledger";
 import { priceBook } from "@/modules/admin/console";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
@@ -11,6 +11,7 @@ import { adStats, MIN_GROUP, statsFor } from "./aggregate";
 import { maybeGround, recalibrate, verdictsFor, type Dimension, type Label } from "./calibrate";
 import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./categories";
 import { manualTotals } from "./manual-store";
+import { creativeTable, type CreativeTable } from "./creatives";
 
 /**
  * The learning module closes the loop: sales and ad results (events only) → per-experiment numbers → prediction vs reality
@@ -124,6 +125,20 @@ export function trackRecord(actor: Actor): Promise<Result<TrackRecordRow[]>> {
       const exps = x.series.reduce((n, s) => n + s.total, 0);
       return { ...x, averageScore: avg, summary: `${avg}% accurate across ${exps} prediction${exps === 1 ? "" : "s"} checked against real results` };
     });
+  });
+}
+
+/**
+ * Ad by ad, predicted vs real (marketing.insight): each ad the Ad test judged, whether it was a picture, video or sound
+ * file, its predicted rank and scores next to real impressions, clicks and click rate. Aggregates only. Empty rows for
+ * any experiment that isn't an Ad test.
+ */
+export function creativeOutcomes(actor: Actor, experimentId: string): Promise<Result<CreativeTable>> {
+  return tx(actor, "marketing.insight", async (q, t) => {
+    await mustExist(q, experimentId);
+    const creatives = await adCreatives(q, experimentId);
+    if (!creatives.length) return { rows: [], summary: { counted: 0, winner: null, testPicked: null, expertPicked: null } };
+    return creativeTable(creatives, (await adStats(q, t, experimentId)).ads);
   });
 }
 

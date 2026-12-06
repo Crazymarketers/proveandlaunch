@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { overallScore } from "../ad-test";
+import { critiqueScore, overallScore } from "../ad-test";
 import { checkRewrites } from "../ad-guard";
-import { AD_DIMENSIONS, type Ad, type AdDimension, type AdGoal, type AdRewrite, type ResearchResultInput } from "../types";
+import { AD_DIMENSIONS, AD_RUBRIC, CRITIQUE_EVIDENCE, type Ad, type AdCritique, type AdDimension, type AdGoal, type AdMediaFeedback, type AdRewrite, type ResearchResultInput } from "../types";
 
 /**
  * Maps the TinyTroupe ad_test scenario's answer (EngineAdResult, written by
@@ -32,6 +32,9 @@ export const EngineAdResultSchema = z.object({
     objections: z.array(S(200)).max(10).default([]),
     moved: z.enum(["up", "down", "none"]).default("none"),
     n: z.number().int().min(0),
+    // Checked on their own (critiqueOf, mediaOf): a bad critique or feedback block is dropped, not the whole result.
+    critique: z.unknown().optional(),
+    media: z.unknown().optional(),
   })).min(1).max(20),
   segments: z.array(z.object({ segment: S(120), scores: z.record(z.string().max(40), P100), why: S(400).optional() })).max(8).default([]),
   themes: z.array(z.object({ label: S(120), detail: S(600), frequency: z.number().min(0).max(1), severity: Level })).max(15).default([]),
@@ -49,7 +52,7 @@ export type EngineAdResult = z.output<typeof EngineAdResultSchema>;
 /** What the adapter knows about the run from its own records (never from the engine). */
 export type MapContext = {
   goal: AdGoal;
-  ads: Pick<Ad, "id" | "name" | "headline" | "body" | "cta" | "offer" | "script">[];
+  ads: (Pick<Ad, "id" | "name"> & Partial<Pick<Ad, "headline" | "body" | "cta" | "offer" | "script" | "format">>)[];
   audience: { industries: string[]; companySizes: string[]; locations: string[]; jobTitles: string[] };
   personaCount: number;
   rounds: number;
@@ -62,6 +65,8 @@ export type MapContext = {
   partial: boolean;
 };
 
+const withDefined = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
 const METRIC: Record<AdGoal, string> = { clicks: "Click-through rate", sign_ups: "Sign-up rate", purchases: "Purchase rate" };
 const GOAL_WORD: Record<AdGoal, string> = { clicks: "clicks", sign_ups: "sign-ups", purchases: "purchases" };
 const plain = (s: string, n = 80) => { const t = s.replace(/[.!?]+/g, "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
@@ -72,6 +77,52 @@ function companySize(sizes: string[]) {
   if (!m) return { minEmployees: 1, maxEmployees: null, label: "Any size" };
   const a = Number(m[1].replace(/,/g, "")) || 1, b = Number(m[2].replace(/,/g, "")) || a;
   return { minEmployees: Math.max(1, Math.min(a, b)), maxEmployees: Math.max(a, b), label: `${Math.min(a, b)}–${Math.max(a, b)}` };
+}
+
+const S0 = (max: number) => z.string().max(max * 4).transform((s) => s.trim().slice(0, max));
+const Share = z.number().min(0).max(1);
+
+const EngineCritique = z.object({
+  criteria: z.array(z.object({ key: z.enum(AD_RUBRIC), score: z.number(), why: S(200), evidence: z.array(z.unknown()).max(20).default([]) })).max(20),
+  top_fixes: z.array(S(200)).max(10).default([]),
+});
+
+/** The critic's scores, checked: all eight criteria once each, 0-5, citations that look like citations; the score is ours. */
+function critiqueOf(raw: unknown): AdCritique | undefined {
+  const p = EngineCritique.safeParse(raw);
+  if (!p.success) return undefined;
+  const byKey = new Map(p.data.criteria.map((c) => [c.key, c]));
+  if (byKey.size !== AD_RUBRIC.length || p.data.criteria.length !== AD_RUBRIC.length) return undefined;
+  const criteria = AD_RUBRIC.map((key) => {
+    const c = byKey.get(key)!;
+    const evidence = c.evidence.filter((x): x is string => typeof x === "string" && CRITIQUE_EVIDENCE.test(x));
+    return { key, score: Math.round(Math.max(0, Math.min(5, Number.isFinite(c.score) ? c.score : 0))), why: c.why, evidence: [...new Set(evidence)].slice(0, 4) };
+  });
+  return { score: critiqueScore(Object.fromEntries(criteria.map((c) => [c.key, c.score])) as Record<(typeof AD_RUBRIC)[number], number>), criteria, topFixes: p.data.top_fixes.slice(0, 3) };
+}
+
+const EngineMedia = z.object({
+  kind: z.enum(["video", "audio"]), duration_s: z.number().min(0).max(600).nullable().default(null),
+  hook_hold: Share, sound_off: P100.nullable().default(null), voice_match: P100.nullable().default(null),
+  brand_at: z.number().min(0).max(600).nullable().default(null), brand_share: Share.default(0), watched_through: Share,
+  moments: z.array(z.object({ at: z.number(), stopped: Share, reasons: z.array(S(120)).max(10).default([]), seen: S0(200).default(""), said: S0(200).default("") })).max(20).default([]),
+  coverage: z.enum(["complete", "partial"]).default("partial"),
+});
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/** Timestamp feedback for one ad, checked: moments must fall inside the ad; the time ranges are written by us. */
+function mediaOf(raw: unknown, format: string | undefined): AdMediaFeedback | undefined {
+  const p = EngineMedia.safeParse(raw);
+  if (!p.success || (format && format !== p.data.kind)) return undefined;
+  const m = p.data;
+  const end = m.duration_s ?? 600;
+  return {
+    kind: m.kind, durationSeconds: m.duration_s, hookHold: m.hook_hold, soundOff: m.kind === "video" ? m.sound_off : null, voiceMatch: m.kind === "video" ? m.voice_match : null,
+    brandAt: m.brand_at !== null && m.brand_at <= end ? m.brand_at : null, brandShare: m.brand_share, watchedThrough: m.watched_through,
+    moments: m.moments.filter((x) => Number.isFinite(x.at) && x.at >= 0 && x.at <= end).sort((a, b) => a.at - b.at).slice(0, 5)
+      .map((x) => ({ at: Math.floor(x.at), range: `${clock(x.at)}–${clock(Math.floor(x.at) + 1)}`, stopped: x.stopped, reasons: x.reasons.slice(0, 3), seen: x.seen, said: x.said })),
+    coverage: m.coverage,
+  };
 }
 
 /** Throws (with the zod issues) when the engine's document isn't one; the job then fails the run as incomplete. */
@@ -90,6 +141,7 @@ export function mapAdResult(raw: unknown, ctx: MapContext): ResearchResultInput 
     rank: i + 1, adId: a.ad_id, name: plain(name(a.ad_id), 80) || a.ad_id, overall,
     dimensions: { ...a.dims, objectionRate: a.objection_rate },
     strengths: a.strengths.slice(0, 5), weaknesses: a.weaknesses.slice(0, 5), topObjections: a.objections.slice(0, 5), movedInDiscussion: a.moved,
+    ...withDefined({ critique: critiqueOf(a.critique), media: mediaOf(a.media, known.get(a.ad_id)!.format) }),
   }));
   const ids = new Set(ads.map((a) => a.adId));
 

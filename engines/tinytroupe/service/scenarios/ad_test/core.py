@@ -1,10 +1,14 @@
 """The ad_test protocol, independent of TinyTroupe so it can be tested with a fake.
 
-1. Individual evaluation: every persona sees every ad on its own, in its own shuffled order (images shown as images),
-   and fills in a fixed form; then names the ads it remembers, unprompted.
+1. Individual evaluation: every persona sees every ad on its own, in its own shuffled order (images shown as images,
+   videos as a timed storyboard plus what is said, audio as what is said), and fills in a fixed form; video and audio
+   ads add the first three seconds, sound off, when the brand was recognised and where they would stop. Then each
+   names the ads it remembers, unprompted.
 2. Group discussion: personas split into groups of `group_size`, mixed across segments, talk for `rounds` rounds,
    then each ranks the ads again and says whether its view moved.
-3. Adversarial review: a sceptical reviewer attacks the top ads.
+3. Adversarial review: a sceptical reviewer attacks the top ads, and a creative strategist scores every ad on the
+   0-5 craft rubric (hook, relevance, clarity, offer 15% each; trust, differentiation, CTA, execution 10% each), citing
+   times, speech and measured problems. The expert critique is kept apart from the simulated audience's scores.
 4. Interviews: the planned number of personas, spread across segments, answer the business's questions (or two
    default ones) about the leading ad.
 5. Synthesis: scores per ad, per dimension and per segment; rewrites of the top 3; a shortlist of 2 to 3.
@@ -31,6 +35,10 @@ GOAL_WEIGHTS: dict[str, dict[str, float]] = {
     "purchases": {"attention": 0.1, "emotion": 0.1, "trust": 0.3, "intent": 0.35, "memorability": 0.05, "differentiation": 0.1},
 }
 DIMENSIONS = list(GOAL_WEIGHTS["clicks"])
+# The expert critique rubric (the creative spec): weights add up to 1. Scores are 0-5 per criterion.
+RUBRIC: dict[str, float] = {"hook": 0.15, "relevance": 0.15, "clarity": 0.15, "offer": 0.15, "trust": 0.10, "differentiation": 0.10, "cta": 0.10, "execution": 0.10}
+TEXT_PARTS = ("headline", "body", "offer", "cta", "script")
+MAX_MOMENTS = 5
 PHASES = ["individual_evaluation", "group_discussion", "adversarial_review", "interviews", "synthesising"]
 
 
@@ -47,6 +55,7 @@ class Agents(Protocol):
     def review(self, ad_id: str, prompt: str) -> dict: ...
     def interview(self, agent: Any, question: str) -> str: ...
     def rewrite(self, ad_id: str, prompt: str) -> dict: ...
+    def critique(self, ad_id: str, prompt: str, image_path: str | None) -> dict: ...
 
 
 def overall_score(dims: dict[str, float], goal: str) -> float:
@@ -123,7 +132,8 @@ def split_groups(people: list[dict], size: int, seed: int) -> list[list[dict]]:
 
 
 def _image_for(ad: Ad, ctx: Any) -> str | None:
-    if ad.format != "image":
+    """The picture shown with an ad: the image itself, or a video's storyboard. Audio and text ads have none."""
+    if ad.format not in ("image", "video"):
         return None
     for a in ctx.assets:
         if a.n == ad.asset:
@@ -142,7 +152,7 @@ def run_ad_test(inputs: AdTestInputs, ctx: Any, agents: Agents, seed: int = 7) -
     records = personas_from(inputs)
     people = [(r, agents.make(r)) for r in records]
     known_refs = {e.ref for e in inputs.evidence}
-    state: dict[str, Any] = {"judgements": defaultdict(list), "recall": Counter(), "ranks": {}, "reviews": {}, "interviews": [],
+    state: dict[str, Any] = {"judgements": defaultdict(list), "recall": Counter(), "ranks": {}, "reviews": {}, "critiques": {}, "interviews": [],
                              "transcript": {stage: [] for stage in PHASES}}
 
     def note(stage: str, who: str, text: str, round_: int | None = None, cites: list[str] | None = None) -> None:
@@ -169,7 +179,8 @@ def run_ad_test(inputs: AdTestInputs, ctx: Any, agents: Agents, seed: int = 7) -
     for rec, agent in people:
         for ad_id in rnd.sample(list(ads), len(ads)):
             image = images[ad_id]
-            prompt = P.JUDGE.format(image_note=" (the image is attached)" if image else "", fenced=P.fence_ad(ads[ad_id]), context=context, goal_verb=verb)
+            prompt = P.JUDGE.format(image_note=P.image_note(ads[ad_id], bool(image)), fenced=P.fence_ad(ads[ad_id]), context=context, goal_verb=verb,
+                                    extra=P.judge_extra(ads[ad_id]))
             j = agents.judge(agent, ad_id, prompt, image)
             state["judgements"][ad_id].append({"persona": rec["key"], "segment": rec.get("segment") or "All buyers", **j})
             note(PHASES[0], rec["key"], f'{names[ad_id]}: {j.get("first_reaction", "")}', cites=rec.get("evidence_refs", [])[:3])
@@ -210,6 +221,15 @@ def run_ad_test(inputs: AdTestInputs, ctx: Any, agents: Agents, seed: int = 7) -
         findings = rv.get("findings", [])[:4] or ["No serious weakness found."]
         for f in findings:
             note(PHASES[2], "critic", f'{names[ad_id]}: {f}')
+    # The expert critique of every ad, on the craft rubric, apart from the audience's scores.
+    for ad in inputs.ads:
+        image = images[ad.id]
+        raw = agents.critique(ad.id, P.CRITIQUE.format(image_note=P.image_note(ad, bool(image)), fenced=P.fence_ad(ad, measured=True), context=context), image)
+        crit = critique_of(ad, raw)
+        if crit:
+            state["critiques"][ad.id] = crit
+            fix = f' Top fix: {crit["top_fixes"][0]}' if crit["top_fixes"] else ""
+            note(PHASES[2], "critic", f'{names[ad.id]}: craft score {crit["score"]:.0f} out of 100.{fix}')
     if checkpoint():
         return finish(True)
 
@@ -244,6 +264,93 @@ def _dims(inputs: AdTestInputs, records: list[dict], state: dict, ad_id: str, se
         "attention": round(avg("stop_scrolling"), 1), "emotion": round(avg("emotion_strength"), 1), "trust": round(avg("trust"), 1),
         "intent": round(avg("intent"), 1), "differentiation": round(avg("differentiation"), 1),
         "memorability": round(min(100.0, state["recall"][ad_id] / total * 100), 1),
+    }
+
+
+def _evidence_ok(ad: Ad) -> Any:
+    """Which evidence references the critic may cite for this ad: its times, speech times, measured codes and text parts."""
+    m = ad.media
+    end = (m.duration_s if m and m.duration_s is not None else 0.0) + 0.5
+    codes = {x.code for x in m.measured} if m else set()
+    parts = {k for k in TEXT_PARTS if getattr(ad, k)}
+
+    def ok(ref: Any) -> str | None:
+        r = _short(ref, 40).lower()
+        if r in parts:
+            return r
+        if r.startswith("measured:") and r[9:] in codes:
+            return r
+        t = r[5:] if r.startswith("said ") else r
+        if m and m.kind != "image" and len(t) <= 6 and ":" in t:
+            mm, _, ss = t.partition(":")
+            if mm.isdigit() and ss.isdigit() and len(ss) == 2 and int(ss) < 60 and int(mm) * 60 + int(ss) <= end:
+                return r
+        return None
+    return ok
+
+
+def critique_of(ad: Ad, raw: Any) -> dict | None:
+    """The critic's answer, checked: every criterion scored 0-5, evidence limited to what exists, or nothing at all."""
+    scores = (raw or {}).get("scores") if isinstance(raw, dict) else None
+    if not isinstance(scores, dict) or not all(isinstance(scores.get(k), dict) for k in RUBRIC):
+        return None
+    ok = _evidence_ok(ad)
+    criteria = []
+    for k in RUBRIC:
+        c = scores[k]
+        evidence = [e for e in (ok(x) for x in (c.get("evidence") or [])[:6] if isinstance(c.get("evidence"), list)) if e]
+        criteria.append({"key": k, "score": int(round(_num(c.get("score"), 5.0))), "why": _short(c.get("why"), 200) or "No reason given.", "evidence": list(dict.fromkeys(evidence))[:4]})
+    total = round(sum(RUBRIC[c["key"]] * c["score"] / 5 * 100 for c in criteria), 1)
+    fixes = raw.get("top_fixes") if isinstance(raw.get("top_fixes"), list) else []
+    return {"score": total, "criteria": criteria, "top_fixes": [f for f in (_short(x, 200) for x in fixes[:3]) if f]}
+
+
+def _at(v: Any, end: float) -> float | None:
+    """A time in seconds from a persona's answer, inside the ad, or None."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) and 0 <= f <= end else None
+
+
+def media_summary(ad: Ad, js: list[dict]) -> dict | None:
+    """Timestamp feedback for a video or audio ad: who the first 3 seconds held, sound off, brand recognition and where people stopped."""
+    m = ad.media
+    if m is None or ad.format not in ("video", "audio") or not js:
+        return None
+    end = m.duration_s if m.duration_s is not None else 600.0
+    n = len(js)
+    stops = [(t, _short(j.get("why_stop"), 120)) for j in js if (t := _at(j.get("stop_watching_at"), end)) is not None]
+    brand = sorted(t for j in js if (t := _at(j.get("brand_recognised_at"), end)) is not None)
+    avg10 = lambda key: round(sum(_num(j.get(key)) for j in js) / n * 10, 1)  # noqa: E731
+    bins: dict[int, list[str]] = defaultdict(list)
+    for t, why in stops:
+        bins[int(t)].append(why)
+    top = sorted(bins.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:MAX_MOMENTS]
+
+    def seen_at(t: float) -> str:
+        frames = [f for f in m.frames if f.t <= t + 0.5]
+        if not frames:
+            return ""
+        f = frames[-1]
+        return _short("; ".join([*(f'"{x}"' for x in f.text_on_screen[:3]), *f.interpreted[:2]]), 200)
+
+    def said_at(t: float) -> str:
+        return next((_short(ln.text, 200) for ln in m.transcript if ln.start - 0.5 <= t <= ln.end + 0.5), "")
+
+    return {
+        "kind": ad.format, "duration_s": m.duration_s,
+        "hook_hold": round(sum(1 for j in js if j.get("stop_in_first_3s") is True) / n, 2),
+        "sound_off": avg10("sound_off_sense") if ad.format == "video" and m.has_audio is not False else None,
+        "voice_match": avg10("voice_matches_visuals") if ad.format == "video" and m.has_audio is not False else None,
+        "brand_at": brand[len(brand) // 2] if brand else None, "brand_share": round(len(brand) / n, 2),
+        "watched_through": round(1 - len(stops) / n, 2),
+        "moments": [{"at": float(sec), "range": f"{P.clock(sec)}–{P.clock(sec + 1)}", "stopped": round(len(whys) / n, 2),
+                     "reasons": _top(whys, 3), "seen": seen_at(sec), "said": said_at(sec)} for sec, whys in sorted(top)],
+        "coverage": m.coverage,
     }
 
 
@@ -283,6 +390,11 @@ def synthesise(inputs: AdTestInputs, records: list[dict], state: dict, ads: dict
             "strengths": _top([j.get("strength", "") for j in js], 5), "weaknesses": _top([j.get("weakness", "") for j in js], 5),
             "objections": _top(objections, 5), "moved": _moved(state, ad_id, ids), "n": len(js),
         })
+        if ad_id in state["critiques"]:
+            ad_rows[-1]["critique"] = state["critiques"][ad_id]
+        ms = media_summary(ads[ad_id], js)
+        if ms:
+            ad_rows[-1]["media"] = ms
     segments = sorted({j["segment"] for js in state["judgements"].values() for j in js})
     seg_rows = [{"segment": s, "scores": {i: overall_score(_dims(inputs, records, state, i, s), inputs.goal) for i in ids}} for s in segments] if len(segments) > 1 else []
 

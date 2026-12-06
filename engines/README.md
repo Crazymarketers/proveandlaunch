@@ -80,6 +80,7 @@ All `/runs` routes need `Authorization: Bearer $ENGINE_SERVICE_TOKEN`. Every `/r
 | `POST /runs/{id}/start` | `202`; `409` unless `created`; `429` when busy. |
 | `POST /runs/{id}/cancel` | `202`. Created runs end at once; running runs get `should_stop()` and are ended after 10 s. Finished runs: `200`, no change. |
 | `GET /runs/{id}` | `{run_id, status, phase, partial, result, error, usage, source_url}`. Statuses: `created`, `queued`, `running`, `succeeded`, `failed`, `stopped`, `cancelled`. A run cut short returns its last saved partial result with `partial: true`. Errors are neutral (`scenario_failed`); details go to the log only. Results are kept 24 hours. |
+| `media/` | ProveAndLaunch's own (FFmpeg, Faster-Whisper, ClamAV as its own container) | Apache 2.0 | own code | 8106 | `analyse` (see `media/README.md`) |
 
 One run at a time per service. Each run executes in a child process with its own temp folder, deleted when it ends.
 

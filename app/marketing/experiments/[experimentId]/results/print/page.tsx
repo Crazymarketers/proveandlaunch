@@ -8,7 +8,7 @@ import { SimulationFooter, SimulationNotice } from "@/components/research/Discla
 import { disclaimerText } from "@/modules/disclaimer/text";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { experimentPage } from "../../guard";
-import { Evidence, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "../Sections";
+import { AdBreakdown, Evidence, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "../Sections";
 import { PrintButton } from "../PrintButton";
 import { recordExport } from "@/modules/research/exports";
 import { requestMeta } from "@/shared/security/request-context";
@@ -41,6 +41,7 @@ export default async function PrintResults({ params }: { params: Promise<{ exper
       <SimulationNotice />
       <Verdict r={r} />
       <Scoreboard r={r} />
+      <AdBreakdown r={r} />
       <Reactions r={r} filters={{}} base="" interactive={false} />
       <OpinionShift r={r} />
       <Objections r={r} />

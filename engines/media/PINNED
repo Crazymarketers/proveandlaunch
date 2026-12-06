@@ -1,0 +1,4 @@
+url=https://github.com/Crazymarketers/proveandlaunch/tree/main/engines/media
+commit=own-code
+retrieved=2026-12-05
+how=ProveAndLaunch's own service (no upstream engine). Decoders and models are pinned in service/constraints.txt and the Dockerfile

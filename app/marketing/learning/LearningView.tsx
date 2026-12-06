@@ -40,6 +40,7 @@ export function LearningView({ p }: { p: LearningPage }) {
         <>
           <LoopMap p={p} selectedId={sel?.experimentId ?? null} />
           {sel && <Prediction sel={sel} />}
+          {sel && sel.creatives.rows.length > 0 && <AdByAd sel={sel} />}
           <div className="g2">
             <TrackRecord rows={p.trackRecord} />
             <Sources rows={p.sources} />
@@ -116,6 +117,39 @@ function Prediction({ sel }: { sel: NonNullable<LearningPage["selected"]> }) {
         ))}</tbody>
       </table></div>
       <div className="pad"><p className="tiny muted">A row is scored once there are at least 20 contacted leads (or 1,000 ad impressions). Before that it shows what has come in so far.</p></div>
+    </section>
+  );
+}
+
+const FORMAT_TEXT: Record<string, string> = { image: "Picture", video: "Video", audio: "Sound", video_script: "Video script", text: "Text" };
+const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`;
+
+/** Ad tests only: each ad the test judged, next to its real ad results (aggregates; scored from 1,000 impressions). */
+export function AdByAd({ sel }: { sel: NonNullable<LearningPage["selected"]> }) {
+  const { rows, summary } = sel.creatives;
+  const line = summary.winner === null
+    ? `${summary.counted} of ${rows.length} ads have enough real results so far. A winner is named once two ads have 1,000 impressions each.`
+    : `“${summary.winner}” got the best real click rate. The test ${summary.testPicked ? "picked it first" : "did not pick it first"}${summary.expertPicked === null ? "" : `, and the expert review ${summary.expertPicked ? "rated it highest" : "did not rate it highest"}`}.`;
+  return (
+    <section className="panel" aria-labelledby="ad-real-h">
+      <div className="panel-h"><h2 className="h2" id="ad-real-h">Ad by ad: predicted vs real</h2><span className="small muted">{sel.name}</span></div>
+      <div className="pad"><p className="small">{line}</p></div>
+      <div className="tbl-wrap"><table className="tbl">
+        <caption className="sr-only">Each ad’s predicted rank and scores next to its real impressions, clicks and click rate</caption>
+        <thead><tr><th scope="col">Ad</th><th scope="col">Predicted</th><th scope="col">Audience score</th><th scope="col">Expert review</th><th scope="col">Impressions</th><th scope="col">Click rate</th><th scope="col">Real rank</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.adId}>
+            <td className="nm">{r.label}<small>{FORMAT_TEXT[r.format] ?? "Ad"}{r.hasFile ? " · we looked at and listened to the file" : ""}</small></td>
+            <td>#{r.predictedRank}</td>
+            <td>{Math.round(r.audienceScore)}</td>
+            <td>{r.expertScore === null ? <span className="muted">—</span> : Math.round(r.expertScore)}</td>
+            <td>{num(r.impressions)}</td>
+            <td>{r.ctr === null ? <span className="muted">Not enough yet</span> : pct(r.ctr)}</td>
+            <td>{r.actualRank === null ? <span className="muted">—</span> : `#${r.actualRank}`}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <div className="pad"><p className="tiny muted">An ad counts once it has 1,000 impressions. These results stay with your business and help the test learn which ads really work.</p></div>
     </section>
   );
 }

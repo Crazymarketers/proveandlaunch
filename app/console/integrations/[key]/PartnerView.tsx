@@ -218,9 +218,9 @@ function ResearchModel({ name, hasKey, model, onRecheck }: { name: string; hasKe
   );
   return (
     <>
-      <span className="small muted">All four research engines use this model. Runs only start once it’s saved.</span>
+      <span className="small muted">All research engines use this model, and so does seeing and listening: it reads pictures and video frames, so pick one that accepts images. Speech is written out on our own servers. Runs only start once it’s saved.</span>
       {field("baseUrl", "Address", "Any provider with the OpenAI API format.", { type: "url", inputMode: "url" })}
-      {field("chatModel", "Model", null, { list: chats.length ? "rm-chat-models" : undefined })}
+      {field("chatModel", "Model", "Must accept images (vision) for picture, video and sound research.", { list: chats.length ? "rm-chat-models" : undefined })}
       {chats.length > 0 && <Picker id="rm-chat-pick" label={`Pick from ${chats.length} model${chats.length === 1 ? "" : "s"} this provider offers`} options={chats} value={f.chatModel} onPick={(v) => setF({ ...f, chatModel: v })} />}
       {field("embeddingModel", "Embedding model", "Leave empty if the provider has none. Some tests need one.", { list: embeds.length ? "rm-embed-models" : undefined })}
       {embeds.length > 0 && <Picker id="rm-embed-pick" label={`Pick from ${embeds.length} embedding model${embeds.length === 1 ? "" : "s"}`} options={embeds} value={f.embeddingModel} onPick={(v) => setF({ ...f, embeddingModel: v })} />}
