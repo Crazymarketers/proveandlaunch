@@ -1,5 +1,6 @@
 """Video and audio ads in the Ad test: inputs, what personas and the critic are shown, the expert critique and timestamp feedback."""
 import json
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -8,6 +9,10 @@ from ..core import RUBRIC, critique_of, run_ad_test
 from ..inputs import Ad, AdTestInputs
 from ..prompts import clock, fence_ad
 from .fakes import Asset, FakeAgents, FakeContext
+
+# Copies of the app's fixtures (tests/research/fixtures), kept identical by tests/research/engine-fixture-copies.test.ts:
+# the test image holds only this service, not the repository.
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def video(**over):
@@ -209,16 +214,12 @@ def test_fence_ad_escapes_on_screen_text():
 
 
 def test_rubric_weights_match_the_app():
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[6]
-    assert json.loads((root / "tests/research/fixtures/critique-weights.json").read_text()) == RUBRIC
+    assert json.loads((FIXTURES / "critique-weights.json").read_text()) == RUBRIC
 
 
 def test_the_apps_payload_validates_and_runs(tmp_path):
-    """tests/research/fixtures/ad-test-media-inputs.json is what the app's adapter sends for a text, video and audio ad."""
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[6]
-    sent = AdTestInputs.model_validate(json.loads((root / "tests/research/fixtures/ad-test-media-inputs.json").read_text()))
+    """fixtures/ad-test-media-inputs.json is what the app's adapter sends for a text, video and audio ad."""
+    sent = AdTestInputs.model_validate(json.loads((FIXTURES / "ad-test-media-inputs.json").read_text()))
     assert [a.format for a in sent.ads] == ["text", "video", "audio"]
     assert sent.ads[1].media.transcript and sent.ads[1].asset == 0
     sb = tmp_path / "0.jpg"

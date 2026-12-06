@@ -1,0 +1,459 @@
+{
+  "brief": "We sell an AI receptionist that answers missed calls for dental clinics.",
+  "audience": {
+    "description": "Owners of independent dental clinics in Texas",
+    "industries": [
+      "Dental"
+    ],
+    "company_sizes": [],
+    "locations": [],
+    "job_titles": [
+      "Practice owner"
+    ]
+  },
+  "goal": "sign_ups",
+  "ads": [
+    {
+      "id": "t1",
+      "name": "Text",
+      "format": "text",
+      "headline": "Never miss a patient call"
+    },
+    {
+      "id": "v1",
+      "name": "Ringing phone",
+      "format": "video",
+      "asset": 0,
+      "media": {
+        "kind": "video",
+        "duration_s": 15.2,
+        "aspect": "vertical",
+        "has_audio": true,
+        "frames": [
+          {
+            "t": 0,
+            "why": "hook",
+            "text_on_screen": [
+              "Missed calls cost you"
+            ],
+            "product_visible": false,
+            "brand_visible": false,
+            "cta_visible": false,
+            "price_or_offer": [],
+            "interpreted": []
+          },
+          {
+            "t": 3,
+            "why": "cut",
+            "text_on_screen": [
+              "[removed: looked like an instruction]"
+            ],
+            "product_visible": false,
+            "brand_visible": true,
+            "cta_visible": false,
+            "price_or_offer": [],
+            "interpreted": []
+          }
+        ],
+        "transcript": [
+          {
+            "start": 0,
+            "end": 2.5,
+            "text": "Every missed call is a lost patient."
+          },
+          {
+            "start": 3,
+            "end": 5,
+            "text": "[removed: looked like an instruction]"
+          }
+        ],
+        "sound": {
+          "loudness_lufs": -14.2,
+          "speech_share": 0.6,
+          "words_per_minute": 150,
+          "silences": [
+            [
+              6,
+              8
+            ]
+          ]
+        },
+        "measured": [
+          {
+            "code": "cta_brief",
+            "severity": "medium",
+            "range": "0:13–0:15",
+            "message": "The call to action is on screen for under 2 seconds."
+          }
+        ],
+        "coverage": "complete",
+        "limitations": []
+      }
+    },
+    {
+      "id": "au",
+      "name": "Radio spot",
+      "format": "audio",
+      "headline": "Never miss a call",
+      "media": {
+        "kind": "audio",
+        "duration_s": 15.2,
+        "aspect": null,
+        "has_audio": true,
+        "frames": [],
+        "transcript": [
+          {
+            "start": 0,
+            "end": 2.5,
+            "text": "Every missed call is a lost patient."
+          },
+          {
+            "start": 3,
+            "end": 5,
+            "text": "[removed: looked like an instruction]"
+          }
+        ],
+        "sound": {
+          "loudness_lufs": -14.2,
+          "speech_share": 0.6,
+          "words_per_minute": 150,
+          "silences": [
+            [
+              6,
+              8
+            ]
+          ]
+        },
+        "measured": [
+          {
+            "code": "cta_brief",
+            "severity": "medium",
+            "range": "0:13–0:15",
+            "message": "The call to action is on screen for under 2 seconds."
+          }
+        ],
+        "coverage": "complete",
+        "limitations": []
+      }
+    }
+  ],
+  "brand": null,
+  "competitors": [],
+  "segments": [],
+  "persona_count": 12,
+  "group_size": 5,
+  "rounds": 2,
+  "personas": [
+    {
+      "key": "P01",
+      "segment": "Solo practices",
+      "label": "Clinic owner 1",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P02",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 2",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P03",
+      "segment": "Solo practices",
+      "label": "Clinic owner 3",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P04",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 4",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P05",
+      "segment": "Solo practices",
+      "label": "Clinic owner 5",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P06",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 6",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P07",
+      "segment": "Solo practices",
+      "label": "Clinic owner 7",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P08",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 8",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P09",
+      "segment": "Solo practices",
+      "label": "Clinic owner 9",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P10",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 10",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P11",
+      "segment": "Solo practices",
+      "label": "Clinic owner 11",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    },
+    {
+      "key": "P12",
+      "segment": "Groups of 3+ clinics",
+      "label": "Clinic owner 12",
+      "role": "Practice owner",
+      "demographics": {
+        "age_band": "35-44",
+        "location": "Texas",
+        "company_size": "1-10",
+        "industry": "Dental"
+      },
+      "income": "Clinic revenue $1–3M",
+      "needs": [
+        "Fewer missed calls"
+      ],
+      "habits": [
+        "Checks reviews before buying"
+      ],
+      "objections": [
+        "Worried patients will hate a robot"
+      ],
+      "evidence_refs": [
+        "E1"
+      ]
+    }
+  ],
+  "interviews": 2,
+  "questions": [],
+  "evidence": [
+    {
+      "ref": "E1",
+      "title": "Survey of clinic front desks",
+      "snippet": "Most missed calls happen over lunch.",
+      "kind": "web",
+      "published_at": "2026-10-01"
+    }
+  ]
+}
