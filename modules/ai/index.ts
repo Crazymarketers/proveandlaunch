@@ -43,7 +43,8 @@ export type Suggestion = { id: string; leadId: string; kind: R.Kind; status: R.S
 /** How many assistant requests one rep may make per hour. */
 export const HOURLY_LIMIT = 30;
 const TRY_AGAIN = "The assistant couldn’t answer just now. Nothing was charged. Try again in a minute.";
-const KIND_LABEL: Record<R.Kind, string> = { brief: "call prep", follow_up: "follow-up draft", summary: "meeting summary", call_summary: "call summary" };
+const KIND_LABEL: Record<R.Kind, string> = { brief: "call prep", follow_up: "follow-up draft", summary: "meeting summary", call_summary: "call summary",
+  reply: "reply draft", sms: "text draft", meeting: "meeting proposal", stage: "stage change", reassign: "reassignment" };
 
 class Refusal extends Error { constructor(msg: string, public field?: string) { super(msg); } }
 const refuse = (msg: string, field?: string): never => { throw new Refusal(msg, field); };
@@ -83,7 +84,10 @@ async function assertCanSpend(c: Ctx, credits: number) {
 }
 
 /** Shared path for every model task: check, read, ask (outside any transaction), check the answer, then save, charge and audit. */
-async function generate(actor: Actor, meta: Meta, kind: Exclude<R.Kind, "call_summary">, leadId: string, notes?: string): Promise<Result<Suggestion>> {
+/** Autopilot's extras for a draft it prepares itself: stored as a reply, why it was prepared, and a key so it's prepared once. */
+export type DraftExtra = { as?: "reply"; why?: string; dedupe?: string };
+
+async function generate(actor: Actor, meta: Meta, kind: "brief" | "follow_up" | "summary", leadId: string, notes?: string, extra: DraftExtra = {}): Promise<Result<Suggestion>> {
   const model = currentModel();
   const pre = await tx(actor, async (c) => {
     const f = await S.leadFacts(c, leadId);
@@ -119,16 +123,24 @@ async function generate(actor: Actor, meta: Meta, kind: Exclude<R.Kind, "call_su
     const again = await S.leadFacts(c, leadId);
     if ("error" in again) return refuse(again.error);
     await assertCanSpend(c, price);
-    const row = await R.insert(c.q, c.tenantId, { leadId: facts.lead.id, userId: c.userId, kind, status: kind === "brief" ? "ready" : "draft", content, sources, flags: built.flags, engine: model.engine, credits: price });
+    if (extra.dedupe && await R.hasDedupe(c.q, c.tenantId, extra.dedupe)) return refuse("Already prepared.");
+    const stored: R.Kind = kind === "follow_up" && extra.as === "reply" ? "reply" : kind;
+    const row = await R.insert(c.q, c.tenantId, { leadId: facts.lead.id, userId: c.userId, kind: stored, status: kind === "brief" ? "ready" : "draft", content, sources, flags: built.flags, engine: model.engine, credits: price,
+      why: extra.why ?? null, dedupe: extra.dedupe ?? null });
     if (price) await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -price, reason: `AI assistant: ${KIND_LABEL[kind]} for ${facts.lead.name}`, kind: "usage", actorUserId: c.userId, op: "ai", units: 1 });
-    await publish(c.q, { type: "ai.suggestion_created", payload: { suggestionId: row.id, leadId: row.leadId, kind } });
+    await publish(c.q, { type: "ai.suggestion_created", payload: { suggestionId: row.id, leadId: row.leadId, kind: stored } });
     await audit(c.q, { action: "ai.suggestion_created", targetType: "lead", targetId: row.leadId, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { label: `Assistant ${KIND_LABEL[kind]} for ${facts.lead.name}`, suggestion: row.id, engine: model.engine, credits: price, flagged: built.flags.length } });
+      metadata: { label: `${extra.dedupe ? "Autopilot" : "Assistant"} ${KIND_LABEL[stored]} for ${facts.lead.name}`, suggestion: row.id, engine: model.engine, credits: price, flagged: built.flags.length } });
     return ok(toSuggestion(row), kind === "brief" ? "Call prep is ready" : kind === "follow_up" ? "Draft ready for your review" : "Summary ready for your review");
   });
 }
 
 const Lead = z.object({ leadId: z.string() });
+
+/** Autopilot prepares a draft (or a call brief) on a person's behalf. It waits for them like any other draft. Internal to the ai module. */
+export function autopilotDraft(actor: Actor, kind: "brief" | "follow_up", leadId: string, extra: DraftExtra) {
+  return generate(actor, { ip: "system", userAgent: "autopilot" }, kind, leadId, undefined, extra);
+}
 const Notes = z.object({ leadId: z.string(), notes: z.string().max(8000, "Keep notes under 8,000 characters.") });
 
 /** Lead research, talking points, questions and a next action before a call. */
@@ -138,6 +150,10 @@ export function prepareCall(actor: Actor, meta: Meta, input: { leadId: string })
 /** A follow-up email to the lead, waiting for the rep's approval. */
 export function draftFollowUp(actor: Actor, meta: Meta, input: { leadId: string }) {
   return generate(actor, meta, "follow_up", Lead.parse(input).leadId);
+}
+/** An answer to the lead's latest reply, stored as a reply draft that waits for the rep (it also shows in Autopilot's queue). */
+export function draftReply(actor: Actor, meta: Meta, input: { leadId: string }) {
+  return generate(actor, meta, "follow_up", Lead.parse(input).leadId, undefined, { as: "reply", why: "Asked for in the Inbox" });
 }
 /** A summary of pasted meeting notes, with an outcome tag and next step, waiting for the rep's approval. */
 export async function summarizeMeeting(actor: Actor, meta: Meta, input: { leadId: string; notes: string }): Promise<Result<Suggestion>> {
@@ -240,6 +256,23 @@ export function assistantFor(actor: Actor, leadId: string) {
   });
 }
 
+/** A call's AI summary as the Conversations screens show it. */
+export type CallSummaryView = { id: string; callId: string; status: R.Status; summary: string; outcome: Summary["outcome"]; nextStep: string };
+/**
+ * The AI summaries of these calls (pending, draft, approved or rejected), keyed by call. Only summaries this person may
+ * see: their own (the owner: the team's), through the same business transaction.
+ */
+export function callSummariesFor(actor: Actor, callIds: string[]): Promise<Result<CallSummaryView[]>> {
+  return tx(actor, async (c) => {
+    if (!callIds.length) return ok([]);
+    const rows = (await R.recent(c.q, c.tenantId, c.isOwner ? null : c.userId, 500)).filter((r) => r.kind === "call_summary" && r.callId && callIds.includes(r.callId));
+    return ok(rows.map((r) => {
+      const ct = (r.content ?? {}) as Partial<Summary> & { approved?: { summary: string; outcome: Summary["outcome"]; nextStep?: string } };
+      return { id: r.id, callId: r.callId!, status: r.status, summary: ct.approved?.summary ?? (ct.points ?? []).map((p) => p.text).join(" "), outcome: ct.approved?.outcome ?? ct.outcome ?? null,
+        nextStep: ct.approved?.nextStep ?? ct.nextStep ?? "" };
+    }));
+  });
+}
 /** Hot leads for My day: the person's own open leads (the owner: everyone's), with the reasons. */
 export function hotLeads(actor: Actor) {
   return tx(actor, async (c) => ok(hotList(await S.openLeadSignals(c))));

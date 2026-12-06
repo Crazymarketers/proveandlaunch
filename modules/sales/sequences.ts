@@ -36,7 +36,7 @@ async function suppressed(c: Ctx, email: string): Promise<boolean> {
 }
 
 /** Turns the integrations module's refusals into words a rep can act on; anything else is a real error. */
-async function guarded<T>(fn: () => Promise<T>): Promise<T> {
+export async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); }
   catch (e) {
     if (e instanceof OutreachRefused) return refuse(e.message);

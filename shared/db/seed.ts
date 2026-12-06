@@ -6,6 +6,7 @@
 import { Client } from "pg";
 import { hashPassword } from "../../modules/identity/passwords";
 import { withDefaults, type RouteChoices } from "../../modules/integrations/routing";
+import { loadSalesDemo } from "./demo-sales";
 
 const DAY = 86_400_000;
 const at = (daysAgo: number, hhmm = "12:00") => {
@@ -240,6 +241,9 @@ async function main() {
       await q("insert into platform.audit_log(tenant_id, actor_user_id, actor_role, action, reason, ip, metadata, at) values ($1,$2,$3,$4,$5,$6,$7,$8)",
         [org ? biz[org] : null, actor, role, action, why, ip, { field, before, after }, at(ago, hhmm)]);
     }
+
+    // Sales workspace demo (leads, calls, replies, meetings) for Northlake Digital, marked "(demo)".
+    await loadSalesDemo(db, biz.northlake);
 
     await q("commit");
     console.log(`Seeded ${BUSINESSES.length} demo businesses. Super admin: nia@platform.example (set up MFA at first sign-in).`);

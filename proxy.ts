@@ -7,7 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const COOKIE = "__Host-mf_session";
-const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sign-up/, /^\/opt-out$/, /^\/terms$/, /^\/invite\//, /^\/reset\//, /^\/api\/stripe\/webhook$/, /^\/api\/jobs\/run$/, /^\/api\/webhooks\/[A-Za-z0-9_-]{1,60}(\/[A-Za-z0-9_-]{1,100})?$/, /^\/api\/calendar\/notify\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{20,100}$/, /^\/_next\//, /^\/favicon/, /^\/api\/health$/];
+const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sales-sign-in$/, /^\/sign-up/, /^\/opt-out$/, /^\/terms$/, /^\/invite\//, /^\/reset\//, /^\/api\/stripe\/webhook$/, /^\/api\/jobs\/run$/, /^\/api\/webhooks\/[A-Za-z0-9_-]{1,60}(\/[A-Za-z0-9_-]{1,100})?$/, /^\/api\/calendar\/notify\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{20,100}$/, /^\/_next\//, /^\/favicon/, /^\/api\/health$/];
 
 /**
  * Fast first pass only: sends people with no session cookie to sign-in and sets security headers.
@@ -36,7 +36,7 @@ export function proxy(req: NextRequest) {
   let res: NextResponse;
   if (!isPublic && !req.cookies.has(COOKIE)) {
     const to = req.nextUrl.clone();
-    to.pathname = pathname.startsWith("/console") ? "/staff-sign-in" : "/sign-in";
+    to.pathname = pathname.startsWith("/console") ? "/staff-sign-in" : pathname === "/sales" || pathname.startsWith("/sales/") ? "/sales-sign-in" : "/sign-in";
     to.search = "";
     res = NextResponse.redirect(to);
   } else {

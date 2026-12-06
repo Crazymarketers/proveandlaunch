@@ -9,8 +9,14 @@ import { MailboxCard, MAILBOX_CONNECT_ERRORS } from "@/components/sales/MailboxC
 import { asActor } from "@/shared/security/guard";
 import { salesPage } from "../page-guard";
 import { PhoneLineCard } from "./PhoneLineCard";
+import { ProfileView } from "./ProfileView";
+import * as P from "@/modules/identity/profile";
+import { sessionToken } from "@/shared/security/request-context";
+import { shell } from "@/modules/business/overview";
+import { withTenant } from "@/shared/db/tenant";
+import { ago } from "@/shared/format";
 
-export const metadata: Metadata = { title: "Your settings" };
+export const metadata: Metadata = { title: "My profile" };
 
 const CONNECT_ERRORS: Record<string, string> = {
   denied: "You cancelled the RingCentral sign-in. Nothing was connected.",
@@ -38,14 +44,23 @@ export default async function SalesSettings({ searchParams }: { searchParams: Pr
   const mailErr = code && mailboxFlow ? MAILBOX_CONNECT_ERRORS[code] ?? MAILBOX_CONNECT_ERRORS.failed : null;
   const justConnected = sp.connected === phoneLine.providerKey;
   const mb = await S.myMailboxStatus(actor);
+  const [me, sh] = await Promise.all([P.myProfile(actor, await sessionToken()),
+    withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, (q) => shell(q, actor.tenantId!, actor.userId))]);
+  let zones: string[] = ["UTC"]; try { zones = ["UTC", ...Intl.supportedValuesOf("timeZone")]; } catch { /* old runtime: UTC only */ }
   return (
-    <div className="stack s20" style={{ maxWidth: 720 }}>
-      <div className="pg-h"><span className="eyebrow">Sales · you</span><h1>Your settings</h1><p>Accounts you connect here are yours alone. Nobody else in your business can use them.</p></div>
+    <div className="stack s20">
+      <div className="pg-h"><span className="eyebrow">{me.role}</span><h1>My profile</h1><p>Your details, working hours and how ProveAndLaunch contacts you. Only you can change these.</p></div>
+      <ProfileView p={{ ...me, devices: me.devices.map((d) => ({ ...d, lastSeen: ago(d.lastSeen) })) }} zones={zones} readOnly={sh.readOnly}
+        topics={P.NOTIFY_TOPICS.map(([k, l]) => [k, l])} channels={P.NOTIFY_CHANNELS.map(([k, l]) => [k, l])} />
+      <h2 className="h2" style={{ margin: "8px 0 0" }}>Your accounts</h2>
+      <p className="small muted" style={{ margin: 0 }}>Accounts you connect here are yours alone. Nobody else in your business can use them.</p>
+      <div className="g2" style={{ alignItems: "start" }}>
       {mb.ok
         ? <MailboxCard frame="card" mailbox={mb.data.mailbox} dailyLimit={mb.data.dailyLimit} returnTo="/sales/settings?via=mailbox" error={mailErr}
             justConnected={typeof sp.connected === "string" && MAILBOX_KEYS.includes(sp.connected)} />
         : <section className="card"><h2>Your mailbox</h2><p className="ferr" role="alert" style={{ margin: 0 }}>{mb.error}</p></section>}
       <PhoneLineCard line={line} providerKey={phoneLine.providerKey} error={err} justConnected={justConnected} setupPending={justConnected && sp.setup === "pending"} />
+      </div>
     </div>
   );
 }

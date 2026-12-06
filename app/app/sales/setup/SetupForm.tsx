@@ -4,14 +4,21 @@
  */
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";
 import { saveSection } from "./actions";
 import { sectionOf, type FieldDef } from "./sections";
 
-/** The saved settings of one setup screen. Sends the whole section; the server checks every value. */
-export function SetupForm({ section, initial, savedAt }: { section: string; initial: Record<string, unknown>; savedAt: boolean }) {
+/**
+ * The saved settings of one setup screen. Sends the whole section; the server checks every value.
+ * only: show just these fields (a wizard step); the other saved values are sent back unchanged.
+ * next: where to go after a successful save. submitLabel: the button text.
+ */
+export function SetupForm({ section, initial, savedAt, only, next, submitLabel }: { section: string; initial: Record<string, unknown>; savedAt: boolean; only?: string[]; next?: string; submitLabel?: string }) {
   const def = sectionOf(section)!;
+  const router = useRouter();
+  const shown = only ? def.fields.filter((f) => only.includes(f.k)) : def.fields;
   const { run, pending } = useRun();
   const [v, setV] = useState(initial);
   const [lines, setLines] = useState<Record<string, string>>(() =>
@@ -30,6 +37,7 @@ export function SetupForm({ section, initial, savedAt }: { section: string; init
     e.preventDefault();
     setErr(null);
     await run(saveSection({ section, data: collect() }), {
+      onOk: () => { if (next) router.push(next); },
       onFail: (r) => { setErr({ field: r.field, msg: r.error }); if (r.field) setTimeout(() => document.getElementById(`f-${r.field}`)?.focus(), 30); },
     });
   }
@@ -70,10 +78,10 @@ export function SetupForm({ section, initial, savedAt }: { section: string; init
 
   return (
     <form className="panel pad stack" style={{ gap: 20 }} onSubmit={submit} noValidate aria-label={`${def.nav} settings`}>
-      {def.fields.map(input)}
+      {shown.map(input)}
       {err && !err.field && <p className="ferr" role="alert">{err.msg}</p>}
       <div className="row" style={{ gap: 12 }}>
-        <button type="submit" className="btn lime" disabled={pending || !dirty}>{pending ? "Saving…" : `Save ${def.nav.toLowerCase()}`}</button>
+        <button type="submit" className="btn lime" disabled={pending || (!dirty && !next)}>{pending ? "Saving…" : submitLabel ?? `Save ${def.nav.toLowerCase()}`}</button>
         <span className="small muted" aria-live="polite">{dirty ? "Unsaved changes" : savedAt ? "All changes saved" : "Defaults shown. Nothing saved yet."}</span>
       </div>
     </form>

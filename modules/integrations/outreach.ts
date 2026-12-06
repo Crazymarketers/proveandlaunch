@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem, withTenant, type TenantContext } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
@@ -12,7 +13,8 @@ import { ProviderError } from "./errors";
 import { asPlatform, runProviderJob } from "./runtime";
 import { linkExternal, setupWebhook } from "./webhooks";
 import { prospectKey, WEBHOOK_TOKEN_HEADER } from "./adapters/saleshandy";
-import type { ProspectInput, SequenceReadiness } from "./ports";
+import { MOCK_SEQUENCES } from "./adapters/mock-outreach";
+import type { ProspectInput, SequenceReadiness, SequenceStep } from "./ports";
 
 /**
  * Email sequences for feature code: which account serves the business, its sequences, what a rep must see before one
@@ -31,7 +33,7 @@ export type Enrolment = { sequenceId: string; sequenceName: string; status: Enro
 
 /** The person asked not to be contacted (shared opt-out list). Nothing was sent to any provider. */
 export class OutreachRefused extends Error {
-  constructor(message: string, public reason: "opted_out" | "blocked" | "no_unsubscribe" | "paused_sequence" | "already" | "no_email" | "not_connected" | "unknown_sequence") {
+  constructor(message: string, public reason: "opted_out" | "blocked" | "no_unsubscribe" | "paused_sequence" | "already" | "no_email" | "not_connected" | "unknown_sequence" | "invalid_steps" | "unsupported") {
     super(message); this.name = "OutreachRefused";
   }
 }
@@ -60,16 +62,154 @@ async function usable(q: Queryable) {
   return s;
 }
 
-/** The business's sequences from its sequencer. */
+type DemoRow = { sequence_id: string; name: string; active: boolean; steps: SequenceStep[] };
+/** This business's own copies of its demo sequences (renamed, re-stepped or new). */
+const demoRows = async (q: Queryable) =>
+  (await q.query<DemoRow>("select sequence_id, name, active, steps from integrations.demo_sequences order by updated_at")).rows;
+
+/** The business's sequences from its sequencer. On the demo sequencer, the business's own edits and new ones are included. */
 export async function listSequences(q: Queryable): Promise<{ id: string; name: string; active: boolean }[]> {
   await usable(q);
-  return (await invoke(q, "outreach", "listSequences", [], { payload: {} })).value.map((s) => ({ id: s.id, name: s.name || "Untitled sequence", active: s.active }));
+  const r = await invoke(q, "outreach", "listSequences", [], { payload: {} });
+  const list = r.value.map((s) => ({ id: s.id, name: s.name || "Untitled sequence", active: s.active }));
+  if (r.providerKey !== "mock") return list;
+  const own = new Map((await demoRows(q)).map((d) => [d.sequence_id, d]));
+  const merged = list.map((s) => { const d = own.get(s.id); return d ? { id: s.id, name: d.name, active: d.active } : s; });
+  for (const d of own.values()) if (!list.some((s) => s.id === d.sequence_id)) merged.push({ id: d.sequence_id, name: d.name, active: d.active });
+  return merged;
 }
 
 /** Whether a sequence is ready to enrol leads into. */
 export async function readiness(q: Queryable, sequenceId: string): Promise<SequenceReadiness> {
-  await usable(q);
-  return (await invoke(q, "outreach", "sequenceReadiness", [sequenceId.slice(0, 200)], { payload: {} })).value;
+  const s = await usable(q);
+  const id = sequenceId.slice(0, 200);
+  // A sequence the business made on the demo sequencer: the demo sender's sample limits, with the unsubscribe link.
+  if (s.mode === "demo" && !MOCK_SEQUENCES.some((m) => m.id === id) && (await demoRows(q)).some((d) => d.sequence_id === id))
+    return { mailboxes: 2, dailyLimit: 80, remainingToday: 64, unsubscribeLink: true };
+  return (await invoke(q, "outreach", "sequenceReadiness", [id], { payload: {} })).value;
+}
+
+// ---------- Sequence steps (the editor, 3.15) ----------
+
+/** Where a business's sequence steps are edited: here on the demo sequencer, here through its sequencer, or only in its sequencer's own app. */
+export type StepEditing = "demo" | "live" | "none";
+/** The editor's limits. */
+export const STEP_LIMITS = { maxSteps: 12, maxDay: 90, maxChars: 2000, maxName: 120 } as const;
+/** The merge fields a step may use; the sequencer fills them in for each person. */
+export const MERGE_FIELDS = ["first name", "company", "signal", "rep name"] as const;
+
+/**
+ * Checks a sequence's steps before anything is saved, and returns what's wrong in words for the person, or null.
+ * Days run in order from day 0; each message has words and only known merge fields; and the first text step tells the
+ * person how to stop texts ("Reply STOP to opt out"), as every first text must.
+ */
+export function checkSteps(steps: SequenceStep[]): string | null {
+  if (!steps.length) return "Add at least one step.";
+  if (steps.length > STEP_LIMITS.maxSteps) return `A sequence can have at most ${STEP_LIMITS.maxSteps} steps.`;
+  let last = 0;
+  for (const [i, x] of steps.entries()) {
+    const n = i + 1;
+    if (!["email", "call", "text"].includes(x.channel)) return `Step ${n}: pick email, call or text message.`;
+    if (!Number.isInteger(x.day) || x.day < 0 || x.day > STEP_LIMITS.maxDay) return `Step ${n}: the day must be a whole number from 0 to ${STEP_LIMITS.maxDay}.`;
+    if (x.day < last) return `Step ${n} is on day ${x.day}, before the step above it (day ${last}). Put the steps in order.`;
+    last = x.day;
+    const text = x.message.trim();
+    if (!text) return `Step ${n} needs a message.`;
+    if (text.length > STEP_LIMITS.maxChars) return `Step ${n} is too long. Keep it under ${STEP_LIMITS.maxChars.toLocaleString("en")} characters.`;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text)) return `Step ${n} has characters that can’t be sent. Retype it.`;
+    for (const m of text.matchAll(/\[([^\]]{1,40})\]/g)) {
+      if (!(MERGE_FIELDS as readonly string[]).includes(m[1].trim().toLowerCase())) return `Step ${n} uses [${m[1]}], which isn’t a merge field. Use ${MERGE_FIELDS.map((f) => `[${f}]`).join(", ")}.`;
+    }
+  }
+  const firstText = steps.find((x) => x.channel === "text");
+  if (firstText && !/reply\s+stop/i.test(firstText.message)) return "The first text message must say “Reply STOP to opt out.”";
+  return null;
+}
+
+/** Whether this business's sequence steps can be edited here, and through what. */
+export async function stepEditing(q: Queryable): Promise<StepEditing> {
+  const s = await usable(q);
+  if (s.mode === "demo") return "demo";
+  const route = await routeFor(q, "outreach", "listSteps");
+  const live = route.some((k) => k !== "mock" && typeof resolve("outreach", k)?.listSteps === "function" && typeof resolve("outreach", k)?.saveSteps === "function");
+  return live ? "live" : "none";
+}
+
+const known = async (q: Queryable, sequenceId: string) => {
+  const seq = (await listSequences(q)).find((x) => x.id === sequenceId);
+  if (!seq) throw new OutreachRefused("That sequence no longer exists.", "unknown_sequence");
+  return seq;
+};
+const clean = (steps: SequenceStep[]): SequenceStep[] => steps.map((x) => ({ day: x.day, channel: x.channel, message: x.message.trim() }));
+
+/** A sequence's steps, or null when they're only visible in the sequencer's own app. */
+export async function sequenceSteps(q: Queryable, sequenceId: string): Promise<{ editing: StepEditing; steps: SequenceStep[] | null }> {
+  const editing = await stepEditing(q);
+  const id = sequenceId.slice(0, 200);
+  if (editing === "none") return { editing, steps: null };
+  if (editing === "demo") {
+    const own = (await demoRows(q)).find((d) => d.sequence_id === id);
+    if (own) return { editing, steps: own.steps };
+    if (!MOCK_SEQUENCES.some((m) => m.id === id)) throw new OutreachRefused("That sequence no longer exists.", "unknown_sequence");
+  }
+  return { editing, steps: (await invoke(q, "outreach", "listSteps", [id], { payload: {} })).value };
+}
+
+/**
+ * Replaces a sequence's steps (and, on the demo sequencer, its name). Checked first (checkSteps); written to the
+ * business's sequencer, or kept for the business on the demo one. The caller checks permission and writes the audit.
+ */
+export async function saveSequenceSteps(q: Queryable, p: { sequenceId: string; steps: SequenceStep[]; name?: string; userId: string }): Promise<void> {
+  const problem = checkSteps(p.steps);
+  if (problem) throw new OutreachRefused(problem, "invalid_steps");
+  const editing = await stepEditing(q);
+  if (editing === "none") throw new OutreachRefused("Your email sequencer doesn’t let us change steps from here. Edit them in the sequencer’s own app.", "unsupported");
+  const seq = await known(q, p.sequenceId);
+  const steps = clean(p.steps);
+  if (editing === "live") {
+    await invoke(q, "outreach", "saveSteps", [seq.id, steps], { payload: {} });
+    return;
+  }
+  const name = (p.name ?? seq.name).trim().slice(0, STEP_LIMITS.maxName) || seq.name;
+  await q.query(`insert into integrations.demo_sequences(tenant_id, sequence_id, name, active, steps, updated_by) values (app.current_tenant(), $1, $2, $3, $4::jsonb, $5)
+    on conflict (tenant_id, sequence_id) do update set name = excluded.name, steps = excluded.steps, updated_by = excluded.updated_by, updated_at = now()`,
+    [seq.id, name, seq.active, JSON.stringify(steps), p.userId]);
+}
+
+/** Pauses or turns on a sequence the business made on the demo sequencer (live sequences are switched in the sequencer). */
+export async function setDemoSequenceActive(q: Queryable, p: { sequenceId: string; active: boolean; userId: string }): Promise<void> {
+  if ((await stepEditing(q)) !== "demo") throw new OutreachRefused("Turn sequences on or off in your sequencer’s own app.", "unsupported");
+  const seq = await known(q, p.sequenceId);
+  const steps = (await sequenceSteps(q, seq.id)).steps ?? [];
+  await q.query(`insert into integrations.demo_sequences(tenant_id, sequence_id, name, active, steps, updated_by) values (app.current_tenant(), $1, $2, $3, $4::jsonb, $5)
+    on conflict (tenant_id, sequence_id) do update set active = excluded.active, updated_by = excluded.updated_by, updated_at = now()`,
+    [seq.id, seq.name, p.active, JSON.stringify(steps), p.userId]);
+}
+
+/** Starts a new sequence with one email step, paused until its owner turns it on. */
+export async function createSequence(q: Queryable, p: { name: string; userId: string }): Promise<{ id: string; name: string; active: boolean }> {
+  const name = p.name.trim();
+  if (!name || name.length > STEP_LIMITS.maxName) throw new OutreachRefused(`Give the sequence a name of up to ${STEP_LIMITS.maxName} characters.`, "invalid_steps");
+  const editing = await stepEditing(q);
+  if (editing === "demo") {
+    const id = `demo-${randomUUID().slice(0, 8)}`;
+    const first: SequenceStep[] = [{ day: 0, channel: "email", message: "Hi [first name], " }];
+    await q.query(`insert into integrations.demo_sequences(tenant_id, sequence_id, name, active, steps, updated_by) values (app.current_tenant(), $1, $2, false, $3::jsonb, $4)`,
+      [id, name, JSON.stringify(first), p.userId]);
+    return { id, name, active: false };
+  }
+  const route = await routeFor(q, "outreach", "createSequence");
+  if (!route.some((k) => k !== "mock" && typeof resolve("outreach", k)?.createSequence === "function"))
+    throw new OutreachRefused("Create new sequences in your sequencer’s own app. They show here as soon as they exist.", "unsupported");
+  const s = (await invoke(q, "outreach", "createSequence", [name], { payload: {} })).value;
+  return { id: s.id, name: s.name, active: s.active };
+}
+
+/** Every enrolment in the business (newest first), for the Enrollments tab and the library's numbers. */
+export async function allEnrolments(q: Queryable, limit = 500): Promise<(Enrolment & { leadId: string })[]> {
+  return (await q.query<EnrolRow & { lead_id: string }>(`select ${ENROL_COLS}, lead_id from integrations.outreach_enrolments order by created_at desc limit $1`, [Math.min(Math.max(limit, 1), 2000)]))
+    .rows.map((r) => ({ ...toEnrolment(r), leadId: r.lead_id }));
 }
 
 /** True when this address bounced or unsubscribed from any of this business's sequences: it is never enrolled again. */

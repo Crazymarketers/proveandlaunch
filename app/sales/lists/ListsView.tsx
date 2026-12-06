@@ -38,7 +38,7 @@ export function ListsView({ lists, cur, rows, companiesOnly, kpis, seq }: {
       let n = 0, last = "";
       for (const id of ids) { const r = await createLead({ contactId: id }); if (r.ok) n++; else last = r.error; }
       if (!n) return { ok: false as const, error: last || "Nothing was added." };
-      return { ok: true as const, message: `${n} added to your leads${last ? ` · ${ids.length - n} skipped: ${last}` : ""}` };
+      return { ok: true as const, message: `${n} added to your leads and the Sales Floor${last ? ` · ${ids.length - n} skipped: ${last}` : ""}` };
     })(), { onOk: () => setSel({}) });
   }
 
@@ -47,7 +47,8 @@ export function ListsView({ lists, cur, rows, companiesOnly, kpis, seq }: {
       <div className="ph">
         <div className="ph-l"><span className="eyebrow">Prospect lists · real buyers matched to what already works</span><h1 className="h1">Prospect lists</h1></div>
         <div className="ph-r">
-          <button type="button" className="btn lime" onClick={addLeads} disabled={!picked.length || pending}>{pending ? "Adding…" : picked.length ? `Add ${picked.length} to my leads` : "Add to my leads"}</button>
+          <button type="button" className="btn lime" onClick={addLeads} disabled={!picked.length || pending}>{pending ? "Adding…" : picked.length ? `Add ${picked.length} to Sales Floor` : "Add to Sales Floor"}</button>
+          <Link className="btn ghost" href="/sales/floor">Open Sales Floor</Link>
         </div>
       </div>
       {lists.length > 0 && (

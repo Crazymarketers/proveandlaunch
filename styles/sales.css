@@ -20,3 +20,25 @@
 .sl .band .band-img.ph-hero{min-height:220px}
 @media (max-width:1000px){.sl .g3{grid-template-columns:1fr}}
 @media (max-width:760px){.sl .split{grid-template-columns:minmax(0,1fr)}.sl .tl li{grid-template-columns:1fr;gap:2px}.sl .band{grid-template-columns:minmax(0,1fr)}.sl .band .band-img{display:none}.sl .pg-h h1{font-size:32px}}
+
+/* Autopilot hero (3.3): the "Running within guardrails" pill on the dark band, as drawn. */
+.panel.ink .pill.live{background:#D5F500;border-color:#D5F500;color:#111}
+.panel.ink .pill.live .pulse{background:#111;border-color:#111;box-shadow:none}
+.panel.ink .pill.paused{color:#111}
+
+/* Inbox (3.7, 3.8): one message in a conversation, as in the design. */
+.mail{border:1px solid #E4E2DB;border-radius:4px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.mail.out{background:#FCFBF9}
+/* Tabs and segment options that are links (server-rendered screens: Conversations, Meetings, Sequences) look like the buttons. */
+.sl a.tab{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.sl .seg a{display:inline-flex;align-items:center;text-decoration:none;color:inherit;padding:0 12px;min-height:40px;border-radius:2px;font-size:14px;font-weight:500}
+.sl .seg a.on{background:var(--ink);color:#fff}
+/* Sequence editor (3.15): numbered day pills, channel and day fields, the message, stop rules */
+.sl .seq-step{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-top:1px solid #EFEDE7}
+.sl .seq-step:first-child{border-top:0;padding-top:0}
+.sl .seq-pill{min-width:104px;justify-self:start;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#111;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+.sl .seq-pill b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#D5F500;color:#111;font-size:11px}
+.sl .seq-fields{display:grid;grid-template-columns:160px 90px;gap:8px;margin-bottom:8px}
+.sl .rule-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #EFEDE7}
+.sl .rule-row:first-of-type{border-top:0}
+@media (max-width:600px){.sl .seq-step{grid-template-columns:minmax(0,1fr)}.sl .seq-step>.btn{justify-self:start}.sl .seq-fields{grid-template-columns:minmax(0,1fr) 90px}}

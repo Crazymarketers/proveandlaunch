@@ -35,7 +35,7 @@ export type SentEmail = {
 /** A thread we started, so the adapter can find replies to it and nothing else. `key` is ours and comes back on each reply. */
 export type MailThreadRef = { key: string; providerThreadId: string | null; messageIds: string[] };
 
-/** A reply in one of our threads. `snippet` is cleaned, short plain text, used to spot a clear "stop" and never stored. */
+/** A reply in one of our threads. `snippet` is cleaned, short plain text, used to spot a clear "stop"; its first 2,000 characters are kept encrypted for the Inbox. */
 export type IncomingReply = {
   key: string;
   providerMessageId: string;

@@ -4,7 +4,8 @@
  */
 
 import Link from "next/link";
-import { useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";
 import { useCallDock } from "@/components/sales/CallDock";
 
@@ -14,18 +15,54 @@ const money = (c: number) => (c ? "$" + Math.round(c / 100).toLocaleString("en-U
 const OPEN = new Set(["new", "contacted", "meeting", "proposal"]);
 
 /** Renders the pipeline in the chosen view. */
-export function PipelineView({ view, team, leads }: { view: "board" | "table" | "follow"; team: boolean; leads: Lead[] }) {
+type Quick = "all" | "high" | "follow";
+type Sort = "default" | "value" | "next";
+/** The view a person saved on this device: search, owner, quick filter and order. Preferences only, never data. */
+const VIEW_KEY = "pal-pipeline-view-v1";
+
+export function PipelineView({ view, team, leads }: { view: "board" | "table" | "follow" | "accounts"; team: boolean; leads: Lead[] }) {
   const { move, drawer } = useStageMove();
   const { start, dock, busy } = useCallDock();
+  const toast = useToast();
   const [q, setQ] = useState("");
+  const [owner, setOwner] = useState("");
+  const [quick, setQuick] = useState<Quick>("all");
+  const [sort, setSort] = useState<Sort>("default");
+  // The saved view lives in this browser only; it is read after the first paint so server and client render the same HTML.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      try {
+        const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { q?: string; owner?: string; quick?: Quick; sort?: Sort } | null;
+        if (v) { setQ(String(v.q ?? "").slice(0, 100)); setOwner(String(v.owner ?? "")); if (["all", "high", "follow"].includes(v.quick ?? "")) setQuick(v.quick!); if (["default", "value", "next"].includes(v.sort ?? "")) setSort(v.sort!); }
+      } catch { /* a broken saved view is ignored */ }
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ q, owner, quick, sort })); toast("View saved on this device"); } catch { toast("This browser didn’t let us save the view."); } };
+  const owners = useMemo(() => [...new Set(leads.map((l) => l.owner))].sort(), [leads]);
+  // "High value": the top quarter of open deals by value (at least $5,000).
+  const highBar = useMemo(() => {
+    const v = leads.filter((l) => OPEN.has(l.stage) && l.valueCents > 0).map((l) => l.valueCents).sort((a, b) => a - b);
+    return Math.max(500_000, v.length ? v[Math.floor(v.length * 0.75)] : Infinity);
+  }, [leads]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return leads.filter((l) => !s || `${l.name} ${l.company} ${l.why}`.toLowerCase().includes(s));
-  }, [leads, q]);
+    const list = leads.filter((l) => (!s || `${l.name} ${l.company} ${l.why}`.toLowerCase().includes(s)) && (!owner || l.owner === owner)
+      && (quick === "all" || (quick === "high" ? l.valueCents >= highBar : OPEN.has(l.stage) && (l.overdue || !l.nextAt))));
+    if (sort === "value") return [...list].sort((a, b) => b.valueCents - a.valueCents);
+    if (sort === "next") return [...list].sort((a, b) => (a.nextAt ? (a.overdue ? 0 : 1) : 2) - (b.nextAt ? (b.overdue ? 0 : 1) : 2));
+    return list;
+  }, [leads, q, owner, quick, sort, highBar]);
+  const accounts = useMemo(() => {
+    const m = new Map<string, { company: string; leads: Lead[] }>();
+    for (const l of shown) { const a = m.get(l.company) ?? { company: l.company, leads: [] }; a.leads.push(l); m.set(l.company, a); }
+    return [...m.values()].map((a) => ({ ...a, open: a.leads.filter((l) => OPEN.has(l.stage)).reduce((x, l) => x + l.valueCents, 0), overdue: a.leads.some((l) => l.overdue) }))
+      .sort((a, b) => b.open - a.open || a.company.localeCompare(b.company));
+  }, [shown]);
   const follow = shown.filter((l) => OPEN.has(l.stage) && l.nextAt);
-  const tabs: [typeof view, string, number][] = [["board", "Board", shown.length], ["table", "Table", shown.length], ["follow", "Follow-ups", follow.length]];
+  const tabs: [typeof view, string, number][] = [["board", "Board", shown.length], ["table", "Table", shown.length], ["follow", "Follow-ups", follow.length], ["accounts", "Accounts", accounts.length]];
 
   const drop = (stage: string) => (e: DragEvent) => {
     e.preventDefault(); setOver(null);
@@ -51,10 +88,17 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
         </section>
       ) : (
         <>
-          <div className="row between">
-            <input className="input" style={{ width: 260, minHeight: 40, maxWidth: "100%" }} placeholder="Search name, company, signal…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search leads" />
-            {view === "board" && <span className="small muted">Drag a card to another stage, or open it to change the stage.</span>}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <input className="input" style={{ width: 240, minHeight: 40, maxWidth: "100%" }} placeholder="Search name, company, signal…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search leads" />
+            {team && <select className="select" style={{ width: 170, minHeight: 40 }} value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
+              <option value="">All owners</option>{owners.map((o) => <option key={o}>{o}</option>)}</select>}
+            <div className="seg" role="group" aria-label="Quick filter">{([["all", "All"], ["high", "High value"], ["follow", "Needs follow-up"]] as [Quick, string][]).map(([k, l]) =>
+              <button key={k} type="button" className={quick === k ? "on" : ""} aria-pressed={quick === k} onClick={() => setQuick(k)}>{l}</button>)}</div>
+            <select className="select" style={{ width: 170, minHeight: 40 }} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Order">
+              <option value="default">Newest activity</option><option value="value">Highest value</option><option value="next">Next follow-up</option></select>
+            <button type="button" className="btn ghost sm" onClick={saveView}>Save view</button>
           </div>
+          {view === "board" && <span className="small muted">Drag a card to another stage, or open it to change the stage.</span>}
 
           {view === "board" && (
             <div className="kanban">
@@ -101,6 +145,27 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
               </table>
             </div>
           ) : <div className="panel empty"><b>No leads match</b><button type="button" className="btn ghost sm" onClick={() => setQ("")}>Clear search</button></div>)}
+
+          {view === "accounts" && (accounts.length ? (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead><tr><th>Account</th><th className="num">Leads</th><th>Stages</th><th className="r">Open value</th>{team && <th>Owners</th>}<th>Next follow-up</th></tr></thead>
+                <tbody>{accounts.map((a) => {
+                  const next = a.leads.filter((l) => l.nextAt).sort((x, y) => Number(y.overdue) - Number(x.overdue))[0];
+                  return (
+                    <tr key={a.company}>
+                      <td className="nm"><b>{a.company}</b><small>{a.leads.map((l) => l.name).join(", ")}</small></td>
+                      <td className="num">{a.leads.length}</td>
+                      <td className="small">{[...new Set(a.leads.map((l) => stageLabel(l.stage)))].join(" · ")}</td>
+                      <td className="r num">{money(a.open)}</td>
+                      {team && <td className="small">{[...new Set(a.leads.map((l) => l.owner))].join(", ")}</td>}
+                      <td className="small">{next ? <Link href={`/sales/leads/${next.id}`} className={next.overdue ? "tag alert" : undefined}>{next.nextAt}</Link> : "—"}</td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          ) : <div className="panel empty"><b>No accounts match</b><button type="button" className="btn ghost sm" onClick={() => { setQ(""); setQuick("all"); setOwner(""); }}>Clear filters</button></div>)}
 
           {view === "follow" && (
             <div className="stack s20">

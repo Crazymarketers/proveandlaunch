@@ -68,3 +68,7 @@ export async function undoTransfer(i: { id: string }) { return owner("team.manag
 // Deletion requests a business passes on. The privacy module checks business.settings again and audits.
 /** Asks the platform to delete a person's data everywhere (business.settings). */
 export async function requestDeletion(i: { email: string; phone: string; note: string }) { return owner("business.settings", (a, m) => P.requestDeletion(a, m, i)); }
+/** Sets a company's buying signal aside as not relevant, or brings it back (business.settings). Audited by the sales module. */
+export async function setSignalRelevant(i: { companyId: string; relevant: boolean }) {
+  return owner("business.settings", (a, m) => S.setSignalRelevant(a, m, { companyId: String(i?.companyId ?? "").slice(0, 64), relevant: i?.relevant === true }));
+}

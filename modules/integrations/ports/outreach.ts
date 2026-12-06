@@ -19,6 +19,11 @@ export type Sequence = { id: string; name: string; active: boolean; firstStepId:
  */
 export type SequenceReadiness = { mailboxes: number; dailyLimit: number | null; remainingToday: number | null; unsubscribeLink: boolean };
 
+/** How a sequence step reaches the person. Call and text steps become tasks for the rep; only email sends itself. */
+export type SequenceStepChannel = "email" | "call" | "text";
+/** One step of a sequence: on which day after enrolment (day 0 = the day they're added), how, and what it says. */
+export type SequenceStep = { day: number; channel: SequenceStepChannel; message: string };
+
 /** Email sequences: push a prospect, enrol, pause, resume or remove them, read what happened, block an address. */
 export interface OutreachProvider {
   listSequences(o: CallOpts): Promise<Sequence[]>;
@@ -37,4 +42,13 @@ export interface OutreachProvider {
   registerWebhook(url: string, headers: Record<string, string>, o: CallOpts): Promise<{ id: string }>;
   /** Whether the registered webhook is delivering (false when the provider paused it after failures). */
   webhookHealthy(id: string, o: CallOpts): Promise<boolean>;
+  /**
+   * Optional: a sequence's steps, in order. A provider without it has its steps edited in its own app, and the sequence
+   * screens say so instead of showing an editor.
+   */
+  listSteps?(sequenceId: string, o: CallOpts): Promise<SequenceStep[]>;
+  /** Optional: replaces a sequence's steps (the whole list, in order). Only offered with listSteps. */
+  saveSteps?(sequenceId: string, steps: SequenceStep[], o: CallOpts): Promise<void>;
+  /** Optional: creates an empty, paused sequence and returns it. */
+  createSequence?(name: string, o: CallOpts): Promise<Sequence>;
 }

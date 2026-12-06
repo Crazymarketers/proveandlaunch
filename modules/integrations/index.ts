@@ -35,8 +35,8 @@ export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
-export { OutreachRefused, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
-export type { SequenceReadiness } from "./ports";
+export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
+export type { SequenceReadiness, SequenceStep, SequenceStepChannel } from "./ports";
 
 /** The person asked not to be contacted (the shared opt-out list). Nothing was sent to any provider. */
 export class OptedOut extends Error {
@@ -134,6 +134,8 @@ export const outreach = {
   enrolmentsFor: O.enrolmentsFor,
   enrol: O.enrol,
   changeEnrolment: O.changeEnrolment,
+  stepEditing: O.stepEditing, sequenceSteps: O.sequenceSteps, saveSequenceSteps: O.saveSequenceSteps, createSequence: O.createSequence,
+  setDemoSequenceActive: O.setDemoSequenceActive, allEnrolments: O.allEnrolments, checkSteps: O.checkSteps,
   sequencerConnections: O.sequencerConnections,
   connectSequencer: O.connectSequencer,
   disconnectSequencer: O.disconnectSequencer,
@@ -183,6 +185,7 @@ export const calling = {
   startBrowserCall: T.startBrowserCall,
   hangUp: T.hangUpCall,
   callsForLead: T.callsForLead,
+  recentCalls: T.recentCalls,
   callById: T.callById,
   transcriptFor: T.transcriptFor,
   recordingFor: T.recordingFor,
@@ -275,9 +278,9 @@ import * as MB from "./mailbox";
 /** The signed-in person's mailbox: connect card, app-password connect, send, disconnect; the owner's team view; the reply job. */
 export const myMailbox = {
   status: MB.myMailbox, connectWithPassword: MB.connectWithPassword, disconnect: MB.disconnectMailbox, send: MB.sendEmail, sentToday: MB.sentToday, lastThreadFor: MB.lastThreadFor,
-  team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP,
+  team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP, messages: MB.mailboxMessages,
 };
-export { MailboxRefused, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
+export { MailboxRefused, type MailMessage, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
 /** After someone signs in to Gmail or Outlook: one mailbox per person, so any other mailbox they had is disconnected. */
 for (const key of ["Gmail", "Outlook"]) {
   registerAfterConnect(key, async (actor) => withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, async (q) => {

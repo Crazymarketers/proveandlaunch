@@ -300,6 +300,16 @@ export async function callsForLead(q: Queryable, leadId: string, limit = 20): Pr
     consent: !!c.consent_source, startedAt: c.started_at, durationSec: c.duration_sec, outcome: c.status === "completed" || c.status === "failed" ? OUTCOME(c, c.end_reason ?? undefined) : null,
     recording: c.recording_status as CallView["recording"], transcript: !!c.transcript_ct }));
 }
+/**
+ * The business's latest calls, newest first, for the Conversations screen. Row-level security keeps a salesperson to
+ * their own calls; the owner sees the team's. Numbers come back masked only.
+ */
+export async function recentCalls(q: Queryable, limit = 200): Promise<CallView[]> {
+  const r = await q.query<CallRow>("select * from integrations.calls where status <> 'blocked' order by started_at desc limit $1", [Math.min(Math.max(limit, 1), 500)]);
+  return r.rows.map((c) => ({ id: c.id, leadId: c.lead_id, userId: c.user_id, direction: c.direction, status: c.status, peer: c.peer_masked, recorded: c.recorded,
+    consent: !!c.consent_source, startedAt: c.started_at, durationSec: c.duration_sec, outcome: c.status === "completed" || c.status === "failed" ? OUTCOME(c, c.end_reason ?? undefined) : null,
+    recording: c.recording_status as CallView["recording"], transcript: !!c.transcript_ct }));
+}
 /** One call, or null. */
 export async function callById(q: Queryable, callId: string): Promise<CallView | null> {
   const c = await getCall(q, callId);

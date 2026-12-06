@@ -137,6 +137,22 @@ describe("connecting a business's own sequencer (owner, Company settings)", () =
   });
 });
 
+describe("sequence steps on a live sequencer without step editing (3.15)", () => {
+  it("never shows the demo steps; the editor says to edit in the sequencer, and saving or creating is refused", async () => {
+    const lib = ok(await S.sequenceLibrary(ownerA));
+    expect(lib.editing).toBe("none");
+    expect(lib.canEdit).toBe(false);
+    expect(lib.rows.map((r) => r.name)).toEqual(["Intro", "Follow-up", "No unsubscribe", "Paused one"]);
+    expect(lib.rows.every((r) => r.steps === null)).toBe(true);
+    const id = lib.rows[0].id;
+    expect(ok(await S.sequenceEditor(ownerA, id))).toMatchObject({ editing: "none", steps: null, canEdit: false });
+    const meta = { ip: "203.0.113.7", userAgent: "vitest" };
+    expect(await S.saveSequence(ownerA, meta, { sequenceId: id, steps: [{ day: 0, channel: "email", message: "Hi" }] })).toMatchObject({ ok: false, error: expect.stringMatching(/sequencer’s own app/) });
+    expect(await S.newSequence(ownerA, meta, { name: "New" })).toMatchObject({ ok: false, error: expect.stringMatching(/sequencer’s own app/) });
+    expect(await db("select 1 from integrations.demo_sequences where tenant_id = $1", [a])).toHaveLength(0);
+  });
+});
+
 describe("putting a lead in a sequence (rep)", () => {
   it("shows the rep the business's sequences with no provider name anywhere", async () => {
     const p = ok(await S.sequencePanel(repA, leadA))!;

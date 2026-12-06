@@ -31,9 +31,11 @@ export async function priceOf(q: Queryable, key: keyof typeof DEFAULT_PRICES): P
 
 /** A phone number the business rents. */
 export type PhoneNumber = { id: string; e164: string; locality: string; status: "ordering" | "active" | "suspended" | "released" | "failed";
-  texting: "unregistered" | "pending" | "approved" | "failed"; monthlyCredits: number; nextChargeAt: Date | null; createdAt: Date };
-type Row = { id: string; e164: string; locality: string; status: PhoneNumber["status"]; texting: PhoneNumber["texting"]; monthly_credits: number; next_charge_at: Date | null; created_at: Date };
-const toNumber = (r: Row): PhoneNumber => ({ id: r.id, e164: r.e164, locality: r.locality, status: r.status, texting: r.texting, monthlyCredits: r.monthly_credits, nextChargeAt: r.next_charge_at, createdAt: r.created_at });
+  texting: "unregistered" | "pending" | "approved" | "failed"; monthlyCredits: number; nextChargeAt: Date | null; createdAt: Date;
+  /** The demo number (no phone service switched on): calls on it are simulated and nothing is dialled. */
+  demo: boolean };
+type Row = { id: string; e164: string; locality: string; status: PhoneNumber["status"]; texting: PhoneNumber["texting"]; monthly_credits: number; next_charge_at: Date | null; created_at: Date; provider_key?: string };
+const toNumber = (r: Row): PhoneNumber => ({ id: r.id, e164: r.e164, locality: r.locality, status: r.status, texting: r.texting, monthlyCredits: r.monthly_credits, nextChargeAt: r.next_charge_at, createdAt: r.created_at, demo: r.provider_key === "mock" });
 
 /** The business's numbers that aren't released or failed. */
 export async function listNumbers(q: Queryable): Promise<PhoneNumber[]> {

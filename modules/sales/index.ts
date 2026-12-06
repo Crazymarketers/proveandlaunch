@@ -24,3 +24,12 @@ export { pendingResearchLists, researchListDetail, updatePlaybook, removeFromRes
 export { cleanPhrase } from "./phrases";
 export { emailPanel, myMailboxStatus, sendLeadEmail, sendTestEmail, connectMailbox, disconnectMailbox, teamMailboxes, withFooter, DAILY_LIMITS, DEFAULT_DAILY_LIMIT, type EmailPanel } from "./email";
 export { invoicePanel, sendInvoice, voidInvoice, applyPaymentEvent, PAYMENT_CONSUMER, type InvoicePanel } from "./invoices";
+export { workLeads, teamSellers, recordSmsConsent, hasSmsConsent, sendConsentedText, getSetupData, touchesByUser, type WorkLead } from "./workspace";
+export { floor, priority, FLOOR_TABS, type FloorLead, type FloorSignal, type FloorTab } from "./floor";
+export { inbox, inboxThread, markReplyDone, classifyReply, tabsFor, INBOX_TABS, REPLY_KIND, type InboxItem, type InboxTab, type ReplyKind, type ThreadMessage } from "./inbox";
+export { conversations, conversation, phoneSystem, clock, type CallRowView } from "./conversations";
+export { meetingBoard, meetingDetail, logMeetingOutcome, sendMeetingReminder, MEETING_OUTCOMES, MEETING_OUTCOME_LABEL, type BoardMeeting, type MeetingOutcome } from "./meeting-board";
+export { sequenceLibrary, sequenceEditor, saveSequence, newSequence, setSequenceActive, CHANNEL_LABEL, STOP_RULES, type Library, type LibraryRow, type EnrolmentRow, type SequenceEditor } from "./sequence-library";
+export { weekOverview, type WeekOverview, type WeekNumbers, type FloorRow } from "./week";
+export { outcomeLedger, roi, signalDetail, setSignalRelevant, dataQuality, checkDomain, emailHealth, salesReports, reviewQueues, continuityInsights, USAGE_LABEL,
+  type LedgerRow, type Roi, type SignalDetail, type DataQuality, type DomainCheck, type EmailHealth, type Reports, type ReviewQueue, type MemoryRow, type RiskRow } from "./setup-detail";

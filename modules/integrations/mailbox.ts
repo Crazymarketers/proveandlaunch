@@ -20,6 +20,7 @@ import { Credentials, IMAP_SMTP_KEY, PRESETS, isSafeHost, presetOf } from "./ada
 import { GOOGLE_CLIENT_ID_ENV } from "./adapters/google-calendar";
 import { MICROSOFT_CLIENT_ID_ENV } from "./adapters/microsoft-calendar";
 import { isAddress, isClearOptOut, newMessageId } from "./adapters/mime";
+import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
 
 /**
  * Each person's own mailbox: Gmail, Outlook / Microsoft 365, or any IMAP/SMTP provider (Yahoo, iCloud, Zoho, AOL,
@@ -246,9 +247,11 @@ export async function sendEmail(q: Queryable, actor: Actor, input: SendInput): P
     if (e instanceof ProviderUnavailable || e instanceof ProviderError) throw new MailboxRefused("Your mail provider didn’t answer. Nothing was sent. Try again in a minute.");
     throw e;
   }
-  const row = (await q.query<{ id: string }>(`insert into integrations.mailbox_messages(tenant_id, user_id, provider_key, direction, lead_id, thread_key, message_id,
-      provider_message_id, provider_thread_id, recipient_hash) values (app.current_tenant(), app.current_user_id(), $1, 'out', $2, $3, $4, $5, $6, $7) returning id`,
-    [key, input.leadId, threadKey, sent.messageId, sent.providerMessageId?.slice(0, 400) ?? null, sent.providerThreadId?.slice(0, 400) ?? null, hashSubject("email", m.to)])).rows[0];
+  const id = randomUUID();
+  const row = (await q.query<{ id: string }>(`insert into integrations.mailbox_messages(id, tenant_id, user_id, provider_key, direction, lead_id, thread_key, message_id,
+      provider_message_id, provider_thread_id, recipient_hash, snippet_ct) values ($8, app.current_tenant(), app.current_user_id(), $1, 'out', $2, $3, $4, $5, $6, $7, $9) returning id`,
+    [key, input.leadId, threadKey, sent.messageId, sent.providerMessageId?.slice(0, 400) ?? null, sent.providerThreadId?.slice(0, 400) ?? null, hashSubject("email", m.to), id,
+      sealSnippet(text, actor.tenantId!, id)])).rows[0];
   await audit(q, { action: "mailbox.email_sent", targetType: input.leadId ? "lead" : "mailbox_message", targetId: input.leadId ?? row.id,
     metadata: { providerKey: key, toDomain: m.to.slice(m.to.lastIndexOf("@") + 1), reply: !!reply, demo } });
   if (input.leadId) await publish(q, { type: "email.sent", payload: { leadId: input.leadId, step: null, source: "mailbox" } });
@@ -260,6 +263,34 @@ export async function lastThreadFor(q: Queryable, leadId: string): Promise<{ thr
   const r = (await q.query<{ thread_key: string; at: Date; replied: boolean }>(`select thread_key, max(created_at) at, bool_or(direction = 'in') replied from integrations.mailbox_messages
     where user_id = app.current_user_id() and lead_id = $1 group by thread_key order by max(created_at) desc limit 1`, [leadId])).rows[0];
   return r ? { threadKey: r.thread_key, at: r.at, replied: r.replied } : null;
+}
+
+// ---------- Message text for the Inbox ----------
+
+/** Characters of each message kept for the Inbox (encrypted, own mailbox only, deleted with the row). */
+export const SNIPPET_CHARS = 2000;
+/** Encrypts the start of a message with the business's own key, bound to its row. Empty text stores nothing. */
+function sealSnippet(text: string, tenantId: string, id: string): string | null {
+  const t = text.replace(/\r\n/g, "\n").trim().slice(0, SNIPPET_CHARS);
+  return t ? encryptForTenant(t, tenantId, `${id}:mail`) : null;
+}
+/** One message of a conversation in the signed-in person's own mailbox, decrypted. */
+export type MailMessage = { id: string; leadId: string | null; threadKey: string; direction: "out" | "in"; at: Date; text: string; optOut: boolean };
+
+/**
+ * The signed-in person's own mailbox messages with these leads (newest first, at most 200), with the text decrypted.
+ * Other people's mailboxes stay closed (row-level security); a message whose text can't be opened comes back empty.
+ */
+export async function mailboxMessages(q: Queryable, leadIds: string[]): Promise<MailMessage[]> {
+  if (!leadIds.length) return [];
+  const rows = (await q.query<{ id: string; tenant_id: string; lead_id: string | null; thread_key: string; direction: "out" | "in"; created_at: Date; snippet_ct: string | null; opt_out: boolean }>(
+    `select id, tenant_id, lead_id, thread_key, direction, created_at, snippet_ct, opt_out from integrations.mailbox_messages
+     where user_id = app.current_user_id() and lead_id = any($1::uuid[]) order by created_at desc limit 200`, [leadIds.slice(0, 500)])).rows;
+  return rows.map((r) => {
+    let text = "";
+    if (r.snippet_ct) { try { text = decryptForTenant(r.snippet_ct, r.tenant_id, `${r.id}:mail`); } catch { text = ""; } }
+    return { id: r.id, leadId: r.lead_id, threadKey: r.thread_key, direction: r.direction, at: r.created_at, text, optOut: r.opt_out };
+  });
 }
 
 // ---------- Replies (scheduled) ----------
@@ -295,6 +326,7 @@ export async function checkReplies(q: Queryable): Promise<{ replies: number; opt
     throw e;
   }
   const byKey = new Map(threads.map((t) => [t.thread_key, t]));
+  const tenantId = (await q.query<{ t: string | null }>("select app.current_tenant() t")).rows[0]?.t ?? null;
   let count = 0, optOuts = 0;
   for (const r of replies.slice(0, 200)) {
     const t = byKey.get(r.key);
@@ -302,9 +334,10 @@ export async function checkReplies(q: Queryable): Promise<{ replies: number; opt
     const fromHash = r.from ? hashSubject("email", r.from) : null;
     // Only the person we wrote to can opt themselves out by reply; a colleague's reply is still recorded as a reply.
     const optOut = !!r.from && fromHash === t.recipient_hash && isClearOptOut(r.snippet);
-    const ins = await q.query(`insert into integrations.mailbox_messages(tenant_id, user_id, provider_key, direction, lead_id, thread_key, message_id, provider_message_id, recipient_hash, opt_out)
-      values (app.current_tenant(), app.current_user_id(), $1, 'in', $2, $3, $4, $5, $6, $7) on conflict do nothing returning id`,
-      [key, t.lead_id, t.thread_key, r.messageId, r.providerMessageId.slice(0, 400), fromHash, optOut]);
+    const id = randomUUID();
+    const ins = await q.query(`insert into integrations.mailbox_messages(id, tenant_id, user_id, provider_key, direction, lead_id, thread_key, message_id, provider_message_id, recipient_hash, opt_out, snippet_ct)
+      values ($8, app.current_tenant(), app.current_user_id(), $1, 'in', $2, $3, $4, $5, $6, $7, $9) on conflict do nothing returning id`,
+      [key, t.lead_id, t.thread_key, r.messageId, r.providerMessageId.slice(0, 400), fromHash, optOut, id, tenantId ? sealSnippet(r.snippet ?? "", tenantId, id) : null]);
     if (!ins.rowCount) continue;
     count++;
     if (t.lead_id) await publish(q, { type: "email.replied", payload: { leadId: t.lead_id, threadId: t.thread_key, source: "mailbox" } });
