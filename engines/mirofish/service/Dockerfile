@@ -11,8 +11,13 @@ COPY mirofish/upstream/backend/requirements.txt /app/engine-requirements.txt
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
     if [ -n "$TORCH_INDEX_URL" ]; then pip install --index-url "$TORCH_INDEX_URL" torch; fi'
+# psutil (through camel-ai) has no Linux arm64 wheel at its pinned version, so Apple Silicon builds compile it: add a
+# compiler there for this one step, then remove it again. amd64 takes the wheel and skips this.
 RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
-    pip install -c /app/constraints.txt -r /app/engine-requirements.txt'
+    arch="$(dpkg --print-architecture)"; \
+    if [ "$arch" != amd64 ]; then apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev; fi; \
+    pip install -c /app/constraints.txt -r /app/engine-requirements.txt && \
+    if [ "$arch" != amd64 ]; then apt-get purge -y --auto-remove gcc libc6-dev && rm -rf /var/lib/apt/lists/*; fi'
 COPY mirofish/upstream /app/upstream
 # Our own memory (Graphiti on a self-hosted Neo4j) in place of Zep Cloud. camel-oasis pins neo4j==5.23.0, Graphiti needs
 # 5.26+, so this step drops that one pin from the constraints. Telemetry off: business data stays on our machines.

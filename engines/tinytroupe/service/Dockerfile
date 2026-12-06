@@ -47,4 +47,4 @@ USER root
 RUN --mount=type=secret,id=ca,required=false sh -c '[ -s /run/secrets/ca ] && export PIP_CERT=/run/secrets/ca; \
     pip install -c /app/constraints.txt pytest'
 USER 10001
-CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/app/service/tests"]
+CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/app/service/tests", "/app/service/scenarios/ad_test/tests"]

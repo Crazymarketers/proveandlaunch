@@ -44,3 +44,18 @@ def test_hashed_embedder_is_deterministic_and_normalised():
     import runner
     a, b = runner.hashed_embedder("hello world"), runner.hashed_embedder("hello world")
     assert (a == b).all() and abs(float((a ** 2).sum()) - 1.0) < 1e-9 and a.shape == (256,)
+
+
+def test_the_idea_test_scenario_is_offered(c):
+    """The product scenario must be registered, not only the original demo one (found on the first real-model run)."""
+    r = c.post("/runs", json={"tenant_id": contract.TENANT, "scenario": "idea_test", "inputs": {}}, headers=contract.headers())
+    assert r.status_code == 422 and "unknown_scenario" not in r.text  # known scenario, bad inputs
+
+
+def test_the_idea_test_live_model_is_importable_from_the_pinned_upstream():
+    """Built offline: only checks the import path and constructor match the pinned Concordia."""
+    from types import SimpleNamespace
+
+    from scenarios.idea_test import _gpt
+    model = _gpt(SimpleNamespace(llm_model="m", llm_api_key="k", llm_base_url="http://127.0.0.1:9/v1"))
+    assert hasattr(model, "sample_text")
