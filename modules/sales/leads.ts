@@ -125,8 +125,10 @@ export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; 
     await writable(c);
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     const to = Id("Pick someone on your team.").parse(input.to);
+    // Only someone who can hold leads: an active owner or salesperson in this business (never marketing or a removed person).
+    const holders = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    if (!holders.some((u) => u.id === to)) refuse("Pick someone on your team.");
     const names = await userNames(c.q, [to, l.ownerId]);
-    if (!names.has(to)) refuse("Pick someone on your team.");
     await R.updateLead(c.q, c.tenantId, l.id, { ownerId: to });
     await log(c, meta, { action: "lead.reassigned", targetType: "lead", targetId: l.id, label: `Gave ${l.name} to ${names.get(to)}`, field: "Owner", before: names.get(l.ownerId) ?? "—", after: names.get(to)! });
     return ok(undefined, `${l.name} now belongs to ${names.get(to)}`);

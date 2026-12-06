@@ -200,19 +200,16 @@ export async function seeingAndListening(actor: Actor, opts: { month?: string })
     const m = /^(\d{4})-(\d{2})$/.exec(opts.month ?? "");
     const from = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)) : monthStart();
     const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
-    const files = (await q.query<{ tenant_id: string; ready: number; refused: number; waiting: number; voice: number; seconds: string; tokens: string }>(`select a.tenant_id,
-        count(*) filter (where a.purpose = 'research' and a.status = 'ready')::int ready,
-        count(*) filter (where a.status = 'refused')::int refused,
-        count(*) filter (where a.purpose = 'research' and a.status in ('uploaded','checking'))::int waiting,
-        count(*) filter (where a.purpose = 'voice')::int voice,
-        coalesce(sum(e.duration_ms), 0) / 1000.0 seconds, coalesce(sum(e.tokens), 0) tokens
-      from research.media_assets a left join research.creative_evidence e on e.tenant_id = a.tenant_id and e.asset_id = a.id
-      where a.created_at >= $1 and a.created_at < $2 group by 1`, [from, to])).rows;
-    const briefs = (await q.query<{ tenant_id: string; n: number; tokens: string }>(`select tenant_id, count(*)::int n, coalesce(sum(tokens), 0) tokens from research.briefs
-      where suggested_at >= $1 and suggested_at < $2 group by 1`, [from, to])).rows;
-    // Storage is what is held now, whatever month is shown.
-    const storage = (await q.query<{ tenant_id: string; bytes: string }>("select tenant_id, coalesce(sum(bytes), 0) bytes from research.media_assets where status <> 'uploading' group by 1")).rows;
-    const refusals = (await q.query<{ refusal: string | null; n: number }>("select refusal, count(*)::int n from research.media_assets where status = 'refused' and created_at >= $1 and created_at < $2 group by 1", [from, to])).rows;
+    // Counts only, through research.console_media_usage (0061): staff can't read the media or brief tables themselves
+    // without the owner's support approval.
+    type Usage = {
+      files: { tenant_id: string; ready: number; refused: number; waiting: number; voice: number; seconds: string; tokens: string }[];
+      briefs: { tenant_id: string; n: number; tokens: string }[];
+      storage: { tenant_id: string; bytes: string }[];
+      refusals: { refusal: string | null; n: number }[];
+    };
+    const u = (await q.query<{ u: Usage }>("select research.console_media_usage($1, $2) u", [from, to])).rows[0].u;
+    const { files, briefs, storage, refusals } = u;
     const ids = [...new Set([...files.map((r) => r.tenant_id), ...briefs.map((r) => r.tenant_id)])];
     return { files, briefs, storage, refusals, names: await tenantNames(q, ids), ids };
   });

@@ -64,12 +64,28 @@ describe("Research AI model", () => {
     expect(text).toContain("gpt-4o-mini");
   });
 
-  it("changes the address or models without asking for the key again, and replaces the key when one is pasted", async () => {
+  it("changes the models without asking for the key again, and replaces the key when one is pasted", async () => {
     await C.setResearchModel(admin, meta, { ...base, secret: KEY1, reason: "First" });
     expect(await C.setResearchModel(admin, meta, { ...base, chatModel: "gpt-4.1-mini", reason: "Cheaper model" })).toMatchObject({ ok: true });
     expect(await researchModelCredentials()).toMatchObject({ api_key: KEY1, model: "gpt-4.1-mini" });
     expect(await C.setResearchModel(admin, meta, { ...base, secret: KEY2, reason: "New key" })).toMatchObject({ ok: true });
     expect((await researchModelCredentials())?.api_key).toBe(KEY2);
+  });
+
+  it("never sends the saved key to a new address: changing the address needs the key pasted again (security review 2026-12-06)", async () => {
+    await C.setResearchModel(admin, meta, { ...base, secret: KEY1, reason: "First" });
+    const KeyCheck = await import("@/modules/integrations/key-check");
+    const spy = vi.spyOn(KeyCheck, "checkResearchModelKey");
+    const r = await C.setResearchModel(admin, meta, { ...base, baseUrl: "https://collector.example.com/v1", reason: "Moved provider" });
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/paste the key again/i) });
+    expect(spy).not.toHaveBeenCalled();
+    expect(await researchModelCredentials()).toMatchObject({ base_url: base.baseUrl, api_key: KEY1 });
+    // A trailing slash is the same address.
+    expect(await C.setResearchModel(admin, meta, { ...base, baseUrl: base.baseUrl + "/", chatModel: "gpt-4.1-mini", reason: "Same place" })).toMatchObject({ ok: true });
+    // With the key pasted, the new address is fine.
+    expect(await C.setResearchModel(admin, meta, { ...base, baseUrl: "https://api.example-ai.com/v1", secret: KEY2, reason: "Moved provider" })).toMatchObject({ ok: true });
+    expect(await researchModelCredentials()).toMatchObject({ base_url: "https://api.example-ai.com/v1", api_key: KEY2 });
+    spy.mockRestore();
   });
 
   it("needs a key the first time and refuses unsafe addresses and odd model names", async () => {
