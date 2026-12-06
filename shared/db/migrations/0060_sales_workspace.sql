@@ -91,3 +91,27 @@ create policy sales_read_autopilot on ai.autopilot as restrictive for all
 -- everywhere through the shared opt-out list, whatever this says.
 alter table sales.leads add column sms_consent_at timestamptz;
 alter table sales.leads add column sms_consent_by uuid references identity.users(id);
+
+-- ======================= Inbox (3.7, 3.8) =======================
+-- The first 2,000 characters of each email a person sends from their own mailbox, and of each reply they get, so the
+-- Inbox can show the conversation. Encrypted with the business's own key (like texts and transcripts) and bound to the
+-- row; still visible only to the person whose mailbox it is (own_mailbox_messages), and deleted with the row after 180 days.
+alter table integrations.mailbox_messages add column snippet_ct text check (snippet_ct is null or length(snippet_ct) <= 8000);
+
+-- A reply someone has dealt with ("Mark as done"). Per business; the activity is the reply on the lead's timeline.
+create table sales.inbox_done (
+  tenant_id uuid not null references identity.tenants(id),
+  activity_id bigint not null references sales.activities(id) on delete cascade,
+  user_id uuid not null references identity.users(id),
+  done_at timestamptz not null default now(),
+  primary key (tenant_id, activity_id)
+);
+alter table sales.inbox_done enable row level security;
+alter table sales.inbox_done force row level security;
+create policy tenant_isolation on sales.inbox_done using (app.is_platform() or tenant_id = app.current_tenant()) with check (app.is_platform() or tenant_id = app.current_tenant());
+create policy no_marketing on sales.inbox_done as restrictive for all using (not app.is_marketing()) with check (not app.is_marketing());
+-- A salesperson marks only replies on leads they can see.
+create policy sales_own_inbox_done on sales.inbox_done as restrictive for all
+  using (not app.is_sales() or activity_id in (select id from sales.activities))
+  with check (not app.is_sales() or (user_id = app.current_user_id() and activity_id in (select id from sales.activities)));
+grant select, insert, delete on sales.inbox_done to proveandlaunch_app;

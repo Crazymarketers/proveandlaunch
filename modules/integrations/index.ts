@@ -275,9 +275,9 @@ import * as MB from "./mailbox";
 /** The signed-in person's mailbox: connect card, app-password connect, send, disconnect; the owner's team view; the reply job. */
 export const myMailbox = {
   status: MB.myMailbox, connectWithPassword: MB.connectWithPassword, disconnect: MB.disconnectMailbox, send: MB.sendEmail, sentToday: MB.sentToday, lastThreadFor: MB.lastThreadFor,
-  team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP,
+  team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP, messages: MB.mailboxMessages,
 };
-export { MailboxRefused, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
+export { MailboxRefused, type MailMessage, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
 /** After someone signs in to Gmail or Outlook: one mailbox per person, so any other mailbox they had is disconnected. */
 for (const key of ["Gmail", "Outlook"]) {
   registerAfterConnect(key, async (actor) => withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, async (q) => {

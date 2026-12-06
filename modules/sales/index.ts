@@ -26,3 +26,4 @@ export { emailPanel, myMailboxStatus, sendLeadEmail, sendTestEmail, connectMailb
 export { invoicePanel, sendInvoice, voidInvoice, applyPaymentEvent, PAYMENT_CONSUMER, type InvoicePanel } from "./invoices";
 export { workLeads, teamSellers, recordSmsConsent, hasSmsConsent, sendConsentedText, getSetupData, touchesByUser, type WorkLead } from "./workspace";
 export { floor, priority, FLOOR_TABS, type FloorLead, type FloorSignal, type FloorTab } from "./floor";
+export { inbox, inboxThread, markReplyDone, classifyReply, tabsFor, INBOX_TABS, REPLY_KIND, type InboxItem, type InboxTab, type ReplyKind, type ThreadMessage } from "./inbox";

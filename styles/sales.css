@@ -25,3 +25,7 @@
 .panel.ink .pill.live{background:#D5F500;border-color:#D5F500;color:#111}
 .panel.ink .pill.live .pulse{background:#111;border-color:#111;box-shadow:none}
 .panel.ink .pill.paused{color:#111}
+
+/* Inbox (3.7, 3.8): one message in a conversation, as in the design. */
+.mail{border:1px solid #E4E2DB;border-radius:4px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.mail.out{background:#FCFBF9}

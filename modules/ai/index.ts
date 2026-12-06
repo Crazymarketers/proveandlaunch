@@ -151,6 +151,10 @@ export function prepareCall(actor: Actor, meta: Meta, input: { leadId: string })
 export function draftFollowUp(actor: Actor, meta: Meta, input: { leadId: string }) {
   return generate(actor, meta, "follow_up", Lead.parse(input).leadId);
 }
+/** An answer to the lead's latest reply, stored as a reply draft that waits for the rep (it also shows in Autopilot's queue). */
+export function draftReply(actor: Actor, meta: Meta, input: { leadId: string }) {
+  return generate(actor, meta, "follow_up", Lead.parse(input).leadId, undefined, { as: "reply", why: "Asked for in the Inbox" });
+}
 /** A summary of pasted meeting notes, with an outcome tag and next step, waiting for the rep's approval. */
 export async function summarizeMeeting(actor: Actor, meta: Meta, input: { leadId: string; notes: string }): Promise<Result<Suggestion>> {
   assertCan(actor, "sales.workspace", { tenantId: actor.tenantId });

@@ -7,6 +7,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
+import * as AI from "@/modules/ai";
 import { can } from "@/modules/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
@@ -32,8 +33,7 @@ export async function setReminder(i: { leadId: string; what: string; at: string;
 }
 /** Adds a note to the lead's timeline. */
 export async function addNote(i: { leadId: string; notes: string }) {
-  if (!i.notes?.trim()) return { ok: false as const, error: "Write the note first.", field: "notes" };
-  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "note", notes: i.notes }));
+  return act(async (a, m) => (!i?.notes?.trim() ? { ok: false, error: "Write the note first.", field: "notes" } : S.logActivity(a, m, { leadId: i.leadId, kind: "note", notes: i.notes })));
 }
 /** Logs how a call went: the outcome tag, a summary and the next follow-up. */
 export async function logCall(i: { leadId: string; outcome?: S.Outcome | null; notes: string; nextStep?: string; nextAt?: string | null }) {
@@ -43,3 +43,13 @@ export async function logCall(i: { leadId: string; outcome?: S.Outcome | null; n
 export async function disqualify(i: { leadId: string; reason: string }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: "lost", lostReason: i.reason })); }
 /** Owner: gives a lead to another seller. */
 export async function assignLead(i: { leadId: string; to: string }) { return act((a, m) => S.reassignLead(a, m, i)); }
+/** Marks a reply in the Inbox as dealt with, or brings it back. */
+export async function markReplyDone(i: { activityId: number; done: boolean }) { return act((a, m) => S.markReplyDone(a, m, { activityId: Number(i?.activityId), done: i?.done === true })); }
+/** Asks the assistant for an answer to the lead's reply; it waits as a draft (also in Autopilot's queue). */
+export async function draftReply(i: { leadId: string }) { return act((a, m) => AI.draftReply(a, m, { leadId: String(i?.leadId ?? "").slice(0, 64) })); }
+/** Tags what the buyer said (the outcome), from the Inbox or a meeting. It feeds the learning loop. */
+export async function tagOutcome(i: { leadId: string; outcome: S.Outcome; notes?: string }) {
+  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "note", outcome: i.outcome, notes: (i.notes ?? "Outcome tagged").slice(0, 2000) }));
+}
+/** Moves a lead to a stage (the Inbox's suggested stage). */
+export async function moveLeadStage(i: { leadId: string; stage: S.Stage }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: i.stage })); }
