@@ -108,6 +108,9 @@ async function applyDecision(q: Queryable, e: DeliveredEvent<"marketing.approval
   if (status === "approved") await publish(q, { type: "ad.copy_approved", payload: { draftId: d.draftId, experimentId: d.experimentId } });
 }
 
+export { launchDraft, stopLaunch, reportResults, reportPasted, launches, isSafeLandingUrl, trackedUrl, campaignSlug, parseMoney, CHANNELS, CHANNEL_LABEL, MAX_PASTE_ROWS } from "./launches";
+export type { Launch, ResultRow, ResultInput, Channel, LaunchFields } from "./launches";
+
 registerConsumer({ name: APPROVALS_CONSUMER, types: ["marketing.approval_decided"], handle: (q, e) => applyDecision(q, e as DeliveredEvent<"marketing.approval_decided">) });
 
 // The approvals inbox reads the current copy of a draft from here (marketing never reads ads tables).
