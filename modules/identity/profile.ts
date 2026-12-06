@@ -12,6 +12,7 @@ import { audit } from "@/shared/security/audit";
 import { hashToken } from "@/shared/security/crypto";
 import { assertCan, roleLabel, type Actor } from "./permissions";
 import { hashPassword, validateNewPassword, verifyPassword } from "./passwords";
+import { checkLock, recordAttempt } from "@/shared/security/rate-limit";
 
 /** What a person can be told about, and how. */
 export const NOTIFY_TOPICS = [["work", "Work assigned to me"], ["approvals", "Approvals and decisions"], ["replies", "Replies from leads and customers"], ["reminders", "My reminders"]] as const;
@@ -116,8 +117,13 @@ export async function changeMyPassword(actor: Actor, meta: { ip: string; userAge
   if (next === current) return { ok: false, error: "Choose a password you haven’t used here.", field: "next" };
   const problems = await validateNewPassword(next);
   if (problems.length) return { ok: false, error: problems[0].endsWith(".") ? problems[0] : `${problems[0]}.`, field: "next" };
+  // Wrong current-password guesses count like sign-in failures (security review L3), under a key of their own so they
+  // never lock the person's sign-in. The address-wide limit still applies.
+  const guessKey = `profile-password:${actor.userId}`;
+  const lock = await checkLock(guessKey, meta.ip);
+  if (lock.locked) return { ok: false, error: "Too many wrong passwords. Wait 15 minutes, then try again.", field: "current" };
   const hash = await hashPassword(next);
-  return asMe(actor, async ({ q, actor: a }) => {
+  const r = await asMe(actor, async ({ q, actor: a }) => {
     const u = (await q.query<{ password_hash: string }>("select password_hash from identity.users where id = $1 for update", [a.userId])).rows[0];
     if (!u || !(await verifyPassword(u.password_hash, current))) return { ok: false as const, error: "That isn’t your current password.", field: "current" as const };
     await q.query("update identity.users set password_hash = $2 where id = $1", [a.userId, hash]);
@@ -126,6 +132,8 @@ export async function changeMyPassword(actor: Actor, meta: { ip: string; userAge
       metadata: { field: "Password", before: "—", after: "Changed", label: "Changed their own password; other devices signed out" } });
     return { ok: true as const };
   });
+  await recordAttempt(guessKey, meta.ip, r.ok);
+  return r;
 }
 
 async function revokeOthers(q: Queryable, userId: string, sessionToken?: string): Promise<number> {

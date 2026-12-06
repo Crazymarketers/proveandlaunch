@@ -58,7 +58,9 @@ export function companyDetail(actor: Actor, companyId: string, opts: { refresh?:
     let company = found;
     // Live search results carry no head count or city: the first time a company is opened, its details are looked up
     // (one lookup, our cost, kept per the source's terms). If the data source is down, the page shows what we have.
-    if (company.source !== "demo" && !company.staff && !company.city) {
+    // A company the business imported itself (source "own", sales/import.ts) is never sent to a data provider.
+    const own = company.source === "own";
+    if (!own && company.source !== "demo" && !company.staff && !company.city) {
       try {
         const e = await Integrations.enrichCompany(c.q, company.ref);
         const row = e && (await R.upsertCompanies(c.q, c.tenantId, [{ ...e, industry: found.industry as CompanyHit["industry"], peopleFound: found.peopleFound,
@@ -67,8 +69,8 @@ export function companyDetail(actor: Actor, companyId: string, opts: { refresh?:
       } catch (err) { if (!(err instanceof Data.ProviderUnavailable)) throw err; }
     }
     let people = await R.contactsFor(c.q, c.tenantId, company.id);
-    const days = Math.min(REFRESH_DAYS, Data.contactReuseDays(company.source));
-    const stale = opts.refresh || !company.peopleCheckedAt || company.peopleCheckedAt < new Date(Date.now() - days * 86400000);
+    const days = own ? REFRESH_DAYS : Math.min(REFRESH_DAYS, Data.contactReuseDays(company.source));
+    const stale = !own && (opts.refresh || !company.peopleCheckedAt || company.peopleCheckedAt < new Date(Date.now() - days * 86400000));
     if (stale) {
       const hits = await Data.findContacts(c.q, company.ref);
       for (const h of hits) await R.upsertContact(c.q, c.tenantId, company.id, h);
@@ -114,6 +116,8 @@ export function revealContact(actor: Actor, meta: Meta, input: { contactId: stri
     const id = Id("That person isn’t in your prospects.").parse(input.contactId);
     const p = await R.getContact(c.q, c.tenantId, id);
     if (!p) return refuse("That person isn’t in your prospects.");
+    // Someone the business imported itself: their details are its own, never looked up or charged for.
+    if (p.source === "own") return ok({ id: p.id, email: p.email, phone: p.phone, verified: p.verified === true, charged: 0 }, "Your own contact");
     // Cache-first: details this business already has are reused until the source's terms say to check them again.
     const fresh = p.verified !== null && (!p.verifiedAt || p.verifiedAt > new Date(Date.now() - Data.contactReuseDays(p.source) * 86400000));
     if (fresh) return ok({ id: p.id, email: p.email, phone: p.phone, verified: p.verified!, charged: 0 }, "Already revealed");
@@ -196,6 +200,7 @@ export function revealPhone(actor: Actor, meta: Meta, input: { contactId: string
     const p = await R.getContact(c.q, c.tenantId, id, { lock: true }); // one reveal or check at a time per person: never billed twice
     if (!p) return refuse("That person isn’t in your prospects.");
     if (p.phoneState === "ok" && p.phone) return ok({ id: p.id, state: "ok", phone: p.phone, dnc: p.phoneDnc, charged: 0 }, "Already revealed");
+    if (p.source === "own") return refuse("This is your own contact and no phone number was imported. Add it from the lead page.");
     if (p.phoneState === "pending") return checkPhoneIn(c, meta, p);
     const price = await phonePrice(c);
     await assertCanSpend(c, price);

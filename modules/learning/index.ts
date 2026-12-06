@@ -213,6 +213,10 @@ const SPEND_OPS = ["research", "research_tokens", "lookup", "phone_lookup"];
 export type OwnerSummary = {
   experimentsRun: number; revenueInfluencedCents: number; creditsSpent: number; creditsSpentCents: number; returnMultiple: number | null;
   accuracyByMonth: { month: string; matched: number; total: number }[];
+  /** Real ad spend and conversions the business reported for ads made from its research (ads module, ad.results_reported). */
+  adSpendCents: number; adConversions: number;
+  /** Revenue influenced per dollar of research and ad spend together, or null before any spend. */
+  totalReturnMultiple: number | null;
 };
 /**
  * Revenue influenced by research (won value on leads from research lists), credits spent since the first experiment, and
@@ -230,8 +234,11 @@ export function ownerSummary(actor: Actor): Promise<Result<OwnerSummary>> {
     const spendCents = credits * unitCents;
     const months = (await q.query<{ month: string; matched: number; total: number }>(`select to_char(date_trunc('month', scored_at), 'YYYY-MM') as month,
       count(*) filter (where label = 'match')::int matched, count(*)::int total from learning.accuracy where tenant_id = $1 and segment = '' and label in ('match','partial','miss') group by 1 order by 1`, [t])).rows;
+    const ads = (await q.query<{ spend: string; conv: string }>("select coalesce(sum(spend_cents), 0)::text spend, coalesce(sum(conversions), 0)::text conv from learning.ad_results where tenant_id = $1", [t])).rows[0];
+    const adSpendCents = Number(ads.spend), allSpend = spendCents + adSpendCents;
     return { experimentsRun: e.n, revenueInfluencedCents: revenue, creditsSpent: credits, creditsSpentCents: spendCents,
-      returnMultiple: spendCents ? Math.round((revenue / spendCents) * 10) / 10 : null, accuracyByMonth: months };
+      returnMultiple: spendCents ? Math.round((revenue / spendCents) * 10) / 10 : null, accuracyByMonth: months,
+      adSpendCents, adConversions: Number(ads.conv), totalReturnMultiple: allSpend ? Math.round((revenue / allSpend) * 10) / 10 : null };
   });
 }
 

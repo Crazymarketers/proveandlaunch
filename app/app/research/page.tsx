@@ -67,6 +67,12 @@ export default async function ResearchOverview() {
         <div className="kpi"><span className="eyebrow">Revenue influenced</span><b className="num">{usd(l.revenueInfluencedCents)}</b><span className="delta">won on leads research found</span></div>
         <div className="kpi"><span className="eyebrow">Return</span><b className="num">{l.returnMultiple == null ? "—" : `${l.returnMultiple}×`}</b><span className="delta">{l.creditsSpent ? `on ${num(l.creditsSpent)} credits (${usd(l.creditsSpentCents)})` : "once credits are spent"}</span></div>
       </div>
+      {l.adSpendCents > 0 && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Your team reported {usd(l.adSpendCents)} of ad spend and {num(l.adConversions)} conversions from ads your research picked.
+          {l.totalReturnMultiple != null && <> Counting research and ads together, the return is <b>{l.totalReturnMultiple}×</b>.</>} <Link href="/marketing/ads">See ads</Link>
+        </p>
+      )}
 
       <section className="panel" aria-labelledby="rev-h">
         <div className="panel-h"><h2 className="h2" id="rev-h">Outcomes that turned into revenue</h2></div>

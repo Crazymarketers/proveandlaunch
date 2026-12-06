@@ -61,6 +61,19 @@ describe("My profile", () => {
     expect(JSON.stringify(a)).not.toContain("brand new");
   });
 
+  it("limits wrong current-password guesses on My profile, like sign-in (security review L3)", async () => {
+    const { LOCK } = await import("@/shared/security/rate-limit");
+    const guesser: Actor = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
+    await db("update identity.users set password_hash = $2 where id = $1", [guesser.userId, await hashPassword("correct horse battery")]);
+    const here = await session(guesser.userId, "Firefox/120 (Windows)");
+    const from = { ip: "198.51.100.77", userAgent: "vitest" };
+    for (let i = 0; i < LOCK.maxPerPair; i++)
+      expect(await P.changeMyPassword(guesser, from, { current: "wrong guess number " + i, next: "a brand new sentence" }, here)).toMatchObject({ ok: false, field: "current" });
+    const locked = await P.changeMyPassword(guesser, from, { current: "correct horse battery", next: "a brand new sentence" }, here);
+    expect(locked).toMatchObject({ ok: false, field: "current" });
+    expect(!locked.ok && locked.error).toMatch(/too many/i);
+  });
+
   it("signs out every other device on request, keeping this one", async () => {
     const here = await session(rep2.userId, "Firefox/120 (Windows)");
     await session(rep2.userId, "Chrome/120 Android");

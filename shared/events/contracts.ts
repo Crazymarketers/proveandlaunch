@@ -169,7 +169,9 @@ export type EventPayloads = {
    */
   "sales.objection_heard": { experimentId: string; leadId: string; outcome: "interested" | "too_expensive" | "not_now" | "wrong_fit"; phrase: string; segment: string; at: string };
   "ad.copy_approved": { draftId: string; experimentId: string };
-  /** Arrives once ads are live (Meta, Google). Learning already counts it. */
+  /** An approved ad was recorded as live on one of the business's own ad accounts (ads/launches.ts). */
+  "ad.launched": { launchId: string; draftId: string; experimentId: string; channel: string };
+  /** Real results for a live ad, reported by the business (typed or pasted) and later synced from the ads connection. Learning counts it. */
   "ad.results_reported": { campaignId: string; experimentId: string; impressions: number; clicks: number; conversions: number; spendCents: number; periodEnd: string };
   /** A marketing lead recorded a real-world observation by hand (Reaction and Market models). */
   "learning.manual_signal_recorded": { experimentId: string; dimension: string; metric?: string; value?: number; observedAt: string };
