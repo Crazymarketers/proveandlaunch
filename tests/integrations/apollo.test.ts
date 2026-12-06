@@ -419,13 +419,14 @@ describe("Apollo phone reveals", () => {
     expect(rows.at(-1)!.cost_cents).toBeGreaterThan(0); // Apollo's 8 credits for the mobile number are our cost
   });
 
-  it("charges nothing for a number on a Do Not Call list", async () => {
+  // Pricing review 2026-12-05: the data source bills us for Do Not Call numbers too, so they are charged and marked.
+  it("charges for a number on a Do Not Call list and marks it", async () => {
     fail("/people/match", { status: 200, body: PHONE_PENDING });
     await asRep((q) => P.revealPhone(q, MATCH_MARIA.person.id, { credits: 10 }), other, otherRep.userId);
     await due(other);
     fail(`/webhook_result/${REQ}`, NUMBER("on_dnc_list"));
     expect(await asRep((q) => P.phoneStatus(q, MATCH_MARIA.person.id, { credits: 10 }), other, otherRep.userId)).toMatchObject({ dnc: true });
-    expect((await phoneRows(other)).map((x) => x.credits_charged)).toEqual([0]);
+    expect((await phoneRows(other)).map((x) => x.credits_charged)).toEqual([10]);
   });
 
   it("stops without a charge when Apollo has no number, forgets the request or isn't sure who the person is", async () => {
@@ -467,8 +468,8 @@ describe("Apollo phone reveals", () => {
     await due(b.id);
     fail(`/webhook_result/${REQ}`, NUMBER());
     const [x, y] = await Promise.all([S.checkPhone(b.r, meta, { contactId: b.maria.id }), S.checkPhone(b.r, meta, { contactId: b.maria.id })]); // a double click
-    expect([ok(x).charged, ok(y).charged].sort()).toEqual([0, 10]);
-    expect(await b.balance()).toBe(before - 10);
+    expect([ok(x).charged, ok(y).charged].sort()).toEqual([0, 15]);
+    expect(await b.balance()).toBe(before - 15);
     expect(ok(await S.revealPhone(b.r, meta, { contactId: b.maria.id }))).toMatchObject({ state: "ok", phone: "+15125550177", charged: 0 });
     const d = ok(await S.companyDetail(b.r, b.co.id))!;
     expect(d.people.find((p) => p.id === b.maria.id)).toMatchObject({ phone: "+15125550177", phoneState: "ok", phoneDnc: false });
