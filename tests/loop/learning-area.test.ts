@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import * as Research from "@/modules/research";
 import * as Sales from "@/modules/sales";
 import * as Learning from "@/modules/learning";
+import * as Ads from "@/modules/ads";
 import { learningPage, ownerCard, consoleAccuracy, confidenceLine, LEARNING_LABEL, worsening } from "@/modules/learning/view";
 import { recordManualSignal } from "@/modules/learning/manual";
 import { setEngineForTests } from "@/modules/research/engine";
@@ -264,5 +265,48 @@ describe("super admin accuracy per engine", () => {
     expect(worsening([{ month: "2026-10", matchRate: 0.8 }, { month: "2026-11", matchRate: 0.6 }])).toBe(true);
     expect(worsening([{ month: "2026-10", matchRate: 0.8 }, { month: "2026-11", matchRate: 0.7 }])).toBe(false);
     expect(worsening([{ month: "2026-10", matchRate: null }, { month: "2026-11", matchRate: 0.1 }])).toBe(false);
+  });
+});
+
+describe("ad by ad, predicted vs real (multimodal step 7)", () => {
+  const AD = { ...BASE, modelType: "ad_test", inputs: { goal: "clicks", ads: [1, 2, 3].map((k) => ({ id: `ad-${k}`, name: `Ad ${k}`, format: "text", headline: `Never miss a patient call, take ${k}` })) } };
+  let adExp: string;
+  beforeAll(async () => {
+    adExp = ok(await Research.createExperiment(mlead, meta, AD as never)).experimentId;
+    await runToComplete(mlead, meta, adExp, clock);
+    await drain();
+  });
+
+  it("lists every judged ad in predicted order, with no real results counted yet", async () => {
+    const c = ok(await Learning.creativeOutcomes(mlead, adExp));
+    expect(c.rows.map((r) => r.predictedRank)).toEqual([1, 2, 3]);
+    expect(c.rows.map((r) => r.label).sort()).toEqual(["Ad 1", "Ad 2", "Ad 3"]);
+    for (const r of c.rows) expect(r).toMatchObject({ format: "text", hasFile: false, impressions: 0, ctr: null, actualRank: null });
+    expect(c.summary).toEqual({ counted: 0, winner: null, testPicked: null, expertPicked: null });
+  });
+
+  it("names the real winner once two ads have 1,000 impressions, and shows on the Learning page", async () => {
+    const before = ok(await Learning.creativeOutcomes(mlead, adExp));
+    const [first, second] = before.rows;
+    const d1 = ok(await Ads.createDraftFromExperiment(mlead, meta, { experimentId: adExp, optionLabel: first.label }));
+    const d2 = ok(await Ads.createDraftFromExperiment(mlead, meta, { experimentId: adExp, optionLabel: second.label }));
+    await drain();
+    await withSystem(t, async (q) => {
+      await publish(q, { type: "ad.results_reported", payload: { campaignId: d1.draftId, experimentId: adExp, impressions: 1500, clicks: 15, conversions: 1, spendCents: 3000, periodEnd: new Date().toISOString() } });
+      await publish(q, { type: "ad.results_reported", payload: { campaignId: d2.draftId, experimentId: adExp, impressions: 1500, clicks: 45, conversions: 3, spendCents: 3000, periodEnd: new Date().toISOString() } });
+    });
+    await drain();
+    const c = ok(await Learning.creativeOutcomes(mlead, adExp));
+    expect(c.summary).toMatchObject({ counted: 2, winner: second.label, testPicked: false });
+    expect(c.rows.find((r) => r.label === second.label)).toMatchObject({ impressions: 1500, clicks: 45, ctr: 0.03, actualRank: 1 });
+    const page = ok(await learningPage(mlead, { experimentId: adExp }));
+    expect(page.selected!.creatives.summary.winner).toBe(second.label);
+    expect(ok(await learningPage(mlead, { experimentId: panel })).selected!.creatives.rows).toEqual([]);
+  });
+
+  it("is refused to salespeople and can't see another business's test", async () => {
+    await expect(Learning.creativeOutcomes(rep, adExp)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(err(await Learning.creativeOutcomes(otherLead, adExp))).toBe("That experiment doesn’t exist.");
+    expect(err(await Learning.creativeOutcomes(mlead, "not-an-id"))).toBe("That experiment doesn’t exist.");
   });
 });

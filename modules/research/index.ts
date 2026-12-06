@@ -837,6 +837,26 @@ export async function predictionFor(q: Queryable, experimentId: string): Promise
   };
 }
 
+/** One ad the Ad test judged, for the Learning area's "predicted vs real" table (labels match the ads' option labels). */
+export type AdCreative = { adId: string; label: string; format: string; hasFile: boolean; predictedRank: number; audienceScore: number; expertScore: number | null };
+/**
+ * The ads of one complete Ad test in the caller's business, in predicted order, for another module in the caller's
+ * transaction (learning). Says whether each ad was a picture, video or sound file we looked at or listened to; no file
+ * contents, names or links leave this module. Empty for any other model or an unknown experiment.
+ */
+export async function adCreatives(q: Queryable, experimentId: string): Promise<AdCreative[]> {
+  if (!R.isId(experimentId)) return [];
+  const e = (await q.query<{ inputs: { ads?: { id: string; name: string; format: string; imageAssetId?: string; mediaAssetId?: string }[] }; result: ResearchResult }>(
+    "select inputs, result from research.experiments where id = $1 and tenant_id = app.current_tenant() and status = 'complete' and model_type = 'ad_test'", [experimentId])).rows[0];
+  if (!e?.result?.adTest) return [];
+  const inputs = new Map((e.inputs.ads ?? []).map((a) => [a.id, a]));
+  return e.result.adTest.ads.map((a) => {
+    const i = inputs.get(a.adId);
+    return { adId: a.adId, label: (i?.name ?? a.name).slice(0, 300), format: i?.format ?? (a.media?.kind ?? "text"), hasFile: !!(i?.imageAssetId || i?.mediaAssetId),
+      predictedRank: a.rank, audienceScore: a.overall, expertScore: a.critique?.score ?? null };
+  });
+}
+
 /** The business view of a complete result, for another module in the caller's transaction (ad drafts). */
 export async function resultForTenant(q: Queryable, experimentId: string): Promise<BusinessResult | null> {
   if (!R.isId(experimentId)) return null;
