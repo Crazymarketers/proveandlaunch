@@ -9,7 +9,7 @@ import { assertCan, type Actor } from "@/modules/identity/permissions";
 import * as Ledger from "@/modules/billing/ledger";
 import { hashSubject, isOptedOut, maskPhone, recordOptOut } from "@/modules/privacy";
 import { invoke } from "./call";
-import type { NormalizedWebhook } from "./catalog";
+import { listAdapters, resolve, type NormalizedWebhook } from "./catalog";
 import { activeNumber, assignToCampaign, messagingProfileFor, priceOf, TelephonyRefused } from "./numbers";
 import { asPlatform } from "./runtime";
 import { RecipientBlocked } from "./adapters/telnyx";
@@ -211,10 +211,15 @@ export async function listRegistrations(q: Queryable, actor: Actor): Promise<Reg
 export async function submitRegistration(q: Queryable, actor: Actor, tenantId: string): Promise<void> {
   assertCan(actor, "integrations.manage");
   await withSystem(tenantId, async (tq) => {
-    const r = (await tq.query<{ status: string; details_ct: string }>("select status, details_ct from integrations.texting_registrations where tenant_id = $1 for update", [tenantId])).rows[0];
+    const r = (await tq.query<{ status: string; details_ct: string; charged_credits: number | null }>("select status, details_ct, charged_credits from integrations.texting_registrations where tenant_id = $1 for update", [tenantId])).rows[0];
     if (!r) throw new TelephonyRefused("This business hasn’t filled in its registration yet");
     if (r.status !== "draft" && r.status !== "rejected") throw new TelephonyRefused("This registration has been submitted already");
     const d = JSON.parse(decryptForTenant(r.details_ct, tenantId, "texting-registration")) as RegistrationDetails;
+    // The carriers bill us about $61 per registration (pricing review 2026-12-05), so it is charged once, up front.
+    // Checked before anything is sent: a business that can't pay doesn't start a registration we'd pay for.
+    const price = await priceOf(tq, "text_registration");
+    if (r.charged_credits == null && liveCalling() && (await Ledger.balance(tq, tenantId)) < price)
+      throw new TelephonyRefused(`Text registration costs ${price} credits and this business doesn’t have enough. Ask the owner to top up first.`);
     const brand = await invoke(tq, "calling", "registerBrand", [{ legalName: d.legalName, displayName: d.displayName, ein: d.ein.replace(/\D/g, ""), entityType: d.entityType,
       vertical: d.vertical, website: d.website, email: d.email, phone: d.phone, street: d.street, city: d.city, state: d.state, postalCode: d.postalCode, country: "US" }], { payload: { step: "10dlc_brand" } });
     const campaign = await invoke(tq, "calling", "registerCampaign", [{ brandId: brand.value.brandId, useCase: d.useCase, description: d.description, messageFlow: d.messageFlow,
@@ -222,6 +227,11 @@ export async function submitRegistration(q: Queryable, actor: Actor, tenantId: s
       helpMessage: `${d.displayName}: for help email ${d.email}. ${OPT_OUT_LINE}` }], { only: brand.providerKey, payload: { step: "10dlc_campaign" } });
     await tq.query(`update integrations.texting_registrations set status = 'pending', brand_id = $2, campaign_id = $3, submitted_by = $4, submitted_at = now(), note = null where tenant_id = $1`,
       [tenantId, brand.value.brandId, campaign.value.campaignId, actor.userId]);
+    // Charged once: resubmitting after the carriers turned it down is not charged again. Demo registrations cost nothing.
+    if (r.charged_credits == null && brand.providerKey !== "mock" && price > 0) {
+      await Ledger.addEntry(tq, { tenantId, delta: -price, reason: "Text registration with the carriers", kind: "usage", actorUserId: actor.userId, op: "text_registration", units: 1 });
+      await tq.query("update integrations.texting_registrations set charged_credits = $2 where tenant_id = $1", [tenantId, price]);
+    }
     await tq.query("update integrations.phone_numbers set texting = 'pending' where status = 'active' and texting = 'unregistered'");
     await publish(tq, { type: "texting.registration_changed", payload: { status: "pending" } });
   });
@@ -240,7 +250,8 @@ export async function checkRegistrations(max = 50): Promise<{ approved: number; 
       const s = await invoke(q, "calling", "campaignStatus", [r.campaign_id], { payload: { step: "10dlc_status" } });
       await q.query("update integrations.texting_registrations set checked_at = now(), campaign_status = $1", [s.value.raw]);
       if (s.value.status === "approved") {
-        await q.query("update integrations.texting_registrations set status = 'approved'");
+        // The monthly campaign fee starts now, for registrations that were charged (live ones); see chargeDueRegistrations.
+        await q.query("update integrations.texting_registrations set status = 'approved', next_charge_at = case when coalesce(charged_credits, 0) > 0 then now() else null end");
         for (const n of (await q.query<{ id: string; e164: string }>("select id, e164 from integrations.phone_numbers where status = 'active' and texting <> 'approved'")).rows)
           await assignToCampaign(q, n.id, n.e164, r.campaign_id);
         await publish(q, { type: "texting.registration_changed", payload: { status: "approved" } });
@@ -257,3 +268,40 @@ export async function checkRegistrations(max = 50): Promise<{ approved: number; 
 }
 
 export { activeNumber };
+
+/** True when a real (not demo) calling provider is switched on, so carrier registrations cost us money. */
+function liveCalling(): boolean {
+  return listAdapters().some((d) => d.key !== "mock" && !!d.ports.calling && !!resolve("calling", d.key));
+}
+
+/**
+ * Scheduled: the carriers' monthly campaign fee (about $10) for each approved, charged registration, in credits
+ * (text_registration_monthly). Like a phone number: when the business can't pay, texting is paused (numbers go back to
+ * "pending") and the charge is retried hourly; once paid, texting resumes.
+ */
+export async function chargeDueRegistrations(max = 200): Promise<{ charged: number; paused: number }> {
+  const due = await asPlatform(async (q) => (await q.query<{ tenant_id: string }>(
+    "select tenant_id from integrations.texting_registrations where status = 'approved' and next_charge_at <= now() order by next_charge_at limit $1", [max])).rows);
+  let charged = 0, paused = 0;
+  for (const d of due) {
+    const r = await withSystem(d.tenant_id, async (q) => {
+      const row = (await q.query<{ next_charge_at: Date }>("select next_charge_at from integrations.texting_registrations where status = 'approved' and next_charge_at <= now() for update")).rows[0];
+      if (!row) return null;
+      const price = await priceOf(q, "text_registration_monthly");
+      if ((await Ledger.balance(q, d.tenant_id)) >= price) {
+        if (price) await Ledger.addEntry(q, { tenantId: d.tenant_id, delta: -price, reason: "Text registration: monthly carrier fee", kind: "usage", actorUserId: null, op: "text_registration_monthly", units: 1 });
+        await q.query(`update integrations.texting_registrations set monthly_credits = $1,
+          next_charge_at = greatest(next_charge_at, now() - interval '1 month') + interval '1 month'`, [price]);
+        await q.query("update integrations.phone_numbers set texting = 'approved' where status = 'active' and texting = 'pending'");
+        return "charged";
+      }
+      await q.query("update integrations.texting_registrations set next_charge_at = now() + interval '1 hour'");
+      const moved = await q.query("update integrations.phone_numbers set texting = 'pending' where status = 'active' and texting = 'approved'");
+      if (moved.rowCount) await publish(q, { type: "texting.registration_changed", payload: { status: "paused" } });
+      return "paused";
+    });
+    if (r === "charged") charged++;
+    if (r === "paused") paused++;
+  }
+  return { charged, paused };
+}

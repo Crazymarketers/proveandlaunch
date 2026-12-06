@@ -12,6 +12,7 @@ import { revokeAllSessions } from "@/modules/identity/sessions";
 import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaults, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { num } from "@/shared/format";
 import { auditRows, priceBook } from "./console";
+import { describeLoss, losses } from "./pricing-math";
 import * as Dir from "@/modules/identity/directory";
 import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
@@ -328,6 +329,8 @@ const PriceChanges = z.object({
   starts: z.string().trim().min(1).max(40),
   reason: Reason,
   typed: z.string(),
+  /** The super admin saw which operations would lose money on which plan and publishes anyway. */
+  acceptLosses: z.boolean().optional(),
 });
 export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof PriceChanges>) {
   return run(actor, "plans.manage", async (q) => {
@@ -355,6 +358,12 @@ export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof Pr
         [pl.key, Math.round(fee * 100), seats, credits, v, pl.version]);
     }
     if (!changes.length) refuse("Nothing has changed yet.");
+    // Margin floor (pricing review 2026-12-05): no operation may cost us more than a business pays for it on any plan or
+    // pack, worked out from what a credit nets after Stripe. Publishing anyway needs the super admin's explicit consent.
+    const after = await priceBook(q);
+    const lost = losses(after.unit, after.plans, after.ops);
+    if (lost.length && !p.acceptLosses)
+      refuse(`These would lose money: ${lost.slice(0, 6).map(describeLoss).join(", ")}${lost.length > 6 ? ` and ${lost.length - 6} more` : ""}. Raise the credits or confirm you accept the loss.`);
     await q.query("update admin.price_book set note = $2 where version = $1", [v, changes.map((c) => c.split(":")[0]).join(", ") + ` · starts ${p.starts}`]);
     for (const c of changes) {
       const [field, rest] = c.split(": ");
@@ -362,6 +371,7 @@ export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof Pr
       await log(q, meta, { action: "price.changed", reason: p.reason, field, before, after });
     }
     await log(q, meta, { action: "pricing.published", reason: p.reason, field: "Price book", before: `v${pb.version}`, after: `v${v}` });
+    if (lost.length) await log(q, meta, { action: "pricing.losses_accepted", reason: p.reason, field: "Operations below cost", before: "", after: lost.map(describeLoss).join(", ").slice(0, 900) });
     await publish(q, { type: "plan.published", tenantId: null, payload: { planId: "price_book", version: v } });
     return ok(`v${v} published`);
   });

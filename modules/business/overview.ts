@@ -121,7 +121,9 @@ export async function plans(q: Queryable, tenantId: string): Promise<{ current: 
   return { current: (await Dir.getTenant(q, tenantId))!.planKey, seatsUsed: await Dir.seatsTaken(q, tenantId), plans: pb.plans, connected: stripeConnected() };
 }
 
-const OP_LABELS: [string, string][] = [["lookup", "Find a contact"], ["phone_lookup", "Find a phone number"], ["verify", "Check an email or phone"], ["minute", "Call, per minute"], ["sms", "Send a text"], ["ai", "AI summary or draft"]];
+const OP_LABELS: [string, string][] = [["lookup", "Find a contact"], ["phone_lookup", "Find a phone number"], ["verify", "Check an email or phone"], ["minute", "Call, per minute"], ["sms", "Send a text"], ["ai", "AI brief or draft"],
+  ["ai_summary", "AI call summary"], ["signals", "Find companies with signals, per company"], ["number", "Phone number, per month"],
+  ["sequence_emails", "Emails from the shared sequence account, per 10"], ["text_registration", "Texting registration"], ["text_registration_monthly", "Texting registration, per month"]];
 /** The credits page: balance, packs and what each operation costs. */
 export async function credits(q: Queryable, tenantId: string) {
   const pb = await priceBook(q);
