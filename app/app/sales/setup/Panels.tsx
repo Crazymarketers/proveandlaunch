@@ -9,6 +9,7 @@ import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import * as A from "./actions";
+import { createLead } from "@/app/sales/actions";
 
 /** Compliance: the do-not-contact list. */
 export function Suppressions({ rows }: { rows: { id: string; value: string; reason: string; when: string }[] }) {
@@ -151,5 +152,40 @@ export function DealsCsv({ rows }: { rows: string[][] }) {
       const a = document.createElement("a"); a.href = url; a.download = "team-deals.csv"; a.click(); URL.revokeObjectURL(url);
       toast("Deals downloaded");
     }}>CSV</button>
+  );
+}
+
+/**
+ * Signal detail (2.16): send the decision-makers already found to the Sales Floor as leads, or set the signal aside.
+ * Leads are created one by one through the sales workspace action, which checks the plan, opt-outs and audits each.
+ */
+export function SignalActions({ companyId, ready, dismissed }: { companyId: string; ready: string[]; dismissed: boolean }) {
+  const { run, pending } = useRun();
+  async function send() {
+    await run((async () => {
+      let n = 0; let last = "";
+      for (const id of ready) { const r = await createLead({ contactId: id }); if (r.ok) n++; else last = r.error; }
+      if (!n) return { ok: false as const, error: last || "Nobody here is ready yet. Reveal a verified contact first." };
+      return { ok: true as const, message: `${n} sent to the Sales Floor${last ? ` · ${ready.length - n} skipped: ${last}` : ""}` };
+    })());
+  }
+  return (
+    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+      <button type="button" className="btn lime" disabled={pending || !ready.length} onClick={send}>{pending ? "Sending…" : ready.length ? `Send ${ready.length} to Sales Floor` : "Send to Sales Floor"}</button>
+      <button type="button" className="btn ghost" disabled={pending} onClick={() => run(A.setSignalRelevant({ companyId, relevant: dismissed }))}>{dismissed ? "Bring back" : "Not relevant"}</button>
+    </div>
+  );
+}
+
+/** Listening wizard, last step: starts (or pauses) listening. Saves only the "active" setting; the server checks it. */
+export function StartListening({ active }: { active: boolean }) {
+  const { run, pending } = useRun();
+  return (
+    <div className="panel pad row between" style={{ gap: 16, flexWrap: "wrap" }}>
+      <span className="stack s4"><b>{active ? "Listening is switched on" : "Ready to start"}</b>
+        <span className="small muted">The listening engine isn’t running yet. {active ? "Listening begins the moment it is switched on." : "Starting saves your choice; listening begins the moment the engine is switched on."} Nothing is spent before then.</span></span>
+      <button type="button" className={active ? "btn ghost" : "btn lime"} disabled={pending} onClick={() => run(A.saveSection({ section: "listening", data: { active: !active } }))}>
+        {pending ? "Saving…" : active ? "Pause listening" : "Start listening"}</button>
+    </div>
   );
 }

@@ -28,11 +28,15 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
   const [owner, setOwner] = useState("");
   const [quick, setQuick] = useState<Quick>("all");
   const [sort, setSort] = useState<Sort>("default");
+  // The saved view lives in this browser only; it is read after the first paint so server and client render the same HTML.
   useEffect(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { q?: string; owner?: string; quick?: Quick; sort?: Sort } | null;
-      if (v) { setQ(String(v.q ?? "").slice(0, 100)); setOwner(String(v.owner ?? "")); if (["all", "high", "follow"].includes(v.quick ?? "")) setQuick(v.quick!); if (["default", "value", "next"].includes(v.sort ?? "")) setSort(v.sort!); }
-    } catch { /* a broken saved view is ignored */ }
+    const id = requestAnimationFrame(() => {
+      try {
+        const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as { q?: string; owner?: string; quick?: Quick; sort?: Sort } | null;
+        if (v) { setQ(String(v.q ?? "").slice(0, 100)); setOwner(String(v.owner ?? "")); if (["all", "high", "follow"].includes(v.quick ?? "")) setQuick(v.quick!); if (["default", "value", "next"].includes(v.sort ?? "")) setSort(v.sort!); }
+      } catch { /* a broken saved view is ignored */ }
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
   const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ q, owner, quick, sort })); toast("View saved on this device"); } catch { toast("This browser didn’t let us save the view."); } };
   const owners = useMemo(() => [...new Set(leads.map((l) => l.owner))].sort(), [leads]);

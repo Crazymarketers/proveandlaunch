@@ -69,4 +69,12 @@ describe("setup detail (owner only)", () => {
     expect(c.risk.map((r) => r.id)).toEqual(expect.arrayContaining([rep.userId]));
     await expect(S.continuityInsights(rep)).rejects.toBeInstanceOf(ForbiddenError);
   });
+  it("relationship memory shows notes people logged, never mailbox reply text", async () => {
+    const ct = (await db<{ id: string }>("insert into sales.contacts(tenant_id, company_id, ref, name, title) values ($1,$2,'p3','Bo Chen','CFO') returning id", [t, co]))[0].id;
+    const open = (await db<{ id: string }>("insert into sales.leads(tenant_id, contact_id, company_id, owner_id, stage) values ($1,$2,$3,$4,'contacted') returning id", [t, ct, co, rep.userId]))[0].id;
+    await db("insert into sales.activities(tenant_id, lead_id, user_id, kind, notes, at) values ($1,$2,$3,'note','Prefers mornings', now() - interval '2 hours')", [t, open, rep.userId]);
+    await db("insert into sales.activities(tenant_id, lead_id, user_id, kind, notes, at) values ($1,$2,null,'email','Replied: private reply text', now())", [t, open]);
+    const m = ok(await S.continuityInsights(owner)).memory.find((x) => x.leadId === open)!;
+    expect(m.lastNote).toBe("Prefers mornings");
+  });
 });

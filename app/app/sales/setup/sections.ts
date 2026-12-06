@@ -53,6 +53,10 @@ export const SETUP: SectionDef[] = [
       { k: "signals", type: "checks", label: "Signals", options: [["hiring", "Hiring"], ["expanding", "Expanding or opening a location"], ["website", "New or changed website"]], def: ["hiring", "expanding"] },
       { k: "companies", type: "lines", label: "Companies to monitor", placeholder: "Acme Labs", max: 50, def: [] },
       { k: "competitors", type: "lines", label: "Competitors to monitor", placeholder: "A competitor’s name", max: 30, def: [] },
+      { k: "excludeCompanies", type: "lines", label: "Never show these companies", help: "Current customers, partners or anyone you already work with.", placeholder: "Acme Labs", max: 100, def: [] },
+      { k: "anyWords", type: "lines", label: "Match ANY of these words (OR)", help: "A signal counts if it mentions at least one.", placeholder: "front desk", max: 30, def: [] },
+      { k: "allWords", type: "lines", label: "Must also include ALL of these (AND)", placeholder: "Texas", max: 10, def: [] },
+      { k: "noneWords", type: "lines", label: "Skip anything that mentions (NOT)", placeholder: "volunteer", max: 30, def: [] },
       { k: "titles", type: "lines", label: "Job titles being advertised", placeholder: "Office manager", max: 30, def: [] },
       { k: "geo", type: "select", label: "Geographic restriction", options: [["tx-remote", "Texas + remote US roles"], ["us", "United States"], ["dfw", "Dallas–Fort Worth only"]], def: "us" },
       { k: "freshness", type: "select", label: "Signal freshness", options: [["1d", "Posted within 24 hours"], ["3d", "Within 3 days"], ["7d", "Within 7 days"]], def: "3d" },
@@ -62,6 +66,8 @@ export const SETUP: SectionDef[] = [
       { k: "opens", type: "select", label: "Opens", options: HOURS, def: "08:00" },
       { k: "closes", type: "select", label: "Closes", options: HOURS, def: "18:00" },
       { k: "holidays", type: "lines", label: "Holiday exclusions", help: "One date per line, like 2026-12-25.", placeholder: "2026-12-25", max: 40, def: [] },
+      { k: "dailyCap", type: "number", label: "Most new signals per day", help: "Stops the team being flooded. Extra signals wait for the next day.", min: 1, max: 1000, def: 50 },
+      { k: "active", type: "toggle", label: "Start listening", help: "Turns on as soon as the listening engine runs. Nothing is spent before then.", def: false },
     ],
   },
   {
@@ -113,6 +119,33 @@ export const SETUP: SectionDef[] = [
     key: "continuity", nav: "Rep continuity", eyebrow: "Rep continuity · nothing is lost when people leave", title: "Rep continuity",
     lede: "Hand everything one person holds to someone else. Every call, note and stage change stays with the lead, not the person.", fields: [],
   },
+];
+
+/** One tab inside a setup screen (handoff 2.13 to 2.22). form: the section's settings form shows on this tab. */
+export type TabDef = { key: string; label: string; form?: boolean };
+
+/** The tabs inside each setup screen, as drawn. The first tab is the default. */
+export const TABS: Record<string, TabDef[]> = {
+  outcomes: [{ key: "results", label: "Results", form: true }, { key: "ledger", label: "Outcome ledger" }, { key: "contract", label: "Contract & pricing" }, { key: "roi", label: "ROI" }],
+  campaigns: [{ key: "teach", label: "Teach us", form: true }, { key: "knowledge", label: "Living knowledge base" }],
+  enrichment: [{ key: "fields", label: "Contact fields" }, { key: "verification", label: "Email verification", form: true }, { key: "phones", label: "Phone data" },
+    { key: "duplicates", label: "Duplicates" }, { key: "ai", label: "AI prospect intelligence" }, { key: "preview", label: "Test & preview" }],
+  email: [{ key: "mailboxes", label: "Mailboxes" }, { key: "domain", label: "Domain authentication" }, { key: "policy", label: "Sending policy", form: true }, { key: "health", label: "Health" }],
+  compliance: [{ key: "suppression", label: "Suppression list" }, { key: "detection", label: "AI detection" }, { key: "regions", label: "Regional rules" }, { key: "requests", label: "Data requests" }, { key: "log", label: "Log" }],
+  review: [{ key: "queues", label: "Review queues" }, { key: "policy", label: "Automation policy", form: true }, { key: "audit", label: "Audit trail" }],
+  reports: [{ key: "executive", label: "Executive" }, { key: "speed", label: "Speed to lead" }, { key: "sellers", label: "Salespeople" }, { key: "providers", label: "Providers" },
+    { key: "campaigns", label: "Campaign intelligence" }, { key: "exports", label: "Exports" }],
+  continuity: [{ key: "transfer", label: "Transfer wizard" }, { key: "memory", label: "Relationship memory" }, { key: "risk", label: "Coverage risk" }, { key: "history", label: "History" }],
+};
+
+/** The listening wizard's six steps (2.15): which fields each step shows. Step 6 is the summary. */
+export const LISTEN_STEPS: { label: string; fields: string[] }[] = [
+  { label: "Signals", fields: ["signals", "titles"] },
+  { label: "Companies", fields: ["companies", "competitors", "excludeCompanies"] },
+  { label: "Keyword rules", fields: ["anyWords", "allWords", "noneWords"] },
+  { label: "Where", fields: ["geo", "freshness"] },
+  { label: "When", fields: ["interval", "timezone", "days", "opens", "closes", "holidays", "dailyCap"] },
+  { label: "Review & start", fields: ["active"] },
 ];
 
 /** The setup screen for a key. */

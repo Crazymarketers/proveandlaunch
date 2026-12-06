@@ -14,6 +14,7 @@ import * as P from "@/modules/identity/profile";
 import { sessionToken } from "@/shared/security/request-context";
 import { shell } from "@/modules/business/overview";
 import { withTenant } from "@/shared/db/tenant";
+import { ago } from "@/shared/format";
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -45,7 +46,6 @@ export default async function SalesSettings({ searchParams }: { searchParams: Pr
   const mb = await S.myMailboxStatus(actor);
   const [me, sh] = await Promise.all([P.myProfile(actor, await sessionToken()),
     withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, (q) => shell(q, actor.tenantId!, actor.userId))]);
-  const ago = (d: Date) => { const h = Math.round((Date.now() - +d) / 3_600_000); return h < 1 ? "just now" : h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`; };
   let zones: string[] = ["UTC"]; try { zones = ["UTC", ...Intl.supportedValuesOf("timeZone")]; } catch { /* old runtime: UTC only */ }
   return (
     <div className="stack s20">

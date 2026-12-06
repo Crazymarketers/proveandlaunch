@@ -143,7 +143,8 @@ alter table integrations.demo_sequences force row level security;
 create policy tenant_isolation on integrations.demo_sequences using (app.is_platform() or tenant_id = app.current_tenant()) with check (app.is_platform() or tenant_id = app.current_tenant());
 create policy no_marketing on integrations.demo_sequences as restrictive for all using (not app.is_marketing()) with check (not app.is_marketing());
 -- Salespeople read the business's sequences but never change them.
-create policy sales_read_demo_sequences on integrations.demo_sequences as restrictive for all using (true) with check (not app.is_sales());
+create policy sales_no_insert_demo_sequences on integrations.demo_sequences as restrictive for insert with check (not app.is_sales());
+create policy sales_no_update_demo_sequences on integrations.demo_sequences as restrictive for update using (not app.is_sales()) with check (not app.is_sales());
 grant select, insert, update on integrations.demo_sequences to proveandlaunch_app;
 
 -- ======================= My profile (3.16) =======================

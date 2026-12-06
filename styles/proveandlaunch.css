@@ -766,3 +766,9 @@ body{margin:0}a{color:#111}a:hover{color:#000}
 .bx .auth{display:flex;flex-wrap:wrap;min-height:100vh;background:#F8F7F4}.bx .auth>section{flex:1 1 420px;background:#111;color:#F8F7F4;padding:56px;display:flex;flex-direction:column;justify-content:space-between;gap:48px}.bx .auth>main{flex:1 1 420px;display:flex;align-items:center;justify-content:center;padding:40px 24px}.bx .auth form,.bx .auth .box{width:min(420px,100%);display:flex;flex-direction:column;gap:20px}
 @media (pointer:coarse){.bx .input,.bx .select,.bx .textarea{font-size:16px}}
 @media (max-width:760px){.bx .auth>section{padding:24px;gap:16px;flex:1 0 100%}.bx .auth>section .tiny{display:none}}
+/* Link segments (owner sales setup tabs and the listening wizard steps). Same look as .seg buttons. */
+.seg a{display:inline-flex;align-items:center;text-decoration:none;color:inherit;padding:0 12px;min-height:32px;border-radius:2px;font-size:13px;font-weight:500;white-space:nowrap}
+.seg a.on{background:var(--ink);color:#fff}
+.seg li{display:contents}
+nav.seg,ol.seg{width:fit-content;max-width:100%;flex-wrap:wrap}
+.pc .seg a{min-height:40px;font-size:14px}

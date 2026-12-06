@@ -239,6 +239,7 @@ async function dataQualityIn(c: Ctx) {
 
 // ---------- 2.22 Rep continuity: relationship memory and coverage risk ----------
 
+/** lastNote: the latest note a person logged. Reply text from a mailbox is never shown here (it belongs to the mailbox's owner). */
 export type MemoryRow = { leadId: string; lead: string; company: string; owner: string; touches: number; lastTouch: Date | null; lastNote: string };
 export type RiskRow = { id: string; name: string; active: boolean; open: number; overdue: number; quietDays: number | null; risk: "high" | "medium" | "low"; why: string };
 export function continuityInsights(actor: Actor): Promise<Result<{ memory: MemoryRow[]; risk: RiskRow[] }>> {
@@ -247,7 +248,7 @@ export function continuityInsights(actor: Actor): Promise<Result<{ memory: Memor
     const names = new Map(people.map((p) => [p.id, p.name]));
     const mem = (await c.q.query<{ lead_id: string; lead: string; company: string; owner_id: string; n: number; last: Date | null; note: string | null }>(`
       select l.id lead_id, ct.name lead, co.name company, l.owner_id, count(a.id)::int n, max(a.at) last,
-        (select notes from sales.activities x where x.lead_id = l.id and x.notes <> '' order by x.at desc limit 1) note
+        (select notes from sales.activities x where x.lead_id = l.id and x.user_id is not null and x.notes <> '' order by x.at desc limit 1) note
       from sales.leads l join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id left join sales.activities a on a.lead_id = l.id
       where l.tenant_id = $1 and l.stage not in ('won','lost') group by l.id, ct.name, co.name order by count(a.id) desc limit 25`, [c.tenantId])).rows;
     const stats = new Map((await c.q.query<{ owner_id: string; overdue: number; last: Date | null }>(`select l.owner_id, count(*) filter (where l.next_at < now() and l.stage not in ('won','lost'))::int overdue,
@@ -257,7 +258,7 @@ export function continuityInsights(actor: Actor): Promise<Result<{ memory: Memor
       const quiet = s?.last ? Math.floor((Date.now() - +s.last) / DAY) : null;
       const active = true; // teamSellers lists active people only
       const level: RiskRow["risk"] = p.open > 0 && (quiet === null || quiet >= 14 || (s?.overdue ?? 0) >= 5) ? "high" : (s?.overdue ?? 0) > 0 || (quiet ?? 0) >= 7 ? "medium" : "low";
-      const why = level === "low" ? "Working their leads" : quiet === null ? "No activity logged yet" : quiet >= 7 ? `Quiet for ${quiet} days` : `${s?.overdue} overdue follow-ups`;
+      const why = level === "low" ? (p.open ? "Working their leads" : "No open leads") : quiet === null ? "No activity logged yet" : quiet >= 7 ? `Quiet for ${quiet} days` : `${s?.overdue} overdue follow-ups`;
       return { id: p.id, name: p.name, active, open: p.open, overdue: s?.overdue ?? 0, quietDays: quiet, risk: level, why };
     }).sort((a, b) => ["high", "medium", "low"].indexOf(a.risk) - ["high", "medium", "low"].indexOf(b.risk));
     return { memory: mem.map((m) => ({ leadId: m.lead_id, lead: m.lead, company: m.company, owner: names.get(m.owner_id) ?? "Someone who left", touches: m.n, lastTouch: m.last, lastNote: (m.note ?? "").slice(0, 160) })), risk };
