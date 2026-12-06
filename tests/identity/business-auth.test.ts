@@ -95,3 +95,19 @@ describe("password reset", () => {
     }
   });
 });
+
+describe("reset timing (QA review M4)", () => {
+  it("hands the email to the deferred step on the public form, so a known email answers as fast as an unknown one", async () => {
+    const { requestPasswordReset } = await import("@/modules/identity/password-reset");
+    const t = await (await import("../helpers/fixtures")).makeTenant("Reset Timing Co");
+    const email = `timing-${Date.now()}@biz.test`;
+    await (await import("../helpers/fixtures")).makeUser(t, "sales", email);
+    const deferred: (() => Promise<void>)[] = [];
+    await requestPasswordReset(email, "forgot", { defer: (w) => { deferred.push(w); } });
+    expect(deferred).toHaveLength(1); // nothing was sent while the person waited
+    await deferred[0]();
+    const unknown: (() => Promise<void>)[] = [];
+    await requestPasswordReset(`nobody-${Date.now()}@biz.test`, "forgot", { defer: (w) => { unknown.push(w); } });
+    expect(unknown).toHaveLength(0);
+  });
+});

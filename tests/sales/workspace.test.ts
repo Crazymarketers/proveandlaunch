@@ -133,7 +133,7 @@ describe("revealing contact details", () => {
 
   it("tells the salesperson what a reveal costs before they click, without showing the balance", async () => {
     const cost = ok(await S.revealCost(rep));
-    expect(cost).toEqual({ credits: 2, phoneCredits: 10, blocked: null, phoneBlocked: null });
+    expect(cost).toEqual({ credits: 2, phoneCredits: 15, blocked: null, phoneBlocked: null });
     expect(JSON.stringify(cost)).not.toMatch(/balance|TheirStack|Apollo|Lusha/i);
     await expect(S.revealCost(mkt)).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -142,7 +142,7 @@ describe("revealing contact details", () => {
     const poor = await business("Empty Wallet", 1);
     const r: Actor = { userId: await makeUser(poor, "sales"), tenantId: poor, role: "sales" };
     const out = "Your business is out of credits. Ask your owner to top up.";
-    expect(ok(await S.revealCost(r))).toEqual({ credits: 2, phoneCredits: 10, blocked: out, phoneBlocked: out });
+    expect(ok(await S.revealCost(r))).toEqual({ credits: 2, phoneCredits: 15, blocked: out, phoneBlocked: out });
     await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values ($1, 50, 'seed', 'opening')", [poor]);
     expect(ok(await S.revealCost(r))).toMatchObject({ blocked: null, phoneBlocked: null });
     await db("update billing.accounts set payment_failed_at = now() - interval '8 days' where tenant_id = $1", [poor]);

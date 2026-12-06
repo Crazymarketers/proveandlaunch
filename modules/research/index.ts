@@ -870,17 +870,19 @@ export async function enginesForConsole(q: Queryable, experimentIds: string[]): 
   const ids = experimentIds.filter(R.isId);
   if (!ids.length) return new Map();
   const rows = (await q.query<{ id: string; engine: string | null; version: string | null }>(
-    "select id, engine_key engine, result->'runMetadata'->>'engineCommit' version from research.experiments where id = any($1::uuid[]) and app.is_platform()", [ids])).rows;
+    "select id, engine_key engine, engine_commit version from research.console_runs($1::uuid[])", [ids])).rows;
   return new Map(rows.map((r) => [r.id, { engine: r.engine ?? "unknown", version: r.version ?? "unknown" }]));
 }
 
 /** Super admin console only: which engine ran an experiment, with the full run metadata and the credits. */
 export async function runDetailsForConsole(actor: Actor, experimentId: string) {
   assertCan(actor, "platform.console");
-  const e = await withPlatform({ userId: actor.userId }, (q) => R.getAny(q, experimentId));
+  // Staff never read the experiment row itself (its brief, inputs and results need an open support session):
+  // research.console_runs() returns only the run's operational columns.
+  const e = await withPlatform({ userId: actor.userId }, (q) => R.consoleRun(q, experimentId));
   if (!e) return null;
   return { id: e.id, tenantId: e.tenantId, modelType: e.modelType, engine: e.engineKey, status: e.status, percent: e.percent, startedAt: e.startedAt,
-    finishedAt: e.finishedAt, runMetadata: e.result?.runMetadata ?? null, estimate: e.estimate, creditsHeld: e.creditsHeld, creditsCharged: e.creditsCharged, prepareFee: e.prepareFee };
+    finishedAt: e.finishedAt, runMetadata: e.runMetadata, estimate: e.estimate, creditsHeld: e.creditsHeld, creditsCharged: e.creditsCharged, prepareFee: e.prepareFee };
 }
 
 // ---------- Learning feedback: what real customers said ----------

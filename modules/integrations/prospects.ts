@@ -16,7 +16,7 @@ import { servesTenant } from "./catalog";
 import { planSearches, rankCompanies, type BuyerProfile } from "./profile-search";
 import { parseRoute } from "./call";
 
-export { ProviderUnavailable } from "./contract";
+export { ProviderUnavailable, isSignalSearch } from "./contract";
 export type { CompanyFilters, CompanyHit, ContactHit, EnrichedContact } from "./contract";
 
 /**
@@ -273,7 +273,7 @@ export type RevealedPhone = ({ phone: string; dnc: boolean } & Provenance) | { p
  */
 export async function revealPhone(q: Queryable, contactRef: string, opts: { credits: number; who?: ContactWho; charge?: (r: { phone: string; dnc: boolean }) => Promise<number>; after?: string }): Promise<RevealedPhone | null> {
   const ref = Ref.parse(contactRef);
-  const charged = async (r: { phone: string; dnc: boolean }) => (opts.charge ? opts.charge(r) : r.dnc ? 0 : opts.credits);
+  const charged = async (r: { phone: string; dnc: boolean }) => (opts.charge ? opts.charge(r) : opts.credits);
   const now = new Date().toISOString();
   let chain = (await liveChain(q)).filter(({ a }) => typeof a.revealPhone === "function");
   if (opts.after) { const i = chain.findIndex((c) => c.key === opts.after); chain = i < 0 ? chain : chain.slice(i + 1); }
@@ -289,7 +289,7 @@ export async function revealPhone(q: Queryable, contactRef: string, opts: { cred
   for (const { key, a } of chain) {
     try {
       const r = await runProviderJob(key, ctx, "phone", { contactRef: ref }, (signal) => a.revealPhone!(ref, { signal }, opts.who),
-        (x) => ({ credits: x.value && "phone" in x.value && !x.value.dnc ? opts.credits : 0, costCents: x.units * (CREDIT_CENTS[key] ?? 0) }));
+        (x) => ({ credits: x.value && "phone" in x.value ? opts.credits : 0, costCents: x.units * (CREDIT_CENTS[key] ?? 0) }));
       answered = true;
       const cost = r.units * (CREDIT_CENTS[key] ?? 0);
       const v = r.value;
@@ -362,7 +362,7 @@ export async function phoneStatus(q: Queryable, contactRef: string, opts: { cred
     return revealPhone(q, ref, { ...opts, after: req.provider_key });
   }
   const out = { phone, dnc: v!.dnc };
-  const credits = opts.charge ? await opts.charge(out) : out.dnc ? 0 : opts.credits;
+  const credits = opts.charge ? await opts.charge(out) : opts.credits;
   await recordLookup(q, { operation: "phone", subjectRef: ref, providerKey: req.provider_key, servedFrom: "provider", costCents: cost, creditsCharged: credits });
   await close("found", out.dnc);
   return { ...out, source: req.provider_key.toLowerCase(), retrievedAt: new Date().toISOString() };
