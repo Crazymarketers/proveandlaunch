@@ -89,7 +89,7 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       if (a.kind === "call") await demoCall(q, tenantId, { lead, who, key: l.key, at, phone, talk: a.outcome ? 240 + (LEADS.indexOf(l) * 97) % 480 : 0, transcript: TRANSCRIPTS[l.key] });
     }
     if (l.meeting) {
-      const start = ahead(l.meeting.days);
+      const start = l.meeting.days < 0 ? new Date(Date.now() + l.meeting.days * DAY) : ahead(l.meeting.days);
       await q.query(`insert into sales.meetings(tenant_id, lead_id, owner_id, title, starts_at, ends_at, time_zone, join_url, status, response, demo)
         values ($1,$2,$3,$4,$5,$6,'America/Chicago',null,'scheduled','accepted',true)`, [tenantId, lead, who, l.meeting.title, start, new Date(+start + 30 * 60_000)]);
       meetings++;
