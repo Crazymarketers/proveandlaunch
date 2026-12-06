@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { num } from "@/shared/format";
+import { cleanPartnerKey, partnerKeyProblem } from "@/shared/security/partner-key";
 import { checkProviderKey, researchModelOptions, rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setResearchModel, setSpendCap, syncProviderNow } from "../../actions";
 import { partnerCls } from "../../products/ProductsView";
 import { partnerHref } from "../IntegrationsView";
@@ -59,8 +60,9 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
   const onKey = (raw: string) => {
     setSecret(raw); setKe("");
     if (timer.current) clearTimeout(timer.current);
-    const v = raw.trim();
-    if (v.length < 16 || /\s/.test(v)) { seq.current++; setCheck({ state: "idle" }); return; }
+    // Spaces and line breaks a copy adds are dropped; any length up to 16,384 characters is checked.
+    const v = cleanPartnerKey(raw);
+    if (partnerKeyProblem(v)) { seq.current++; setCheck({ state: "idle" }); return; }
     timer.current = setTimeout(() => { void test(v); }, 700);
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -73,8 +75,9 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
   const rotate = () => ask({ title: `Rotate the ${p.name} key?`, description: "The old key keeps working for 24 hours, so nothing stops.", verb: "Rotate key", needReason: true, typeToConfirm: p.name },
     (reason) => run(rotateKey({ key: p.key, reason, typed: p.name, requireTyped: true })));
   const connect = async () => {
-    const v = secret.trim();
-    if (v.length < 16) return setKe("Paste the whole key from the provider’s settings.");
+    const v = cleanPartnerKey(secret);
+    const problem = partnerKeyProblem(v);
+    if (problem) return setKe(problem);
     const c = check.state !== "idle" && check.state !== "checking" && check.value === v ? check : await test(v);
     if (c.state !== "ok") return;
     ask({ title: p.hasKey ? `Replace the ${p.name} key?` : `Connect the ${p.name} key?`, description: p.hasKey ? "The old key keeps working for 24 hours, so nothing stops." : "It’s encrypted on our servers and can’t be viewed again.",
@@ -181,7 +184,7 @@ function ResearchModel({ name, hasKey, model, onRecheck }: { name: string; hasKe
   const failed: Models = { state: "bad", note: "That didn’t go through. Try again." };
   const loadModels = (withPasted: boolean) => {
     setModels({ state: "loading" });
-    researchModelOptions(withPasted ? { baseUrl: f.baseUrl.trim(), secret: f.secret.trim() } : {}).then((r) => setModels(answer(r)), () => setModels(failed));
+    researchModelOptions(withPasted ? { baseUrl: f.baseUrl.trim(), secret: cleanPartnerKey(f.secret) } : {}).then((r) => setModels(answer(r)), () => setModels(failed));
   };
   // On open, with the saved key at the saved address.
   useEffect(() => {
@@ -197,9 +200,9 @@ function ResearchModel({ name, hasKey, model, onRecheck }: { name: string; hasKe
     const e: typeof err = {};
     if (!/^https:\/\/\S+$/.test(f.baseUrl.trim())) e.baseUrl = "Use the provider’s https address, like https://api.openai.com/v1.";
     if (!f.chatModel.trim()) e.chatModel = "Enter the model name, like gpt-4o-mini.";
-    const secret = f.secret.trim();
+    const secret = cleanPartnerKey(f.secret);
     if (!hasKey && !secret) e.secret = "Paste the key from your AI provider’s settings.";
-    else if (secret && secret.length < 16) e.secret = "That doesn’t look like a full key. Paste the whole key.";
+    else if (secret && partnerKeyProblem(secret)) e.secret = partnerKeyProblem(secret)!;
     setErr(e);
     if (Object.keys(e).length) return;
     ask({ title: `Save the ${name}?`, description: secret ? (hasKey ? "The old key keeps working for 24 hours, so runs in progress finish." : "The key is encrypted on our servers and can’t be viewed again.") : "Research runs started from now on use these settings.",

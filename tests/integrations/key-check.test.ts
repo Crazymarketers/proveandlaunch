@@ -20,6 +20,8 @@ const meta = { ip: "203.0.113.7", userAgent: "vitest" };
 const GOOD = "good_" + "k".repeat(20) + "A1b2";
 const BAD = "bad__" + "x".repeat(20) + "Z9y8";
 const NOT_MASTER = "plain" + "m".repeat(20) + "M4st";
+// A long signed token like the ones TheirStack issues (header.payload.signature), well past the old 200-character limit.
+const LONG = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + "eyJzdWIiOiJ0ZXN0In0".repeat(150) + "." + "s1G-n_tUrE".repeat(20) + "Zq9w";
 
 type Seen = { url: string; method: string; headers: Record<string, string>; body?: string };
 let seen: Seen[] = [];
@@ -30,8 +32,10 @@ const http: Http = async (url, init) => {
   seen.push({ url, method: init.method, headers: init.headers, body: init.body });
   if (down) throw new TypeError("fetch failed");
   const key = keyOf(init.headers);
+  if (url === "https://api.theirstack.com/v1/billing/credit-balance")
+    return key === LONG ? reply(200, { credits_left: 980 }) : reply(401, { detail: "Invalid token" });
   if (url.startsWith("https://api.apollo.io/api/v1/usage_stats/credit_usage_stats"))
-    return key === GOOD ? reply(200, { credit_usage_stats: { lead_credit: { left_over: 2150, limit: 5000 } } }) : reply(key === NOT_MASTER ? 403 : 401, { error: "Invalid access credentials." });
+    return key === GOOD || key === LONG ? reply(200, { credit_usage_stats: { lead_credit: { left_over: 2150, limit: 5000 } } }) : reply(key === NOT_MASTER ? 403 : 401, { error: "Invalid access credentials." });
   if (url.startsWith("https://api.apollo.io/api/v1/usage_stats/api_usage_stats")) return reply(200, {});
   if (url === "https://api.telnyx.com/v2/balance")
     return key === GOOD ? reply(200, { data: { balance: "312.40", currency: "USD", record_type: "balance" } }) : reply(401, { errors: [{ code: "10009", title: "Authentication failed" }] });
@@ -227,5 +231,43 @@ describe("one honest status for every screen and the header", () => {
     process.env.THEIRSTACK_ADAPTER = flag;
     const [{ n }] = await db<{ n: number }>("select count(*)::int n from integrations.provider_calls c join integrations.providers p on p.id = c.provider_id where p.key = 'TheirStack' and c.at > now() - interval '24 hours'");
     expect(h).toMatchObject({ live: false, calls: n.toLocaleString("en-US"), balance: { label: "Not switched on", amount: null } });
+  });
+});
+
+describe("long partner keys (TheirStack keys were refused as too long)", () => {
+  it("checks a TheirStack-style token of thousands of characters with the provider", async () => {
+    expect(LONG.length).toBeGreaterThan(2_000);
+    const r = await C.checkKey(admin, meta, { key: "TheirStack", secret: LONG });
+    // TheirStack may be switched off in this environment; either way the length is never the reason it's refused.
+    expect(JSON.stringify(r)).not.toMatch(/too long|longer than/i);
+  });
+  it("saves a long key pasted with line breaks and spaces, exactly as issued, and keeps only its last four", async () => {
+    const pasted = `  ${LONG.slice(0, 900)}\n${LONG.slice(900, 1800)}\r\n\t${LONG.slice(1800)} \u200B\n`;
+    const r = await C.setProviderKey(admin, meta, { key: "Apollo", secret: pasted, reason: "Long key" });
+    expect(r).toMatchObject({ ok: true, check: { ok: true } });
+    // The provider saw the cleaned key, not the pasted text.
+    expect(seen.map((x) => x.headers["x-api-key"]).filter(Boolean).every((k) => k === LONG)).toBe(true);
+    expect((await keysFor("Apollo"))[0]).toMatchObject({ last4: "Zq9w", check_ok: true });
+    const [{ ciphertext }] = await db<{ ciphertext: string }>("select v.ciphertext from integrations.vault_secrets v join integrations.provider_keys k on k.vault_ref = v.ref join integrations.providers p on p.id = k.provider_id where p.key = 'Apollo' order by k.created_at desc limit 1");
+    const { decryptVault } = await import("@/shared/security/crypto");
+    expect(decryptVault(ciphertext)).toBe(LONG);
+    const a = await db<{ metadata: unknown }>("select metadata from platform.audit_log where action in ('key.connected','key.replaced') order by id desc limit 1");
+    expect(JSON.stringify(a[0].metadata)).not.toContain(LONG.slice(0, 40));
+  });
+  it("accepts a key of exactly 16,384 characters and refuses one longer, without calling the provider", async () => {
+    const max = "k".repeat(16_380) + "A1b2";
+    expect(JSON.stringify(await C.checkKey(admin, meta, { key: "Apollo", secret: max }))).not.toMatch(/longer than/);
+    seen = [];
+    const over = "k".repeat(16_385);
+    const r = await C.setProviderKey(admin, meta, { key: "Apollo", secret: over, reason: "Too long" });
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/longer than any key we accept/) });
+    expect(seen).toHaveLength(0);
+  });
+  it("refuses control characters that could break the header the key is sent in", async () => {
+    const r = await C.setProviderKey(admin, meta, { key: "Apollo", secret: GOOD.slice(0, 10) + "\u0000" + GOOD.slice(10), reason: "x" });
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/characters a key can’t contain/) });
+  });
+  it("still needs the console permission for a long key", async () => {
+    await expect(C.setProviderKey(owner, meta, { key: "Apollo", secret: LONG, reason: "x" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
