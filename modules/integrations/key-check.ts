@@ -65,23 +65,40 @@ function explain(name: string, e: unknown, secret?: string): KeyCheck {
   const raw = e instanceof ProviderError ? (secret ? e.message.split(secret).join("[key]") : e.message) : "";
   const kind = e instanceof ProviderError ? e.kind : "network";
   const N = name.charAt(0).toUpperCase() + name.slice(1);
+  const later = "You can still connect the key now and check it again later.";
+  // The account is out of credits or balance (402, or the adapter says so): the key itself is fine, so it isn't a
+  // refusal. Lusha and Treg report 402 as "auth" and TheirStack as "server"; each lands here before those branches.
+  if ((kind === "auth" || kind === "server") && (/out of credits/i.test(raw) || /^\w+ (answered )?402\b/.test(raw)))
+    return { ok: false, refused: false, reason: `${N} accepted the key, but the account is out of credits. Top it up with ${name}, then check again. ${later}` };
   if (kind === "auth") {
     // Apollo answers 403 to a real key that isn't a master key; searches and balance reads need a master key.
     if (name === "Apollo" && /\b403\b/.test(raw)) return { ok: false, refused: true, reason: "Apollo knows this key, but it isn’t a master key. Make a master key in Apollo’s API settings and paste that." };
-    if (/out of credits/i.test(raw)) return { ok: false, refused: true, reason: `${N} accepted the key, but the account is out of credits. Top it up, then check again.` };
+    // Lusha answers 403 when the account is inactive or its plan has no API access: a new key won't help.
+    if (name === "Lusha" && /\b403\b/.test(raw)) return { ok: false, refused: true, reason: "Lusha knows this key, but the account can’t use the API (it’s inactive, or the plan has no API access). Ask Lusha to switch on API access, then check again." };
+    // OAuth apps (Google, Microsoft, RingCentral): the adapter's message already says what to fix (client ID or secret).
+    if (/refused the app/.test(raw)) return { ok: false, refused: true, reason: clip(raw.replace(/\.$/, "") + ".") };
     return { ok: false, refused: true, reason: `${N} refused this key. Copy it again from ${name}’s API settings and check that it hasn’t been deleted.` };
   }
-  if (kind === "unsupported") return { ok: false, refused: false, reason: `${N} has no key check yet.` };
+  if (kind === "unsupported") return { ok: false, refused: false, reason: `${N} has no key check yet. ${later}` };
   if (kind === "rate_limited") {
     // The adapter turns a spent daily or hourly allowance into a long wait; "try again in a minute" would be wrong then.
     const wait = e instanceof ProviderError ? e.retryAfterMs ?? 0 : 0;
-    if (wait >= 3_600_000) return { ok: false, refused: false, reason: `${N} has used up today’s API requests for this account, so the key couldn’t be checked. It resets within a day; you can still connect the key now.` };
-    if (wait >= 600_000) return { ok: false, refused: false, reason: `${N} has used up this hour’s API requests for this account, so the key couldn’t be checked. Try again later; you can still connect the key now.` };
-    return { ok: false, refused: false, reason: `${N} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
+    if (wait >= 3_600_000) return { ok: false, refused: false, reason: `${N} has used up today’s API requests for this account, so the key couldn’t be checked. It resets within a day. ${later}` };
+    if (wait >= 600_000) return { ok: false, refused: false, reason: `${N} has used up this hour’s API requests for this account, so the key couldn’t be checked. Try again later. ${later}` };
+    return { ok: false, refused: false, reason: `${N} is busy right now, so the key couldn’t be checked. Try again in a minute. ${later}` };
   }
   if (kind === "bad_request" && raw && !/^\w+ (answered )?\d{3}/.test(raw)) return { ok: false, refused: false, reason: clip(`${raw.replace(/\.$/, "")}.`) };
-  if (kind === "timeout") return { ok: false, refused: false, reason: `${N} took too long to answer, so the key couldn’t be checked. Try again in a minute.` };
-  return { ok: false, refused: false, reason: `We couldn’t reach ${name} to check the key. Try again in a minute.` };
+  if (kind === "timeout") return { ok: false, refused: false, reason: `${N} took too long to answer, so the key couldn’t be checked. Try again in a minute. ${later}` };
+  if (kind === "server") {
+    const code = /\b(5\d\d)\b/.exec(raw)?.[1];
+    return { ok: false, refused: false, reason: `${N} had a problem on their side${code ? ` (error ${code})` : ""}, so the key couldn’t be checked. Try again in a few minutes. ${later}` };
+  }
+  if (kind === "bad_request") {
+    // Any other 4xx on a free account read means the provider didn't take what was pasted: treat it as refused.
+    const code = /\b(4\d\d)\b/.exec(raw)?.[1];
+    return { ok: false, refused: true, reason: `${N} didn’t accept this key${code ? ` (error ${code})` : ""}. Check that you copied the API key itself, not an account or app ID, from ${name}’s API settings.` };
+  }
+  return { ok: false, refused: false, reason: `We couldn’t reach ${name} to check the key. Try again in a minute. ${later}` };
 }
 
 /** Checks the key in use (from the vault). Null when there is no working key. */

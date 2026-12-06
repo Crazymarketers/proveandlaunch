@@ -224,13 +224,19 @@ export async function checkKeyWith(key: string, secret: string, signal: AbortSig
   if (def.ports.outreach) { const n = (await def.ports.outreach(deps).listSequences({ signal, token: secret })).length; return `Key works · ${n} sequence${n === 1 ? "" : "s"}`; }
   throw new ProviderError("unsupported", "Nothing to check");
 }
+/**
+ * What to do when an OAuth app's client ID isn't in the environment yet: exactly where it goes. The secret can still be
+ * saved now; it's checked once the client ID is there.
+ */
+export const missingClientId = (env: string) =>
+  `Add ${env} (the app’s client ID) in Cloudflare first (Workers → proveandlaunch → Settings → Variables and secrets → Add, type Secret). Then check the secret again. You can still connect the secret now.`;
 /** For OAuth apps: the client id comes from the environment, the secret being checked from the console. */
 const appCheck = (provider: string, clientIdEnv: string, providerKey: string, tokenUrl: () => string, basic: boolean, extra?: Record<string, string>) =>
   async (secret: string, signal: AbortSignal, h?: Http) => {
     const clientId = (process.env[clientIdEnv] ?? "").trim();
-    if (!clientId) throw new ProviderError("bad_request", `${clientIdEnv} is not set, so the secret can’t be checked yet`);
+    if (!clientId) throw new ProviderError("bad_request", missingClientId(clientIdEnv));
     const appUrl = (process.env.APP_URL ?? "").replace(/\/$/, "");
-    return checkOAuthClient({ http: h ?? ((u, i) => fetch(u, i) as never), provider, tokenUrl: tokenUrl(), clientId, secret, basic, extra, signal,
+    return checkOAuthClient({ http: h ?? ((u, i) => fetch(u, i) as never), provider, tokenUrl: tokenUrl(), clientId, secret, basic, extra, signal, clientIdEnv,
       redirectUri: `${appUrl}/api/oauth/${encodeURIComponent(providerKey)}/callback` });
   };
 

@@ -443,7 +443,8 @@ const Secret = PartnerKey;
 
 /**
  * Connects or replaces a live provider's key. The key is first checked with the provider (a free sign-in or balance read,
- * never a paid lookup); a refused key, or one that couldn't be checked, is not saved. Then it is encrypted into the vault
+ * never a paid lookup); a refused key is not saved. One that couldn't be checked (daily allowance spent, provider busy or
+ * down, app client ID not set yet) is saved with no check recorded, so the console shows it as not checked yet. Then it is encrypted into the vault
  * and only its last four characters are kept in the clear, with the check's result. The previous key keeps working for
  * 24 hours so in-flight calls finish. The key is never returned, logged or put in the audit entry.
  */
@@ -459,7 +460,9 @@ export async function setProviderKey(actor: Actor, meta: Meta, input: { key: str
   if (isServerSecret(found.key)) return fail(`The ${found.name} key is a server secret and can’t be entered here. Change ${serverSecretStatus(found.key)?.envName ?? "it"} in Cloudflare.`);
   if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to connect yet.`);
   const check = await checkProviderKey(found.key, p.secret);
-  if (!check.ok) return { ...fail(`${check.reason} Nothing was saved.`), check };
+  // A key the provider refused is never saved. One that couldn't be checked (a spent daily allowance, the provider busy
+  // or down, an app client ID not set yet) is saved and shown as not checked until a check gets through.
+  if (!check.ok && check.refused) return { ...fail(`${check.reason} Nothing was saved.`), check };
   const r = await run(actor, "integrations.manage", async (q) => {
     const pr = await provider(q, found.key);
     const old = await Reg.latestKey(q, pr.id, { working: true });
@@ -471,6 +474,7 @@ export async function setProviderKey(actor: Actor, meta: Meta, input: { key: str
     if (old) await Reg.setKeyRevokedAt(q, old.id, new Date(Date.now() + 24 * 3_600_000));
     await log(q, meta, { action: old ? "key.replaced" : "key.connected", reason: p.reason, field: pr.display_name, before: old ? `••••${old.last4}` : "—", after: `••••${last4}` });
     await publish(q, { type: "integration.key_rotated", tenantId: null, payload: { providerKey: pr.key, last4 } });
+    if (!check.ok) return ok(`${pr.display_name} key saved, but it couldn’t be checked yet: ${check.reason.replace(/ ?You can still connect the (key|secret) now(?: and check it again later)?\./, "")} Press Check saved key later.${old ? " The old one works for 24 more hours." : ""}`);
     return ok(old ? `${pr.display_name} key works and is saved. The old one works for 24 more hours.` : `${pr.display_name} key works and is connected`);
   });
   return { ...r, check };

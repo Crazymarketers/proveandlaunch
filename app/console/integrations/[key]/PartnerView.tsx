@@ -27,6 +27,8 @@ export type PartnerProps = {
   serverSecret?: ServerSecretProps | null;
   /** Partners the platform can connect by signing in instead of pasting a key (Resend, Telnyx, Apollo once approved). */
   signIn?: SignInProps | null;
+  /** Google, Microsoft, RingCentral: whether the app's client ID (a Worker secret) is set, and the callbacks to register. */
+  appClient?: { env: string; set: boolean; callbacks: string[] } | null;
 };
 type SignInProps = {
   ready: boolean; clientIdEnv: string; clientSecretEnv: string; callback: string; setup: string;
@@ -39,7 +41,7 @@ type ServerSecretProps = { envName: string; where: string; switchedOn: boolean |
 type Check = { state: "idle" } | { state: "checking"; value: string } | { state: "ok" | "bad" | "unknown"; value: string; note: string };
 type ResearchModelProps = { baseUrl: string; chatModel: string; embeddingModel: string; saved: boolean };
 
-export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn }: PartnerProps) {
+export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn, appClient }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
@@ -87,8 +89,10 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
     const problem = partnerKeyProblem(v);
     if (problem) return setKe(problem);
     const c = check.state !== "idle" && check.state !== "checking" && check.value === v ? check : await test(v);
-    if (c.state !== "ok") return;
-    ask({ title: p.hasKey ? `Replace the ${p.name} key?` : `Connect the ${p.name} key?`, description: p.hasKey ? "The old key keeps working for 24 hours, so nothing stops." : "It’s encrypted on our servers and can’t be viewed again.",
+    // A refused key is never saved (its reason is already showing). One that couldn't be checked can still be connected.
+    if (c.state !== "ok" && c.state !== "unknown") return;
+    const unchecked = c.state === "unknown" ? " It couldn’t be checked yet, so it shows as not checked until Check saved key gets through." : "";
+    ask({ title: p.hasKey ? `Replace the ${p.name} key?` : `Connect the ${p.name} key?`, description: (p.hasKey ? "The old key keeps working for 24 hours, so nothing stops." : "It’s encrypted on our servers and can’t be viewed again.") + unchecked,
       verb: p.hasKey ? "Replace key" : "Connect key", needReason: true },
       async (reason) => { const err = await run(setProviderKey({ key: p.key, secret: v, reason }), { onOk: () => { onKey(""); } }); if (err) setKe(err); });
   };
@@ -140,6 +144,11 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
               : p.liveAdapter ? (<>
               {signIn && <SignIn name={p.name} k={p.key} s={signIn} />}
               {signIn && <span className="small muted">{signIn.state ? `A pasted key is only used if you sign out of ${p.name}.` : "Or paste a key instead."}</span>}
+              {appClient && (appClient.set
+                ? <div className="kv"><span>App client ID</span><b><span className="st ok">Set</span></b></div>
+                : <div className="stack" style={{ gap: 4 }}><div className="kv"><span>App client ID</span><b><span className="st warn">Not set</span></b></div>
+                  <span className="small">Add <span className="num" translate="no">{appClient.env}</span> (the app’s client ID) in Cloudflare → Workers → proveandlaunch → Settings → Variables and secrets, type Secret. The secret below can’t be checked until it’s there.</span></div>)}
+              {appClient && <span className="small muted">Callback addresses to add in {p.name}’s app settings: {appClient.callbacks.map((c, i) => <span key={c}>{i ? ", " : ""}<span className="num" translate="no">{c}</span></span>)}</span>}
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
                 {/* Not a password: one-time-code and the ignore hints keep browsers and password managers from filling a saved login here. */}
                 <input id="secret" name="provider-key" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"

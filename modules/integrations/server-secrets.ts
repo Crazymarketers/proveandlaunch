@@ -143,6 +143,11 @@ export async function checkServerSecret(key: string, env: Record<string, string 
     if (kind === "auth") return { ok: false, refused: true, reason: `${name} refused this key. Copy a new one from ${name}’s API settings and put it in ${d.where} as ${d.env}.` };
     if (kind === "rate_limited") return { ok: false, refused: false, reason: `${name} is busy right now, so the key couldn’t be checked. Try again in a minute.` };
     if (kind === "timeout") return { ok: false, refused: false, reason: `${name} took too long to answer, so the key couldn’t be checked. Try again in a minute.` };
+    // failOn reports every other answer as "server" with its status: a 5xx is the provider's own problem, a 4xx means
+    // the provider didn't take the key (wrong kind of key, or the account can't use this API).
+    const status = Number(/answered (\d{3})/.exec(e instanceof Error ? e.message : "")?.[1] ?? 0);
+    if (status >= 500) return { ok: false, refused: false, reason: `${name} had a problem on their side (error ${status}), so the key couldn’t be checked. Try again in a few minutes.` };
+    if (status >= 400) return { ok: false, refused: true, reason: `${name} didn’t accept this key (error ${status}). Copy a new one from ${name}’s API settings and put it in ${d.where} as ${d.env}.` };
     return { ok: false, refused: false, reason: `We couldn’t reach ${name} to check the key. Try again in a minute.` };
   } finally {
     clearTimeout(timer);

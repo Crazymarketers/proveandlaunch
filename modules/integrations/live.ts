@@ -44,6 +44,24 @@ export const hasLiveAdapter = (key: string) => realAdapters().some((d) => d.key 
 /** Providers people sign in to themselves (OAuth): the console holds the OAuth app's client secret, not an API key. */
 export const takesAppSecret = (key: string) => realAdapters().some((d) => d.key === key && d.ownership !== "platform" && !!d.oauth?.authorizeUrl);
 
+/**
+ * The OAuth apps whose client secret is pasted on the console: which Worker secret holds the client ID, whether it is
+ * set, and every callback address to register in the provider's app (calendar, mailbox and company email share an app).
+ * The console shows this before anyone pastes the secret, so a missing client ID is never a surprise.
+ */
+const APP_CLIENTS: Record<string, { env: string; paths: string[] }> = {
+  GoogleCalendar: { env: "GOOGLE_CALENDAR_CLIENT_ID", paths: ["/api/oauth/GoogleCalendar/callback", "/api/oauth/Gmail/callback", "/api/company-mail/GoogleWorkspaceMail/callback"] },
+  Microsoft365: { env: "MICROSOFT_CALENDAR_CLIENT_ID", paths: ["/api/oauth/Microsoft365/callback", "/api/oauth/Outlook/callback", "/api/company-mail/Microsoft365Mail/callback"] },
+  RingCentral: { env: "RINGCENTRAL_CLIENT_ID", paths: ["/api/oauth/RingCentral/callback"] },
+};
+/** The OAuth app's client ID setup for a provider, or null when it takes no app secret. Never the ID's value. */
+export function appClientSetup(key: string, env: Record<string, string | undefined> = process.env): { env: string; set: boolean; callbacks: string[] } | null {
+  const a = APP_CLIENTS[key];
+  if (!a || !takesAppSecret(key)) return null;
+  const base = (env.APP_URL ?? "").replace(/\/$/, "");
+  return { env: a.env, set: !!(env[a.env] ?? "").trim(), callbacks: a.paths.map((x) => base + x) };
+}
+
 /** Checks the key and reads the credit balance and rate-limit use, then records them as the last sync. */
 export async function syncProvider(key: string): Promise<{ ok: true; balanceLabel: string } | { ok: false; error: string }> {
   const seq = getAdapter(key)?.platformAccount && isLive(key) ? resolve("outreach", key) : null;

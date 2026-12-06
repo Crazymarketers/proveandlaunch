@@ -50,6 +50,7 @@ export default async function Partner({ params, searchParams }: PageProps<"/cons
       signIn: p.signIn ? { ready: p.signIn.ready, clientIdEnv: p.signIn.clientIdEnv, clientSecretEnv: p.signIn.clientSecretEnv, callback: p.signIn.callback, setup: p.signIn.setup,
         state: p.signIn.state ? { status: p.signIn.state.status === "active" ? "active" : "needs_reconnect", since: ago(p.signIn.state.connectedAt).toLowerCase(),
           scopes: p.signIn.state.scopes.join(" ") || "Set by the app" } : null, result: signInResult } : null,
+      appClient: p.appClient,
       serverSecret: p.serverSecret ? { envName: p.serverSecret.envName, where: p.serverSecret.where, switchedOn: p.serverSecret.switchedOn, switchLabel: p.serverSecret.switchLabel } : null,
       keyInfo: p.serverSecret ? [
         ["Key", p.mask], ["Kept in", `Worker secret ${p.serverSecret.envName}`],
