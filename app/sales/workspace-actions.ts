@@ -9,7 +9,8 @@ import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { can } from "@/modules/identity/permissions";
-import { requireActor, requestMeta } from "@/shared/security/request-context";
+import { requireActor, requestMeta, sessionToken } from "@/shared/security/request-context";
+import * as P from "@/modules/identity/profile";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Actor = Awaited<ReturnType<typeof requireActor>>;
@@ -75,4 +76,28 @@ export async function newSequence(i: { name: string }) { return ownerAct((a, m) 
 /** Turns a demo sequence on or off. */
 export async function setSequenceActive(i: { sequenceId: string; active: boolean }) {
   return ownerAct((a, m) => S.setSequenceActive(a, m, { sequenceId: String(i?.sequenceId ?? ""), active: i?.active === true }));
+}
+
+// ---------- My profile (3.16): the signed-in person's own details only ----------
+
+/** Saves the signed-in person's own details, hours, signature and notification choices. */
+export async function saveMyProfile(i: Record<string, unknown>) {
+  return act(async (a, m) => {
+    const r = await P.saveMyProfile(a, m, i ?? {});
+    return r.ok ? { ok: true as const, message: "Changes saved", data: undefined } : r;
+  });
+}
+/** Changes the signed-in person's password and signs out their other devices. */
+export async function changeMyPassword(i: { current: string; next: string }) {
+  return act(async (a, m) => {
+    const r = await P.changeMyPassword(a, m, { current: i?.current, next: i?.next }, await sessionToken());
+    return r.ok ? { ok: true as const, message: "Password changed. Your other devices were signed out.", data: undefined } : r;
+  });
+}
+/** Signs the person out on every other device. */
+export async function signOutOtherDevices() {
+  return act(async (a, m) => {
+    const r = await P.signOutOtherDevices(a, m, await sessionToken());
+    return { ok: true as const, message: r.ended ? `Signed out ${r.ended} other device${r.ended === 1 ? "" : "s"}` : "No other devices were signed in", data: undefined };
+  });
 }

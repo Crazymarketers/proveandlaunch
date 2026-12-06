@@ -81,7 +81,7 @@ export function SalesShell({ business, me, initials, role, showSearch, newMatche
                 {acct && (
                   <div className="menu right acct-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>
                     <div className="acct-h"><b>{me}</b><span className="tiny muted">{role === "owner" ? "Company owner" : "Team member · Sales"} · {business}</span></div>
-                    <Link href="/sales/settings" role="menuitem" onClick={() => setAcct(false)}>Your settings</Link>
+                    <Link href="/sales/settings" role="menuitem" onClick={() => setAcct(false)}>My profile</Link>
                     {role === "owner" && <Link href="/app" role="menuitem">Business dashboard</Link>}
                     <form action="/sign-in/sign-out" method="post"><button type="submit" className="mi out linkbtn" role="menuitem" style={{ width: "100%", textAlign: "left" }}>Sign out</button></form>
                   </div>

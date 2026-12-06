@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
 import { userNames } from "@/modules/identity/directory";
+import { mySignature } from "@/modules/identity/profile";
 import { isOptedOut } from "@/modules/privacy";
 import { myMailbox, MailboxRefused, outreach, type MyMailbox } from "@/modules/integrations";
 import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
@@ -84,6 +85,8 @@ const Send = z.object({
   asReply: z.boolean().default(false),
 });
 
+/** The sender's own signature (My profile) goes under their words, above the footer. */
+export const withSignature = (body: string, signature: string) => (signature.trim() ? `${body.replace(/\s+$/, "")}\n\n${signature.trim()}` : body);
 /** The footer goes under every prospecting email, separated the usual way. */
 export const withFooter = (body: string, footer: string) => `${body.replace(/\s+$/, "")}\n\n--\n${footer}`;
 
@@ -106,7 +109,7 @@ export function sendLeadEmail(actor: Actor, meta: Meta, input: z.input<typeof Se
       : "Your owner needs to add the compliance footer in Sales setup before anyone can email from here.");
     if ((await myMailbox.sentToday(c.q)) >= set.dailyLimit) refuse(`You’ve reached today’s limit of ${set.dailyLimit} emails from your mailbox. It resets at midnight UTC.`);
     const thread = s.asReply ? await myMailbox.lastThreadFor(c.q, l.id) : null;
-    const r = await myMailbox.send(c.q, actor, { to: l.email!, subject: s.subject, text: withFooter(s.body, set.footer), fromName: await senderName(c), leadId: l.id,
+    const r = await myMailbox.send(c.q, actor, { to: l.email!, subject: s.subject, text: withFooter(withSignature(s.body, await mySignature(c.q)), set.footer), fromName: await senderName(c), leadId: l.id,
       threadKey: thread?.threadKey ?? null }).catch(refusal);
     await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "email", outcome: null, notes: `Emailed from your mailbox: “${s.subject.slice(0, 120)}”${r.demo ? " (demo, not sent)" : ""}` });
     await log(c, meta, { action: "lead.emailed", targetType: "lead", targetId: l.id, label: `Emailed ${l.name} from their own mailbox` });

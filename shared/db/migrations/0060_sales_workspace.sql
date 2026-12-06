@@ -145,3 +145,25 @@ create policy no_marketing on integrations.demo_sequences as restrictive for all
 -- Salespeople read the business's sequences but never change them.
 create policy sales_read_demo_sequences on integrations.demo_sequences as restrictive for all using (true) with check (not app.is_sales());
 grant select, insert, update on integrations.demo_sequences to proveandlaunch_app;
+
+-- ======================= My profile (3.16) =======================
+-- Each person's own details, working hours, email signature and notification choices. Only that person reads or
+-- changes their row (own_profile); the owner manages people on Team & roles, not here.
+create table identity.user_profiles (
+  user_id uuid primary key references identity.users(id) on delete cascade,
+  tenant_id uuid not null references identity.tenants(id),
+  job_title text not null default '' check (length(job_title) <= 80),
+  phone text not null default '' check (length(phone) <= 30),
+  time_zone text not null default 'UTC' check (length(time_zone) between 1 and 60),
+  work_start time not null default '09:00',
+  work_end time not null default '17:00',
+  signature text not null default '' check (length(signature) <= 600),
+  notify jsonb not null default '{}' check (jsonb_typeof(notify) = 'object' and length(notify::text) <= 2000),
+  updated_at timestamptz not null default now(),
+  constraint user_profiles_hours check (work_end > work_start)
+);
+alter table identity.user_profiles enable row level security;
+alter table identity.user_profiles force row level security;
+create policy tenant_isolation on identity.user_profiles using (app.is_platform() or tenant_id = app.current_tenant()) with check (app.is_platform() or tenant_id = app.current_tenant());
+create policy own_profile on identity.user_profiles as restrictive for all using (app.is_platform() or user_id = app.current_user_id()) with check (app.is_platform() or user_id = app.current_user_id());
+grant select, insert, update on identity.user_profiles to proveandlaunch_app;
