@@ -106,6 +106,14 @@ describe("connecting a business's own sequencer (owner, Company settings)", () =
     await expect(I.outreach.connectSequencer(repA, { providerKey: "saleshandy", apiKey: KEY_A })).rejects.toThrow();
   });
 
+  it("takes long keys pasted with line breaks, but refuses one past 16,384 characters before calling the provider", async () => {
+    const over = await I.outreach.connectSequencer(ownerA, { providerKey: "saleshandy", apiKey: "k".repeat(16_385) });
+    expect(over).toMatchObject({ ok: false, field: "apiKey", error: expect.stringMatching(/longer than any key we accept/) });
+    // A long key with a stray line break gets past the format rule (the provider then decides).
+    const long = await I.outreach.connectSequencer(ownerA, { providerKey: "saleshandy", apiKey: "sh_wrong_" + "x".repeat(600) + "\n" + "y".repeat(600) });
+    expect(JSON.stringify(long)).not.toMatch(/longer than|no spaces|full key/);
+  });
+
   it("refuses a key the provider rejects, and saves nothing", async () => {
     expect(await I.outreach.connectSequencer(ownerA, { providerKey: "saleshandy", apiKey: "sh_wrong_" + "x".repeat(20) })).toMatchObject({ ok: false, field: "apiKey" });
     expect(await db("select 1 from integrations.tenant_connections where tenant_id = $1", [a])).toHaveLength(0);

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
 import { assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -433,8 +434,12 @@ export function rotateKey(actor: Actor, meta: Meta, input: { key: string; reason
   });
 }
 
-const Secret = z.string().trim().min(16, "That doesn’t look like a full key. Paste the whole key.").max(200, "That key is too long.")
-  .regex(/^[A-Za-z0-9_\-.~]+$/, "Keys only use letters, numbers, dashes, dots, tildes and underscores.");
+/**
+ * A pasted partner key, token or app client secret, for every partner on the console. Spaces and line breaks are removed
+ * and it may be up to 16,384 visible characters, so long signed tokens (TheirStack, JWT-style keys) fit. One rule in
+ * shared/security/partner-key.ts, used by the console page too.
+ */
+const Secret = PartnerKey;
 
 /**
  * Connects or replaces a live provider's key. The key is first checked with the provider (a free sign-in or balance read,
@@ -604,7 +609,7 @@ async function checkResearchModelSaved(actor: Actor, meta: Meta, name: string, p
   return check.ok ? { ...ok(`${name} key works. ${check.note}`), check } : { ...fail(check.reason), check };
 }
 
-const MailHookSecret = z.string().trim().regex(/^whsec_[A-Za-z0-9+/=]{22,200}$/, "Paste the signing secret from the email provider’s webhook page. It starts with whsec_.");
+const MailHookSecret = z.string().max(MAX_PARTNER_KEY).transform(cleanPartnerKey).pipe(z.string().regex(/^whsec_[A-Za-z0-9+/=]{22,1000}$/, "Paste the signing secret from the email provider’s webhook page. It starts with whsec_."));
 
 /**
  * The signing secret for platform email delivery events (bounces, complaints). Encrypted into the vault; only events

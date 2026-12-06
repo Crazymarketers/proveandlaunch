@@ -16,6 +16,7 @@ import { onTextEvent } from "./texting";
 import { onMailEvents } from "./mail";
 import { countLentEmail } from "./outreach-usage";
 import { parseResend } from "./adapters/resend";
+import { cleanPartnerKey, KEY_TOO_LONG, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
 /**
  * Provider webhooks. One endpoint per provider: /api/webhooks/<provider> for our own (platform) accounts and
@@ -36,10 +37,14 @@ const platformRef = (providerKey: string) => `vault://webhook/${providerKey}`;
 const webhookAad = (tenantId: string, providerKey: string) => `${tenantId}:${providerKey}:webhook`;
 
 /** Super admin: the signing secret for a provider's platform-level webhooks. Stored only encrypted; audited. */
-export async function setWebhookSecret(q: Queryable, actor: Actor, providerKey: string, secret: string): Promise<void> {
+export async function setWebhookSecret(q: Queryable, actor: Actor, providerKey: string, pasted: string): Promise<void> {
   assertCan(actor, "integrations.manage");
   if (!getAdapter(providerKey)?.webhook) throw new Error("That provider has no webhooks");
-  if (secret.length < 16 || secret.length > 500) throw new Error("A signing secret is 16 to 500 characters");
+  // The partner-key rule: spaces and line breaks removed, then 16 to 16,384 visible characters.
+  if (typeof pasted !== "string" || pasted.length > MAX_PARTNER_KEY * 4) throw new Error(KEY_TOO_LONG);
+  const secret = cleanPartnerKey(pasted);
+  const problem = partnerKeyProblem(secret);
+  if (problem) throw new Error(problem);
   await q.query("delete from integrations.vault_secrets where ref = $1", [platformRef(providerKey)]);
   await q.query("insert into integrations.vault_secrets(ref, ciphertext) values ($1, $2)", [platformRef(providerKey), encryptVault(secret)]);
   await audit(q, { action: "integration.webhook_secret_set", targetType: "provider", targetId: providerKey, metadata: { last4: secret.slice(-4) } });

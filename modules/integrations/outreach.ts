@@ -15,6 +15,7 @@ import { linkExternal, setupWebhook } from "./webhooks";
 import { prospectKey, WEBHOOK_TOKEN_HEADER } from "./adapters/saleshandy";
 import { MOCK_SEQUENCES } from "./adapters/mock-outreach";
 import type { ProspectInput, SequenceReadiness, SequenceStep } from "./ports";
+import { cleanPartnerKey, KEY_TOO_LONG, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
 /**
  * Email sequences for feature code: which account serves the business, its sequences, what a rep must see before one
@@ -325,8 +326,11 @@ export async function connectSequencer(actor: Actor, input: { providerKey: strin
   assertCan(actor, "integrations.connect", { tenantId: actor.tenantId });
   const def = getAdapter(input.providerKey);
   if (!def || def.ownership !== "tenant" || !def.ports.outreach) return { ok: false, error: "That isn’t an email sequence service we connect to." };
-  const apiKey = input.apiKey.trim();
-  if (apiKey.length < 16 || apiKey.length > 300 || /\s/.test(apiKey)) return { ok: false, error: "Paste the whole API key from your account’s settings, with no spaces.", field: "apiKey" };
+  // Same rule as the console's partner keys: spaces and line breaks removed, 16 to 16,384 visible characters.
+  if (typeof input.apiKey !== "string" || input.apiKey.length > MAX_PARTNER_KEY * 4) return { ok: false, error: KEY_TOO_LONG, field: "apiKey" };
+  const apiKey = cleanPartnerKey(input.apiKey);
+  const problem = partnerKeyProblem(apiKey);
+  if (problem) return { ok: false, error: problem, field: "apiKey" };
   const ctx: TenantContext = { tenantId: actor.tenantId!, userId: actor.userId, role: "owner" };
   const impl = unbound("outreach", def.key)!;
   const call = <T>(op: string, fn: (signal: AbortSignal) => Promise<T>) =>
