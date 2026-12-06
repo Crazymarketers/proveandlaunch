@@ -155,7 +155,7 @@ export type ActivityRow = { id: string; at: Date; who: string; action: string; d
  */
 const PLATFORM_VISIBLE = ["business.suspended", "business.reactivated", "business.deletion_started", "business.restored", "plan.changed", "seats.changed",
   "credits.added", "credits.corrected", "credits.refunded", "credits.promo_added", "credits.purchased", "owner.changed", "product.turned_on", "product.turned_off",
-  "support_access.requested", "support_access.approved", "support_access.opened", "support_access.ended", "support_access.cancelled",
+  "support_access.requested", "support_access.approved", "support_access.opened", "support_access.ended", "support_access.cancelled", "support_access.refused",
   "billing.payment_failed", "billing.card_updated", "billing.subscription_changed", "billing.payment_recovered"];
 
 /** "Who did what in your business": this business's audit entries, newest first. RLS limits it to the business. */
