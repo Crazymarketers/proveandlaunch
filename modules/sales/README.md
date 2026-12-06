@@ -12,6 +12,7 @@ read model. A salesperson works their own leads; the owner sees and works everyo
 | --- | --- |
 | `prospects.ts` | Search (through `integrations/prospects.ts` only), company detail, reveals (charged in credits), lists |
 | `leads.ts` | Create leads, stages, outcome tags, notes, next steps, pipeline and the lead page |
+| `import.ts` | Import the business's own leads (pasted CSV or spreadsheet rows): opt-outs and do-not-contact skipped, duplicates skipped, free, never sent to a data provider; ad leads carry the ad's experiment |
 | `meetings.ts` | Book, move and cancel meetings on the rep's own calendar |
 | `calls.ts` | Calls and texts from the sales app, with opt-out, do-not-contact and calling-hours checks first |
 | `sequences.ts` | Enrol leads (or whole lists) in the business's email sequences |

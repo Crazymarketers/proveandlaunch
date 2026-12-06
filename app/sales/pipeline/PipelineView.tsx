@@ -74,7 +74,7 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
   return (
     <div className="stack s20">
       <div className="ph"><div className="ph-l"><span className="eyebrow">Pipeline{team ? " · whole team" : ""}</span><h1 className="h1">{team ? "Team pipeline" : "My leads"}</h1></div>
-        <div className="ph-r"><Link className="btn lime" href="/sales/lists">Add leads from a list</Link></div></div>
+        <div className="ph-r"><Link className="btn lime" href="/sales/lists">Add leads from a list</Link><Link className="btn ghost" href="/sales/import">Import your own leads</Link></div></div>
       <nav className="tabs" aria-label="Pipeline views">
         {tabs.map(([k, l, n]) => <Link key={k} className={"tab" + (view === k ? " on" : "")} aria-current={view === k ? "page" : undefined} href={k === "board" ? "/sales/pipeline" : `/sales/pipeline?view=${k}`} style={{ textDecoration: "none" }}>{l}<span className="num">{n}</span></Link>)}
       </nav>
@@ -85,6 +85,7 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
           <h2 className="h2">{team ? "Nobody on the team has a lead yet" : "You don’t have any leads yet"}</h2>
           <span className="small" style={{ maxWidth: 440 }}>Pick people from a prospect list and add them as leads. They show up here by stage.</span>
           <Link className="btn" href="/sales/lists">Open prospect lists</Link>
+          <Link className="btn ghost" href="/sales/import">Import your own leads</Link>
         </section>
       ) : (
         <>
