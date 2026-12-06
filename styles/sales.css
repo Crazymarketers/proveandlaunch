@@ -29,3 +29,7 @@
 /* Inbox (3.7, 3.8): one message in a conversation, as in the design. */
 .mail{border:1px solid #E4E2DB;border-radius:4px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .mail.out{background:#FCFBF9}
+/* Tabs and segment options that are links (server-rendered screens: Conversations, Meetings, Sequences) look like the buttons. */
+.sl a.tab{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.sl .seg a{display:inline-flex;align-items:center;text-decoration:none;color:inherit;padding:0 12px;min-height:40px;border-radius:2px;font-size:14px;font-weight:500}
+.sl .seg a.on{background:var(--ink);color:#fff}

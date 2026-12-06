@@ -183,6 +183,7 @@ export const calling = {
   startBrowserCall: T.startBrowserCall,
   hangUp: T.hangUpCall,
   callsForLead: T.callsForLead,
+  recentCalls: T.recentCalls,
   callById: T.callById,
   transcriptFor: T.transcriptFor,
   recordingFor: T.recordingFor,

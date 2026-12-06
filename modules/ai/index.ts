@@ -256,6 +256,23 @@ export function assistantFor(actor: Actor, leadId: string) {
   });
 }
 
+/** A call's AI summary as the Conversations screens show it. */
+export type CallSummaryView = { id: string; callId: string; status: R.Status; summary: string; outcome: Summary["outcome"]; nextStep: string };
+/**
+ * The AI summaries of these calls (pending, draft, approved or rejected), keyed by call. Only summaries this person may
+ * see: their own (the owner: the team's), through the same business transaction.
+ */
+export function callSummariesFor(actor: Actor, callIds: string[]): Promise<Result<CallSummaryView[]>> {
+  return tx(actor, async (c) => {
+    if (!callIds.length) return ok([]);
+    const rows = (await R.recent(c.q, c.tenantId, c.isOwner ? null : c.userId, 500)).filter((r) => r.kind === "call_summary" && r.callId && callIds.includes(r.callId));
+    return ok(rows.map((r) => {
+      const ct = (r.content ?? {}) as Partial<Summary> & { approved?: { summary: string; outcome: Summary["outcome"]; nextStep?: string } };
+      return { id: r.id, callId: r.callId!, status: r.status, summary: ct.approved?.summary ?? (ct.points ?? []).map((p) => p.text).join(" "), outcome: ct.approved?.outcome ?? ct.outcome ?? null,
+        nextStep: ct.approved?.nextStep ?? ct.nextStep ?? "" };
+    }));
+  });
+}
 /** Hot leads for My day: the person's own open leads (the owner: everyone's), with the reasons. */
 export function hotLeads(actor: Actor) {
   return tx(actor, async (c) => ok(hotList(await S.openLeadSignals(c))));

@@ -7,7 +7,9 @@
  * Digital and by `npm run demo:sales -- "<business name>"` for any other business.
  */
 
+import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
+import { encryptForTenant } from "@/shared/security/crypto";
 
 type Q = Pick<Client, "query">;
 const DAY = 86_400_000;
@@ -81,8 +83,10 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       values ($1,$2,$3,$4,$5,$6,$7,$8,'demo',$9,$9,$10,$11) returning id`,
       [tenantId, ct, co, who, l.stage, l.value, l.outcome ?? null, l.stage === "lost" ? "Too expensive" : null, ago(l.created), l.sms ? ago(4) : null, l.sms ? who : null])).rows[0].id;
     for (const a of l.acts) {
+      const at = new Date(Date.now() - a.days * DAY);
       await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes, at) values ($1,$2,$3,$4,$5,$6,$7)",
-        [tenantId, lead, a.reply ? null : who, a.kind, a.outcome ?? null, a.notes, new Date(Date.now() - a.days * DAY)]);
+        [tenantId, lead, a.reply ? null : who, a.kind, a.outcome ?? null, a.notes, at]);
+      if (a.kind === "call") await demoCall(q, tenantId, { lead, who, key: l.key, at, phone, talk: a.outcome ? 240 + (LEADS.indexOf(l) * 97) % 480 : 0, transcript: TRANSCRIPTS[l.key] });
     }
     if (l.meeting) {
       const start = ahead(l.meeting.days);
@@ -91,13 +95,33 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       meetings++;
     }
   }
-  // A demo phone number so "Call now" plays a demo call (nothing is dialled), only for a business with no number at all.
-  const numbers = (await q.query("select 1 from integrations.phone_numbers where tenant_id = $1 limit 1", [tenantId])).rowCount;
+  // Bring back the demo number from an earlier load, or add one, but only when the business has no real active number.
+  await q.query("update integrations.phone_numbers set status = 'active', released_at = null where tenant_id = $1 and external_id = 'demo:number' and status = 'released' and not exists (select 1 from integrations.phone_numbers where tenant_id = $1 and status = 'active')", [tenantId]);
+  const numbers = (await q.query("select 1 from integrations.phone_numbers where tenant_id = $1 and (status = 'active' or external_id = 'demo:number') limit 1", [tenantId])).rowCount;
   if (!numbers) {
     await q.query(`insert into integrations.phone_numbers(tenant_id, provider_key, external_id, e164, locality, status, texting, monthly_credits, ordered_by)
       values ($1,'mock','demo:number','+15550100100','Demo','active','unregistered',0,$2)`, [tenantId, owner.id]);
   }
   return { leads: LEADS.length, meetings };
+}
+
+/** Fictional call transcripts for the Conversations screens. */
+const TRANSCRIPTS: Record<string, string> = {
+  brightpath: "Rep: Hi Meera, thanks for taking the call. This call may be recorded.\nMeera: Sure, go ahead.\nRep: You're hiring three operations analysts. What is driving that?\nMeera: Our intake volume doubled since spring and the team is underwater.\nRep: That's the pattern we see. Would a case study from a clinic group your size help?\nMeera: Yes, and pricing. I'd like David from finance on the next call.\nRep: Great. I'll send both today and suggest times for next week.",
+  summit: "Rep: Hi Ben, this call may be recorded.\nBen: Fine.\nRep: You mentioned scheduling crews is the headache. How do you do it today?\nBen: Whiteboard and a lot of phone calls.\nRep: Let's look at it together. Does tomorrow afternoon work for a demo?\nBen: Tomorrow at two works.",
+};
+
+/** A finished demo call on the demo number: recorded (with consent played) and transcribed when a transcript is given. */
+async function demoCall(q: Q, tenantId: string, c: { lead: string; who: string; key: string; at: Date; phone: string; talk: number; transcript?: string }) {
+  const id = randomUUID();
+  const rec = !!c.transcript;
+  let transcript: string | null = null;
+  if (c.transcript) { try { transcript = encryptForTenant(c.transcript, tenantId, `${id}:transcript`); } catch { transcript = null; } }
+  await q.query(`insert into integrations.calls(id, tenant_id, lead_id, user_id, provider_key, external_id, direction, peer_masked, status, recorded, consent_source, consent_at,
+      started_at, answered_at, ended_at, duration_sec, end_reason, recording_status, transcript_ct, transcript_at)
+    values ($1,$2,$3,$4,'mock',$5,'outbound',$6,'completed',$7,$8,$9,$9,$10,$11,$12,$13,'none',$14,$15)`,
+    [id, tenantId, c.lead, c.who, `demo:call:${c.key}:${+c.at}`, `${c.phone.slice(0, 5)}•••${c.phone.slice(-2)}`, rec, rec ? "played" : null, c.at,
+      c.talk ? new Date(+c.at + 20_000) : null, new Date(+c.at + 20_000 + c.talk * 1000), c.talk, c.talk ? "hangup" : "no_answer", transcript, transcript ? c.at : null]);
 }
 
 /** Removes the demo leads (and everything hanging off them) from a business. Real leads are never touched. */
@@ -106,5 +130,6 @@ export async function removeSalesDemo(q: Q, tenantId: string): Promise<void> {
   // deleting a company removes its contacts and list entries.
   await q.query("delete from sales.leads where tenant_id = $1 and company_id in (select id from sales.companies where tenant_id = $1 and ref like 'demo:%')", [tenantId]);
   await q.query("delete from sales.companies where tenant_id = $1 and ref like 'demo:%'", [tenantId]);
+  await q.query("delete from integrations.calls where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:call:%'", [tenantId]);
   await q.query("update integrations.phone_numbers set status = 'released', released_at = now() where tenant_id = $1 and external_id = 'demo:number' and status = 'active'", [tenantId]);
 }
