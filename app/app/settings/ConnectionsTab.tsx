@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
+import { cleanPartnerKey, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
 /**
  * Company settings → Connections. The owner connects the business's own email sequence account with its API key.
@@ -32,9 +33,11 @@ function Sequencer({ c }: { c: ConnectionView }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
-    const k = key.trim();
+    // Spaces and line breaks a copy adds are dropped; keys up to 16,384 characters fit (the server checks the same rule).
+    const k = cleanPartnerKey(key);
     if (!k) { setErr("Paste the API key first."); return; }
-    if (k.length < 16 || /\s/.test(k)) { setErr("Paste the whole API key from your account’s settings, with no spaces."); return; }
+    const problem = partnerKeyProblem(k);
+    if (problem) { setErr(problem); return; }
     await run(A.connectSequencer({ providerKey: c.providerKey, apiKey: k }), { onOk: () => { setKey(""); setOpen(false); }, onFail: (r) => setErr(r.error) });
   }
   const disconnect = () => ask({ title: `Disconnect ${c.providerName}?`, danger: true, verb: "Disconnect",
@@ -66,7 +69,7 @@ function Sequencer({ c }: { c: ConnectionView }) {
           <form className="stack" style={{ gap: 12 }} onSubmit={submit} noValidate>
             <div className="field">
               <label htmlFor={`k-${c.providerKey}`}>API key</label>
-              <input id={`k-${c.providerKey}`} className={"input" + (err ? " err" : "")} type="password" name={`api-key-${c.providerKey}`} autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" spellCheck={false} value={key} maxLength={300}
+              <input id={`k-${c.providerKey}`} className={"input" + (err ? " err" : "")} type="password" name={`api-key-${c.providerKey}`} autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" spellCheck={false} value={key} maxLength={MAX_PARTNER_KEY * 4}
                 onChange={(e) => { setKey(e.target.value); if (err) setErr(null); }} aria-invalid={!!err} aria-describedby={`k-${c.providerKey}-h${err ? ` k-${c.providerKey}-e` : ""}`} />
               {err && <p className="ferr" id={`k-${c.providerKey}-e`} role="alert">{err}</p>}
               <span className="small muted" id={`k-${c.providerKey}-h`}>Create an API key in your {c.providerName} account settings and paste it here. We check it before saving anything.</span>
