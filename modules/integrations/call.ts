@@ -35,6 +35,11 @@ export type InvokeOpts<T> = {
   payload?: Record<string, unknown>;
   /** Use only this provider (the one that holds the record, e.g. the prospect we pushed). "mock" = the demo adapter. */
   only?: string;
+  /**
+   * A token this module already fetched for the call: the company email account sending as one person (company-mail.ts).
+   * Only ever set inside modules/integrations (invoke isn't exported from the facade); it replaces the ownership lookup.
+   */
+  token?: string;
 };
 
 /** Which routing choice serves each contract (and data operation). */
@@ -95,7 +100,9 @@ export async function invoke<P extends Port, O extends OpsOf<P>>(q: Queryable, p
     const impl = resolve(port, key)!;
     let token: string | undefined;
     let account: PlatformAccount | undefined;
-    if (def.ownership === "user") {
+    if (opts.token) {
+      token = opts.token;
+    } else if (def.ownership === "user") {
       // The person's own account (e.g. a rep's RingCentral). Not connected → try the next provider on the route.
       try { token = await userAccessToken(q, key); } catch (e) { if (e instanceof ProviderError) continue; throw e; }
     } else if (def.ownership === "tenant") {
@@ -110,7 +117,7 @@ export async function invoke<P extends Port, O extends OpsOf<P>>(q: Queryable, p
       return { value, providerKey: key, servedFrom: "provider" };
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
-      if (e.kind === "auth" && token) await accountRejected(q, key);
+      if (e.kind === "auth" && token && !opts.token) await accountRejected(q, key);
       lastError = e;
     }
   }

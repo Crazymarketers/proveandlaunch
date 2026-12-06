@@ -85,6 +85,8 @@ const PLATFORM_ONLY = [
   "integrations.national_dnc",
   "integrations.dnc_imports",
   "integrations.research_model_settings",
+  // The platform's own partner sign-ins ("Sign in with <partner>" on the console): tokens, vault-encrypted.
+  "integrations.platform_connections",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -256,6 +258,8 @@ describe("database roles and RLS coverage", () => {
             'research.public_figures',
             -- The research AI model address and names (the key itself is in vault_secrets): platform-only (listed in PLATFORM_ONLY).
             'integrations.research_model_settings',
+            -- The platform's own partner sign-ins (tokens vault-encrypted): platform-only (listed in PLATFORM_ONLY).
+            'integrations.platform_connections',
             -- What each provider charges us and the waterfall model: platform-only (listed in PLATFORM_ONLY).
             'admin.provider_costs','admin.waterfall_routes','admin.waterfall_steps')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);

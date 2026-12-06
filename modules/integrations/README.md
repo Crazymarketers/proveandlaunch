@@ -25,6 +25,10 @@ If every provider fails it falls back to stored data (`store.ts`, only where the
 
 `catalog.ts` (adapter registry and switch flags), `registry.ts` (provider/key/routing tables), `connections.ts` and
 `user-connections.ts` (a business's or a person's own OAuth accounts, tokens encrypted), `oauth.ts` (PKCE),
+`platform-oauth.ts` + `adapters/platform-sign-in.ts` ("Sign in with <partner>" on the console for the platform's own
+Resend, Telnyx and, once approved, Apollo account: tokens in `platform_connections`, vault-encrypted, used ahead of a pasted key),
+`company-mail.ts` + `adapters/company-mail.ts` (a business's company Google Workspace or Microsoft 365, connected once by an
+admin, so each person without their own mailbox sends from their own work address; no token stored, see `company_mail`),
 `webhooks.ts` and `user-webhooks.ts` (verify, de-duplicate, handle), `prospects.ts` (what sales calls), `telephony.ts`,
 `numbers.ts`, `texting.ts`, `dnc.ts`, `ringcentral.ts`, `calendar.ts`, `slots.ts`, `outreach.ts`, `outreach-poll.ts`,
 `live.ts` (console health), `models.ts`, `profile-search.ts`, `errors.ts`.
@@ -33,7 +37,7 @@ If every provider fails it falls back to stored data (`store.ts`, only where the
 
 Providers and keys (`providers`, `provider_keys`, `vault_secrets`, `provider_state`, `routing`), jobs and logs (`jobs`,
 `provider_calls`, `lookup_ledger`, `query_cache`, `records`, `external_refs`, `webhook_receipts`), connections
-(`tenant_connections`, `user_connections`, `agent_credentials`, `calendar_channels`), calling (`calls`,
+(`tenant_connections`, `user_connections`, `platform_connections`, `company_mail`, `agent_credentials`, `calendar_channels`), calling (`calls`,
 `call_recordings`, `phone_numbers`, `phone_requests`, `telephony_accounts`, `texts`, `texting_registrations`,
 `ringcentral_*`, `national_dnc`, `dnc_imports`), outreach (`outreach_enrolments`, `outreach_platform_access`) and
 platform email (`mail_messages`, `mail_events`).

@@ -4,7 +4,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { userNames } from "@/modules/identity/directory";
 import { mySignature } from "@/modules/identity/profile";
 import { isOptedOut } from "@/modules/privacy";
-import { myMailbox, MailboxRefused, outreach, type MyMailbox } from "@/modules/integrations";
+import { companyMailbox, myMailbox, MailboxRefused, outreach, type CompanyMail, type MyMailbox } from "@/modules/integrations";
 import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
 import { ownLead } from "./leads";
 import * as R from "./repo";
@@ -155,6 +155,28 @@ export function disconnectMailbox(actor: Actor, meta: Meta): Promise<Result<unde
     await myMailbox.disconnect(c.q, actor);
     await log(c, meta, { action: "mailbox.disconnected", targetType: "user", targetId: c.userId, label: "Disconnected their own mailbox" });
     return ok(undefined, "Mailbox disconnected");
+  });
+}
+
+/** Owner: the business's company email account (Google Workspace or Microsoft 365) for the Email & deliverability page. */
+export function companyMailStatus(actor: Actor): Promise<Result<CompanyMail>> {
+  return run(actor, "integrations.connect", async (c) => ok(await companyMailbox.status(c.q)));
+}
+
+/** Owner: checks the company email account still lets us send (the integrations module records and audits the answer). */
+export function checkCompanyMail(actor: Actor): Promise<Result<undefined>> {
+  return run(actor, "integrations.connect", async (c) => {
+    const r = await companyMailbox.check(c.q, actor);
+    // Returned, not thrown, so the recorded answer (and its audit row) is kept.
+    return r.ok ? ok(undefined, "Company email is working. Everyone can send from their own work address.") : { ok: false as const, error: r.error };
+  });
+}
+
+/** Owner: disconnects the company email account (audited by the integrations module). */
+export function disconnectCompanyMail(actor: Actor): Promise<Result<undefined>> {
+  return run(actor, "integrations.connect", async (c) => {
+    await companyMailbox.disconnect(c.q, actor);
+    return ok(undefined, "Company email disconnected");
   });
 }
 

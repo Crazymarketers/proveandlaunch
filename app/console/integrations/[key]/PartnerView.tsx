@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { num } from "@/shared/format";
 import { cleanPartnerKey, partnerKeyProblem } from "@/shared/security/partner-key";
-import { checkProviderKey, researchModelOptions, rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setResearchModel, setSpendCap, syncProviderNow } from "../../actions";
+import { beginPartnerSignIn, checkPartnerSignIn, checkProviderKey, researchModelOptions, rotateKey, setMailWebhookSecret, setProviderKey, setProviderPaused, setResearchModel, setSpendCap, signOutPartner, syncProviderNow } from "../../actions";
 import { partnerCls } from "../../products/ProductsView";
 import { partnerHref } from "../IntegrationsView";
 
@@ -25,13 +25,21 @@ export type PartnerProps = {
   researchModel?: ResearchModelProps | null;
   /** Stripe and the assistant's model: the key is a Worker secret, so the card checks it but can't take a new one. */
   serverSecret?: ServerSecretProps | null;
+  /** Partners the platform can connect by signing in instead of pasting a key (Resend, Telnyx, Apollo once approved). */
+  signIn?: SignInProps | null;
+};
+type SignInProps = {
+  ready: boolean; clientIdEnv: string; clientSecretEnv: string; callback: string; setup: string;
+  state: { status: "active" | "needs_reconnect"; since: string; scopes: string } | null;
+  /** What just happened, when the partner has sent the super admin back here. */
+  result: string | null;
 };
 type ServerSecretProps = { envName: string; where: string; switchedOn: boolean | null; switchLabel: string | null };
 
 type Check = { state: "idle" } | { state: "checking"; value: string } | { state: "ok" | "bad" | "unknown"; value: string; note: string };
 type ResearchModelProps = { baseUrl: string; chatModel: string; embeddingModel: string; saved: boolean };
 
-export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret }: PartnerProps) {
+export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
@@ -125,11 +133,13 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
         <div className="stack" style={{ gap: 24 }}>
           <section className="panel"><div className="panel-h"><h2 className="h2">Key</h2><span className={partnerCls(p.status)}>{p.status}</span></div><div className="pad stack">
             {keyInfo.map(([l, v]) => <div className="kv" key={l}><span>{l}</span><b className="num" translate="no">{v}</b></div>)}
-            {p.hasKey && p.keyCheck && <div className="kv"><span>Last check</span><b><span className={"st " + (p.keyCheck.ok ? "ok" : "bad")}>{p.keyCheck.ok ? "Key works" : "Key refused"}</span></b></div>}
+            {p.hasKey && p.keyCheck && <div className="kv"><span>Last check</span><b><span className={"st " + (p.keyCheck.ok ? "ok" : "bad")}>{signIn?.state ? (p.keyCheck.ok ? "Sign-in works" : "Sign-in refused") : p.keyCheck.ok ? "Key works" : "Key refused"}</span></b></div>}
             {p.hasKey && p.keyCheck && <span className="small muted">{p.keyCheck.note} · {p.keyCheck.when}</span>}
             {researchModel ? <ResearchModel name={p.name} hasKey={p.hasKey} model={researchModel} onRecheck={recheck} />
               : serverSecret ? <ServerSecretKey name={p.name} hasKey={p.hasKey} isStripe={p.key === "Stripe"} s={serverSecret} onCheck={recheck} />
               : p.liveAdapter ? (<>
+              {signIn && <SignIn name={p.name} k={p.key} s={signIn} />}
+              {signIn && <span className="small muted">{signIn.state ? `A pasted key is only used if you sign out of ${p.name}.` : "Or paste a key instead."}</span>}
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
                 {/* Not a password: one-time-code and the ignore hints keep browsers and password managers from filling a saved login here. */}
                 <input id="secret" name="provider-key" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
@@ -144,7 +154,7 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
                     : null}
                 </div></div>
               <button type="button" className="btn ghost" onClick={connect} disabled={check.state === "checking"}>{check.state === "checking" ? "Checking…" : p.hasKey ? "Replace key" : "Connect key"}</button>
-              {p.hasKey && <button type="button" className="btn ghost" onClick={recheck}>Check saved key</button>}
+              {p.hasKey && !signIn?.state && <button type="button" className="btn ghost" onClick={recheck}>Check saved key</button>}
               {p.live && p.hasKey && !p.appSecret && <button type="button" className="btn ghost" onClick={sync}>Sync now</button>}
               {!p.live && <span className="small muted">Built-in data is used until the live connection is switched on.</span>}
             </>) : p.platformKey && <button type="button" className="btn ghost" onClick={rotate}>Rotate key</button>}
@@ -272,6 +282,66 @@ function Picker({ id, label, options, value, onPick }: { id: string; label: stri
         <option value="">Choose a model…</option>
         {options.map((m) => <option key={m} value={m}>{m}</option>)}
       </select></div>
+  );
+}
+
+const SIGN_IN_ERRORS: Record<string, string> = {
+  denied: "The sign-in was cancelled or refused, so nothing changed.",
+  expired: "The sign-in took longer than 10 minutes. Start it again.",
+  mismatch: "That sign-in didn’t start here, so it was ignored. Start it again from this page.",
+  scopes: "The sign-in didn’t allow everything we need, so it wasn’t kept. Sign in again and allow every permission asked for.",
+  failed: "The partner didn’t complete the sign-in. Try again in a minute.",
+  unavailable: "Sign-in isn’t set up for this partner yet.",
+};
+
+/**
+ * "Sign in with <partner>": the platform's own account connected by signing in, so no key is pasted. The partner's page
+ * opens in this tab; after signing in it comes back here with the result. Tokens never reach the browser.
+ */
+function SignIn({ name, k, s }: { name: string; k: string; s: SignInProps }) {
+  const { run } = useRun();
+  const { ask, dialog } = useConfirm();
+  const [err, setErr] = useState("");
+  const [going, setGoing] = useState(false);
+  const start = () => ask({ title: `Sign in with ${name}?`, description: `${name}’s sign-in page opens here. Approve access there and you’ll come straight back. Calls to ${name} then use this sign-in instead of a pasted key.`,
+    verb: `Continue to ${name}`, needReason: true },
+    async (reason) => {
+      setErr(""); setGoing(true);
+      try {
+        const r = await beginPartnerSignIn({ key: k, reason });
+        const url = r.ok ? r.data?.url : null;
+        if (typeof url === "string" && /^https:\/\//.test(url)) { window.location.assign(url); return; }
+        setErr(r.ok ? "That didn’t go through. Try again." : r.error);
+      } catch { setErr("That didn’t go through. Try again."); }
+      setGoing(false);
+    });
+  const signOut = () => ask({ title: `Sign out of ${name}?`, description: `We end the sign-in at ${name} and delete it here. A pasted key, if there is one, takes over.`, verb: "Sign out", danger: true, needReason: true },
+    (reason) => run(signOutPartner({ key: k, reason })));
+  const check = () => run(checkPartnerSignIn({ key: k }));
+  const reconnect = s.state?.status === "needs_reconnect";
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div aria-live="polite">
+        {s.result === "ok" ? <p className="small" role="status"><span className="st ok">Signed in</span> {name} is connected. Its calls now use this sign-in.</p>
+          : s.result ? <p className="ferr" role="alert">{SIGN_IN_ERRORS[s.result] ?? SIGN_IN_ERRORS.failed}</p> : null}
+        {err && <p className="ferr" role="alert">{err}</p>}
+      </div>
+      {s.state ? (<>
+        <div className="kv"><span>Sign-in</span><b><span className={"st " + (reconnect ? "bad" : "ok")}>{reconnect ? "Sign in again" : "Signed in"}</span></b></div>
+        <span className="small muted">Signed in {s.state.since}. Access: <span className="num" translate="no">{s.state.scopes}</span>.</span>
+        {reconnect ? <button type="button" className="btn" onClick={start} disabled={going || !s.ready}>{going ? "Opening…" : `Sign in again with ${name}`}</button>
+          : <button type="button" className="btn ghost" onClick={check}>Check sign-in</button>}
+        <button type="button" className="btn danger" onClick={signOut}>Sign out of {name}</button>
+      </>) : s.ready ? (
+        <button type="button" className="btn" onClick={start} disabled={going}>{going ? "Opening…" : `Sign in with ${name}`}</button>
+      ) : (<>
+        <div className="kv"><span>Sign-in</span><b><span className="st warn">Not set up</span></b></div>
+        <span className="small muted">
+          To sign in instead of pasting a key: {s.setup} Then set <span className="num" translate="no">{s.clientIdEnv}</span> and <span className="num" translate="no">{s.clientSecretEnv}</span> as secrets in Cloudflare. Callback address: <span className="num" translate="no">{s.callback}</span>
+        </span>
+      </>)}
+      {dialog}
+    </div>
   );
 }
 

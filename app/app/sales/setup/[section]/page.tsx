@@ -13,6 +13,7 @@ import * as T from "../Tabs";
 import { SetupForm } from "../SetupForm";
 import { ActiveTab } from "../ActiveTab";
 import { MailboxCard, MAILBOX_CONNECT_ERRORS } from "@/components/sales/MailboxCard";
+import { CompanyMailCard, COMPANY_CONNECT_ERRORS } from "@/components/sales/CompanyMailCard";
 
 type P = { params: Promise<{ section: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
@@ -119,9 +120,14 @@ export default async function SetupSection({ params, searchParams }: P) {
       const mb = must(await S.myMailboxStatus(actor!));
       const team = must(await S.teamMailboxes(actor!)).filter((t) => t.userId !== actor!.userId);
       const code = typeof sp.connect_error === "string" ? sp.connect_error : null;
+      // The company's own Google Workspace or Microsoft 365, connected once here, sends for everyone without a mailbox of their own.
+      const company = must(await S.companyMailStatus(actor!));
+      const companyCode = typeof sp.company_error === "string" ? sp.company_error : null;
       return (
         <>
           {mb.needsFooter && <div className="notice alert" role="alert">Add your compliance footer in <Link href="/app/sales/setup/email?t=policy">Sending policy</Link> before anyone emails a lead. Sending is refused until it has your postal address and an opt-out line.</div>}
+          <CompanyMailCard company={company} error={companyCode ? COMPANY_CONNECT_ERRORS[companyCode] ?? COMPANY_CONNECT_ERRORS.failed : null}
+            justConnected={sp.company === "active" || sp.company === "pending" ? sp.company : null} />
           <MailboxCard frame="panel" mailbox={mb.mailbox} dailyLimit={mb.dailyLimit} returnTo="/app/sales/setup/email" error={code ? MAILBOX_CONNECT_ERRORS[code] ?? MAILBOX_CONNECT_ERRORS.failed : null}
             justConnected={typeof sp.connected === "string" && ["Gmail", "Outlook", "ImapSmtp"].includes(sp.connected)} />
           <section className="panel" aria-labelledby="team-mb"><div className="panel-h"><h2 className="h2" id="team-mb">Team mailboxes</h2><span className="small muted">Each salesperson connects their own in Your settings</span></div>

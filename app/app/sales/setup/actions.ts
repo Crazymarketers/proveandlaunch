@@ -72,3 +72,8 @@ export async function requestDeletion(i: { email: string; phone: string; note: s
 export async function setSignalRelevant(i: { companyId: string; relevant: boolean }) {
   return owner("business.settings", (a, m) => S.setSignalRelevant(a, m, { companyId: String(i?.companyId ?? "").slice(0, 64), relevant: i?.relevant === true }));
 }
+
+/** Owner: checks the company email account (Google Workspace delegation or Microsoft 365 approval) still works. */
+export async function checkCompanyMail() { return owner("integrations.connect", (a) => S.checkCompanyMail(a)); }
+/** Owner: disconnects the company email account. People who connected their own mailbox keep it. */
+export async function disconnectCompanyMail() { return owner("integrations.connect", (a) => S.disconnectCompanyMail(a)); }

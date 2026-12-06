@@ -10,6 +10,7 @@ import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modul
 import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
 import { standingOf } from "@/modules/billing/standing";
 import { dailyUsage, listProviders, routes, usageByOperation, usageByTenant } from "@/modules/integrations/registry";
+import { platformSignIns, signInClient, signInRedirectUri, signInSpec, type SignInSummary } from "@/modules/integrations";
 
 /**
  * Read models for the platform console. Every function takes the platform transaction's `q`
@@ -175,6 +176,15 @@ export type Partner = {
   keyCheck: { ok: boolean; note: string; at: Date } | null;
   /** Stripe and the assistant's model: the key is a Worker secret (set or not, masked), never a vault key. Null for others. */
   serverSecret: ServerSecretStatus | null;
+  /** Partners the platform can connect by signing in (Resend, Telnyx, Apollo once approved). Null = key only. */
+  signIn: PartnerSignIn | null;
+};
+/** "Sign in with <partner>" on the console: whether our app is set up, where to set it up, and the sign-in's state. */
+export type PartnerSignIn = {
+  /** Our OAuth app's client id and secret are both set (Worker secrets), so the button works. */
+  ready: boolean; clientIdEnv: string; clientSecretEnv: string; callback: string; setup: string;
+  /** The current sign-in, without tokens; null when nobody has signed in yet. */
+  state: SignInSummary | null;
 };
 
 const USES: Record<string, (r: RouteChoices) => "First choice" | "Backup" | null> = {
@@ -202,6 +212,7 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
   // One after another: they share one connection, which runs one query at a time.
   const healths = new Map<string, Awaited<ReturnType<typeof providerHealth>>>();
   for (const x of r.rows) healths.set(x.key, await providerHealth(q, x.key));
+  const signIns = await platformSignIns(q);
   const serverChecks = new Map<string, Awaited<ReturnType<typeof storedServerSecretCheck>>>();
   for (const x of r.rows) if (serverSecretStatus(x.key)) serverChecks.set(x.key, await storedServerSecretCheck(q, x.key));
   return r.rows.map((x) => {
@@ -214,8 +225,14 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     // A server secret's key is the Worker secret: set or not, and only the check made for the key set now counts.
     const srv = serverSecretStatus(x.key);
     const srvCheck = srv ? (serverChecks.get(x.key) ?? null) : null;
-    const hasKey = srv ? srv.set : !!x.last4 && !revoked;
-    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk: srv ? (srvCheck?.ok ?? null) : hasKey ? x.check_ok : null, live: h.live,
+    // A partner signed in with OAuth runs on that sign-in (it wins over a pasted key); its last renewal is its red/green.
+    const spec = signInSpec(x.key);
+    const signedIn = spec ? (signIns.get(x.key) ?? null) : null;
+    const viaSignIn = !!signedIn && signedIn.status !== "signed_out";
+    const pastedKey = !!x.last4 && !revoked;
+    const hasKey = srv ? srv.set : pastedKey || viaSignIn;
+    const checkOk = srv ? (srvCheck?.ok ?? null) : viaSignIn ? (signedIn!.status === "needs_reconnect" ? false : (signedIn!.check?.ok ?? null)) : hasKey ? x.check_ok : null;
+    const status = partnerStatus({ paused: x.paused, connection: x.status, needsKey: needsKey(x.key), hasKey, checkOk, live: h.live,
       calls24h: Number(String(h.calls).replace(/[^0-9]/g, "")) || 0, errors24h: health.errors24h, latencyMs: health.latencyMs });
     return {
       key: x.key, name: x.display_name, pillar: x.pillar, seenAs: x.business_label, keyType: x.key_type, usedFor: x.used_for, backup: x.backup, paused: x.paused,
@@ -223,8 +240,10 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
       rotates: x.rotate_by ? shortDate(x.rotate_by) : "—",
       capCents: x.spend_cap_cents ? Number(x.spend_cap_cents) : null, cost: Number(x.cost_cents) / 100, costShare: Number(x.cost_cents) / totalCost,
       businesses: using.map((b) => ({ id: b.id, name: b.name, used: b.used, role: uses?.(b.route) ?? "First choice" })),
-      keyCheck: srv ? srvCheck : hasKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
+      keyCheck: srv ? srvCheck : viaSignIn ? signedIn!.check : pastedKey && x.checked_at && x.check_ok !== null ? { ok: x.check_ok, note: x.check_note ?? "", at: x.checked_at } : null,
       serverSecret: srv,
+      signIn: spec ? { ready: !!signInClient(spec), clientIdEnv: spec.clientIdEnv, clientSecretEnv: spec.clientSecretEnv, callback: signInRedirectUri(x.key), setup: spec.setup,
+        state: signedIn && signedIn.status !== "signed_out" ? signedIn : null } : null,
       health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked: srv ? false : revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
     };
   });
