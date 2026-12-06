@@ -115,3 +115,11 @@ create policy sales_own_inbox_done on sales.inbox_done as restrictive for all
   using (not app.is_sales() or activity_id in (select id from sales.activities))
   with check (not app.is_sales() or (user_id = app.current_user_id() and activity_id in (select id from sales.activities)));
 grant select, insert, delete on sales.inbox_done to proveandlaunch_app;
+
+-- ======================= Meetings (3.12, 3.13) =======================
+-- How a meeting went, logged by the person who held it (or the owner): it feeds the outcome ledger and the show rate.
+-- What the buyer said is tagged on the lead's timeline as usual (sales.activities.outcome).
+alter table sales.meetings add column outcome text check (outcome in ('went_well','needs_follow_up','not_a_fit','no_show'));
+alter table sales.meetings add column outcome_at timestamptz;
+alter table sales.meetings add column outcome_by uuid references identity.users(id);
+alter table sales.meetings add column reminded_at timestamptz;

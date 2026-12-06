@@ -27,7 +27,7 @@ type Seed = {
 
 const LEADS: Seed[] = [
   { key: "brightpath", name: "Meera Shah", title: "VP Operations", company: "Brightpath Health", industry: "Healthcare", city: "Austin, TX", staff: 420, seller: 1, stage: "contacted", value: 2800000, created: 9, outcome: "interested",
-    signal: "Hiring 3 operations analysts", acts: [{ kind: "call", days: 1, outcome: "interested", notes: "Asked for the case study and pricing. Wants David on the next call." }] },
+    signal: "Hiring 3 operations analysts", acts: [{ kind: "call", days: 1, outcome: "interested", notes: "Asked for the case study and pricing. Wants David on the next call." }], meeting: { days: -0.1, title: "Intro call · Brightpath" } },
   { key: "lonestar", name: "Tomás Ortega", title: "Head of Logistics", company: "Lonestar Freight", industry: "Logistics", city: "Fort Worth, TX", staff: 260, seller: 1, stage: "contacted", value: 1500000, created: 12,
     signal: "Opened a second depot", acts: [{ kind: "email", days: 3, notes: "Sent: intro and two customer stories" }, { kind: "email", days: 0.2, reply: true, notes: "Replied: Interested. What does a 3-person team cost per month?" }] },
   { key: "coastline", name: "Ana Lima", title: "Practice Manager", company: "Coastline Dental", industry: "Dental", city: "Houston, TX", staff: 45, seller: 2, stage: "contacted", value: 600000, created: 8, sms: true,

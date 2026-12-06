@@ -53,3 +53,9 @@ export async function tagOutcome(i: { leadId: string; outcome: S.Outcome; notes?
 }
 /** Moves a lead to a stage (the Inbox's suggested stage). */
 export async function moveLeadStage(i: { leadId: string; stage: S.Stage }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: i.stage })); }
+/** Records how a meeting went, with what the buyer said and notes. */
+export async function logMeetingOutcome(i: { meetingId: string; outcome: S.MeetingOutcome; buyer?: S.Outcome | null; notes?: string }) {
+  return act((a, m) => S.logMeetingOutcome(a, m, { meetingId: String(i?.meetingId ?? ""), outcome: i?.outcome, buyer: i?.buyer ?? null, notes: i?.notes ?? "" }));
+}
+/** Emails the contact a reminder about the meeting from the person's own mailbox. */
+export async function sendMeetingReminder(i: { meetingId: string }) { return act((a, m) => S.sendMeetingReminder(a, m, { meetingId: String(i?.meetingId ?? "") })); }
