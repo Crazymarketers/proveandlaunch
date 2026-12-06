@@ -41,6 +41,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/sales/phone-actions.ts": { wrong: ["marketing_member"], signIn: "/sign-in" },
   "app/sales/mail-actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sign-in" },
   "app/sales/autopilot/actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sign-in" },
+  "app/sales/workspace-actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sign-in" },
   "app/marketing/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/research/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/experiments/[experimentId]/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },

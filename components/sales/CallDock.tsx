@@ -81,6 +81,7 @@ export function useCallDock() {
   }
 
   const secs = live?.startedAt ? Math.max(0, Math.floor((now - live.startedAt) / 1000)) : 0;
+  const audioEl = <audio ref={audio} autoPlay aria-hidden="true" />;
   const dock = live && (
     <div className="card" role="region" aria-label="Call in progress" style={{ position: "sticky", bottom: 12, zIndex: 20, flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <span className={live.state === "talking" ? "tag lime" : live.state === "ended" ? "tag" : "tag ink"}>{live.label}</span>
@@ -90,8 +91,9 @@ export function useCallDock() {
       {live.state !== "ended"
         ? <button type="button" className="btn sm" onClick={end} disabled={live.state === "starting"}>Hang up</button>
         : <button type="button" className="btn ghost sm" onClick={() => setLive(null)}>Close</button>}
-      <audio ref={audio} autoPlay aria-hidden="true" />
+      {audioEl}
     </div>
   );
-  return { start, end, dock, busy: !!live && live.state !== "ended", live };
+  // Screens with their own call display (the Sales Floor dialer) render `audioEl` and use `secs` instead of `dock`.
+  return { start, end, dock, busy: !!live && live.state !== "ended", live, secs, audioEl: live ? audioEl : null, close: () => setLive(null) };
 }

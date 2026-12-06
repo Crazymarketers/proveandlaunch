@@ -67,11 +67,11 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
   let meetings = 0;
   for (const l of LEADS) {
     const domain = l.company.toLowerCase().replace(/[^a-z]+/g, "") + ".example";
-    const signals = l.signal ? JSON.stringify([{ text: l.signal, at: ago(2).toISOString() }]) : "[]";
+    const signals = l.signal ? JSON.stringify([{ kind: "hiring", text: l.signal, when: new Date(Date.now() - 3_600_000).toISOString().slice(0, 10) }]) : "[]";
     const co = (await q.query<{ id: string }>(`insert into sales.companies(tenant_id, ref, name, industry, city, staff, size_band, website, signals, people_found, source)
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,3,'demo') returning id`,
       [tenantId, `demo:${l.key}`, `${l.company} (demo)`, l.industry, l.city, l.staff, l.staff > 500 ? "501-1000" : l.staff > 200 ? "201-500" : l.staff > 50 ? "51-200" : "11-50", `https://${domain}`, signals])).rows[0].id;
-    const email = `${l.name.split(" ")[0].toLowerCase()}@${domain}`;
+    const email = `${l.name.split(" ")[0].normalize("NFD").replace(/[^a-zA-Z]/g, "").toLowerCase()}@${domain}`;
     const phone = `+1555${String(1000000 + LEADS.indexOf(l) * 7919).slice(0, 7)}`;
     const ct = (await q.query<{ id: string }>(`insert into sales.contacts(tenant_id, company_id, ref, name, title, email_masked, phone_masked, email, phone, verified, verified_at, revealed_at, revealed_by, phone_state, phone_revealed_at, phone_dnc, source)
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now(),now(),$10,'ok',now(),false,'demo') returning id`,
@@ -91,6 +91,12 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       meetings++;
     }
   }
+  // A demo phone number so "Call now" plays a demo call (nothing is dialled), only for a business with no number at all.
+  const numbers = (await q.query("select 1 from integrations.phone_numbers where tenant_id = $1 limit 1", [tenantId])).rowCount;
+  if (!numbers) {
+    await q.query(`insert into integrations.phone_numbers(tenant_id, provider_key, external_id, e164, locality, status, texting, monthly_credits, ordered_by)
+      values ($1,'mock','demo:number','+15550100100','Demo','active','unregistered',0,$2)`, [tenantId, owner.id]);
+  }
   return { leads: LEADS.length, meetings };
 }
 
@@ -100,4 +106,5 @@ export async function removeSalesDemo(q: Q, tenantId: string): Promise<void> {
   // deleting a company removes its contacts and list entries.
   await q.query("delete from sales.leads where tenant_id = $1 and company_id in (select id from sales.companies where tenant_id = $1 and ref like 'demo:%')", [tenantId]);
   await q.query("delete from sales.companies where tenant_id = $1 and ref like 'demo:%'", [tenantId]);
+  await q.query("update integrations.phone_numbers set status = 'released', released_at = now() where tenant_id = $1 and external_id = 'demo:number' and status = 'active'", [tenantId]);
 }

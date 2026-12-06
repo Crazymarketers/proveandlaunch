@@ -25,3 +25,4 @@ export { cleanPhrase } from "./phrases";
 export { emailPanel, myMailboxStatus, sendLeadEmail, sendTestEmail, connectMailbox, disconnectMailbox, teamMailboxes, withFooter, DAILY_LIMITS, DEFAULT_DAILY_LIMIT, type EmailPanel } from "./email";
 export { invoicePanel, sendInvoice, voidInvoice, applyPaymentEvent, PAYMENT_CONSUMER, type InvoicePanel } from "./invoices";
 export { workLeads, teamSellers, recordSmsConsent, hasSmsConsent, sendConsentedText, getSetupData, touchesByUser, type WorkLead } from "./workspace";
+export { floor, priority, FLOOR_TABS, type FloorLead, type FloorSignal, type FloorTab } from "./floor";

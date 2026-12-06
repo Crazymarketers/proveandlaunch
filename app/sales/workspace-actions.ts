@@ -1,0 +1,45 @@
+"use server";
+/**
+ * Server actions shared by the sales workspace screens from the handoff (Sales Floor, Inbox, Meetings, Conversations):
+ * SMS consent, consented texts, reminders, notes and the Floor's quick actions. Each checks the sales workspace permission
+ * for the actor's own business; the module checks ownership again and audits in the same transaction.
+ */
+
+import { revalidatePath } from "next/cache";
+import * as S from "@/modules/sales";
+import { can } from "@/modules/identity/permissions";
+import { requireActor, requestMeta } from "@/shared/security/request-context";
+
+type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
+type Actor = Awaited<ReturnType<typeof requireActor>>;
+
+async function act(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>): Promise<Out> {
+  const a = await requireActor("business.read_own", { signIn: "/sign-in" });
+  if (!can(a, "sales.workspace", { tenantId: a.tenantId })) return { ok: false, error: "Only salespeople and the owner can do this." };
+  const r = await fn(a, await requestMeta());
+  revalidatePath("/sales", "layout");
+  if (!r.ok) return r;
+  return { ok: true, message: r.message, data: r.data && typeof r.data === "object" ? (r.data as Record<string, unknown>) : {} };
+}
+
+/** Records (or clears) that a lead agreed to texts. */
+export async function recordSmsConsent(i: { leadId: string; consent: boolean }) { return act((a, m) => S.recordSmsConsent(a, m, i)); }
+/** Sends a text, only to someone who agreed to texts; the opt-out line is added to every text. */
+export async function sendConsentedText(i: { leadId: string; body: string }) { return act((a, m) => S.sendConsentedText(a, m, i)); }
+/** Sets a reminder: the lead's next step and when, shown in Follow-ups, with a note on the timeline. */
+export async function setReminder(i: { leadId: string; what: string; at: string; note?: string }) {
+  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "note", notes: `Reminder: ${i.what}${i.note?.trim() ? `. ${i.note.trim()}` : ""}`.slice(0, 2000), nextStep: i.what.slice(0, 200), nextAt: i.at }));
+}
+/** Adds a note to the lead's timeline. */
+export async function addNote(i: { leadId: string; notes: string }) {
+  if (!i.notes?.trim()) return { ok: false as const, error: "Write the note first.", field: "notes" };
+  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "note", notes: i.notes }));
+}
+/** Logs how a call went: the outcome tag, a summary and the next follow-up. */
+export async function logCall(i: { leadId: string; outcome?: S.Outcome | null; notes: string; nextStep?: string; nextAt?: string | null }) {
+  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "call", outcome: i.outcome ?? null, notes: i.notes, nextStep: i.nextStep, nextAt: i.nextAt }));
+}
+/** Disqualifies a lead (moves it to Lost with the reason). */
+export async function disqualify(i: { leadId: string; reason: string }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: "lost", lostReason: i.reason })); }
+/** Owner: gives a lead to another seller. */
+export async function assignLead(i: { leadId: string; to: string }) { return act((a, m) => S.reassignLead(a, m, i)); }
