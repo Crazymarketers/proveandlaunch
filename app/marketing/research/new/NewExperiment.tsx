@@ -4,11 +4,13 @@
  */
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResearchModel } from "@/modules/research/models";
 import type { WorkspaceLimits } from "@/modules/research";
 import { saveExperiment } from "../actions";
 import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
+import { BriefAssistant } from "./BriefAssistant";
+import { fillFromBrief } from "./brief-fill";
 import { DEFAULTS, ModelInputs, blankInputs, checkInputs, toInputs, type Inputs } from "./ModelInputs";
 
 const STEPS = ["Brief", "Audience", "Inputs", "Personas", "Cost", "Run"] as const;
@@ -37,6 +39,12 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setF({ ...f, [k]: v }); setErr({ ...err, [k]: undefined, form: undefined }); if (id) setId(null); };
   const left = Math.max(0, limits.maxExperimentsMonth - limits.usedThisMonth);
   const onPhase = useCallback((p: Phase) => setStep(p === "cost" ? 4 : 3), []);
+  /** Uploads finish later: they update the form as it is then. */
+  const update = useCallback((fn: (cur: Inputs) => Partial<Inputs>) => setInp((cur) => ({ ...cur, ...fn(cur) })), []);
+  // A file added or removed changes what is saved, so the draft is saved again; a file only finishing its check doesn't.
+  const toSave = JSON.stringify(toInputs(model.key, inp));
+  const saved = useRef(toSave);
+  useEffect(() => { if (saved.current !== toSave) { saved.current = toSave; setId(null); } }, [toSave]);
 
   function check(s: Step): Partial<Record<keyof Form, string>> {
     const e: Partial<Record<keyof Form, string>> = {};
@@ -97,6 +105,9 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
       <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
+          <BriefAssistant modelType={model.modelType}
+            onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
+            onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF({ ...f, ...r.form }); setInp(r.inputs); setErr({}); setId(null); }} />
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
             <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
           {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
@@ -111,7 +122,7 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
         </>}
         {step === 2 && <>
           <h2 className="h2">{model.key === "ad" ? "Which ads should they judge?" : model.key === "idea" ? "How will it be sold?" : model.key === "reaction" ? "Who hears it, and where?" : "Which markets, for what?"}</h2>
-          <ModelInputs model={model} i={inp} caps={caps} set={(p) => { setInp({ ...inp, ...p }); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
+          <ModelInputs model={model} i={inp} caps={caps} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
           {err.inputs && <p className="ferr" role="alert">{err.inputs}</p>}
         </>}
         {step >= 3 && id && <PrepareAndRun id={id} status="draft" canApprove={canApprove} onPhase={onPhase} />}

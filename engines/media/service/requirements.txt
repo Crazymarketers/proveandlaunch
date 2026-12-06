@@ -1,0 +1,4 @@
+# The media service: image decoding, HEIC/AVIF, local speech to text. FFmpeg comes from the Debian image.
+pillow==13.0.0
+pillow-heif==1.9.0
+faster-whisper==1.2.1

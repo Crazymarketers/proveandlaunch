@@ -31,11 +31,42 @@ cross-model comparison), `limits.ts` (plan limits), `figures.ts` (public country
 `ad-guard.ts` (ad test inputs, images encrypted per business), `results-page.ts`, `results-view.ts`, `exports.ts`,
 `console.ts` (super admin engine console). Data access is in `repo.ts`, `layer-repo.ts` and `repo-outcomes.ts`.
 
+## Media: research that sees and listens
+
+`media/formats.ts` (accepted types by real bytes, size limits, refused formats with a clear message),
+`media/store.ts` (uploads in encrypted 8 MB parts, R2 or database, 90-day delete, abandoned uploads cleared after a
+day) and `media/actions.ts` (permission-checked, audited actor functions). The media service (step 2) checks each file
+again in a sandbox, then writes `creative_evidence` (`media/analysis.ts`, run by the scheduled jobs route).
+`media/facts.ts` shapes that record for an engine: text only, guarded like ad copy, no pictures, no tool names.
+
+Ad test with video and audio (step 3): `video` and `audio` ads carry `mediaAssetId`. `createExperiment` checks the file
+is the business's own and of the right kind; `run` waits until every file is ready (or names why one was refused).
+The TinyTroupe adapter sends a video's storyboard as its picture plus what was seen and heard; personas answer extra
+questions (first 3 seconds, sound off, brand recognition, where they'd stop) and an expert critic scores every ad on
+the 0-5 rubric (`CRITIQUE_WEIGHTS` in `ad-test.ts`). Results carry `adTest.ads[].critique` and `.media` (timestamp
+feedback), both optional so older results still read.
+
+Other models (step 4): the Idea test (`inputs.media`: product photos, packaging, landing pages, demo video) and the
+Reaction test (`inputs.media`: the post's pictures, video or sound) take up to 5 files. `media/evidence-source.ts`
+registers a `media` evidence source: each file becomes one guarded `business_data` item (on-screen words, price or
+offer shown, scenes, speech), so personas are drafted with it and every engine can cite it. Prepare and run wait
+until every file is ready. The Market model takes no files (its inputs are numbers); a price seen in a file is offered
+by the smart brief instead. Persona chat about frames waits for a real engine to support follow-up questions (only
+the demo engine does today).
+
+Smart brief (step 5, `brief/`): a business describes itself (typed, or spoken answers uploaded with purpose "voice"),
+gives its website, audience and files; `suggestBrief` asks the media service's `brief` scenario for every field
+(`brief/fields.ts`: offer, price, B2B/B2C, goal, industries, segments, buyer roles, job titles, company sizes,
+locations, team size, competitors, test to run, focus group size, questions, outcome target), each with its sources,
+named by us ("What you told us", "Your website", "Your video 1", "Our estimate"). People keep, change or clear each
+field (`setBriefField`, audited by field name only); `briefPrefill` fills any research model's form. Spoken answers are
+written out by `transcribe` and the recording deleted. Tables `briefs`, `brief_turns` (migration 0055). Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
+
 ## Tables (`research` schema)
 
 `experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
 `validations`, `grounding`, `plan_limits`, `engines`, `outcome_goals`, `outcome_rounds`, `outcome_variants`,
-`persona_chats`, `ad_assets`, `public_figures`.
+`persona_chats`, `ad_assets`, `public_figures`, `media_assets`, `media_parts`, `creative_evidence`, `briefs`, `brief_turns`.
 
 ## Events
 

@@ -2,12 +2,14 @@ import { runLlm } from "./llm";
 import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { guardAdInputs } from "../ad-guard";
 import { cleanText, neutralize } from "@/modules/ai/guard";
-import { isAdTestInputs, type AdGoal, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
+import { isAdTestInputs, type AdFormat, type AdGoal, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
 import { mapAdResult } from "./tinytroupe-map";
+import { engineMediaFacts, videoPicture } from "../media/facts";
+import type { CreativeEvidence } from "../media/analysis";
 
 /**
  * HTTP adapter for the TinyTroupe engine service (engines/tinytroupe), Ad test only. Speaks the engines contract:
- * POST /runs (start: false), PUT /runs/{id}/assets/{n} once per image, POST /runs/{id}/start, GET /runs/{id},
+ * POST /runs (start: false), PUT /runs/{id}/assets/{n} once per image or video storyboard, POST /runs/{id}/start, GET /runs/{id},
  * POST /runs/{id}/cancel. Every /runs/{id} call names the business (X-Tenant-Id); the service answers 404 otherwise.
  *
  * Config (server only): RESEARCH_TINYTROUPE_URL, ENGINE_SERVICE_TOKEN, RESEARCH_LLM_CENTS_PER_MTOK (our cost per
@@ -27,6 +29,17 @@ let imageReaderOverride: ImageReader | null = null;
 /** Tests only: where the adapter reads ad images from (null puts the real store back). */
 export function setAdImageReaderForTests(r: ImageReader | null) { imageReaderOverride = r; }
 
+/** Reads what was seen and heard in a video or sound file; null while it is still being checked or when it was refused. */
+type MediaReader = (tenantId: string, assetId: string) => Promise<CreativeEvidence | null>;
+let mediaReaderOverride: MediaReader | null = null;
+/** Tests only: where the adapter reads video and audio evidence from (null puts the real store back). */
+export function setAdMediaReaderForTests(r: MediaReader | null) { mediaReaderOverride = r; }
+
+async function defaultMedia(tenantId: string, assetId: string) {
+  const [{ withSystem }, { evidenceForEngine }] = await Promise.all([import("@/shared/db/tenant"), import("../media/analysis")]);
+  return withSystem(tenantId, (q) => evidenceForEngine(q, tenantId, assetId));
+}
+
 async function defaultImages(tenantId: string, assetId: string) {
   // Loaded lazily: the store needs the database and the research module's own table, inside the business's context.
   const [{ withSystem }, { readAdImage }] = await Promise.all([import("@/shared/db/tenant"), import("../ad-images")]);
@@ -35,7 +48,7 @@ async function defaultImages(tenantId: string, assetId: string) {
 
 type State = {
   v: 1; t: string; r: string; g: AdGoal; pc: number; rd: number;
-  ads: { id: string; name: string; headline?: string; body?: string; cta?: string; offer?: string; script?: string }[];
+  ads: { id: string; name: string; format?: AdFormat; headline?: string; body?: string; cta?: string; offer?: string; script?: string }[];
   a: { i: string[]; z: string[]; l: string[]; j: string[] };
 };
 const encode = (s: State) => "tt_" + Buffer.from(JSON.stringify(s)).toString("base64url");
@@ -80,7 +93,7 @@ type RunView = {
 /**
  * The Ad test engine adapter (TinyTroupe service over HTTP). Images are read from storage and sent with the request.
  */
-export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; baseUrl?: string; token?: string; images?: ImageReader } = {}): ResearchEngine {
+export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; baseUrl?: string; token?: string; images?: ImageReader; media?: MediaReader } = {}): ResearchEngine {
   const cfg = () => {
     const base = (o.baseUrl ?? o.url ?? process.env.RESEARCH_TINYTROUPE_URL ?? "").replace(/\/+$/, "");
     const token = o.token ?? process.env.ENGINE_SERVICE_TOKEN ?? "";
@@ -137,10 +150,28 @@ export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; base
         demographics: { age_band: opt(p.demographics.ageBand, 40), location: opt(p.demographics.location, 120), company_size: opt(p.demographics.companySize, 40), industry: opt(p.demographics.industry, 120) },
         income: opt(p.income, 80), needs: list(p.needs, 200), habits: list(p.habits, 200), objections: list(p.objections, 200), evidence_refs: p.evidenceRefs.slice(0, 20),
       }));
-      // Image ads are sent as numbered assets, never inline; the asset ids stay on our side.
+      // Video and audio ads: what was seen and heard is read first, so a run never starts with a file still being
+      // checked. Only the facts and the storyboard picture are kept; the evidence record itself is dropped here.
+      const readMedia = o.media ?? mediaReaderOverride ?? defaultMedia;
+      const seen = new Map<string, { facts: ReturnType<typeof engineMediaFacts>; picture: Uint8Array | null }>();
+      for (const a of g.ads) {
+        if (!a.mediaAssetId || seen.has(a.mediaAssetId)) continue;
+        const ev = await readMedia(tenantId, a.mediaAssetId);
+        if (!ev || ev.kind !== a.format) throw new Error("A video or sound file is still being checked, or was refused");
+        const picture = ev.kind === "video" ? videoPicture(ev) : null;
+        if (ev.kind === "video" && !picture) throw new Error("A video has no picture to show");
+        seen.set(a.mediaAssetId, { facts: engineMediaFacts(ev), picture });
+      }
+      // Pictures (image ads, video storyboards) are sent as numbered assets, never inline; our asset ids stay on our side.
       let n = 0;
-      const assets: { n: number; assetId: string }[] = [];
-      const ads = g.ads.map(({ imageAssetId, ...a }) => {
+      const assets: ({ n: number; assetId: string } | { n: number; jpeg: Uint8Array })[] = [];
+      const ads = g.ads.map(({ imageAssetId, mediaAssetId, ...a }) => {
+        if (mediaAssetId) {
+          const m = seen.get(mediaAssetId)!;
+          if (!m.picture) return { ...a, media: m.facts };
+          assets.push({ n, jpeg: m.picture });
+          return { ...a, asset: n++, media: m.facts };
+        }
         if (!imageAssetId) return a;
         assets.push({ n, assetId: imageAssetId });
         return { ...a, asset: n++ };
@@ -167,14 +198,14 @@ export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; base
       const read = o.images ?? imageReaderOverride ?? defaultImages;
       for (const a of assets) {
         // One image at a time, so a 20-image test never holds more than one image in memory.
-        const img = await read(tenantId, a.assetId);
+        const img = "jpeg" in a ? { bytes: a.jpeg, mime: "image/jpeg" } : await read(tenantId, a.assetId);
         if (!img) throw new Error("An ad image is missing");
         const put = await call("PUT", `/runs/${encodeURIComponent(runId)}/assets/${a.n}`, tenantId, undefined, { bytes: img.bytes, type: img.mime });
         if (put.status !== 201 && put.status !== 200) await fail(put, "asset upload");
       }
       return encode({
         v: 1, t: tenantId, r: runId, g: g.goal, pc: payload.inputs.persona_count, rd: plan.protocol.rounds,
-        ads: inputs.ads.map((a) => ({ id: a.id, name: a.name, headline: a.headline, body: a.body, cta: a.cta, offer: a.offer, script: a.script ? a.script.slice(0, 600) : undefined })),
+        ads: inputs.ads.map((a) => ({ id: a.id, name: a.name, format: a.format, headline: a.headline, body: a.body, cta: a.cta, offer: a.offer, script: a.script ? a.script.slice(0, 600) : undefined })),
         a: { i: audience.industries, z: audience.companySizes, l: audience.locations, j: audience.jobTitles },
       });
     },

@@ -3,11 +3,12 @@ import { assertCan, can, ForbiddenError, type Actor } from "@/modules/identity/p
 import { listExperiments, MODEL_LABELS, MODEL_TYPES, type ModelType } from "@/modules/research";
 import { withTenant } from "@/shared/db/tenant";
 import {
-  engineAccuracy, insight, learnedChanges, loopFor, ownerSummary, predictionVsReality, signalSources, trackRecord,
+  creativeOutcomes, engineAccuracy, insight, learnedChanges, loopFor, ownerSummary, predictionVsReality, signalSources, trackRecord,
   type Insight, type Label, type Dimension, type Result, type SignalSource,
 } from "./index";
 import { LEARNING_LABEL } from "./labels";
 import { manualEntries, MANUAL_DIMENSION_LABEL, MANUAL_MODELS, type ManualEntry } from "./manual-store";
+import type { CreativeTable } from "./creatives";
 
 /**
  * The Learning screens' view models. Each assembles one screen from the learning module's own calls, so a page never runs
@@ -67,6 +68,8 @@ export type LearningPage = {
     insight: Insight;
     changes: { id: string; at: Date; text: string; basedOn: string }[];
     manual: { allowed: boolean; entries: Omit<ManualEntry, "createdAt">[] };
+    /** Ad tests only: each ad, predicted vs real (empty rows for other models). */
+    creatives: CreativeTable;
   };
   trackRecord: { modelType: string; modelName: string; matched: number; partial: number; total: number; line: string; series: { month: string; matched: number; total: number }[] }[];
   changes: { id: string; at: Date; text: string; basedOn: string; experimentId: string | null; experimentName: string | null }[];
@@ -103,7 +106,7 @@ export async function learningPage(actor: Actor, opts: { experimentId?: string }
 
     let selected: LearningPage["selected"] = null;
     if (pick) {
-      const [pvr, ins, ch] = await Promise.all([predictionVsReality(actor, pick.experimentId), insight(actor, pick.experimentId), learnedChanges(actor, { experimentId: pick.experimentId })]);
+      const [pvr, ins, ch, cr] = await Promise.all([predictionVsReality(actor, pick.experimentId), insight(actor, pick.experimentId), learnedChanges(actor, { experimentId: pick.experimentId }), creativeOutcomes(actor, pick.experimentId)]);
       const entries = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" }, (q) => manualEntries(q, actor.tenantId!, pick.experimentId));
       selected = {
         experimentId: pick.experimentId, name: pick.name, modelName: pick.modelName,
@@ -111,6 +114,7 @@ export async function learningPage(actor: Actor, opts: { experimentId?: string }
         insight: unwrap(ins),
         changes: unwrap(ch).map((c) => ({ id: c.id, at: c.at, text: c.text, basedOn: basedOnText(c.basedOn) })),
         manual: { allowed: (MANUAL_MODELS as readonly string[]).includes(pick.modelType), entries: entries.map((e) => ({ id: e.id, dimension: e.dimension, actual: e.actual, observation: e.observation, metric: e.metric, value: e.value, observedAt: e.observedAt })) },
+        creatives: unwrap(cr),
       };
     }
 

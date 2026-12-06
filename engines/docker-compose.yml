@@ -91,6 +91,42 @@ services:
     image: pal-engine-agentsociety:service
     ports: ["127.0.0.1:8104:8000"]
 
+  # Media service (ProveAndLaunch's own, Apache-2.0): turns an uploaded image, video or sound file into a creative
+  # evidence record (frames, scene cuts, transcript, sound measurements, timeline flags). Every file is virus-scanned by
+  # the clamav service first; MEDIA_SCAN=off is for local tests only and /health says so. WHISPER_MODEL picks the
+  # speech-to-text model baked into the image (tiny | base | small; empty = no transcripts).
+  media:
+    <<: *engine
+    build:
+      <<: *build
+      dockerfile: media/service/Dockerfile
+      args:
+        WHISPER_MODEL: ${WHISPER_MODEL-base}
+    image: pal-engine-media:service
+    ports: ["127.0.0.1:8106:8000"]
+    tmpfs: ["/tmp:size=1g"]   # run folders (the uploaded file, frames) live here and vanish with the run
+    environment:
+      MEDIA_CLAMD: clamav:3310
+      MEDIA_SCAN: ${MEDIA_SCAN-required}
+    networks: [default, scan]
+    depends_on:
+      clamav: { condition: service_healthy }
+
+  # ClamAV (GPL-2.0), run unmodified as its own service. No host ports; the media service reaches it on the internal
+  # "scan" network. It keeps the default network only so freshclam can fetch virus signature updates.
+  clamav:
+    image: clamav/clamav:1.4
+    volumes: ["clamav-db:/var/lib/clamav"]
+    networks: [default, scan]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      start_period: 300s
+      retries: 5
+
   # Optional free local model for LLM_MODE=local:  docker compose --profile local-llm up
   # then: docker compose exec ollama ollama pull qwen2.5:0.5b
   ollama:
@@ -106,7 +142,10 @@ secrets:
 networks:
   memory:
     internal: true
+  scan:
+    internal: true
 
 volumes:
   ollama:
   neo4j-data:
+  clamav-db:
