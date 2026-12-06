@@ -10,6 +10,7 @@ import "@/modules/sales"; // registers the sales timeline consumer
 import "@/modules/billing/receipts"; // registers the receipt email consumer
 import "@/modules/marketing"; // registers the ad-copy approval consumer
 import * as AI from "@/modules/ai"; // registers the call-summary consumer
+import { runAutopilot } from "@/modules/ai/autopilot";
 import { purgeAdImages, runResearchJobs } from "@/modules/research";
 import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
@@ -19,7 +20,8 @@ import "@/modules/learning"; // registers the learning loop consumer (sales sign
  * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
  * people's own mailboxes, alerts for
  * deletion requests close to their 30-day deadline, then sending new alerts and incidents to Slack/email, and handing new
- * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, and moving
+ * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, Autopilot's
+ * approval queue (it prepares work for a person; it never sends), and moving
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
  * whose webhooks aren't delivering runs inside runScheduled.
  * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
@@ -44,12 +46,14 @@ export async function POST(req: Request) {
     // Call summaries queued by the events just applied, then their own events (the summary appears on the lead).
     const summaries = await AI.runCallSummaries(10);
     if (summaries.written) await dispatchEvents(50);
+    // Autopilot prepares follow-ups, replies, texts, stage changes and reassignments for a person to approve. It never sends.
+    const autopilot = await runAutopilot().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "autopilot failed", error: e.message.slice(0, 200) })); return { businesses: 0, queued: 0 }; });
     // Research runs: engines are only ever called from here, never while a person's request waits.
     const research = await runResearchJobs(20).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research jobs failed", error: e.message.slice(0, 200) })); return { done: 0, failed: 1 }; });
     const adImagesPurged = await purgeAdImages().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "ad image purge failed", error: e.message.slice(0, 200) })); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ adImagesPurged, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ adImagesPurged, ...jobs, subscriptionsSynced: subs.synced, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
     return new Response("Try again", { status: 500 });
