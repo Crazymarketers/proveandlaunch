@@ -10,14 +10,17 @@ import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/ma
  * app password (Yahoo, iCloud, Zoho, AOL, Fastmail, GMX, or "Other" with the server names). Shown on the rep's Your
  * settings page (frame "card", sales app styles) and the owner's Email & deliverability page (frame "panel").
  *
- * Five states: not switched on (no choices), not connected, connected, needs reconnect, demo. The password field is
+ * Five states: not switched on (no choices), not connected, connected, needs reconnect, demo. "Connected" also covers
+ * sending through the business's company email account (viaCompany), which the owner manages in Sales setup. The password field is
  * cleared after every attempt and never comes back from the server. Mailbox brands are the person's own account, so
  * they're named here; data providers never are.
  */
 export type MailboxView =
   | { state: "demo" }
-  | { state: "not_connected"; choices: Choice[]; presets: Preset[] }
-  | { state: "connected" | "needs_reconnect"; key: string; label: string; address: string; readsReplies: boolean; sentToday: number; choices: Choice[]; presets: Preset[] };
+  | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" } }
+  | { state: "connected" | "needs_reconnect"; key: string; label: string; address: string; readsReplies: boolean; sentToday: number; choices: Choice[]; presets: Preset[];
+      /** Sending through the business's company account (the owner manages it, so there's nothing to disconnect here). */
+      viaCompany?: boolean };
 type Choice = { key: string; label: string; kind: "sign_in" | "app_password" };
 type Preset = { key: string; label: string; help: string };
 
@@ -29,6 +32,13 @@ export const MAILBOX_CONNECT_ERRORS: Record<string, string> = {
   scopes: "Sending needs the “send email” permission. Connect again and leave that box ticked.",
   unavailable: "Connecting this mailbox isn’t available right now. Try again later.",
   failed: "The sign-in didn’t finish. Try again.",
+};
+
+/** Why the company account can't send for this person. */
+const COMPANY_NOTE: Record<"not_active" | "off_domain" | "no_email", (label: string) => string> = {
+  not_active: (l) => `Your company’s ${l} connection isn’t working right now, so it can’t send for you. Ask your owner to check it, or connect your own mailbox below.`,
+  off_domain: (l) => `Your sign-in address isn’t on your company’s ${l} domain, so it can’t send as you. Connect your own mailbox below.`,
+  no_email: (l) => `Your account has no email address, so your company’s ${l} can’t send as you. Connect your own mailbox below.`,
 };
 
 const SIGN_IN_NOTE: Record<string, string> = {
@@ -80,9 +90,13 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
       <button type="button" className="btn ghost sm" style={{ alignSelf: "flex-start" }} disabled={pending} onClick={() => fire(sendTestEmail())}>{pending ? "Sending…" : "Send a test email"}</button>
     </>;
   } else if (mailbox.state === "not_connected" && !choices.length) {
-    content = <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for ProveAndLaunch yet. Log your emails on each lead for now.</p>;
+    content = <>
+      {mailbox.company && <div className="notice alert" role="alert">{COMPANY_NOTE[mailbox.company.reason](mailbox.company.label)}</div>}
+      <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for ProveAndLaunch yet. Log your emails on each lead for now.</p>
+    </>;
   } else if (mailbox.state === "not_connected") {
     content = <>
+      {mailbox.company && <div className="notice alert" role="alert">{COMPANY_NOTE[mailbox.company.reason](mailbox.company.label)}</div>}
       <p className="small" style={{ margin: 0 }}>Connect the mailbox you already use. Emails to your leads go out from your own address, one at a time, and land in your Sent folder like any other email.</p>
       {connectChoices(false)}
     </>;
@@ -95,6 +109,20 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
         ? <a className="btn lime" style={{ alignSelf: "flex-start" }} href={href(mailbox.key)}>Sign in to {mailbox.label} again</a>
         : connectChoices(true)}
       <button type="button" className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => disconnect(mailbox.label)} disabled={pending}>Disconnect</button>
+    </>;
+  } else if (mailbox.viaCompany) {
+    content = <>
+      <Detail frame={frame} label="Sending as">{mailbox.address}</Detail>
+      <Detail frame={frame} label="Through">Your company’s {mailbox.label}</Detail>
+      <Detail frame={frame} label="Sent today"><span className="num">{mailbox.sentToday} of {dailyLimit}</span></Detail>
+      <p className="small muted" style={{ margin: 0 }}>Your company connected its {mailbox.label}, so emails to your leads go out from your own work address with nothing for you to set up. {mailbox.readsReplies
+        ? "Replies from your leads show on the lead."
+        : "Replies stay in your inbox; if someone asks you to stop, mark it on the lead."}</p>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn sm" disabled={pending} onClick={() => fire(sendTestEmail())}>{pending ? "Sending…" : "Send a test email"}</button>
+      </div>
+      {signIn.length > 0 && <span className="tiny muted">Prefer another mailbox? Connecting your own replaces the company account for your emails.</span>}
+      {signIn.length > 0 && connectChoices(false)}
     </>;
   } else {
     content = <>

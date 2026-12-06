@@ -285,7 +285,15 @@ export const myMailbox = {
   status: MB.myMailbox, connectWithPassword: MB.connectWithPassword, disconnect: MB.disconnectMailbox, send: MB.sendEmail, sentToday: MB.sentToday, lastThreadFor: MB.lastThreadFor,
   team: MB.teamMailboxes, syncReplies: MB.syncMailboxReplies, hardDailyCap: MB.HARD_DAILY_CAP, messages: MB.mailboxMessages,
 };
-export { MailboxRefused, type MailMessage, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult } from "./mailbox";
+// ---------- The business's company email account (Google Workspace / Microsoft 365, connected once by the owner) ----------
+import * as CM from "./company-mail";
+/** The owner's company email account: status, connect (start/finish), check, disconnect. No token ever leaves the module. */
+export const companyMailbox = {
+  status: CM.companyMail, start: CM.startCompanyConnect, finish: CM.finishCompanyConnect, check: CM.checkCompanyMail, disconnect: CM.disconnectCompanyMail,
+  cookie: CM.COMPANY_OAUTH_COOKIE, ttlMs: CM.COMPANY_STATE_TTL_MS,
+};
+export type { CompanyMail, CompanyConnectError, CompanyFinish, CompanyMailChoice } from "./company-mail";
+export { MailboxRefused, type MailMessage, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult, type CompanyNote } from "./mailbox";
 /** After someone signs in to Gmail or Outlook: one mailbox per person, so any other mailbox they had is disconnected. */
 for (const key of ["Gmail", "Outlook"]) {
   registerAfterConnect(key, async (actor) => withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, async (q) => {

@@ -21,6 +21,8 @@ import { GOOGLE_CLIENT_ID_ENV } from "./adapters/google-calendar";
 import { MICROSOFT_CLIENT_ID_ENV } from "./adapters/microsoft-calendar";
 import { isAddress, isClearOptOut, newMessageId } from "./adapters/mime";
 import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
+import { companyRejected, companySender, companyToken, type CompanyMailKey } from "./company-mail";
+import { MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
 
 /**
  * Each person's own mailbox: Gmail, Outlook / Microsoft 365, or any IMAP/SMTP provider (Yahoo, iCloud, Zoho, AOL,
@@ -33,6 +35,8 @@ import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
  * - Replies: a scheduled job reads each mailbox's replies to threads we started (never the rest of the inbox), publishes
  *   email.replied, and a reply that clearly says stop opts the person out everywhere and publishes prospect.unsubscribed.
  * - With no live mailbox adapter switched on, the demo mailbox answers (marked demo), so the app runs with no keys.
+ * - A person with no mailbox of their own sends through the business's company account (Google Workspace or Microsoft
+ *   365, company-mail.ts) from their own work sign-in address, when the owner connected one. Their own mailbox wins.
  */
 
 export const MAILBOX_KEYS = [GMAIL_KEY, OUTLOOK_KEY, IMAP_SMTP_KEY] as const;
@@ -54,11 +58,15 @@ const isMailboxKey = (k: string): k is MailboxKey => (MAILBOX_KEYS as readonly s
 
 export type MailboxChoice = { key: MailboxKey; label: string; kind: "sign_in" | "app_password" };
 export type PresetChoice = { key: string; label: string; help: string };
+/** Why the company account can't send for this person (shown on their card), when the business connected one. */
+export type CompanyNote = { label: string; reason: "not_active" | "off_domain" | "no_email" };
 export type MyMailbox =
   | { state: "demo" }
-  | { state: "not_connected"; choices: MailboxChoice[]; presets: PresetChoice[] }
-  | { state: "connected" | "needs_reconnect"; key: MailboxKey; label: string; address: string; readsReplies: boolean; sentToday: number;
-      choices: MailboxChoice[]; presets: PresetChoice[] };
+  | { state: "not_connected"; choices: MailboxChoice[]; presets: PresetChoice[]; company?: CompanyNote }
+  | { state: "connected" | "needs_reconnect"; key: MailboxKey | CompanyMailKey; label: string; address: string; readsReplies: boolean; sentToday: number;
+      choices: MailboxChoice[]; presets: PresetChoice[];
+      /** Sending through the business's company account (the owner manages it; the person has nothing to disconnect). */
+      viaCompany?: boolean };
 
 /** Mailboxes a person can connect right now: switched on and, for sign-in providers, with the app's client id set. */
 export function mailboxChoices(): MailboxChoice[] {
@@ -95,9 +103,11 @@ async function presetLabel(q: Queryable, c: { key: MailboxKey }): Promise<string
 export async function myMailbox(q: Queryable): Promise<MyMailbox> {
   const choices = mailboxChoices();
   const c = await mine(q);
-  if (!choices.length && !c) return { state: "demo" };
+  const co = c ? null : await companySender(q);
+  if (!choices.length && !c && !co?.ok && (!co || co.reason === "none")) return { state: "demo" };
   const presets = presetChoices(choices);
-  if (!c) return { state: "not_connected", choices, presets };
+  if (!c && co?.ok) return { state: "connected", key: co.key, label: co.label, address: co.from, readsReplies: co.readsReplies, sentToday: await sentToday(q), choices, presets, viaCompany: true };
+  if (!c) return { state: "not_connected", choices, presets, ...(co && !co.ok && co.reason !== "none" ? { company: { label: co.label!, reason: co.reason } } : {}) };
   return { state: c.status === "active" ? "connected" : "needs_reconnect", key: c.key, label: await presetLabel(q, c), address: c.accountLabel,
     readsReplies: readsReplies(c.key), sentToday: await sentToday(q), choices, presets };
 }
@@ -216,12 +226,14 @@ export async function sendEmail(q: Queryable, actor: Actor, input: SendInput): P
   if (!subject || !text.trim()) throw new MailboxRefused("Add a subject and a message.");
   const choices = mailboxChoices();
   const c = await mine(q);
-  const demo = !c && !choices.length;
-  if (!demo && !c) throw new MailboxRefused("Connect your mailbox first.");
+  const co = c ? null : await companySender(q);
+  const company = co?.ok ? co : null;
+  const demo = !c && !company && !choices.length && (!co || (!co.ok && co.reason === "none"));
+  if (!demo && !c && !company) throw new MailboxRefused(co && !co.ok && co.reason !== "none" ? COMPANY_REFUSAL[co.reason] : "Connect your mailbox first.");
   if (c && c.status !== "active") throw new MailboxRefused("Your mailbox sign-in stopped working. Connect it again.");
   if ((await sentToday(q)) >= HARD_DAILY_CAP) throw new MailboxRefused(`A mailbox can send at most ${HARD_DAILY_CAP} emails a day. Try again tomorrow.`);
-  const key = demo ? "mock" : c!.key;
-  const from = demo ? "demo@example.com" : c!.accountLabel;
+  const key = demo ? "mock" : company ? company.key : c!.key;
+  const from = demo ? "demo@example.com" : company ? company.from : c!.accountLabel;
 
   let reply: OutgoingEmail["reply"];
   let threadKey: string = randomUUID();
@@ -240,8 +252,10 @@ export async function sendEmail(q: Queryable, actor: Actor, input: SendInput): P
     messageId: newMessageId(from), reply, listUnsubscribe: input.listUnsubscribe };
   let sent;
   try {
-    sent = (await invoke(q, "mailbox", "send", [m], { only: key, payload: { op: "send" } })).value;
+    const token = company ? await withDeadline((signal) => companyToken(q, company.key, from, signal)) : undefined;
+    sent = (await invoke(q, "mailbox", "send", [m], { only: key, payload: { op: "send" }, token })).value;
   } catch (e) {
+    if (e instanceof ProviderError && e.kind === "auth" && company) { await companyRejected(q, company.key); throw new MailboxRefused(COMPANY_REFUSAL.not_active); }
     if (e instanceof ProviderError && e.kind === "auth") { await markUserConnectionRejected(q, key); throw new MailboxRefused("Your mailbox sign-in stopped working. Connect it again."); }
     if (e instanceof ProviderError && e.kind === "bad_request") throw new MailboxRefused("Your mail provider refused that email. Check the address, then try again.");
     if (e instanceof ProviderUnavailable || e instanceof ProviderError) throw new MailboxRefused("Your mail provider didn’t answer. Nothing was sent. Try again in a minute.");
@@ -253,9 +267,22 @@ export async function sendEmail(q: Queryable, actor: Actor, input: SendInput): P
     [key, input.leadId, threadKey, sent.messageId, sent.providerMessageId?.slice(0, 400) ?? null, sent.providerThreadId?.slice(0, 400) ?? null, hashSubject("email", m.to), id,
       sealSnippet(text, actor.tenantId!, id)])).rows[0];
   await audit(q, { action: "mailbox.email_sent", targetType: input.leadId ? "lead" : "mailbox_message", targetId: input.leadId ?? row.id,
-    metadata: { providerKey: key, toDomain: m.to.slice(m.to.lastIndexOf("@") + 1), reply: !!reply, demo } });
+    metadata: { providerKey: key, toDomain: m.to.slice(m.to.lastIndexOf("@") + 1), reply: !!reply, demo, viaCompany: !!company } });
   if (input.leadId) await publish(q, { type: "email.sent", payload: { leadId: input.leadId, step: null, source: "mailbox" } });
   return { threadKey, demo };
+}
+
+/** What a person is told when the company account can't send for them. */
+const COMPANY_REFUSAL: Record<"not_active" | "off_domain" | "no_email", string> = {
+  not_active: "Your company’s email connection isn’t working right now. Ask your owner to check it in Sales setup, or connect your own mailbox.",
+  off_domain: "Your sign-in address isn’t on your company’s Google Workspace domain, so we can’t send as you. Connect your own mailbox instead.",
+  no_email: "Your account has no email address to send from. Connect your own mailbox instead.",
+};
+/** Runs a token fetch with its own 10-second deadline. */
+async function withDeadline<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 10_000);
+  try { return await fn(ac.signal); } finally { clearTimeout(timer); }
 }
 
 /** The signed-in person's latest mailbox thread with a lead, so a follow-up can go in the same conversation. */
@@ -303,8 +330,11 @@ type ThreadRow = { thread_key: string; lead_id: string | null; message_ids: stri
  */
 export async function checkReplies(q: Queryable): Promise<{ replies: number; optOuts: number }> {
   const c = await mine(q);
-  if (!c || c.status !== "active") return { replies: 0, optOuts: 0 };
-  const key = c.key;
+  // No mailbox of their own: replies through the company account, where it reads them (Microsoft 365).
+  const co = c ? null : await companySender(q);
+  const company = co?.ok && co.readsReplies ? co : null;
+  if (!company && (!c || c.status !== "active")) return { replies: 0, optOuts: 0 };
+  const key = company ? company.key : c!.key;
   const threads = (await q.query<ThreadRow>(`select thread_key, (array_agg(lead_id order by created_at))[1] lead_id, array_remove(array_agg(message_id order by created_at), null) message_ids,
       (array_agg(provider_thread_id order by created_at) filter (where provider_thread_id is not null))[1] provider_thread_id, (array_agg(recipient_hash order by created_at))[1] recipient_hash
     from integrations.mailbox_messages where user_id = app.current_user_id() and provider_key = $1 and direction = 'out' and created_at > now() - make_interval(days => $2)
@@ -318,9 +348,11 @@ export async function checkReplies(q: Queryable): Promise<{ replies: number; opt
   const refs: MailThreadRef[] = threads.map((t) => ({ key: t.thread_key, providerThreadId: t.provider_thread_id, messageIds: t.message_ids }));
   let replies: IncomingReply[];
   try {
-    replies = (await invoke(q, "mailbox", "listReplies", [{ since, threads: refs }], { only: key, payload: { op: "replies" } })).value;
+    const token = company ? await withDeadline((signal) => companyToken(q, company.key, company.from, signal)) : undefined;
+    replies = (await invoke(q, "mailbox", "listReplies", [{ since, threads: refs }], { only: key, payload: { op: "replies" }, token })).value;
   } catch (e) {
     if (e instanceof Unsupported) { await markChecked(null); return { replies: 0, optOuts: 0 }; }
+    if (e instanceof ProviderError && e.kind === "auth" && company) { await companyRejected(q, company.key); await markChecked("company access refused"); return { replies: 0, optOuts: 0 }; }
     if (e instanceof ProviderError && e.kind === "auth") { await markUserConnectionRejected(q, key); await markChecked("sign-in refused"); return { replies: 0, optOuts: 0 }; }
     if (e instanceof ProviderError || e instanceof ProviderUnavailable) { await markChecked("provider unavailable"); return { replies: 0, optOuts: 0 }; }
     throw e;
@@ -352,15 +384,27 @@ export async function checkReplies(q: Queryable): Promise<{ replies: number; opt
   return { replies: count, optOuts };
 }
 
-/** People whose mailbox is due a reply check: an active mailbox, something sent in the last 30 days, not checked in 15 minutes. */
+/**
+ * People whose mailbox is due a reply check: an active mailbox of their own, or (no mailbox of their own) a business
+ * whose Microsoft 365 company account is active; something sent in the last 30 days; not checked in 15 minutes.
+ */
 export async function dueForReplyCheck(limit = 50): Promise<{ tenantId: string; userId: string }[]> {
-  return asPlatform(async (pq) => (await pq.query<{ tenant_id: string; user_id: string }>(`select c.tenant_id, c.user_id from integrations.user_connections c
-    left join integrations.mailbox_state s on s.tenant_id = c.tenant_id and s.user_id = c.user_id and s.provider_key = c.provider_key
-    where c.status = 'active' and c.provider_key = any($1::text[])
-      and exists (select 1 from integrations.mailbox_messages m where m.tenant_id = c.tenant_id and m.user_id = c.user_id and m.provider_key = c.provider_key
-        and m.direction = 'out' and m.created_at > now() - make_interval(days => $2))
-      and (s.replies_checked_at is null or s.replies_checked_at < now() - make_interval(secs => $3))
-    order by s.replies_checked_at nulls first limit $4`, [MAILBOX_KEYS, THREAD_WINDOW_DAYS, REPLY_CHECK_MS / 1000, limit])).rows.map((r) => ({ tenantId: r.tenant_id, userId: r.user_id })));
+  return asPlatform(async (pq) => (await pq.query<{ tenant_id: string; user_id: string }>(`select tenant_id, user_id from (
+      select c.tenant_id, c.user_id, s.replies_checked_at from integrations.user_connections c
+      left join integrations.mailbox_state s on s.tenant_id = c.tenant_id and s.user_id = c.user_id and s.provider_key = c.provider_key
+      where c.status = 'active' and c.provider_key = any($1::text[])
+        and exists (select 1 from integrations.mailbox_messages m where m.tenant_id = c.tenant_id and m.user_id = c.user_id and m.provider_key = c.provider_key
+          and m.direction = 'out' and m.created_at > now() - make_interval(days => $2))
+        and (s.replies_checked_at is null or s.replies_checked_at < now() - make_interval(secs => $3))
+      union
+      select m.tenant_id, m.user_id, max(s.replies_checked_at) from integrations.mailbox_messages m
+      join integrations.company_mail cm on cm.tenant_id = m.tenant_id and cm.provider_key = m.provider_key and cm.status = 'active'
+      left join integrations.mailbox_state s on s.tenant_id = m.tenant_id and s.user_id = m.user_id and s.provider_key = m.provider_key
+      where m.provider_key = $5 and m.direction = 'out' and m.created_at > now() - make_interval(days => $2)
+        and not exists (select 1 from integrations.user_connections c where c.tenant_id = m.tenant_id and c.user_id = m.user_id and c.status = 'active' and c.provider_key = any($1::text[]))
+      group by m.tenant_id, m.user_id
+      having max(s.replies_checked_at) is null or max(s.replies_checked_at) < now() - make_interval(secs => $3)
+    ) due order by replies_checked_at nulls first limit $4`, [MAILBOX_KEYS, THREAD_WINDOW_DAYS, REPLY_CHECK_MS / 1000, limit, MICROSOFT_365_MAIL_KEY])).rows.map((r) => ({ tenantId: r.tenant_id, userId: r.user_id })));
 }
 
 /** Scheduled: checks every due mailbox for replies (each in its own transaction) and deletes ids older than 180 days. */

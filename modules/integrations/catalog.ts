@@ -24,6 +24,7 @@ import { checkOAuthClient } from "./adapters/oauth-check";
 import { MAIL_FLAG } from "@/shared/mail/mailer";
 import { GMAIL_KEY, gmail, gmailRequired, gmailScopes } from "./adapters/gmail";
 import { OUTLOOK_KEY, OUTLOOK_REQUIRED, OUTLOOK_SCOPES, outlookMail } from "./adapters/outlook-mail";
+import { GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
 import { IMAP_SMTP_KEY, imapSmtp } from "./adapters/imap-smtp";
 
 /**
@@ -401,6 +402,24 @@ registerAdapter({
   limits: MAILBOX_LIMITS, creditCents: 0,
   oauth: microsoftOAuth({ clientIdEnv: MICROSOFT_CLIENT_ID_ENV, client: () => oauthClient(MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV), http: liveHttp,
     scopes: () => OUTLOOK_SCOPES, required: () => OUTLOOK_REQUIRED }),
+});
+/**
+ * The business's own company email account (company-mail.ts): connected once by the owner and their IT admin, then each
+ * person's CRM email goes out from their own address. Google Workspace uses the Gmail adapter with a per-person token
+ * minted by the platform's service account (domain-wide delegation, gmail.send only, so replies aren't read); Microsoft
+ * 365 uses the Outlook adapter on /users/{address} with an app-only token (Mail.Send + Mail.Read, replies read).
+ * Tokens come from company-mail.ts (InvokeOpts.token), never from a stored connection.
+ * Flags: GOOGLE_WORKSPACE_MAIL_ADAPTER / MICROSOFT_365_MAIL_ADAPTER = live.
+ */
+registerAdapter({
+  key: GOOGLE_WORKSPACE_MAIL_KEY, displayName: "Google Workspace", version: "1.0.0", flag: "GOOGLE_WORKSPACE_MAIL_ADAPTER", ownership: "tenant",
+  ports: { mailbox: (d) => gmail({ http: d.http }) }, unsupported: ["listReplies"],
+  limits: MAILBOX_LIMITS, creditCents: 0,
+});
+registerAdapter({
+  key: MICROSOFT_365_MAIL_KEY, displayName: "Microsoft 365", version: "1.0.0", flag: "MICROSOFT_365_MAIL_ADAPTER", ownership: "tenant",
+  ports: { mailbox: (d) => outlookMail({ http: d.http, appOnly: true }) },
+  limits: MAILBOX_LIMITS, creditCents: 0,
 });
 // SMTP and IMAP are slower to open than an HTTPS call (TCP + TLS + sign-in), so they get a longer deadline. Per-provider sending
 // caps (Yahoo, iCloud, Zoho each limit daily sends) are well above the daily limit an owner can set per mailbox.

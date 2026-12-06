@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { appOnlyToken } from "@/modules/integrations/adapters/outlook-mail";
 import { randomUUID } from "node:crypto";
 import { getAdapter, listAdapters, servesTenant, setCatalogHttp, type AdapterDef } from "@/modules/integrations/catalog";
 import { invoke } from "@/modules/integrations/call";
@@ -75,6 +76,8 @@ const CASES: { key: string; port: PortOrMail; op: string; call: (impl: Record<st
   { key: "Gmail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
   { key: "Outlook", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
   { key: "ImapSmtp", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: IMAP_TOKEN }) },
+  { key: "GoogleWorkspaceMail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
+  { key: "Microsoft365Mail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: appOnlyToken("test-access-token", MAIL.from) }) },
   { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "ProveAndLaunch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
     html: "<p>Test</p>", text: "Test", template: "invite", idempotencyKey: "invite:rulebook" }, o.signal) },
 ];
@@ -164,6 +167,7 @@ describe("a simulated outage, provider by provider", () => {
     expect(affectedBy("GoogleCalendar")).toEqual(["Calendar booking"]);
     expect(affectedBy("Resend")).toEqual(["Platform email"]);
     expect(affectedBy("Gmail")).toEqual(["Mailboxes"]);
+    expect(affectedBy("Microsoft365Mail")).toEqual(["Mailboxes"]);
   });
 });
 
