@@ -22,7 +22,7 @@ is the only code that runs SQL on it. Modules talk to each other in two ways onl
 | [research](research/README.md) | `research` | Research models and engines, the shared research layer, results and desired outcomes |
 | [marketing](marketing/README.md) | `marketing` | Marketing department: approvals, monthly research budget, notifications |
 | [learning](learning/README.md) | `learning` | Closes the loop: real sales and ad results back to research predictions |
-| [ads](ads/README.md) | `ads` | Campaign drafts from winning research options (publishing not built yet) |
+| [ads](ads/README.md) | `ads` | Ad drafts from winning research options, launches with tracked links and real results (direct publishing comes with the ads connection) |
 | [disclaimer](disclaimer/README.md) | `disclaimer` | Per-person acceptance of the AI simulation disclaimer |
 
 ## Conventions every module follows

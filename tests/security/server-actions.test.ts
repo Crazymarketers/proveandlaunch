@@ -46,6 +46,8 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/marketing/research/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/experiments/[experimentId]/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/learning/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
+  "app/marketing/ads/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
+  "app/sales/import/actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sales-sign-in" },
 };
 /** Public by design: sign-in, sign-up, invitations, password reset, first setup and opt-out pages. */
 const PUBLIC = /^app\/\(auth\)\//;

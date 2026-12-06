@@ -263,8 +263,11 @@ export function resetAccess(actor: Actor, meta: Meta, input: { id: string }) {
     const u = await member(q, tenantId, input.id);
     if (u.id === actor.userId) refuse("To change your own password, sign out and choose Reset my password.");
     if (u.status !== "active") refuse(`${u.name} can’t sign in right now, so there’s nothing to reset.`);
-    await revokeAllSessions(u.id, q);
     const addr = await Dir.userEmail(q, u.id);
+    // A co-owner without an email would get a temporary password the other owner could read (security review L4).
+    // Owners are assigned by ProveAndLaunch, so their access is reset by ProveAndLaunch too.
+    if (u.role === "owner" && Logins.hasNoEmail(addr)) refuse(`${u.name} signs in with a username, so ProveAndLaunch support resets their access. Contact support from Settings.`);
+    await revokeAllSessions(u.id, q);
     const temp = Logins.hasNoEmail(addr) && pw.ok;
     if (temp) await Logins.setTempPassword(q, u.id, pw.hash);
     else email = addr;

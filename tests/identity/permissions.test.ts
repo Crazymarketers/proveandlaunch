@@ -35,6 +35,8 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "marketing.budget.set": ["owner"],
   "marketing.insight": ["owner", "marketing_lead", "marketing_member"],
   "learning.record_signal": ["owner", "marketing_lead"],
+  "ads.launch": ["owner", "marketing_lead"],
+  "ads.report": ["owner", "marketing_lead", "marketing_member"],
   "playbooks.read": ["owner", "marketing_lead", "marketing_member", "sales"],
   "research.approve": ["owner", "marketing_lead"],
   "research.results.view": ["owner", "marketing_lead", "marketing_member"],

@@ -66,6 +66,10 @@ const RULES = {
   "marketing.insight": ["owner", "marketing_lead", "marketing_member"],
   /** Record a real-world signal on the Learning screen. */
   "learning.record_signal": ["owner", "marketing_lead"],
+  /** Record that an approved ad went live (and stop it). Launching spends the business's money, so leads and the owner only. */
+  "ads.launch": ["owner", "marketing_lead"],
+  /** Report a live ad's real results (typed in or pasted from the ad platform's export). */
+  "ads.report": ["owner", "marketing_lead", "marketing_member"],
   /** Approved playbooks and buyer lists, shared with sales. */
   "playbooks.read": ["owner", "marketing_lead", "marketing_member", "sales"],
   // Results, desired outcomes and persona chat. A member can set a target and propose a round; only a lead runs it.
