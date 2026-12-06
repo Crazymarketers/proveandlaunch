@@ -12,10 +12,11 @@ import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 
 /**
- * Ads (stub until the Meta and Google connection). The winning option of an experiment becomes a campaign draft linked to
- * that experiment. All copy goes through the marketing approvals inbox: this module publishes ad.draft_created, the
- * approvals module decides and publishes marketing.approval_decided, and this module applies the decision (with any edited
- * copy). Publishing is switched off until the ads integration exists; ad.results_reported will then feed learning.
+ * Ads. The winning option of an experiment becomes a campaign draft linked to that experiment. All copy goes through the
+ * marketing approvals inbox: this module publishes ad.draft_created, the approvals module decides and publishes
+ * marketing.approval_decided, and this module applies the decision (with any edited copy). Direct publishing waits for the
+ * Meta and Google connection; meanwhile approved ads are launched on the business's own account and their real results
+ * reported through launches.ts, which publishes ad.results_reported for learning.
  */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 /** The caller's IP and user agent, for the audit log. */
@@ -63,7 +64,7 @@ export function createDraftFromExperiment(actor: Actor, meta: Meta, input: z.inp
       values ($1,$2,$3,$4,$5,$6) returning id`, [c.tenantId, i.experimentId, option.label, headline, body, c.userId])).rows[0].id;
     await publish(c.q, { type: "ad.draft_created", payload: { draftId, experimentId: i.experimentId, optionLabel: option.label, submittedBy: c.userId } });
     await audit(c.q, { action: "ad.draft_created", targetType: "ad_draft", targetId: draftId, ip: meta.ip, userAgent: meta.userAgent, metadata: { score: option.score } });
-    return ok({ draftId }, "Ad draft saved and sent for approval");
+    return ok({ draftId }, "Ad draft saved and sent for approval. Once it’s approved, launch it from Ads.");
   });
 }
 
