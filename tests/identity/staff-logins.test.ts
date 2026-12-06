@@ -194,6 +194,15 @@ describe("first sign-in with a temporary password", () => {
     expect(await signIn({ email: m.login, password: m.pw, ip: ip(), ua: "vitest", audience: "staff" })).toEqual({ status: "invalid" });
   });
 
+  it("an owner can't reset a co-owner who signs in with a username (only platform staff can; security review L4)", async () => {
+    const { NO_EMAIL_DOMAIN } = await import("@/modules/identity/staff-logins");
+    const coOwner = await makeUser(a, "owner", `co.${randomUUID().slice(0, 6)}@${NO_EMAIL_DOMAIN}`);
+    const r = await B.resetAccess(ownerA, meta, { id: coOwner });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/ProveAndLaunch support/);
+    expect(await db("select 1 from platform.audit_log where action = 'team.access_reset' and target_id = $1", [coOwner])).toHaveLength(0);
+  });
+
   it("an owner's reset gives a username login a new temporary password and signs them out", async () => {
     const m = await made();
     const first = await signIn({ email: m.login, password: m.pw, ip: ip(), ua: "vitest" });
