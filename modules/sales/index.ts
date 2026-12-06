@@ -31,3 +31,5 @@ export { conversations, conversation, phoneSystem, clock, type CallRowView } fro
 export { meetingBoard, meetingDetail, logMeetingOutcome, sendMeetingReminder, MEETING_OUTCOMES, MEETING_OUTCOME_LABEL, type BoardMeeting, type MeetingOutcome } from "./meeting-board";
 export { sequenceLibrary, sequenceEditor, saveSequence, newSequence, setSequenceActive, CHANNEL_LABEL, STOP_RULES, type Library, type LibraryRow, type EnrolmentRow, type SequenceEditor } from "./sequence-library";
 export { weekOverview, type WeekOverview, type WeekNumbers, type FloorRow } from "./week";
+export { outcomeLedger, roi, signalDetail, setSignalRelevant, dataQuality, checkDomain, emailHealth, salesReports, reviewQueues, continuityInsights, USAGE_LABEL,
+  type LedgerRow, type Roi, type SignalDetail, type DataQuality, type DomainCheck, type EmailHealth, type Reports, type ReviewQueue, type MemoryRow, type RiskRow } from "./setup-detail";
