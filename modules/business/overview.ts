@@ -121,7 +121,9 @@ export async function plans(q: Queryable, tenantId: string): Promise<{ current: 
   return { current: (await Dir.getTenant(q, tenantId))!.planKey, seatsUsed: await Dir.seatsTaken(q, tenantId), plans: pb.plans, connected: stripeConnected() };
 }
 
-const OP_LABELS: [string, string][] = [["lookup", "Find a contact"], ["phone_lookup", "Find a phone number"], ["verify", "Check an email or phone"], ["minute", "Call, per minute"], ["sms", "Send a text"], ["ai", "AI summary or draft"]];
+const OP_LABELS: [string, string][] = [["lookup", "Find a contact"], ["phone_lookup", "Find a phone number"], ["verify", "Check an email or phone"], ["minute", "Call, per minute"], ["sms", "Send a text"], ["ai", "AI brief or draft"],
+  ["ai_summary", "AI call summary"], ["signals", "Find companies with signals, per company"], ["number", "Phone number, per month"],
+  ["sequence_emails", "Emails from the shared sequence account, per 10"], ["text_registration", "Texting registration"], ["text_registration_monthly", "Texting registration, per month"]];
 /** The credits page: balance, packs and what each operation costs. */
 export async function credits(q: Queryable, tenantId: string) {
   const pb = await priceBook(q);
@@ -153,7 +155,7 @@ export type ActivityRow = { id: string; at: Date; who: string; action: string; d
  */
 const PLATFORM_VISIBLE = ["business.suspended", "business.reactivated", "business.deletion_started", "business.restored", "plan.changed", "seats.changed",
   "credits.added", "credits.corrected", "credits.refunded", "credits.promo_added", "credits.purchased", "owner.changed", "product.turned_on", "product.turned_off",
-  "support_access.requested", "support_access.approved", "support_access.opened", "support_access.ended", "support_access.cancelled",
+  "support_access.requested", "support_access.approved", "support_access.opened", "support_access.ended", "support_access.cancelled", "support_access.refused",
   "billing.payment_failed", "billing.card_updated", "billing.subscription_changed", "billing.payment_recovered"];
 
 /** "Who did what in your business": this business's audit entries, newest first. RLS limits it to the business. */

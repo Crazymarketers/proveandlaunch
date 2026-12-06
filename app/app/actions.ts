@@ -8,6 +8,7 @@ import * as P from "@/modules/payments";
 import { asOwner } from "./owner";
 import { ZodError } from "zod";
 import { asActor } from "@/shared/security/guard";
+import * as Support from "@/modules/admin/support";
 
 /**
  * Server actions for the owner screens. Each one checks the permission on the server for the actor's own
@@ -37,6 +38,8 @@ export async function requestClosing(i: Parameters<typeof C.requestClosing>[2]) 
 export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return action("billing.manage", C.changePlan, i); }
 export async function startCheckout(i: Parameters<typeof C.startCheckout>[2]) { return action("billing.manage", C.startCheckout, i); }
 export async function confirmCheckout(i: Parameters<typeof C.confirmCheckout>[2]) { return action("billing.manage", C.confirmCheckout, i); }
+/** Settings → Security: the owner approves or refuses ProveAndLaunch support looking inside the business. */
+export async function decideSupportAccess(i: { id: string; approve: boolean }) { return action("business.settings", Support.decide, i); }
 export async function openPortal() { return action("billing.manage", (a, m) => C.openPortal(a, m), undefined); }
 
 // The business's own RingCentral (only shown to owners when RingCentral calling is available). Checked and audited in the module.
@@ -49,10 +52,10 @@ async function phoneSetting(fn: (q: import("@/shared/db/client").Queryable, a: A
   return { ok: true, message };
 }
 export async function setUsesRingCentral(i: { on: boolean }) {
-  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i.on), i.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from ProveAndLaunch.");
+  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i?.on), i?.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from ProveAndLaunch.");
 }
 export async function setRecordingAnnouncement(i: { on: boolean }) {
-  return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i.on), i.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");
+  return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i?.on), i?.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");
 }
 
 // Company settings → Connections: the business's own email sequence account. The key goes straight to the server,

@@ -9,6 +9,8 @@ import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { SettingsView } from "./SettingsView";
+import { requestsForBusiness } from "@/modules/admin/support";
+import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
 import type { PaymentsView } from "./PaymentsTab";
 
@@ -50,6 +52,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     };
   }).catch(() => null);
   const rc = await asOwner(actor, (q) => I.phoneLine.announcementStatus(q));
+  // Support access requests fail on their own panel, not over the whole page.
+  const STATUS: Record<string, string> = { waiting: "Waiting for your answer", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Withdrawn", refused: "Refused" };
+  const support: SupportRow[] | null = await asOwner(actor, (q, t) => requestsForBusiness(q, t)).then((rows) => rows.map((r) => {
+    const lapsed = (r.status === "approved" || r.status === "open") && r.until !== null && r.until.getTime() <= Date.now();
+    const status = lapsed ? "Ended" : STATUS[r.status] ?? r.status;
+    const line = `Asked ${whenWithTime(r.askedAt)}` + (!lapsed && r.until ? (r.status === "open" ? ` · open until ${whenWithTime(r.until)}` : ` · can be opened until ${whenWithTime(r.until)}`) : "");
+    return { id: r.id, reason: r.reason, status, line, waiting: r.status === "waiting" };
+  })).catch(() => null);
   return (
     <SettingsView
       base={{ name: s.name, website: s.website, industry: s.industry, logo: s.logo, accent: s.accent, allowedDomain: s.allowedDomain, signOutAfter: s.signOutAfter, keepRecordings: s.keepRecordings }}
@@ -62,6 +72,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       phone={phone}
       payments={payments}
       initialTab={tab}
+      support={support}
     />
   );
 }

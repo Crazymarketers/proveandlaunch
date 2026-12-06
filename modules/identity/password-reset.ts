@@ -20,7 +20,7 @@ export const RESET = { minutes: 30, maxPerHour: 3 } as const;
  * Sends a reset link if the email belongs to an active business account. Always resolves the same way,
  * so the sign-in page can't be used to find out which emails have accounts.
  */
-export async function requestPasswordReset(email: string, why: "forgot" | "access_reset" = "forgot"): Promise<void> {
+export async function requestPasswordReset(email: string, why: "forgot" | "access_reset" = "forgot", opts: { defer?: (work: () => Promise<void>) => void } = {}): Promise<void> {
   const e = String(email ?? "").trim().toLowerCase().slice(0, 320);
   if (!e.includes("@")) return;
   const token = newToken();
@@ -29,10 +29,13 @@ export async function requestPasswordReset(email: string, why: "forgot" | "acces
   const u = r.rows[0];
   if (!u) return;
   // A failed send must look the same as an unknown email, or the error itself tells people which emails have accounts.
-  const send = sendMail({ to: u.email, template: "password_reset", data: { url: `${appUrl()}/reset/${token}`, minutes: RESET.minutes, why } });
+  const send = () => sendMail({ to: u.email, template: "password_reset", data: { url: `${appUrl()}/reset/${token}`, minutes: RESET.minutes, why } });
   // The owner resetting someone's access should hear about a failure; only the public form must stay silent.
-  if (why !== "forgot") return send;
-  await send.catch((e) => console.error(JSON.stringify({ level: "error", msg: "reset email not sent", error: (e as Error).message })));
+  if (why !== "forgot") return send();
+  const quiet = () => send().catch((e) => console.error(JSON.stringify({ level: "error", msg: "reset email not sent", error: (e as Error).message })));
+  // On the public form the email goes out after the answer (opts.defer is Next's after()), so a known email doesn't
+  // answer measurably slower than an unknown one (QA review M4: account discovery by timing).
+  if (opts.defer) opts.defer(quiet); else await quiet();
 }
 
 /** Whether a reset link is still usable, and for which email. Null for unknown or spent links. */

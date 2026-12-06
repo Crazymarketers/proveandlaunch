@@ -83,3 +83,8 @@ def focus_group(inputs: FocusGroupInputs, ctx: RunContext) -> dict:
 
 
 SCENARIOS = {"focus_group": ScenarioSpec(run=focus_group, inputs=FocusGroupInputs)}
+
+# The product scenarios live in scenarios/; the service offers them alongside the original one.
+from scenarios.ad_test import SCENARIOS as _PRODUCT_SCENARIOS  # noqa: E402
+
+SCENARIOS = {**SCENARIOS, **_PRODUCT_SCENARIOS}

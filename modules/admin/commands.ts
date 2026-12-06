@@ -12,6 +12,7 @@ import { revokeAllSessions } from "@/modules/identity/sessions";
 import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaults, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { num } from "@/shared/format";
 import { auditRows, priceBook } from "./console";
+import { describeLoss, losses } from "./pricing-math";
 import * as Dir from "@/modules/identity/directory";
 import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
@@ -211,7 +212,19 @@ export function changeOwner(actor: Actor, meta: Meta, input: { tenantId: string;
 
 const NewBusiness = z.object({
   name: z.string().trim().min(1, "Add the business name.").max(200),
-  website: z.string().trim().max(300).optional().default(""),
+  // Empty, or a real web address. "company.com" is accepted and stored as https://company.com (QA review M7).
+  website: z.string().trim().max(300).optional().default("").transform((w, ctx) => {
+    if (!w) return "";
+    const withScheme = /^https?:\/\//i.test(w) ? w : `https://${w}`;
+    try {
+      const u = new URL(withScheme);
+      if (/\s/.test(w) || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) throw new Error("bad host");
+      return u.origin + (u.pathname === "/" ? "" : u.pathname);
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Enter the website, like company.com, or leave it empty." });
+      return z.NEVER;
+    }
+  }),
   country: z.string().trim().min(1).max(80),
   industry: z.string().trim().max(120).optional().default(""),
   ownerName: z.string().trim().min(1, "Add the owner’s name.").max(200),
@@ -328,6 +341,8 @@ const PriceChanges = z.object({
   starts: z.string().trim().min(1).max(40),
   reason: Reason,
   typed: z.string(),
+  /** The super admin saw which operations would lose money on which plan and publishes anyway. */
+  acceptLosses: z.boolean().optional(),
 });
 export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof PriceChanges>) {
   return run(actor, "plans.manage", async (q) => {
@@ -355,6 +370,12 @@ export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof Pr
         [pl.key, Math.round(fee * 100), seats, credits, v, pl.version]);
     }
     if (!changes.length) refuse("Nothing has changed yet.");
+    // Margin floor (pricing review 2026-12-05): no operation may cost us more than a business pays for it on any plan or
+    // pack, worked out from what a credit nets after Stripe. Publishing anyway needs the super admin's explicit consent.
+    const after = await priceBook(q);
+    const lost = losses(after.unit, after.plans, after.ops);
+    if (lost.length && !p.acceptLosses)
+      refuse(`These would lose money: ${lost.slice(0, 6).map(describeLoss).join(", ")}${lost.length > 6 ? ` and ${lost.length - 6} more` : ""}. Raise the credits or confirm you accept the loss.`);
     await q.query("update admin.price_book set note = $2 where version = $1", [v, changes.map((c) => c.split(":")[0]).join(", ") + ` · starts ${p.starts}`]);
     for (const c of changes) {
       const [field, rest] = c.split(": ");
@@ -362,6 +383,7 @@ export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof Pr
       await log(q, meta, { action: "price.changed", reason: p.reason, field, before, after });
     }
     await log(q, meta, { action: "pricing.published", reason: p.reason, field: "Price book", before: `v${pb.version}`, after: `v${v}` });
+    if (lost.length) await log(q, meta, { action: "pricing.losses_accepted", reason: p.reason, field: "Operations below cost", before: "", after: lost.map(describeLoss).join(", ").slice(0, 900) });
     await publish(q, { type: "plan.published", tenantId: null, payload: { planId: "price_book", version: v } });
     return ok(`v${v} published`);
   });
@@ -754,8 +776,11 @@ export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: 
     const a = (await q.query("select a.* from admin.support_access a where a.id = $1", [p.id])).rows[0] ?? refuse("That request no longer exists.");
     const allowed: Record<string, string[]> = { cancelled: ["waiting", "approved"], approved: ["waiting"], open: ["approved"], ended: ["open"] };
     if (!allowed[p.to].includes(a.status)) refuse("That request has already changed. Refresh to see where it is.");
-    // Owner consent comes from the business side in Phase 2. Until then the console can simulate it, but never in production.
+    // Owner consent comes from the owner's Settings → Security (modules/admin/support.ts). Outside production the console can
+    // still simulate it for demos; in production only the owner can approve.
     if (p.to === "approved" && process.env.APP_ENV === "production") refuse("Only the owner can approve access.");
+    // An owner's approval lapses if the session isn't opened in time (migration 0053). Simulated approvals have no expiry.
+    if (p.to === "open" && a.approval_expires_at && new Date(a.approval_expires_at).getTime() <= Date.now()) refuse("The owner’s approval has lapsed. Send a new request.");
     if (p.to === "open" && (await q.query("select 1 from admin.support_access where status = 'open' and expires_at > now()")).rowCount) refuse("End the open session first.");
     await q.query(`update admin.support_access set status = $2, opened_at = case when $2 = 'open' then now() else opened_at end,
       expires_at = case when $2 = 'open' then now() + make_interval(mins => $3) else expires_at end where id = $1`, [p.id, p.to, ACCESS_MINUTES]);
@@ -826,7 +851,8 @@ export function advanceIncident(actor: Actor, meta: Meta, input: { id: string })
     const inc = (await q.query("select * from admin.incidents where id = $1", [id])).rows[0] ?? refuse("That incident no longer exists.");
     const i = STAGES.indexOf(inc.status === "identified" ? "investigating" : inc.status);
     const next = inc.status === "resolved" ? "investigating" : STAGES[i + 1];
-    const note = next === "monitoring" ? "Apollo is responding normally. Watching it." : next === "resolved" ? "Resolved. Waiting lookups finished and the backup is off." : "Reopened. Looking again.";
+    // Incidents can be about any part of the platform, so the automatic notes name none.
+    const note = next === "monitoring" ? "Working normally again. Watching it." : next === "resolved" ? "Resolved. Anything that was waiting has finished." : "Reopened. Looking again.";
     await q.query("update admin.incidents set status = $2, resolved_at = $3 where id = $1", [id, next, next === "resolved" ? new Date() : null]);
     await q.query("insert into admin.incident_updates(incident_id, body, author_id) values ($1,$2,$3)", [id, note, actor.userId]);
     const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

@@ -70,6 +70,12 @@ const toSuggestion = (r: R.Row): Suggestion => ({ id: r.id, leadId: r.leadId, ki
   flags: r.flags, engine: r.engine, createdAt: r.createdAt });
 const allowedFor = (f: S.LeadFacts): Allowed => ({ emails: f.lead.email ? [f.lead.email] : [], urls: f.company?.website ? [f.company.website] : [], phones: f.lead.phone ? [f.lead.phone] : [] });
 
+/**
+ * Price-book key for automatic call summaries. They read a whole call transcript, so they cost us several times a short
+ * draft (pricing review 2026-12-05) and are priced on their own; briefs, follow-ups and lead summaries stay on "ai".
+ */
+export const CALL_SUMMARY_OP = "ai_summary";
+
 /** Refused while the account is read-only after an unpaid bill, then when the credits don't cover it. */
 async function assertCanSpend(c: Ctx, credits: number) {
   await assertWritable(c.q, c.tenantId, c.isOwner ? "owner" : "team");
@@ -287,7 +293,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
       const c: Ctx = { q, tenantId: s.tenant_id, userId: s.user_id, isOwner: true };
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
-      const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === "ai")?.credits ?? 1 : 0;
+      const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;
       const short = price > 0 && (await Ledger.balance(q, s.tenant_id)) < price;
       return "error" in f || !t || short ? null : { facts: f, transcript: t.text, price };
     });
@@ -307,7 +313,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
     const content = { ...answer, lead: `${built.facts.lead.name} · ${built.facts.lead.company}`, callId: s.call_id };
     await withSystem(s.tenant_id, async (q) => {
       if (!(await R.fillCallSummary(q, s.tenant_id, s.id, { status: "draft", content, sources, flags: built.flags, engine: model.engine, credits: pre.price }))) return;
-      if (pre.price) await Ledger.addEntry(q, { tenantId: s.tenant_id, delta: -pre.price, reason: `AI assistant: call summary for ${pre.facts.lead.name}`, kind: "usage", actorUserId: null, op: "ai", units: 1 });
+      if (pre.price) await Ledger.addEntry(q, { tenantId: s.tenant_id, delta: -pre.price, reason: `AI assistant: call summary for ${pre.facts.lead.name}`, kind: "usage", actorUserId: null, op: CALL_SUMMARY_OP, units: 1 });
       await publish(q, { type: "ai.suggestion_created", payload: { suggestionId: s.id, leadId: s.lead_id, kind: "call_summary" } });
     });
     written++;

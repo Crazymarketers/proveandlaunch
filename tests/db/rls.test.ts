@@ -65,6 +65,10 @@ const TENANT_TABLES = [
   "marketing.notifications",
 ];
 const PLATFORM_ONLY = [
+  // Provider prices and the waterfall model (pricing review 2026-12-05): they name providers, so the super admin only.
+  "admin.provider_costs",
+  "admin.waterfall_routes",
+  "admin.waterfall_steps",
   "integrations.providers",
   "integrations.provider_keys",
   "integrations.routing",
@@ -251,7 +255,9 @@ describe("database roles and RLS coverage", () => {
             -- World Bank figures per country (Market research): public data, readable by all, written only by the platform (checked above).
             'research.public_figures',
             -- The research AI model address and names (the key itself is in vault_secrets): platform-only (listed in PLATFORM_ONLY).
-            'integrations.research_model_settings')
+            'integrations.research_model_settings',
+            -- What each provider charges us and the waterfall model: platform-only (listed in PLATFORM_ONLY).
+            'admin.provider_costs','admin.waterfall_routes','admin.waterfall_steps')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

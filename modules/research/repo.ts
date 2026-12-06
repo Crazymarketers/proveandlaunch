@@ -169,9 +169,19 @@ export async function waiting(q: Queryable): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from research.jobs where status = 'queued'")).rows[0].n;
 }
 
-/** Platform only: one experiment by id, for the super admin console. */
-export async function getAny(q: Queryable, id: string): Promise<Experiment | null> {
+/** What the super admin console may see of one run: operational columns only, never the brief, inputs or results. */
+export type ConsoleRun = Pick<Experiment, "id" | "tenantId" | "modelType" | "engineKey" | "status" | "percent" | "startedAt" | "finishedAt" | "estimate" | "creditsHeld" | "creditsCharged" | "prepareFee">
+  & { runMetadata: ResearchResult["runMetadata"] | null };
+
+/**
+ * Platform only: one run for the super admin console, through research.console_runs() (migration 0053). Staff can't read
+ * research.experiments itself unless that business has an open support session.
+ */
+export async function consoleRun(q: Queryable, id: string): Promise<ConsoleRun | null> {
   if (!isId(id)) return null;
-  const r = await q.query<Db>("select * from research.experiments where id = $1", [id]);
-  return r.rows[0] ? toRow(r.rows[0]) : null;
+  const r = (await q.query<{ id: string; tenant_id: string; model_type: ModelType; engine_key: string | null; status: Status; percent: number; started_at: Date | null;
+    finished_at: Date | null; estimate: Estimate | null; credits_held: number | null; credits_charged: number | null; prepare_fee: number | null; run_metadata: ResearchResult["runMetadata"] | null }>(
+    "select * from research.console_runs(array[$1::uuid])", [id])).rows[0];
+  return r ? { id: r.id, tenantId: r.tenant_id, modelType: r.model_type, engineKey: r.engine_key, status: r.status, percent: r.percent, startedAt: r.started_at,
+    finishedAt: r.finished_at, estimate: r.estimate, creditsHeld: r.credits_held ?? 0, creditsCharged: r.credits_charged, prepareFee: r.prepare_fee ?? 0, runMetadata: r.run_metadata } : null;
 }

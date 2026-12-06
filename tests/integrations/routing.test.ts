@@ -3,16 +3,16 @@ import { costPerLead, marginPerLead, DEFAULT_ROUTE, isValidChoice, savings, with
 
 describe("routing", () => {
   it("prices the design's route as the design does", () => {
-    // (0.02 + 0.09 + 0.004 + 0.02) / 0.86
+    // (0.038 + 0.09 + 0.004 + 0.02) / 0.86, signals at the pricing review's 3.8¢ a company
     const design = withDefaults({ con: "Apollo → Lusha" });
-    expect(costPerLead(design)).toBeCloseTo(0.1558, 3);
-    expect(marginPerLead(design)).toBe(61);
+    expect(costPerLead(design)).toBeCloseTo(0.1767, 3);
+    expect(marginPerLead(design)).toBe(56);
   });
   it("makes Treg the last contact source by default, adding little cost and some coverage", () => {
     expect(DEFAULT_ROUTE.con).toBe("Apollo → Lusha → treg");
     expect(isValidChoice("con", "Apollo → Lusha → treg")).toBe(true);
-    // (0.02 + 0.092 + 0.004 + 0.02) / 0.89
-    expect(costPerLead(DEFAULT_ROUTE)).toBeCloseTo(0.1528, 3);
+    // (0.038 + 0.072 + 0.004 + 0.02) / 0.89
+    expect(costPerLead(DEFAULT_ROUTE)).toBeCloseTo(0.1506, 3);
     expect(marginPerLead(DEFAULT_ROUTE)).toBe(62);
   });
   it("only accepts options from the allowed list", () => {

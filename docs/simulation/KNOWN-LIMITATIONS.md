@@ -5,9 +5,8 @@ Honest list of what the simulation layer does not do yet. Each item names where 
 ## Results
 - **Simulated people are not real people.** Every result is a model's judgement of how described buyers might react.
   The disclaimer flow (migration 0034) and the evidence labels (`EVIDENCE-QUALITY.md`) say so on every screen.
-- **No real-model run has passed yet.** All four products pass the app's schema and protocol checks with a scripted
-  model (fixtures in `tests/research/fixtures/`). Real-model acceptance runs are queued on the owner's Mac with Ollama.
-  Until they pass, registry statuses stay at "adapter built" (Mesa: "smoke tested").
+- **Real-model runs so far are on a small local model.** Idea, Reaction and both Market engines passed on qwen2.5:7b
+  (owner's Mac, 2026-12-05). The Ad test has not passed yet: it needs a vision model with a large enough context.
 - **Small local models are weaker.** Runs on a 7B Ollama model are a functional test, not a quality benchmark.
   Production quality needs the model chosen in Console → Research AI model.
 - **Calibration is empty.** Prediction-vs-reality calibration (Learning area) needs real outcomes from businesses.
@@ -15,11 +14,13 @@ Honest list of what the simulation layer does not do yet. Each item names where 
 ## Engines
 - **Reaction does not yet use MiroFish's OASIS `simulate` step.** Upstream pins vulnerable dependencies through
   camel-oasis; the `reaction` scenario uses MiroFish's graph stage plus our shared spread protocol instead.
-  `RESEARCH_REACTION_LIVE` stays off until a real-model run passes.
+  `RESEARCH_REACTION_LIVE` is still off: the local run passed, turning it on for businesses is the owner's call.
 - **AgentSociety's environment router is not used**: it executes model-written code. Market uses an in-process
   `MarketWorld` that only answers `market_state` and `submit_decision`.
 - **Mesa adoption is a Bass-style model**, not a full economy. Its parameters come from evidence figures where they
   exist (World Bank internet use, income), otherwise from stated defaults listed in the result's assumptions.
+- **Concern labels are keyword-based.** Widened after the real runs (every objection had landed in "Other concerns");
+  still to check on the next real run.
 - **TinyTroupe reads text and images only**: video and audio ads are not ingested.
 - **Market figures**: World Bank only (cached 30 days); `api.worldbank.org` is blocked in the cloud build env so tests
   use fakes.

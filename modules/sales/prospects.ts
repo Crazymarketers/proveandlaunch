@@ -17,6 +17,7 @@ import { publish } from "@/shared/events/outbox";
 import { isOptedOut } from "@/modules/privacy/optouts";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
+import { chargeSignalHits, markSignalsCharged } from "./signal-billing";
 
 /** Prospect contact details are re-checked after this long (cache-first). */
 export const REFRESH_DAYS = 90;
@@ -24,14 +25,21 @@ export const REFRESH_DAYS = 90;
 /** A company result, with whether it's already in a list or a lead. */
 export type CompanyRow = R.CompanyRow & { inList: boolean; isLead: boolean };
 
-/** Search through the integrations contract, cache the companies for this business, and leave out opt-outs. */
+/**
+ * Search through the integrations contract, cache the companies for this business, and leave out opt-outs. A search by
+ * buying signal is charged per new company; when the business can pay for none of them, it is told it is out of credits.
+ */
 export function searchCompanies(actor: Actor, filters: CompanyFilters): Promise<Result<CompanyRow[]>> {
   return run(actor, "sales.workspace", async (c) => {
     await writable(c);
     const hits = await Data.findCompanies(c.q, filters);
     const blocked = await R.suppressedValues(c.q, c.tenantId);
-    const keep = hits.filter((h) => !h.website || !blocked.has(h.website.toLowerCase()));
-    const rows = await R.upsertCompanies(c.q, c.tenantId, keep);
+    const visible = hits.filter((h) => !h.website || !blocked.has(h.website.toLowerCase()));
+    // Signal searches cost 1 credit per new company (pricing review 2026-12-05); see signal-billing.ts.
+    const bill = await chargeSignalHits(c.q, c.tenantId, c.userId, filters, visible);
+    if (bill.dropped && !bill.keep.length) refuse("Your business is out of credits. Ask your owner to top up.");
+    const rows = await R.upsertCompanies(c.q, c.tenantId, bill.keep);
+    await markSignalsCharged(c.q, c.tenantId, bill.charged);
     const flags = await R.companyFlags(c.q, c.tenantId, rows.map((r) => r.id));
     return ok(rows.map((r) => ({ ...r, inList: flags.listed.has(r.id), isLead: flags.leads.has(r.id) })));
   });
@@ -160,19 +168,20 @@ async function settlePhone(c: Ctx, meta: Meta, p: R.ContactRow, price: number, r
     return ok({ id: p.id, state: "none", phone: null, dnc: false, charged: 0 },
       optedOut ? `${p.name} has asked not to be contacted, so their number stays hidden. Nothing was charged.` : `No phone number found for ${p.name}. Nothing was charged.`);
   }
-  // Numbers on a Do Not Call list are shown (so nobody buys them again) but cost nothing: they can't be cold-called.
-  const charged = r.dnc ? 0 : price;
+  // Numbers on a Do Not Call list are charged like any other (the data source bills us for them, pricing review
+  // 2026-12-05) and shown with a warning, so nobody cold-calls them or buys them again.
+  const charged = price;
   await R.savePhone(c.q, c.tenantId, p.id, { state: "ok", phone: r.phone, dnc: r.dnc });
-  if (charged) await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -charged, reason: `Phone lookup: ${p.name}`, kind: "usage", actorUserId: c.userId, op: "lookup", units: 1 });
+  if (charged) await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -charged, reason: `Phone lookup: ${p.name}`, kind: "usage", actorUserId: c.userId, op: PHONE_OP, units: 1 });
   await log(c, meta, { action: "prospect.phone_revealed", targetType: "contact", targetId: p.id, label: `Revealed the phone number for ${p.name}`, field: "Credits", after: String(charged) });
   return ok({ id: p.id, state: "ok", phone: r.phone, dnc: r.dnc, charged },
-    r.dnc ? `Number revealed for ${p.name}. It’s on a Do Not Call list, so don’t cold-call it. Nothing was charged.` : `Number revealed for ${p.name}`);
+    r.dnc ? `Number revealed for ${p.name}. It’s on a Do Not Call list, so don’t cold-call it.` : `Number revealed for ${p.name}`);
 }
 
-/** Opted-out people cost nothing and stay hidden; the lookup ledger is told the same final charge as billing. */
+/** Opted-out people cost nothing and stay hidden; Do Not Call numbers are charged. The lookup ledger is told the same final charge as billing. */
 const phoneCharge = (c: Ctx, price: number, seen: { optedOut?: boolean }) => async (x: { phone: string; dnc: boolean }) => {
   seen.optedOut = await isOptedOut(c.q, { phone: x.phone });
-  return seen.optedOut || x.dnc ? 0 : price;
+  return seen.optedOut ? 0 : price;
 };
 /** Who the person is, from this business's own rows, so a source that can't read another's id can still find them. */
 async function whoFor(c: Ctx, p: R.ContactRow) {

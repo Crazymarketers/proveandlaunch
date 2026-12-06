@@ -25,6 +25,7 @@ class FakeContext:
     llm_model: str = "fake-model"
     run_id: str = "run-1"
     tenant_id: str = "00000000-0000-4000-8000-000000000001"
+    workdir: Path | None = None
 
     def report_phase(self, name: str) -> None:
         self.phases.append(name)

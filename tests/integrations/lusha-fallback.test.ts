@@ -249,11 +249,12 @@ describe("phone reveals: their own price, charged only when a number comes back"
     const rows = (await ledger()).filter((x) => x.operation === "phone");
     expect(rows).toEqual([expect.objectContaining({ provider_key: "Lusha", served_from: "provider", credits_charged: 8 })]);
   });
-  it("charges nothing for a number on a do-not-call list, or when no number comes back", async () => {
+  // Pricing review 2026-12-05: a do-not-call number is billed to us, so it is charged (and marked); no number is free.
+  it("charges for a number on a do-not-call list, and nothing when no number comes back", async () => {
     lusha = [{ status: 200, body: LUSHA_DNC }, { status: 200, body: LUSHA_NONE }];
     expect(await asRep((q) => P.revealPhone(q, MARIA_REF, { credits: 8, who: WHO }))).toMatchObject({ phone: "+15125550100", dnc: true });
     expect(await asRep((q) => P.revealPhone(q, MARIA_REF, { credits: 8, who: WHO }))).toBeNull();
-    expect((await ledger()).filter((x) => x.operation === "phone").map((x) => x.credits_charged)).toEqual([0]);
+    expect((await ledger()).filter((x) => x.operation === "phone").map((x) => x.credits_charged)).toEqual([8]);
   });
   it("says the data is unavailable when every phone source is down, and charges nothing", async () => {
     apollo["/people/match"] = [{ status: 503 }, { status: 503 }, { status: 503 }];

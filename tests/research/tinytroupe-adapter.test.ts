@@ -184,6 +184,12 @@ describe("TinyTroupe adapter", () => {
     finally { if (saved.u) process.env.RESEARCH_TINYTROUPE_URL = saved.u; if (saved.t) process.env.ENGINE_SERVICE_TOKEN = saved.t; }
   });
 
+  it("takes the service address from the shared url option, like the other engines", async () => {
+    const viaUrl = tinytroupeEngine({ url: fake.url, token: FAKE_TOKEN, images });
+    const ref = await viaUrl.createExperiment(adPlan(randomUUID(), { brief: BRIEF, audience }));
+    expect(ref).toBeTruthy();
+  });
+
   it("an engine that never answers times out (the job retries it)", async () => {
     const ref = await createAndRun();
     fake.behaviour = "hang";

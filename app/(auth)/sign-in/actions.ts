@@ -1,4 +1,5 @@
 "use server";
+import { after } from "next/server";
 import { codeStep, newPasswordStep, passwordStep, recoveryStep, type Step } from "../flow";
 import { requestPasswordReset } from "@/modules/identity/password-reset";
 import { okEmail } from "@/modules/identity/signup";
@@ -17,6 +18,7 @@ export async function submitNewPassword(password: string): Promise<Step> { retur
 /** Always answers the same way, whether or not the email has an account. */
 export async function forgotPassword(email: string): Promise<{ ok: boolean }> {
   if (!okEmail(String(email ?? ""))) return { ok: false };
-  await requestPasswordReset(String(email));
+  // The email is sent after the answer, so the answer takes as long whether or not the email has an account.
+  await requestPasswordReset(String(email), "forgot", { defer: (work) => after(work) });
   return { ok: true };
 }

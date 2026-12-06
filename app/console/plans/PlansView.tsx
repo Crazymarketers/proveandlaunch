@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { cents, money, num } from "@/shared/format";
 import { publishPrices } from "../actions";
+import { THIN_MARGIN, creditSources, describeLoss, losses, margin } from "@/modules/admin/pricing-math";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number; count: number };
 /** What the plans page passes in. */
@@ -42,17 +43,27 @@ export function PlansView(p: PlansProps) {
   if (u != null && unit !== p.unit) changes.push({ label: "Credit price", before: p.unit, after: u, ok: unit > 0 });
   for (const o of p.ops) { const v = a[o.key]; if (v != null && parseFloat(v) !== o.credits) changes.push({ label: o.name, before: o.credits, after: v, ok: parseFloat(v) > 0 }); }
 
+  // What each operation earns per way of buying credits, after Stripe, with the edits applied (pricing review 2026-12-05).
+  const draftPlans = p.plans.map((pl) => ({ key: pl.key, name: pl.name, fee: Number(val(pl, "fee")) || 0, credits: Number(val(pl, "credits")) || 0 }));
+  const draftOps = p.ops.map((o) => ({ key: o.key, name: o.name, credits: parseFloat(opVal(o)) || 0, cost: o.cost }));
+  const sources = creditSources(unit, draftPlans);
+  const lost = losses(unit, draftPlans, draftOps);
+  const pct = (m: number | null) => (m == null ? "Free" : `${Math.round(m * 100)}%`);
+  const tone = (m: number | null) => (m == null ? "" : m < 0 ? "bad" : m < THIN_MARGIN ? "warn" : "ok");
+
   const edit = (pl: Plan, f: Field) => (e: React.ChangeEvent<HTMLInputElement>) => { setD({ ...d, [pl.key]: { ...d[pl.key], [f]: e.target.value.replace(/[^0-9]/g, "") } }); setPe(""); };
   const discard = () => { setD({}); setU(null); setA({}); setPe(""); };
   const publish = () => {
     const bad = changes.find((c) => !c.ok);
     if (bad) return setPe(`Enter more than 0 for ${bad.label}.`);
     const next = `v${p.version + 1}`;
-    ask({ title: `Publish price book ${next}?`, description: changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join(". ") + `. Starts ${eff === "Today" ? "today" : eff}. Every owner is told.`,
+    const warn = lost.length ? ` These lose money: ${lost.slice(0, 6).map(describeLoss).join(", ")}${lost.length > 6 ? ` and ${lost.length - 6} more` : ""}. Publishing accepts that loss.` : "";
+    ask({ title: `Publish price book ${next}?`, description: changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join(". ") + `. Starts ${eff === "Today" ? "today" : eff}. Every owner is told.` + warn,
       verb: "Publish prices", needReason: true, typeToConfirm: next },
     (reason) => run(publishPrices({
       plans: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([, x]) => x !== "").map(([f, x]) => [f, Number(x)]))])),
       unit: u != null ? unit : undefined, ops: Object.fromEntries(Object.entries(a).map(([k, v]) => [k, parseFloat(v)])), starts: eff, reason, typed: next,
+      acceptLosses: lost.length > 0,
     }), { onOk: discard }));
   };
 
@@ -60,7 +71,7 @@ export function PlansView(p: PlansProps) {
     <>
       <div className="ph"><div className="ph-l"><span className="eyebrow">Price book</span><h1 className="display d-m">Plans &amp; pricing</h1>
         <p className="lede">What each plan costs and includes. Nothing changes for a business until you publish.</p></div>
-        <div className="ph-r"><Link className="btn ghost" href="/console/plans/credits">View credit balances</Link></div></div>
+        <div className="ph-r"><Link className="btn ghost" href="/console/plans/providers">Provider costs</Link><Link className="btn ghost" href="/console/plans/credits">View credit balances</Link></div></div>
 
       {p.plans.length ? (
         <div className="tbl-wrap" role="region" aria-label="Plans" tabIndex={0}><table className="tbl"><thead><tr><th>Plan</th><th>Monthly fee, $</th><th>Seats</th><th>Included credits</th><th className="r">Businesses</th><th className="r">Monthly revenue</th></tr></thead><tbody>
@@ -83,7 +94,7 @@ export function PlansView(p: PlansProps) {
       </section>
 
       <h2 className="h2">Credits per action</h2>
-      <div className="tbl-wrap" role="region" aria-label="Credits per action" tabIndex={0}><table className="tbl"><thead><tr><th>Action</th><th>Credits</th><th className="r">Business pays</th><th className="r">We pay</th><th>Margin</th></tr></thead><tbody>
+      <div className="tbl-wrap" role="region" aria-label="Credits per action" tabIndex={0}><table className="tbl"><thead><tr><th>Action</th><th>Credits</th><th className="r">Business pays</th><th className="r">We pay</th><th>Margin at list price</th></tr></thead><tbody>
         {p.ops.map((o) => {
           const n = parseFloat(opVal(o)) || 0, pay = n * unit, m = pay ? Math.round(((pay - o.cost) / pay) * 100) : 0;
           return (<tr key={o.key}><td className="nm">{o.name}<small>{o.description}</small></td>
@@ -92,9 +103,18 @@ export function PlansView(p: PlansProps) {
         })}
       </tbody></table></div>
 
+      <div className="row between"><h2 className="h2">Margin by plan</h2><span className="small muted">What we keep per credit after Stripe, minus what the partners charge us</span></div>
+      {lost.length > 0 && <p className="small" role="alert"><span className="st bad">Loss</span> {lost.length === 1 ? "This price loses" : "These prices lose"} money: {lost.slice(0, 4).map(describeLoss).join(", ")}{lost.length > 4 ? ` and ${lost.length - 4} more` : ""}.</p>}
+      <div className="tbl-wrap" role="region" aria-label="Margin by plan" tabIndex={0}><table className="tbl"><thead><tr><th>Action</th>
+        {sources.map((x) => <th key={x.key} className="r">{x.name}<small>{(x.net * 100).toFixed(2)}¢ a credit</small></th>)}</tr></thead><tbody>
+        {draftOps.map((o) => (<tr key={o.key}><td className="nm">{o.name}</td>
+          {sources.map((x) => { const m = margin(o, x); return <td key={x.key} className="r"><span className={"st " + tone(m)}>{pct(m)}</span></td>; })}</tr>))}
+      </tbody></table></div>
+
       {changes.length > 0 && (
         <div className="draft" role="status"><b>{changes.length} {changes.length === 1 ? "change" : "changes"} not published</b><span className="sp"></span>
           {pe && <span style={{ color: "#FFB59B" }} role="alert">{pe}</span>}
+          {!pe && lost.length > 0 && <span style={{ color: "#FFB59B" }}>{lost.length} {lost.length === 1 ? "price loses" : "prices lose"} money</span>}
           <label className="row small">Starts <select className="select" style={{ width: 160, color: "#111" }} value={eff} onChange={(e) => setEff(e.target.value)}>{p.starts.map((s) => <option key={s}>{s}</option>)}</select></label>
           <button type="button" className="btn ghost" onClick={discard}>Discard changes</button><button type="button" className="btn lime" onClick={publish}>Publish changes</button></div>
       )}
