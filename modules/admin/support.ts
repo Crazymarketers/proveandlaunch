@@ -11,7 +11,7 @@ import { publish } from "@/shared/events/outbox";
  * Support access, the business side: the owner sees ProveAndLaunch's requests to look inside their business and says
  * yes or no. Exported for the owner screens, so no other module reads admin.support_access (CLAUDE.md rule 6).
  *
- * The database enforces the rest (migration 0052): only admin.decide_support_access() can change a request from a
+ * The database enforces the rest (migration 0053): only admin.decide_support_access() can change a request from a
  * business, only for that business's owner, and platform staff can read a business's content only while a session the
  * owner approved is open and inside its time limit.
  */
@@ -22,7 +22,7 @@ export type Result = { ok: true; message: string } | { ok: false; error: string 
 /** A request as the owner sees it. Staff are named only as "ProveAndLaunch support". */
 export type SupportRequest = { id: string; reason: string; status: "waiting" | "approved" | "open" | "ended" | "cancelled" | "refused"; askedAt: Date; until: Date | null };
 
-/** Approval lapses if support hasn't opened the session within this time (set in migration 0052). */
+/** Approval lapses if support hasn't opened the session within this time (set in migration 0053). */
 export const APPROVAL_HOURS = 24;
 
 /** The business's support requests, newest first. Runs inside the caller's business transaction (RLS keeps it there). */

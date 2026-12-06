@@ -3,7 +3,7 @@ import { withPlatform } from "@/shared/db/tenant";
 
 /**
  * Seeds test data as the system user that runs scheduled work. Platform staff (a person) can't write a business's
- * content and can read it only during an open support session (migration 0052), so seeding as staff would fail.
+ * content and can read it only during an open support session (migration 0053), so seeding as staff would fail.
  */
 export const PLATFORM_ACTOR = { userId: "00000000-0000-0000-0000-000000000000" };
 /** A platform staff member (a person), for tests that check what staff can and can't see. */

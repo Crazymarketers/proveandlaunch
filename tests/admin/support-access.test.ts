@@ -8,7 +8,7 @@ import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 import type { Actor } from "@/modules/identity/permissions";
 
 /**
- * Support access, enforced by the database (migration 0052, QA review H2): platform staff read a business's content only
+ * Support access, enforced by the database (migration 0053, QA review H2): platform staff read a business's content only
  * during a session its owner approved; they never write it; only that owner can approve or refuse; background work
  * (the system user) is unaffected.
  */

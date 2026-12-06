@@ -174,7 +174,7 @@ export type ConsoleRun = Pick<Experiment, "id" | "tenantId" | "modelType" | "eng
   & { runMetadata: ResearchResult["runMetadata"] | null };
 
 /**
- * Platform only: one run for the super admin console, through research.console_runs() (migration 0052). Staff can't read
+ * Platform only: one run for the super admin console, through research.console_runs() (migration 0053). Staff can't read
  * research.experiments itself unless that business has an open support session.
  */
 export async function consoleRun(q: Queryable, id: string): Promise<ConsoleRun | null> {

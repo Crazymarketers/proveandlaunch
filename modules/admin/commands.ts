@@ -727,7 +727,7 @@ export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: 
     // Owner consent comes from the owner's Settings → Security (modules/admin/support.ts). Outside production the console can
     // still simulate it for demos; in production only the owner can approve.
     if (p.to === "approved" && process.env.APP_ENV === "production") refuse("Only the owner can approve access.");
-    // An owner's approval lapses if the session isn't opened in time (migration 0052). Simulated approvals have no expiry.
+    // An owner's approval lapses if the session isn't opened in time (migration 0053). Simulated approvals have no expiry.
     if (p.to === "open" && a.approval_expires_at && new Date(a.approval_expires_at).getTime() <= Date.now()) refuse("The owner’s approval has lapsed. Send a new request.");
     if (p.to === "open" && (await q.query("select 1 from admin.support_access where status = 'open' and expires_at > now()")).rowCount) refuse("End the open session first.");
     await q.query(`update admin.support_access set status = $2, opened_at = case when $2 = 'open' then now() else opened_at end,

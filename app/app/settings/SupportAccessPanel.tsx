@@ -11,7 +11,7 @@ const cls = (s: string) => "st " + (s === "Approved" || s === "Open" ? "ok" : s 
 /**
  * Settings → Security: ProveAndLaunch support asking to look inside the business. The owner reads the reason and approves
  * or refuses. The server checks it's the owner, and the database only lets staff read the business's content while a
- * session the owner approved is open (migration 0052). Uses the existing panel, list and status styles: no new design.
+ * session the owner approved is open (migration 0053). Uses the existing panel, list and status styles: no new design.
  */
 export function SupportAccessPanel({ rows }: { rows: SupportRow[] | null }) {
   const { fire, run, pending } = useRun();
