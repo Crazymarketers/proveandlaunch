@@ -83,7 +83,7 @@ create policy sales_own_auto_followups on ai.auto_followups as restrictive for a
   with check (not app.is_sales() or lead_id in (select id from sales.leads));
 -- Salespeople read the company Autopilot (to see the ceiling) but never change it.
 create policy sales_read_autopilot on ai.autopilot as restrictive for all
-  using (true) with check (not app.is_sales());
+  using (tenant_id = app.current_tenant()) with check (not app.is_sales());
 
 -- ======================= SMS consent, recorded per lead =======================
 -- Texts from the new screens (Sales Floor, Inbox, Autopilot) go only to people who agreed to texts. The rep records

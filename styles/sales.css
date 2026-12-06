@@ -20,3 +20,8 @@
 .sl .band .band-img.ph-hero{min-height:220px}
 @media (max-width:1000px){.sl .g3{grid-template-columns:1fr}}
 @media (max-width:760px){.sl .split{grid-template-columns:minmax(0,1fr)}.sl .tl li{grid-template-columns:1fr;gap:2px}.sl .band{grid-template-columns:minmax(0,1fr)}.sl .band .band-img{display:none}.sl .pg-h h1{font-size:32px}}
+
+/* Autopilot hero (3.3): the "Running within guardrails" pill on the dark band, as drawn. */
+.panel.ink .pill.live{background:#D5F500;border-color:#D5F500;color:#111}
+.panel.ink .pill.live .pulse{background:#111;border-color:#111;box-shadow:none}
+.panel.ink .pill.paused{color:#111}

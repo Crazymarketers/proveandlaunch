@@ -532,8 +532,11 @@ const DAY = 86400000;
  * open leads and queues the work a person should decide on. Each piece is queued once (dedupe key) and only within the
  * person's chosen autonomy and the company's daily unit cap. Nothing here sends anything.
  */
-export async function runAutopilot(maxTenants = 50): Promise<{ businesses: number; queued: number }> {
-  const tenants = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await listTenants(q)).filter((t) => t.status === "active").map((t) => t.id).slice(0, maxTenants));
+export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ businesses: number; queued: number }> {
+  const active = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await listTenants(q)).filter((t) => t.status === "active" && (!only || only.includes(t.id))).map((t) => t.id).sort());
+  // More businesses than one run handles: each 5-minute window starts further along the list, so every business gets its turn.
+  const start = active.length > maxTenants ? (Math.floor(Date.now() / 300_000) * maxTenants) % active.length : 0;
+  const tenants = [...active.slice(start), ...active.slice(0, start)].slice(0, maxTenants);
   let queued = 0, businesses = 0;
   for (const tenantId of tenants) {
     const plan = await withSystem(tenantId, async (q) => {

@@ -87,8 +87,8 @@ describe("Autopilot queue", () => {
     await meetingFor(t, lead, rep.userId);
     const theirs = await makeLead(o, outsider.userId, "Olly Other");
     await meetingFor(o, theirs, outsider.userId);
-    await AP.runAutopilot();
-    await AP.runAutopilot(); // a second run doesn't queue it again
+    await AP.runAutopilot(50, [t, o]);
+    await AP.runAutopilot(50, [t, o]); // a second run doesn't queue it again
     const mine = ok(await AP.queue(rep)).filter((i) => i.leadId === lead);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ kind: "stage", type: "Stage change", okLabel: "Approve" });
@@ -109,7 +109,7 @@ describe("Autopilot queue", () => {
     await AP.setPaused(owner, meta, { paused: true });
     const lead = await makeLead(t, rep.userId, "Pat Paused");
     await meetingFor(t, lead, rep.userId);
-    await AP.runAutopilot();
+    await AP.runAutopilot(50, [t, o]);
     expect(ok(await AP.queue(rep)).some((i) => i.leadId === lead)).toBe(false);
     await AP.setPaused(owner, meta, { paused: false });
   });
@@ -119,7 +119,7 @@ describe("Autopilot queue", () => {
     const no = await makeLead(t, rep.userId, "Nora No", { phone: true });
     for (const l of [yes, no]) await db("insert into sales.activities(tenant_id, lead_id, user_id, kind, notes, at) values ($1,$2,$3,'email','Emailed', now() - interval '3 days')", [t, l, rep.userId]);
     await db("update sales.leads set sms_consent_at = now(), sms_consent_by = $2 where id = $1", [yes, rep.userId]);
-    await AP.runAutopilot();
+    await AP.runAutopilot(50, [t, o]);
     const q = ok(await AP.queue(rep));
     const sms = q.find((i) => i.leadId === yes && i.kind === "sms");
     expect(sms?.body).toContain("Reply STOP to opt out.");
@@ -135,7 +135,7 @@ describe("Autopilot queue", () => {
   it("asks the owner, not the rep, before reassigning idle leads, and moves them when approved", async () => {
     const a = await makeLead(t, rep2.userId, "Idle One", { stage: "new", createdDaysAgo: 3 });
     const b = await makeLead(t, rep2.userId, "Idle Two", { stage: "new", createdDaysAgo: 3 });
-    await AP.runAutopilot();
+    await AP.runAutopilot(50, [t, o]);
     const item = ok(await AP.queue(owner)).find((i) => i.kind === "reassign");
     expect(item).toBeTruthy();
     expect(ok(await AP.queue(rep2)).some((i) => i.kind === "reassign")).toBe(false);
