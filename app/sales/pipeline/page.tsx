@@ -17,7 +17,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const p = data(await S.pipeline(actor));
   return (
     <PipelineView
-      view={view === "table" || view === "follow" ? view : "board"}
+      view={view === "table" || view === "follow" || view === "accounts" ? view : "board"}
       team={actor.role === "owner"}
       leads={p.leads.map((l) => ({ id: l.id, name: l.name, title: l.title, company: l.company, stage: l.stage, valueCents: l.valueCents, outcome: l.lastOutcome ? S.OUTCOME_LABEL[l.lastOutcome] : "",
         nextStep: l.nextStep, nextAt: l.nextAt ? due(l.nextAt) : "", overdue: !!l.nextAt && l.nextAt < new Date(), owner: l.ownerName ?? "You", why: l.why, callable: !!l.phone }))}
