@@ -100,7 +100,7 @@ describe("checking a key with the provider", () => {
   });
   it("checks an OAuth app secret with a made-up code, so nobody signs in and nothing is issued", async () => {
     process.env.GOOGLE_CALENDAR_CLIENT_ID = "";
-    expect(await checkProviderKey("GoogleCalendar", GOOD)).toMatchObject({ ok: false, refused: false, reason: expect.stringMatching(/GOOGLE_CALENDAR_CLIENT_ID is not set/) });
+    expect(await checkProviderKey("GoogleCalendar", GOOD)).toMatchObject({ ok: false, refused: false, reason: expect.stringMatching(/Add GOOGLE_CALENDAR_CLIENT_ID .*in Cloudflare/) });
     process.env.GOOGLE_CALENDAR_CLIENT_ID = "client-123.apps.googleusercontent.com";
     expect(await checkProviderKey("GoogleCalendar", GOOD)).toEqual({ ok: true, note: "App id and secret accepted" });
     expect(await checkProviderKey("GoogleCalendar", BAD)).toMatchObject({ ok: false, refused: true });
@@ -169,6 +169,37 @@ describe("connecting a key on the console", () => {
     expect(await syncProvider("Apollo")).toMatchObject({ ok: true });
     expect((await keysFor("Apollo"))[0]).toMatchObject({ check_ok: true, check_note: "2,150 credits" });
     process.env.APOLLO_ADAPTER = flag;
+  });
+  it("saves a key that couldn't be checked (provider down, daily allowance spent) with no check recorded, and says so", async () => {
+    down = true;
+    const r = await C.setProviderKey(admin, meta, { key: "Apollo", secret: "down" + GOOD, reason: "Allowance spent today" });
+    down = false;
+    expect(r).toMatchObject({ ok: true, message: expect.stringMatching(/saved, but it couldn’t be checked yet.*Check saved key later/), check: { ok: false, refused: false } });
+    expect((r as { message: string }).message).not.toMatch(/still connect/);
+    expect((await keysFor("Apollo"))[0]).toEqual({ last4: "A1b2", check_ok: null, check_note: null });
+    const p = (await withPlatform(PLATFORM_ACTOR, (q) => partners(q))).find((x) => x.key === "Apollo")!;
+    expect(p.keyCheck).toBeNull();
+    expect(p.status).not.toBe("Errors");
+    // Back to a checked key for the tests that follow.
+    expect(await C.setProviderKey(admin, meta, { key: "Apollo", secret: GOOD, reason: "Checked key" })).toMatchObject({ ok: true });
+  });
+  it("saves an app client secret before its client ID is set, and the page says where the client ID goes", async () => {
+    process.env.GOOGLE_CALENDAR_CLIENT_ID = "";
+    await db("insert into integrations.providers(key, display_name, category) values ('GoogleCalendar','Google Calendar','calendar') on conflict do nothing");
+    const r = await C.setProviderKey(admin, meta, { key: "GoogleCalendar", secret: GOOD, reason: "Secret first" });
+    expect(r).toMatchObject({ ok: true, message: expect.stringMatching(/couldn’t be checked yet: Add GOOGLE_CALENDAR_CLIENT_ID/) });
+    const p = (await withPlatform(PLATFORM_ACTOR, (q) => partners(q))).find((x) => x.key === "GoogleCalendar")!;
+    expect(p.appClient).toEqual({ env: "GOOGLE_CALENDAR_CLIENT_ID", set: false, callbacks: [
+      "https://app.example.test/api/oauth/GoogleCalendar/callback", "https://app.example.test/api/oauth/Gmail/callback",
+      "https://app.example.test/api/company-mail/GoogleWorkspaceMail/callback"] });
+    process.env.GOOGLE_CALENDAR_CLIENT_ID = "client-123.apps.googleusercontent.com";
+    expect((await withPlatform(PLATFORM_ACTOR, (q) => partners(q))).find((x) => x.key === "GoogleCalendar")!.appClient?.set).toBe(true);
+    expect((await withPlatform(PLATFORM_ACTOR, (q) => partners(q))).find((x) => x.key === "Apollo")!.appClient).toBeNull();
+  });
+  it("still never saves a refused app secret", async () => {
+    process.env.GOOGLE_CALENDAR_CLIENT_ID = "client-123.apps.googleusercontent.com";
+    expect(await C.setProviderKey(admin, meta, { key: "GoogleCalendar", secret: BAD, reason: "Wrong secret" }))
+      .toMatchObject({ ok: false, error: expect.stringMatching(/Google refused the app.*GOOGLE_CALENDAR_CLIENT_ID in Cloudflare.*Nothing was saved/) });
   });
   it("lets only the super admin check or connect keys", async () => {
     await expect(C.checkKey(owner, meta, { key: "Apollo", secret: GOOD })).rejects.toBeInstanceOf(ForbiddenError);

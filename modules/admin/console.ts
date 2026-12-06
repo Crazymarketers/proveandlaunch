@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
+import { appClientSetup, failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
@@ -178,6 +178,8 @@ export type Partner = {
   serverSecret: ServerSecretStatus | null;
   /** Partners the platform can connect by signing in (Resend, Telnyx, Apollo once approved). Null = key only. */
   signIn: PartnerSignIn | null;
+  /** Google, Microsoft, RingCentral: the Worker secret holding the app's client ID, whether it's set, and the callbacks to register. */
+  appClient: { env: string; set: boolean; callbacks: string[] } | null;
 };
 /** "Sign in with <partner>" on the console: whether our app is set up, where to set it up, and the sign-in's state. */
 export type PartnerSignIn = {
@@ -244,6 +246,7 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
       serverSecret: srv,
       signIn: spec ? { ready: !!signInClient(spec), clientIdEnv: spec.clientIdEnv, clientSecretEnv: spec.clientSecretEnv, callback: signInRedirectUri(x.key), setup: spec.setup,
         state: signedIn && signedIn.status !== "signed_out" ? signedIn : null } : null,
+      appClient: appClientSetup(x.key),
       health, live: h.live, liveAdapter: takesKey, appSecret: takesAppSecret(x.key), revoked: srv ? false : revoked, rotatedRecently: !!x.key_created && Date.now() - new Date(x.key_created).getTime() < 3_600_000,
     };
   });
