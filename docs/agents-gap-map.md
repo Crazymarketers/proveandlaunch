@@ -105,7 +105,7 @@ This rename is a code change, so it waits for your approval like everything else
 | **New: `agents`** | — | — | Department-head orchestrator per hired agent, skills registry (versioned), autonomy engine (0–4, earned, step-down), policy check before every tool call, Presidio masking, tenant memory (Postgres + pgvector, tagged records), evidence log, hand-off to approvals or the specialist | queue, policy, memory, integrations |
 | **New: `results`** (or Results inside `billing`) | Sales outcomes ledger only | — | Result definitions per pack, baseline mode, targets and terms, attribution to evidence, monthly bonus, cap, pause and re-baseline | agents evidence log, billing |
 | `shared/events` | Outbox, consumers, about 130 event types (sales, research, ads, billing, integrations, support access, and so on) | — | `agent.*`, `approval.*`, `result.*`, `specialist.*` and the cross-product events in section 8 | — |
-| `shared/db` | `withTenant()` / `withPlatform()`, RLS on every tenant table, migrations up to **0065** (next free 0066) | — | The pgvector extension (none yet), plus new schemas for agents and results, all with RLS forced | Supabase plan choice (BAA) |
+| `shared/db` | `withTenant()` / `withPlatform()`, RLS on every tenant table, migrations up to **0065** on main; PR 67 (speed and security sweep) takes 0066 and 0067, so the next free number is 0068 | — | The pgvector extension (none yet), plus new schemas for agents and results, all with RLS forced | Supabase plan choice (BAA) |
 | Job queue | `integrations.jobs` with retries, `platform.failed_jobs` and `platform.queues`, run by a 5-minute Cloudflare cron through `/api/jobs/run`. Research has its own queue. | A 5-minute cron is too slow to answer a call or a text. Agents need durable, near-real-time runs. | A durable runner for agent graphs (LangGraph needs a Python or long-lived host; Workers can't host it) | Hosting decision (section 7) |
 | `services/assistant` | A Docker compose file for Presidio, Docling, Activepieces, Chatwoot, LiveKit and Kokoro on localhost. Presidio, Chatwoot and LiveKit ran in the cloud test. | A production host for the services Run uses | Our own wrappers for LangGraph, Mem0 and others | Hosting decision |
 
@@ -174,4 +174,4 @@ These came up during the gap review:
 | 7. Cross-product events | After Stage 2; independent of 3–6 | Entitlement checks in every consumer |
 | 8. Pre-pilot review | Last | Everything above |
 
-Migration numbers start at 0066. Another thread (the speed and security sweep) is working in the repo now, so each stage should take the next free number when it is built.
+Migration numbers start at 0068, because PR 67 (the speed and security sweep) takes 0066 and 0067. Each stage should check for the next free number when it is built.
