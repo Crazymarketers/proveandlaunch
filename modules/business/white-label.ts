@@ -76,7 +76,7 @@ export async function saveLogo(q: Queryable, tenantId: string, logo: { mime: str
 
 /** Platform only: sets or clears the custom domain. A new or changed domain starts pending until it is verified. */
 export async function setDomain(q: Queryable, tenantId: string, domain: string | null, by: string): Promise<void> {
-  await q.query(`insert into business.branding(tenant_id, custom_domain, domain_status, updated_by) values ($1, $2, case when $2::text is null then 'none' else 'pending' end, $3)
+  await q.query(`insert into business.branding(tenant_id, custom_domain, domain_status, updated_by) values ($1, $2::text, case when $2::text is null then 'none' else 'pending' end, $3)
     on conflict (tenant_id) do update set custom_domain = excluded.custom_domain, domain_status = excluded.domain_status, updated_at = now(), updated_by = excluded.updated_by`,
     [tenantId, domain, by]);
 }

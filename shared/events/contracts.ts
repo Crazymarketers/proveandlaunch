@@ -17,6 +17,8 @@ export type EventPayloads = {
   "business.restored": { businessId: string };
   "business.signed_up": { businessId: string; name: string; plan: string };
   "business.closing_requested": { businessId: string };
+  /** An owner asked for another product from Billing (Run Stage 1); the platform decides in the console. */
+  "product.requested": { requestId: string; product: "prove" | "launch" | "run" };
   "settings.changed": { fields: string[] };
   "user.invited": { email: string; role: Role };
   "user.joined": { userId: string; role: Role };

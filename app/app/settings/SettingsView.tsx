@@ -8,6 +8,7 @@ import { ConnectionsTab, type ConnectionView } from "./ConnectionsTab";
 import { PhoneTab, type PhoneView } from "./PhoneTab";
 import { SupportAccessPanel, type SupportRow } from "./SupportAccessPanel";
 import { PaymentsTab, type PaymentsView } from "./PaymentsTab";
+import { BrandedAppPanel, type BrandedAppView } from "./BrandedAppPanel";
 
 type V = { name: string; website: string; industry: string; logo: string; accent: string; allowedDomain: string; signOutAfter: string; keepRecordings: string };
 type Tab = "p" | "b" | "s" | "c" | "m" | "t" | "d";
@@ -15,17 +16,19 @@ const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Secur
 const TAB_OF: Partial<Record<string, Tab>> = { name: "p", website: "p", industry: "p", logo: "b", accent: "b", allowedDomain: "s", signOutAfter: "s", keepRecordings: "s" };
 const FOCUS: Partial<Record<string, string>> = { name: "sn", website: "sw", industry: "si", logo: "sl", accent: "sc", allowedDomain: "sd", signOutAfter: "so", keepRecordings: "sk" };
 
-export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null }: {
+export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null, app = null }: {
   base: V; requireMfa: boolean; closing: string | null; options: { industries: string[]; signOut: string[]; keep: string[] };
   connections: ConnectionView[] | null; phone: PhoneView; payments?: PaymentsView; initialTab?: string;
   ringCentral?: { enabled: boolean; confirmed: boolean; confirmedOn: string | null } | null;
   /** ProveAndLaunch support's requests to look inside the business; null when they couldn't be loaded. */
   support?: SupportRow[] | null;
+  /** The branded app (white-label); null when it couldn't be loaded. */
+  app?: BrandedAppView;
 }) {
   const { run, fire, pending } = useRun();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
-  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "payments" ? "m" : initialTab === "phone" ? "t" : initialTab === "security" ? "s" : "p");
+  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "payments" ? "m" : initialTab === "phone" ? "t" : initialTab === "security" ? "s" : initialTab === "branding" ? "b" : "p");
   const [d, setD] = useState<Partial<V>>({});
   const [err, setErr] = useState<{ field: string; msg: string } | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -95,6 +98,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
             </section>
           </div>
         )}
+        {tab === "b" && <div style={{ marginTop: 20 }}><BrandedAppPanel data={app} /></div>}
         {tab === "s" && (
           <section className="panel" style={{ maxWidth: 720 }}>
             <div className="list"><div className="li"><span className="grow"><b>Two-step sign-in for everyone</b><small>People without it are asked to set it up next time they sign in</small></span>

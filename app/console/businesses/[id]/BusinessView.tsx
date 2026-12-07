@@ -207,7 +207,8 @@ export function BusinessView(p: DetailProps) {
           </section>
           <section className="panel"><div className="panel-h"><h2 className="h2">Branded app</h2></div><div className="pad stack">
             <div className="kv"><span>App name</span><b>{p.brand.appName ?? "Not branded (the owner sets it in Settings)"}</b></div>
-            <div className="kv"><span>Logo</span>{p.brand.logo ? <img src={p.brand.logo} alt={`${p.brand.appName ?? b.name} logo`} style={{ maxHeight: 32, maxWidth: 160 }} /> : <b>None</b>}</div>
+            <div className="kv"><span>Logo</span>{/* eslint-disable-next-line @next/next/no-img-element -- a checked data: URL from our own server */}
+              {p.brand.logo ? <img src={p.brand.logo} alt={`${p.brand.appName ?? b.name} logo`} style={{ maxHeight: 32, maxWidth: 160 }} /> : <b>None</b>}</div>
             <div className="kv"><span>Colours</span><b><span className="num">{p.brand.brandColour} · {p.brand.accentColour}</span></b></div>
             <div className="field"><label htmlFor="cd1">Own address</label>
               <div className="row"><input id="cd1" className="input" autoComplete="off" spellCheck={false} maxLength={253} placeholder="app.company.com" value={dom} onChange={(e) => setDom(e.target.value)} />

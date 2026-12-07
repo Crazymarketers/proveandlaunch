@@ -22,6 +22,23 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 Pre-login lookups go through `security definer` functions (for example `identity.login_lookup`, `identity.invitation_lookup`)
 so the anonymous context never reads the tables directly.
 
+## Products (entitlements, migration 0068)
+
+`entitlements.ts` holds the three products a business can have on: Prove (research), Launch (sales) and Run (agents),
+stored in `identity.tenants.products`. Only the platform switches them (console, or approving an owner's request from
+Billing, `identity.product_requests`). Two checks run on the server, and both fail closed:
+
+- **Per permission:** `PERMISSION_PRODUCTS` names the products each permission needs. `can()` refuses a permission
+  whose product is off, so every module's `assertCan()` refuses too. Every session-built actor carries `products`.
+- **Per path:** `ROUTE_RULES` maps every page and API path to its products; `authorize()` refuses a path no rule
+  matches. `tests/security/entitlement-routes.test.ts` scans `app/` so a new route without a rule fails the build.
+
+`navFor()` builds the owner's menu (a Run-only business sees Today, Results, Agents, Approvals, Specialist, Settings,
+Billing) and `ownerHome()` where they land. `run-intake.ts` holds the industry and result a Run business works towards.
+Later stages reuse `entitled()`, `assertEntitled()`, `hasProduct()` and `pathAllowed()`; add new paths to `ROUTE_RULES`.
+
+On a business's own address (white-label), `signIn({ onlyTenant })` and the guard accept only that business's people.
+
 ## Events
 
 Publishes `user.joined`. (Most team events are published by `business` and `admin`, which call into this module.)

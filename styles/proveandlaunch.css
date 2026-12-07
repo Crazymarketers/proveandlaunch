@@ -787,3 +787,4 @@ nav.seg,ol.seg{width:fit-content;max-width:100%;flex-wrap:wrap}
 .branded .btn.lime:hover{background:var(--accent);color:var(--accent-fg);filter:brightness(.95)}
 .brand-logo{display:block;max-height:32px;max-width:168px;object-fit:contain}
 .powered{font-size:11px;opacity:.85}
+.branded.bx .auth>section{background:var(--brand);color:var(--brand-fg)}
