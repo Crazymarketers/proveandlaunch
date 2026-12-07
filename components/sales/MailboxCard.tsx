@@ -17,7 +17,7 @@ import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/ma
  */
 export type MailboxView =
   | { state: "demo" }
-  | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" } }
+  | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" | "unverified" } }
   | { state: "connected" | "needs_reconnect"; key: string; label: string; address: string; readsReplies: boolean; sentToday: number; choices: Choice[]; presets: Preset[];
       /** Sending through the business's company account (the owner manages it, so there's nothing to disconnect here). */
       viaCompany?: boolean };
@@ -35,10 +35,11 @@ export const MAILBOX_CONNECT_ERRORS: Record<string, string> = {
 };
 
 /** Why the company account can't send for this person. */
-const COMPANY_NOTE: Record<"not_active" | "off_domain" | "no_email", (label: string) => string> = {
+const COMPANY_NOTE: Record<"not_active" | "off_domain" | "no_email" | "unverified", (label: string) => string> = {
   not_active: (l) => `Your company’s ${l} connection isn’t working right now, so it can’t send for you. Ask your owner to check it, or connect your own mailbox below.`,
   off_domain: (l) => `Your sign-in address isn’t on your company’s ${l} domain, so it can’t send as you. Connect your own mailbox below.`,
   no_email: (l) => `Your account has no email address, so your company’s ${l} can’t send as you. Connect your own mailbox below.`,
+  unverified: (l) => `Your sign-in email isn’t confirmed yet, so your company’s ${l} can’t send as you. Use “Forgot password” on the sign-in page to get a link at that address, or connect your own mailbox below.`,
 };
 
 const SIGN_IN_NOTE: Record<string, string> = {

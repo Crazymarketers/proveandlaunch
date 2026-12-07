@@ -66,8 +66,9 @@ export async function loginInUse(q: Queryable, l: Login): Promise<boolean> {
 /** Writes the login. Under an owner's context the database also refuses other businesses and owner or staff roles. */
 export async function insertLogin(q: Queryable, i: { tenantId: string | null; role: Role; name: string; login: Login; hash: string }): Promise<string> {
   const r = await q.query<{ id: string }>(
-    `insert into identity.users(tenant_id, email, username, name, role, password_hash, status, must_change_password, temp_password_expires_at)
-     values ($1, $2, $3, $4, $5, $6, 'active', true, now() + make_interval(days => $7)) returning id`,
+    // email_verified false: nobody proved the typed address is the person's (0067). A reset by email link proves it later.
+    `insert into identity.users(tenant_id, email, username, name, role, password_hash, status, must_change_password, temp_password_expires_at, email_verified)
+     values ($1, $2, $3, $4, $5, $6, 'active', true, now() + make_interval(days => $7), false) returning id`,
     [i.tenantId, storedEmail(i.login), i.login.kind === "username" ? i.login.value : null, i.name, i.role, i.hash, TEMP_PASSWORD_DAYS]);
   return r.rows[0].id;
 }
@@ -79,7 +80,8 @@ export async function insertLogin(q: Queryable, i: { tenantId: string | null; ro
 export async function claimInvitedLogin(q: Queryable, i: { tenantId: string; role: Role; name: string; login: Login; hash: string }): Promise<string | null> {
   if (i.login.kind !== "email") return null;
   const r = await q.query<{ id: string }>(
-    `update identity.users set name = $4, password_hash = $5, status = 'active', must_change_password = true, temp_password_expires_at = now() + make_interval(days => $6)
+    `update identity.users set name = $4, password_hash = $5, status = 'active', must_change_password = true, temp_password_expires_at = now() + make_interval(days => $6),
+       email_verified = false
      where tenant_id = $1 and email = $2::citext and role = $3 and status = 'invited' returning id`,
     [i.tenantId, i.login.value, i.role, i.name, i.hash, TEMP_PASSWORD_DAYS]);
   return r.rows[0]?.id ?? null;

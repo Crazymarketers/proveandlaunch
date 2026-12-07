@@ -182,6 +182,13 @@ export async function onTeam(q: Queryable, tenantId: string, email: string): Pro
 export async function userEmail(q: Queryable, id: string): Promise<string | null> {
   return (await q.query<{ email: string }>("select email::text from identity.users where id = $1", [id])).rows[0]?.email ?? null;
 }
+/**
+ * The address a person may send email as through their company's account: their sign-in email, only when they proved it
+ * (sign-up, an accepted invitation or a reset by email link; not a login an owner typed in). null otherwise (0067).
+ */
+export async function verifiedSendAddress(q: Queryable, id: string): Promise<string | null> {
+  return (await q.query<{ email: string }>("select email::text from identity.users where id = $1 and email_verified", [id])).rows[0]?.email ?? null;
+}
 /** Emails for many people in one query (no query per person). */
 export async function userEmails(q: Queryable, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();

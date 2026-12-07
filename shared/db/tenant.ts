@@ -8,7 +8,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import { getPool, type Queryable } from "./client";
+import { getPool, type PoolClient, type Queryable } from "./client";
 import type { Role } from "@/modules/identity/permissions";
 
 /** Who is acting inside a business: the business id, the user id and their business role. */
@@ -29,12 +29,44 @@ export function signContext(payload: { t: string | null; u: string; r: Role | "s
   return `${body}.${sig}`;
 }
 
+/**
+ * A signed context only ever holds base64 (the JSON body), a dot and hex (the HMAC). Anything else is refused before it
+ * could be written into SQL text.
+ */
+const SAFE_CTX = /^[A-Za-z0-9+/=]*(\.[0-9a-f]{64})?$/;
+/** Whether "begin" and setting the context go to the database in one round trip (see openTransaction). */
+let combinedBegin = process.env.DB_COMBINED_BEGIN !== "off";
+/** Whether a context string is safe to write into SQL text (exported for its test). */
+export const isSafeContext = (ctx: string): boolean => SAFE_CTX.test(ctx);
+
+/**
+ * Starts the transaction and sets the signed context. Every round trip to the database costs latency (on Cloudflare it
+ * goes Worker → Hyperdrive → Supabase), and this runs at the start of every transaction, so "begin" and set_config go
+ * together as one simple query: the context is written into the SQL text, which is safe because SAFE_CTX only lets
+ * base64, a dot and hex through. If the database or a pooler ever refuses a two-statement query, this process falls back
+ * to two round trips for good. DB_COMBINED_BEGIN=off forces the two-step form.
+ */
+async function openTransaction(client: PoolClient, ctx: string): Promise<void> {
+  if (!isSafeContext(ctx)) throw new Error("Refused an unsafe database context");
+  if (combinedBegin) {
+    try {
+      // is_local = true: the setting ends with this transaction, so pooled connections never leak context.
+      await client.query(`begin; select set_config('app.ctx', '${ctx}', true)`);
+      return;
+    } catch (e) {
+      combinedBegin = false;
+      await client.query("rollback").catch(() => {});
+      console.warn(JSON.stringify({ level: "warn", msg: "combined begin refused, using two round trips", error: String((e as Error)?.message ?? e).slice(0, 120) }));
+    }
+  }
+  await client.query("begin");
+  await client.query("select set_config('app.ctx', $1, true)", [ctx]);
+}
+
 async function run<T>(ctx: string | null, fn: (q: Queryable) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
   try {
-    await client.query("begin");
-    // is_local = true: the setting ends with this transaction, so pooled connections never leak context.
-    await client.query("select set_config('app.ctx', $1, true)", [ctx ?? ""]);
+    await openTransaction(client, ctx ?? "");
     const out = await fn(client);
     await client.query("commit");
     return out;
