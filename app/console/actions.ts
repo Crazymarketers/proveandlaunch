@@ -22,6 +22,11 @@ function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, 
 }
 
 export async function setProduct(i: Parameters<typeof C.setProduct>[2]) { return action("business.manage_all", C.setProduct)(i); }
+export async function decideProductRequest(i: Parameters<typeof C.decideProductRequest>[2]) { return action("business.manage_all", C.decideProductRequest)(i); }
+export async function setRunIntake(i: Parameters<typeof C.setRunIntake>[2]) { return action("business.manage_all", C.setRunIntake)(i); }
+export async function setCustomDomain(i: Parameters<typeof C.setCustomDomain>[2]) { return action("business.manage_all", C.setCustomDomain)(i); }
+export async function setCustomDomainLive(i: Parameters<typeof C.setCustomDomainLive>[2]) { return action("business.manage_all", C.setCustomDomainLive)(i); }
+export async function setPoweredBy(i: Parameters<typeof C.setPoweredBy>[2]) { return action("business.manage_all", C.setPoweredBy)(i); }
 export async function setSuspended(i: Parameters<typeof C.setSuspended>[2]) { return action("business.manage_all", C.setSuspended)(i); }
 export async function startDeletion(i: Parameters<typeof C.startDeletion>[2]) { return action("business.manage_all", C.startDeletion)(i); }
 export async function restoreBusiness(i: Parameters<typeof C.restoreBusiness>[2]) { return action("business.manage_all", C.restoreBusiness)(i); }

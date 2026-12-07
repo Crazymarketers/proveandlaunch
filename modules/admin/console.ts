@@ -1,11 +1,14 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
+import type { Product, Products } from "@/modules/identity/entitlements";
+import type { RunIntake } from "@/modules/identity/run-intake";
+import { getAppBrand, type AppBrand, type DomainState } from "@/modules/business/white-label";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
 import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealthMany, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
-import { listTenants, listPeople, ownerNames, tenantNames, userNames } from "@/modules/identity/directory";
+import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantNames, userNames } from "@/modules/identity/directory";
 import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing/ledger";
 import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
 import { standingOf } from "@/modules/billing/standing";
@@ -23,7 +26,7 @@ export type Biz = {
   id: string; slug: string; name: string; city: string; country: string; planKey: string; plan: string; fee: number;
   users: number; seats: number; owner: string; ownerId: string | null; balance: number; used: number; cost: number;
   renews: string; status: BizStatus; suspended: boolean; deleting: boolean; deleteAfter: Date | null;
-  revenue: number; kept: number; margin: number; products: { ideas: boolean; sales: boolean }; route: RouteChoices; initials: string;
+  revenue: number; kept: number; margin: number; products: Products; route: RouteChoices; initials: string;
 };
 
 /** A plan in the price book. */
@@ -118,7 +121,7 @@ export async function businesses(q: Queryable, opts: { from?: Date; to?: Date } 
       users: x.users, seats: x.seats, owner: x.owner ?? "—", ownerId: x.owner_id, balance: x.balance, used: x.used, cost,
       renews: x.renews_on ? shortDate(x.renews_on) : suspended ? "Paused" : "—",
       status, suspended, deleting, deleteAfter: x.delete_after, revenue, kept: revenue - cost, margin: revenue ? Math.round(((revenue - cost) / revenue) * 100) : 0,
-      products: { ideas: !!x.products?.ideas, sales: x.products?.sales !== false }, route: withDefaults(x.route),
+      products: x.products, route: withDefaults(x.route),
       initials: x.name.split(/\s+/).slice(0, 2).map((p: string) => p[0]).join("").toUpperCase(),
     };
   });
@@ -221,7 +224,7 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const health: ProviderHealth = { ...h, recentErrors: h.recentErrors.map(({ tenantId, ...e }) => ({ ...e, business: tenantId ? (names.get(tenantId) ?? "A closed business") : e.business })) };
     const revoked = !!x.revoked_at && new Date(x.revoked_at).getTime() <= Date.now();
     const uses = USES[x.key];
-    const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
+    const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.prove)));
     const takesKey = takesConsoleKey(x.key);
     // A server secret's key is the Worker secret: set or not, and only the check made for the key set now counts.
     const srv = serverSecretStatus(x.key);
@@ -370,7 +373,8 @@ const ROLE_NAME: Record<string, string> = { owner: "Owner", marketing_lead: "Mar
 /** A business's team member as the console shows them. */
 export type Person = { id: string; name: string; role: string; lastSeen: Date | null; mfa: boolean; status: "Active" | "Invited" | "Signed out" | "Disabled" };
 /** Everything the console's business detail page shows. */
-export type BizDetail = { biz: Biz; people: Person[]; usage: { label: string; credits: number }[]; failedJobs: number; openAlerts: number; activity: AuditRow[] };
+export type BizDetail = { biz: Biz; people: Person[]; usage: { label: string; credits: number }[]; failedJobs: number; openAlerts: number; activity: AuditRow[];
+  productRequests: { id: string; product: Product; requestedAt: Date }[]; runIntake: RunIntake | null; brand: AppBrand & DomainState };
 
 /** One business for the console detail page. Returns null for an unknown or malformed id. */
 export async function businessDetail(q: Queryable, id: string, opts: { from?: Date; to?: Date } = {}): Promise<BizDetail | null> {
@@ -390,6 +394,10 @@ export async function businessDetail(q: Queryable, id: string, opts: { from?: Da
     usage: use.map((u) => ({ label: opName.get(u.operation) ?? u.operation, credits: u.credits })),
     failedJobs: jobs.rows[0].n, openAlerts: al.rows[0].n,
     activity: await auditRows(q, 100, { tenantId: id }),
+    // Products: what the business has asked for, its Run industry and result, and its branded app.
+    productRequests: (await pendingProductRequests(q, id)).map((r) => ({ id: r.id, product: r.product, requestedAt: r.requestedAt })),
+    runIntake: await getRunIntake(q, id),
+    brand: await getAppBrand(q, id),
   };
 }
 

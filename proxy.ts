@@ -32,6 +32,9 @@ export function proxy(req: NextRequest) {
   ].join("; ");
   const reqHeaders = new Headers(req.headers);
   reqHeaders.set("x-nonce", nonce);
+  // The path the server checks products against (modules/identity/entitlements.ts). Always overwritten here, so a
+  // browser can't send its own.
+  reqHeaders.set("x-path", pathname);
   reqHeaders.set("Content-Security-Policy", csp);
   let res: NextResponse;
   if (!isPublic && !req.cookies.has(COOKIE)) {

@@ -3,12 +3,17 @@
  */
 
 import "server-only";
-import { can, type Actor } from "@/modules/identity/permissions";
+import { forbidden } from "next/navigation";
+import { can, notEntitled, type Actor } from "@/modules/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";
 
-/** Every sales page starts here: a signed-in member of a business, then the sales workspace permission (owner or salesperson). */
+/**
+ * Every sales page starts here: a signed-in member of a business, then the sales workspace permission (owner or
+ * salesperson). A business without Launch gets a 403; a role that doesn't sell gets null (the restricted state).
+ */
 export async function salesPage(): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sales-sign-in" });
+  if (notEntitled(actor, "sales.workspace")) forbidden();
   return can(actor, "sales.workspace", { tenantId: actor.tenantId }) ? actor : null;
 }
 

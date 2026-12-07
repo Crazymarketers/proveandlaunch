@@ -11,6 +11,8 @@ import { hashToken, newToken } from "@/shared/security/crypto";
 import { sendMail } from "@/shared/mail/mailer";
 import { appUrl } from "@/shared/config";
 import { hashPassword, validateNewPassword } from "./passwords";
+import type { Products } from "./entitlements";
+import type { RunIntake } from "./run-intake";
 
 /** Self sign-up: an email code proves the address before the business exists. */
 export const SIGNUP = { codeMinutes: 15, flowHours: 2, maxAttempts: 5, maxSends: 5, cooldownSeconds: 30, maxPerIpHour: 10, trialDays: 14 } as const;
@@ -120,11 +122,13 @@ export type CreatedBusiness =
  * Turns a verified sign-up into a business and its owner, inside the caller's transaction (no context yet;
  * the security-definer function does the inserts). The caller then acts as the owner to finish setting up.
  */
-export async function createBusinessFromSignup(q: Queryable, token: string, b: { business: string; slug: string; industry: string; teamSize: string; inviteEmail: string | null }): Promise<CreatedBusiness> {
+export async function createBusinessFromSignup(q: Queryable, token: string, b: { business: string; slug: string; industry: string; teamSize: string; inviteEmail: string | null;
+  products: Products; runIntake: RunIntake | null }): Promise<CreatedBusiness> {
   const inviteToken = b.inviteEmail ? newToken() : null;
+  // The products chosen on "What are you here for?" are switched on as the business is created (migration 0068).
   const r = await q.query<{ status: string; tenant_id: string | null; user_id: string | null; invitation_id: string | null }>(
-    "select * from identity.signup_complete($1,$2,$3,$4,$5,'starter',null,1,$6,$7)",
-    [hashToken(token), b.business, b.slug, b.industry, b.teamSize, b.inviteEmail, inviteToken ? hashToken(inviteToken) : null]);
+    "select * from identity.signup_complete($1,$2,$3,$4,$5,'starter',null,1,$6,$7,$8,$9)",
+    [hashToken(token), b.business, b.slug, b.industry, b.teamSize, b.inviteEmail, inviteToken ? hashToken(inviteToken) : null, b.products, b.products.run ? b.runIntake : null]);
   const row = r.rows[0];
   if (row.status !== "ok") return { status: row.status as "gone" | "name_taken" | "email_taken" };
   const email = (await q.query<{ email: string }>("select email from identity.signup_check($1)", [hashToken(token)])).rows[0].email;

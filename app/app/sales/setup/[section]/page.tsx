@@ -28,7 +28,7 @@ const money = (c: number) => "$" + Math.round(c / 100).toLocaleString("en-US");
 export default async function SetupSection({ params, searchParams }: P) {
   const def = sectionOf((await params).section);
   if (!def) notFound();
-  const actor = await ownerPage(def.key === "continuity" ? "team.manage" : "business.settings");
+  const actor = await ownerPage(def.key === "continuity" ? "team.manage" : "business.settings", "launch");
   if (!actor) return <OwnerOnly />;
   const setup = must(await S.getSetup(actor));
   const saved = setup[def.key as S.Section];

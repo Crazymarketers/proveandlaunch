@@ -772,3 +772,18 @@ body{margin:0}a{color:#111}a:hover{color:#000}
 .seg li{display:contents}
 nav.seg,ol.seg{width:fit-content;max-width:100%;flex-wrap:wrap}
 .pc .seg a{min-height:40px;font-size:14px}
+
+/* ===== branded app (white-label, migration 0068) =====
+   Only when a business has branded its app (an app name is set). The shell sets the variables from the business's own
+   colours; text colours are chosen on the server for AA contrast (modules/business/white-label.ts textOn). The platform's
+   own look is untouched for everyone else. */
+.branded .side,.pc.branded .side{background:var(--brand);color:var(--brand-fg);border-right-color:var(--accent)}
+.branded .side .logo,.branded .side .wm,.branded .side .nav-i,.branded .side-foot,.branded .side-foot b,.branded .side .iconbtn,.branded .side-foot .linkbtn{color:var(--brand-fg) !important}
+.branded .side-foot{border-top-color:var(--brand-soft)}
+.branded .nav-i:hover,.branded .nav-i.on,.branded .side .iconbtn:hover{background:var(--brand-soft);color:var(--brand-fg)}
+.branded .nav-i.on{font-weight:700}
+.branded .nav-i.on::before{background:var(--accent)}
+.branded .btn.lime,.branded .tag.lime{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.branded .btn.lime:hover{background:var(--accent);color:var(--accent-fg);filter:brightness(.95)}
+.brand-logo{display:block;max-height:32px;max-width:168px;object-fit:contain}
+.powered{font-size:11px;opacity:.85}

@@ -4,7 +4,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { can } from "@/modules/identity/permissions";
+import { can, notEntitled } from "@/modules/identity/permissions";
+import { forbidden } from "next/navigation";
 import { learningPage } from "@/modules/learning/view";
 import { requireActor } from "@/shared/security/request-context";
 import { EmptyState } from "@/components/ui/States";
@@ -19,6 +20,8 @@ export const metadata: Metadata = { title: "Learning" };
  */
 export default async function Learning({ searchParams }: { searchParams: Promise<{ experiment?: string }> }) {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  // This page belongs to Prove: a business without it gets 403.
+  if (notEntitled(actor, "marketing.insight")) forbidden();
   if (!can(actor, "marketing.insight", { tenantId: actor.tenantId })) return <NotForYou />;
   const { experiment } = await searchParams;
   const r = await learningPage(actor, { experimentId: experiment || undefined });

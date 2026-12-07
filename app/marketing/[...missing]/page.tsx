@@ -3,6 +3,10 @@
  */
 
 import { notFound } from "next/navigation";
+import { marketingPage } from "../page-guard";
 
 /** Any marketing address without a page yet shows the marketing "not open yet" state inside the workspace. */
-export default function Missing() { notFound(); }
+export default async function Missing() {
+  await marketingPage();
+  notFound();
+}

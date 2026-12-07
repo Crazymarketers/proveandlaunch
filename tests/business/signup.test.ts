@@ -158,3 +158,49 @@ describe("set up the business", () => {
       .toEqual({ status: "invalid", errors: { business: "A business with this name already uses ProveAndLaunch. Add your city or trading name." } });
   });
 });
+
+describe("What are you here for? (Run Stage 1)", () => {
+  const products = (id: string) => db<{ products: Record<string, boolean>; run_intake: { industry: string; result: string } | null }>("select products, run_intake from identity.tenants where id = $1", [id]).then((r) => r[0]);
+  const base = () => ({ business: "Here For " + randomUUID().slice(0, 6), industry: "Healthcare", teamSize: "2–10", inviteEmail: null });
+
+  it("needs at least one product, and with Agents, an industry and one of its results", async () => {
+    const { token } = await verified();
+    expect(await completeSignup(token, { ...base(), hereFor: [] }, meta)).toEqual({ status: "invalid", errors: { hereFor: "Choose at least one: Research, Sales or Agents." } });
+    expect(await completeSignup(token, { ...base(), hereFor: ["run"], run: null }, meta))
+      .toEqual({ status: "invalid", errors: { runIndustry: "Choose your industry. Pick General business if none fits." } });
+    expect(await completeSignup(token, { ...base(), hereFor: ["run"], run: { industry: "Dental", result: "Recover abandoned carts" } }, meta))
+      .toEqual({ status: "invalid", errors: { runResult: "Choose the result you want your agents to deliver." } });
+    expect(await completeSignup(token, { ...base(), hereFor: ["prove"], inviteEmail: email() }, meta))
+      .toEqual({ status: "invalid", errors: { inviteEmail: "Invites to salespeople come with Sales. Skip this for now." } });
+  });
+
+  it("switches on exactly what was chosen: a Run-only business with its industry and result", async () => {
+    const { token } = await verified();
+    const r = await completeSignup(token, { ...base(), hereFor: ["run"], run: { industry: "Dental", result: "Fill empty chairs (fewer no-shows and late cancellations)" } }, meta);
+    if (r.status !== "ok") throw new Error(JSON.stringify(r));
+    expect(await products(r.tenantId)).toEqual({ products: { prove: false, launch: false, run: true },
+      run_intake: { industry: "Dental", result: "Fill empty chairs (fewer no-shows and late cancellations)" } });
+  });
+
+  it("allows any combination, and keeps no Run answers without Run", async () => {
+    const { token } = await verified();
+    const r = await completeSignup(token, { ...base(), hereFor: ["prove", "launch"], run: { industry: "Dental", result: "Bring back overdue patients for recall" } }, meta);
+    if (r.status !== "ok") throw new Error(JSON.stringify(r));
+    expect(await products(r.tenantId)).toEqual({ products: { prove: true, launch: true, run: false }, run_intake: null });
+  });
+
+  it("gives an older form that doesn't ask the question Sales, as before", async () => {
+    const { token } = await verified();
+    const r = await completeSignup(token, base(), meta);
+    if (r.status !== "ok") throw new Error(JSON.stringify(r));
+    expect((await products(r.tenantId)).products).toEqual({ prove: false, launch: true, run: false });
+  });
+
+  it("refuses an empty set of products in the database too", async () => {
+    const { token } = await verified();
+    await expect(db("select * from identity.signup_complete($1,'X','x-1','Retail','Just me','starter',null,1,null,null,$2,null)",
+      ["unused", { prove: false, launch: false, run: false }])).rejects.toThrow(/at least one product/);
+    void token;
+  });
+});
+

@@ -5,6 +5,7 @@
  */
 
 import { ForbiddenError } from "./errors";
+import { entitled, type Products } from "./entitlements";
 export { ForbiddenError } from "./errors";
 
 /** Roles inside a business. The CMO role was replaced by the Marketing department (migration 0034). */
@@ -28,8 +29,12 @@ const LABELS: Record<Role, string> = { super_admin: "Platform staff", owner: "Ow
 export function roleLabel(role: Role | string): string {
   return LABELS[role as Role] ?? "Team member";
 }
-/** Who is acting: the user, their business (null for platform staff) and role. */
-export type Actor = { userId: string; tenantId: string | null; role: Role };
+/**
+ * Who is acting: the user, their business (null for platform staff) and role, plus the business's product switches.
+ * An actor built from a session always carries `products` (shared/security/guard.ts), so a product that is off refuses
+ * its permissions. Only trusted internal callers (scheduled work, event consumers, tests) build actors without it.
+ */
+export type Actor = { userId: string; tenantId: string | null; role: Role; products?: Products };
 
 const RULES = {
   "platform.console": ["super_admin"],
@@ -80,6 +85,8 @@ const RULES = {
   "research.ad_copy.approve": ["marketing_lead"],
   /** Revenue influenced by research, credits spent and return. */
   "research.owner_summary": ["owner"],
+  /** Run (agents): Today, Results, Agents, Approvals and Specialist. Owners only until the company-user role (Stage 4). */
+  "run.workspace": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */
@@ -89,12 +96,24 @@ export const PERMISSIONS = Object.keys(RULES) as Permission[];
 
 const PLATFORM_PERMS = new Set<Permission>(PERMISSIONS.filter((p) => p.startsWith("platform.") || p.endsWith("_all") || p === "integrations.manage" || p === "plans.manage" || p === "privacy.manage"));
 
-/** Server-side permission check. Tenant permissions need a target in the actor's own business. */
+/**
+ * Server-side permission check. Tenant permissions need a target in the actor's own business, and the business must have
+ * the product the permission belongs to switched on (./entitlements).
+ */
 export function can(actor: Actor, perm: Permission, target?: { tenantId?: string | null }): boolean {
   if (!(RULES[perm] as readonly Role[]).includes(actor.role)) return false;
   if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin";
   if (!actor.tenantId || !target?.tenantId) return false;
-  return target.tenantId === actor.tenantId;
+  if (target.tenantId !== actor.tenantId) return false;
+  return entitled(actor.products, perm);
+}
+
+/**
+ * True when the role allows the permission but the business doesn't have the product: pages answer 403 for this
+ * instead of the "your role can't" restricted state, since no one in the business can open it.
+ */
+export function notEntitled(actor: Actor, perm: Permission): boolean {
+  return (RULES[perm] as readonly Role[]).includes(actor.role) && !!actor.tenantId && !entitled(actor.products, perm);
 }
 
 /** Throws ForbiddenError unless the actor has the permission (for the target business, when given). */

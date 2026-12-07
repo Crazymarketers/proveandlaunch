@@ -7,6 +7,7 @@ import type { Queryable } from "@/shared/db/client";
 import { withAnonymous } from "@/shared/db/tenant";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import type { Role } from "./permissions";
+import { readProducts, type Products } from "./entitlements";
 
 /** Session limits (8 hours absolute, 30 minutes idle) and the cookie name. */
 export const SESSION = { absoluteHours: 8, idleMinutes: 30, pendingMinutes: 10, cookie: "__Host-mf_session" } as const;
@@ -16,6 +17,8 @@ export const MFA_REQUIRED: readonly Role[] = ["super_admin", "owner"];
 /** The signed-in user a session resolves to. */
 export type SessionUser = {
   sessionId: string; userId: string; tenantId: string | null; role: Role; name: string; email: string;
+  /** The business's product switches (null for platform staff, who have no business). */
+  products: Products | null;
 };
 
 /** Starts a session and returns its token (to set as the cookie). A pending session only allows finishing MFA. */
@@ -40,6 +43,8 @@ type Row = {
   user_status: string; tenant_status: string | null; mfa_enabled: boolean;
   /** A temporary password still stands: only the change-password step accepts this session. */
   must_change_password: boolean;
+  /** The business's product switches (migration 0068); null for platform staff. */
+  products: unknown;
 };
 
 /** Raw row for a token, with no validity checks. Used by the MFA step on pending tokens. */
@@ -85,7 +90,8 @@ export async function getSession(token: string | undefined | null): Promise<Sess
     return row;
   });
   if (!s) return null;
-  return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email };
+  return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email,
+    products: s.tenant_id ? readProducts(s.products) : null };
 }
 
 /** Ends one session (sign-out). */

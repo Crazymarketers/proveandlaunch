@@ -1,4 +1,5 @@
 import "server-only";
+import { getAppBrand, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
 import { loginNames } from "@/modules/identity/staff-logins";
@@ -19,7 +20,9 @@ import { CREDIT_PACKS } from "./options";
 export async function shell(q: Queryable, tenantId: string, userId: string) {
   const p = (await Dir.getProfile(q, tenantId))!;
   return { business: p.name, me: (await Dir.userNames(q, [userId])).get(userId) ?? "", credits: await Ledger.balance(q, tenantId),
-    readOnly: (await standing(q, tenantId)).state === "read_only" };
+    readOnly: (await standing(q, tenantId)).state === "read_only",
+    // The branded app (white-label): null keeps the platform's own look.
+    brand: shellBrand(await getAppBrand(q, tenantId)) };
 }
 
 const usedThisMonth = (q: Queryable, tenantId: string) => {
