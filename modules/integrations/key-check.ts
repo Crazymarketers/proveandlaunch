@@ -5,6 +5,7 @@ import { checkKeyWith, getAdapter, getCatalogHttp } from "./catalog";
 import { ProviderError } from "./errors";
 import { workingCiphertext } from "./registry";
 import { checkResearchModel, fetchModelIds } from "./research-model";
+import { assistantTool, checkAssistantKey } from "./assistant-tools";
 
 
 /**
@@ -18,11 +19,12 @@ const TIMEOUT_MS = 10_000;
 const clip = (s: string, n = 300) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 export async function checkProviderKey(key: string, secret: string): Promise<KeyCheck> {
-  const name = getAdapter(key)?.displayName ?? key;
+  const name = nameOf(key);
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
-    const note = await checkKeyWith(key, secret.trim(), ac.signal);
+    // The personal assistant's tools have no adapter yet: their free check lives in assistant-tools.ts.
+    const note = assistantTool(key) ? await checkAssistantKey(key, secret.trim(), ac.signal) : await checkKeyWith(key, secret.trim(), ac.signal);
     return { ok: true, note: clip(note.split(secret).join("[key]")) };
   } catch (e) {
     return explain(name, e, secret);
@@ -59,7 +61,10 @@ export async function listResearchModels(baseUrl: string, secret: string): Promi
 }
 
 /** Our plain words for a failed provider call, e.g. a sync refused with the saved key. */
-export const explainFailure = (key: string, e: unknown): KeyCheck => explain(getAdapter(key)?.displayName ?? key, e);
+export const explainFailure = (key: string, e: unknown): KeyCheck => explain(nameOf(key), e);
+
+/** The provider's name for our messages: the adapter's, an assistant tool's, or the key itself. */
+const nameOf = (key: string): string => getAdapter(key)?.displayName ?? assistantTool(key)?.name ?? key;
 
 function explain(name: string, e: unknown, secret?: string): KeyCheck {
   const raw = e instanceof ProviderError ? (secret ? e.message.split(secret).join("[key]") : e.message) : "";

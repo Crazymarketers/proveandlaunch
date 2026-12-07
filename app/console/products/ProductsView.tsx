@@ -18,7 +18,7 @@ export type ProductsProps = {
   businesses: { id: string; name: string; owner: string; plan: string; status: BizStatus; ideas: boolean; sales: boolean }[];
   partners: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; keyType: string; calls: string; cost: number; status: string }[];
 };
-const PILLARS = ["All", "Sales data", "Voice", "AI", "Marketing", "Research engine"];
+const PILLARS = ["All", "Sales data", "Voice", "AI", "Marketing", "Research engine", "Assistant"];
 /** The status dot class for a partner's health. */
 export const partnerCls = (s: string) => "st " + (s === "Healthy" ? "ok" : s === "Paused" ? "off" : s === "Errors" ? "bad" : "warn");
 

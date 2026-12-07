@@ -11,13 +11,19 @@ export type IntegrationsProps = {
   hooks: { id: string; title: string; line: string; delivered: boolean }[];
   /** The simulation engines (research module), or null when this person can't see research. Engine names are console-only. */
   engines?: EngineLine[] | null;
+  /** The personal assistant's tools (blueprint v1.1): every one, with licence, where it runs and its status. Console only. */
+  assistant?: AssistantLine[];
 };
+export type AssistantLine = { key: string; name: string; role: string; kind: "vendor" | "self_hosted" | "library"; phase: "now" | "later"; licence: string; pinned: string;
+  /** The partner status (status.ts), or null for a library, which has nothing to connect. */
+  status: string | null; mask: string | null; hasPage: boolean; next: string };
+const RUNS_ON: Record<AssistantLine["kind"], string> = { vendor: "Vendor", self_hosted: "Our server", library: "In our app" };
 export type EngineLine = { key: string; name: string; enabled: boolean; health: "ok" | "down" | "not_connected"; detail: string; version: string; models: string[]; runs30d: number; failed30d: number };
 const engineState = (e: EngineLine): [string, string] => (!e.enabled ? ["Turned off", "st off"] : e.health === "ok" ? ["Healthy", "st ok"] : e.health === "down" ? ["Down", "st bad"] : ["Not connected", "st warn"]);
 type F = "All" | "Needs attention" | "Healthy";
 export const partnerHref = (key: string) => `/console/integrations/${encodeURIComponent(key)}`;
 
-export function IntegrationsView({ partners, hooks, engines }: IntegrationsProps) {
+export function IntegrationsView({ partners, hooks, engines, assistant = [] }: IntegrationsProps) {
   const { fire } = useRun();
   const [f, setF] = useState<F>("All");
   const [q, setQ] = useState("");
@@ -63,6 +69,7 @@ export function IntegrationsView({ partners, hooks, engines }: IntegrationsProps
           ) : <div className="empty"><h3 className="h2">No engines yet</h3><span className="small">Engines show here once the research module lists them.</span></div>}
         </section>
       )}
+      <AssistantTools tools={assistant} />
       <section className="panel"><div className="panel-h"><h2 className="h2">Failed deliveries</h2></div><div className="list">
         {hooks.map((h) => (
           <div className="li" key={h.id}><span className="grow"><b>{h.title}</b><small>{h.line}</small></span><span className={"st " + (h.delivered ? "ok" : "bad")}>{h.delivered ? "Delivered" : "Failed"}</span>
@@ -71,5 +78,32 @@ export function IntegrationsView({ partners, hooks, engines }: IntegrationsProps
       </div></section>
       <p className="small muted">Calls, errors and balances are real, from the last 24 hours. A provider that isn’t switched on shows no calls. Engine status is checked live when this page opens.</p>
     </>
+  );
+}
+
+/**
+ * The personal assistant's tools, in the same table as the engines panel. Vendor tools and our own services open their
+ * partner page, where the key or token is pasted and checked; libraries have nothing to connect, so they only show.
+ */
+function AssistantTools({ tools }: { tools: AssistantLine[] }) {
+  const [phase, setPhase] = useState<"now" | "later">("now");
+  const rows = tools.filter((t) => t.phase === phase);
+  return (
+    <section className="panel" aria-labelledby="pa-h"><div className="panel-h"><h2 className="h2" id="pa-h">Personal assistant tools</h2>
+      <div className="seg" role="group" aria-label="When it’s needed">
+        {(["now", "later"] as const).map((x) => <button key={x} type="button" className={phase === x ? "on" : ""} aria-pressed={phase === x} onClick={() => setPhase(x)}>
+          {x === "now" ? "Needed now" : "Later (voice, tuning)"} {tools.filter((t) => t.phase === x).length}</button>)}
+      </div></div>
+      {rows.length ? (
+        <div className="tbl-wrap" style={{ border: 0 }} role="region" aria-label="Personal assistant tools" tabIndex={0}><table className="tbl"><thead><tr><th>Tool</th><th>Runs on</th><th>Licence</th><th>Status</th><th>Key</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+          {rows.map((t) => (
+            <tr key={t.key}><td>{t.hasPage ? <Link href={partnerHref(t.key)}>{t.name}</Link> : t.name}<small>{t.role}</small></td>
+              <td>{RUNS_ON[t.kind]}<small translate="no">{t.pinned}</small></td><td>{t.licence}</td>
+              <td>{t.status ? <span className={partnerCls(t.status)}>{t.status}</span> : <span className="st off">Nothing to connect</span>}<small>{t.next}</small></td>
+              <td className="num muted" translate="no">{t.mask ?? "—"}</td>
+              <td className="acts">{t.hasPage && <Link className="btn ghost sm" href={partnerHref(t.key)} aria-label={`Open ${t.name}`}>Open</Link>}</td></tr>))}
+        </tbody></table></div>
+      ) : <div className="empty"><h3 className="h2">No tools here yet</h3><span className="small">Tools from the assistant blueprint show here once they’re listed.</span></div>}
+    </section>
   );
 }

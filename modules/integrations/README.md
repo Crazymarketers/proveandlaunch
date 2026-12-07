@@ -31,7 +31,10 @@ Resend, Telnyx and, once approved, Apollo account: tokens in `platform_connectio
 admin, so each person without their own mailbox sends from their own work address; no token stored, see `company_mail`),
 `webhooks.ts` and `user-webhooks.ts` (verify, de-duplicate, handle), `prospects.ts` (what sales calls), `telephony.ts`,
 `numbers.ts`, `texting.ts`, `dnc.ts`, `ringcentral.ts`, `calendar.ts`, `slots.ts`, `outreach.ts`, `outreach-poll.ts`,
-`live.ts` (console health), `models.ts`, `profile-search.ts`, `errors.ts`.
+`live.ts` (console health), `models.ts`, `profile-search.ts`, `errors.ts`,
+`assistant-tools.ts` (the personal assistant's tools from the blueprint: licence, pinned version, where each one runs and a
+free check of its vendor key or service health; no adapter yet, so nothing calls them for real work; local services in
+`services/assistant/`).
 
 ## Tables (`integrations` schema)
 

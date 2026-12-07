@@ -49,6 +49,7 @@ engines/**/.venv/
 engines/**/__pycache__/
 engines/**/.pytest_cache/
 engines/.env
+services/assistant/.env
 .superpowers/
 engines/.ca.pem
 __pycache__/

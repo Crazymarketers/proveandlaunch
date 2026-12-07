@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { appClientSetup, failingProviders, hasLiveAdapter, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
+import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
@@ -223,7 +223,7 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     const revoked = !!x.revoked_at && new Date(x.revoked_at).getTime() <= Date.now();
     const uses = USES[x.key];
     const using = bizs.filter((b) => !b.suspended && (uses ? uses(b.route) : x.pillar === "Payments" || (x.pillar === "Marketing" && b.products.ideas)));
-    const takesKey = hasLiveAdapter(x.key) || takesAppSecret(x.key);
+    const takesKey = takesConsoleKey(x.key);
     // A server secret's key is the Worker secret: set or not, and only the check made for the key set now counts.
     const srv = serverSecretStatus(x.key);
     const srvCheck = srv ? (serverChecks.get(x.key) ?? null) : null;

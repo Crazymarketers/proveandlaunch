@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
 import { partners } from "@/modules/admin/console";
+import { assistantInfo, assistantTool } from "@/modules/integrations/live";
 import { getResearchModelSettings, hasWebhookSecret, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY } from "@/modules/integrations";
 import { ago, money, num } from "@/shared/format";
 import { PartnerView, type PartnerProps } from "./PartnerView";
@@ -51,6 +52,8 @@ export default async function Partner({ params, searchParams }: PageProps<"/cons
         state: p.signIn.state ? { status: p.signIn.state.status === "active" ? "active" : "needs_reconnect", since: ago(p.signIn.state.connectedAt).toLowerCase(),
           scopes: p.signIn.state.scopes.join(" ") || "Set by the app" } : null, result: signInResult } : null,
       appClient: p.appClient,
+      // The personal assistant's tools: what stands between the tool and real use, shown instead of the demo-data line.
+      assistantNext: assistantTool(p.key)?.next ?? null,
       serverSecret: p.serverSecret ? { envName: p.serverSecret.envName, where: p.serverSecret.where, switchedOn: p.serverSecret.switchedOn, switchLabel: p.serverSecret.switchLabel } : null,
       keyInfo: p.serverSecret ? [
         ["Key", p.mask], ["Kept in", `Worker secret ${p.serverSecret.envName}`],
@@ -60,7 +63,7 @@ export default async function Partner({ params, searchParams }: PageProps<"/cons
       ] : [
         ...(p.signIn?.state ? [["Connected by", `Signing in with ${p.name}`] as const, ["Pasted key", p.revoked || !p.mask.includes("••••") ? "None" : `${p.mask} (used if you sign out)`] as const]
           : [["Key", p.revoked ? "Revoked" : p.mask] as const, ["Rotates", p.rotates] as const]),
-        ["Backup", p.backup], ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"]],
+        ...(assistantInfo(p.key) ?? [["Backup", p.backup] as const, ["Rate limit in use", h.rateLimitPct ? `${h.rateLimitPct}%` : "Not limited"] as const])],
     };
   });
   if (!props) notFound();

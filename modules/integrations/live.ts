@@ -221,7 +221,14 @@ export async function failingProviders(q: Queryable): Promise<string[]> {
   }).map((x) => x.display_name);
 }
 /** It takes a platform key or an OAuth app secret on the console, or a server secret in Cloudflare. */
-export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY || isServerSecret(key);
+export const needsKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || key === RESEARCH_MODEL_KEY || isServerSecret(key) || isAssistantPartner(key);
+/**
+ * Partners whose key or token is pasted on the console: live adapters, OAuth apps and the personal assistant's tools
+ * (which have no adapter yet; their key is checked by assistant-tools.ts).
+ */
+export const takesConsoleKey = (key: string) => hasLiveAdapter(key) || takesAppSecret(key) || isAssistantPartner(key);
+export { ASSISTANT_TOOLS, assistantInfo, assistantTool, isAssistantPartner, type AssistantTool } from "./assistant-tools";
+import { isAssistantPartner } from "./assistant-tools";
 export { isServerSecret, serverSecretStatus, checkServerSecret, recordServerSecretCheck, storedServerSecretCheck, type ServerSecretStatus, type ServerSecretCheck } from "./server-secrets";
 import { isServerSecret, serverSecretStatus } from "./server-secrets";
 // Console-facing: the key check and the status rule (the console imports integrations only through live, registry, routing).
