@@ -8,7 +8,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { decryptVault, encryptVault, hashToken, newToken } from "@/shared/security/crypto";
-import { hasLiveAdapter, syncProvider, takesAppSecret } from "@/modules/integrations/live";
+import { hasLiveAdapter, isAssistantPartner, syncProvider, takesAppSecret, takesConsoleKey } from "@/modules/integrations/live";
 import { revokeAllSessions } from "@/modules/identity/sessions";
 import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaults, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { num } from "@/shared/format";
@@ -422,7 +422,7 @@ export function rotateKey(actor: Actor, meta: Meta, input: { key: string; reason
     if (isServerSecret(pr.key)) refuse(`The ${pr.display_name} key is a server secret. Create a new key with the provider, then change ${serverSecretStatus(pr.key)?.envName ?? "it"} in Cloudflare.`);
     if (pr.key_type !== "Platform key") refuse("Each business holds this key. They rotate it in their own account.");
     if (pr.key === RESEARCH_MODEL_KEY) refuse("Create a new key with the AI provider, then paste it on this card.");
-    if (hasLiveAdapter(pr.key)) refuse(`Create a new key in ${pr.display_name}, then paste it under “Replace key”.`);
+    if (takesConsoleKey(pr.key)) refuse(`Create a new key in ${pr.display_name}, then paste it under “Replace key”.`);
     if (p.requireTyped && (p.typed ?? "").trim() !== pr.display_name) refuse(`Type “${pr.display_name}” exactly to confirm.`);
     const old = await Reg.latestKey(q, pr.id, { working: true });
     const last4 = randomBytes(2).toString("hex");
@@ -458,7 +458,7 @@ export async function setProviderKey(actor: Actor, meta: Meta, input: { key: str
   if (!found) return fail("That provider isn’t set up any more.");
   // Server secrets never go into the vault from the console: they stay Worker secrets, changed in Cloudflare.
   if (isServerSecret(found.key)) return fail(`The ${found.name} key is a server secret and can’t be entered here. Change ${serverSecretStatus(found.key)?.envName ?? "it"} in Cloudflare.`);
-  if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to connect yet.`);
+  if (!takesConsoleKey(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to connect yet.`);
   const check = await checkProviderKey(found.key, p.secret);
   // A key the provider refused is never saved. One that couldn't be checked (a spent daily allowance, the provider busy
   // or down, an app client ID not set yet) is saved and shown as not checked until a check gets through.
@@ -494,7 +494,7 @@ export async function checkKey(actor: Actor, meta: Meta, input: { key: string; s
   if (!found) return fail("That provider isn’t set up any more.");
   if (found.key === RESEARCH_MODEL_KEY) return checkResearchModelSaved(actor, meta, found.name, secret);
   if (isServerSecret(found.key)) return checkServerSecretKey(actor, meta, found.key, found.name, !!secret);
-  if (!hasLiveAdapter(found.key) && !takesAppSecret(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to check.`);
+  if (!takesConsoleKey(found.key)) return fail(`${found.name} runs on built-in data for now. There is no key to check.`);
   if (secret) {
     const check = await checkProviderKey(found.key, secret);
     return check.ok ? { ...ok(`${found.name} accepted the key. ${check.note}`), check } : { ...fail(check.reason), check };
@@ -634,6 +634,7 @@ export async function syncProviderNow(actor: Actor, meta: Meta, input: { key: st
   const found = await withPlatform({ userId: actor.userId }, (q) => Reg.getProvider(q, key));
   if (!found) return fail("That provider isn’t set up any more.");
   if (takesAppSecret(found.key)) return fail(`Each person signs in to ${found.name} themselves. There is nothing to sync.`);
+  if (isAssistantPartner(found.key)) return fail(`${found.name} has no balance to sync. Use Check saved key.`);
   if (!hasLiveAdapter(found.key)) return fail(`${found.name} runs on built-in data. There is nothing to sync.`);
   const r = await syncProvider(found.key);
   await withPlatform({ userId: actor.userId }, (q) => log(q, meta, { action: "provider.synced", reason: r.ok ? "Manual sync" : r.error, field: found.name,

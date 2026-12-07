@@ -29,6 +29,8 @@ export type PartnerProps = {
   signIn?: SignInProps | null;
   /** Google, Microsoft, RingCentral: whether the app's client ID (a Worker secret) is set, and the callbacks to register. */
   appClient?: { env: string; set: boolean; callbacks: string[] } | null;
+  /** Personal assistant tools only: what stands between the tool and real use (it has no demo data to fall back on). */
+  assistantNext?: string | null;
 };
 type SignInProps = {
   ready: boolean; clientIdEnv: string; clientSecretEnv: string; callback: string; setup: string;
@@ -41,7 +43,7 @@ type ServerSecretProps = { envName: string; where: string; switchedOn: boolean |
 type Check = { state: "idle" } | { state: "checking"; value: string } | { state: "ok" | "bad" | "unknown"; value: string; note: string };
 type ResearchModelProps = { baseUrl: string; chatModel: string; embeddingModel: string; saved: boolean };
 
-export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn, appClient }: PartnerProps) {
+export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn, appClient, assistantNext }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
@@ -165,7 +167,8 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
               <button type="button" className="btn ghost" onClick={connect} disabled={check.state === "checking"}>{check.state === "checking" ? "Checking…" : p.hasKey ? "Replace key" : "Connect key"}</button>
               {p.hasKey && !signIn?.state && <button type="button" className="btn ghost" onClick={recheck}>Check saved key</button>}
               {p.live && p.hasKey && !p.appSecret && <button type="button" className="btn ghost" onClick={sync}>Sync now</button>}
-              {!p.live && <span className="small muted">Built-in data is used until the live connection is switched on.</span>}
+              {assistantNext ? <span className="small muted">{assistantNext}</span>
+                : !p.live && <span className="small muted">Built-in data is used until the live connection is switched on.</span>}
             </>) : p.platformKey && <button type="button" className="btn ghost" onClick={rotate}>Rotate key</button>}
             {!serverSecret && <span className="small muted">Shown masked. The full key can’t be viewed again.</span>}
             {p.key === "Telnyx" && <Link className="btn ghost" href="/console/integrations/calling">Webhook key, Do Not Call list and texting registrations</Link>}</div></section>

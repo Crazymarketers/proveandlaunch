@@ -1,0 +1,163 @@
+# The personal assistant's self-hosted tools (blueprint v1.1), for local runs on the owner's Mac.
+# Each tool is a compose profile, so only what you ask for starts:
+#
+#   cp services/assistant/.env.example services/assistant/.env      # then fill in the secrets
+#   npm run assistant:up -- --profile presidio --profile docling     # or any profiles below
+#
+# Every image is pinned to an exact version. Ports are bound
+# to 127.0.0.1 only. Databases sit on an internal network the host can't reach. After a service is up, set its address
+# (ASSISTANT_<NAME>_URL in .env.local, a Worker variable in production) and paste its access token on
+# Console → Integrations → Personal assistant tools, which checks the health address.
+#
+# Not here, on purpose: RAGFlow (run its own compose at v1.0.0; it needs Elasticsearch, MySQL, MinIO and Redis and
+# 16 GB+ memory), and the code libraries that still need our own service around them (LangGraph, AgentScope, Mem0,
+# browser-use, Stagehand, Open Deep Research, Pipecat, CosyVoice). See services/assistant/README.md.
+
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+networks:
+  edge: {}
+  internal: { internal: true }
+
+services:
+  # ── Privacy: Microsoft Presidio (MIT) ────────────────────────────────────────────────────────────────────────
+  presidio-analyzer:
+    <<: *hardened
+    profiles: [presidio]
+    image: mcr.microsoft.com/presidio-analyzer:2.2.362
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    ports: ["127.0.0.1:8201:3000"]
+    networks: [edge]
+  presidio-anonymizer:
+    <<: *hardened
+    profiles: [presidio]
+    image: mcr.microsoft.com/presidio-anonymizer:2.2.362
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    ports: ["127.0.0.1:8202:3000"]
+    networks: [edge]
+
+  # ── Documents: Docling Serve, CPU build (MIT) ───────────────────────────────────────────────────────────────
+  docling:
+    <<: *hardened
+    profiles: [docling]
+    image: ghcr.io/docling-project/docling-serve-cpu:v1.41.0
+    cap_drop: ["ALL"]
+    environment:
+      DOCLING_SERVE_API_KEY: ${DOCLING_API_KEY:?set DOCLING_API_KEY in services/assistant/.env}
+      DOCLING_SERVE_ENABLE_UI: "false"
+    ports: ["127.0.0.1:8203:5001"]
+    networks: [edge]
+
+  # ── Workflows: Activepieces, MIT core (no enterprise folders) ───────────────────────────────────────────────
+  activepieces:
+    <<: *hardened
+    profiles: [activepieces]
+    image: activepieces/activepieces:0.94.0
+    environment:
+      AP_EDITION: ce
+      AP_ENVIRONMENT: prod
+      AP_FRONTEND_URL: http://127.0.0.1:8205
+      AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY:?set AP_ENCRYPTION_KEY (32 hex characters)}
+      AP_JWT_SECRET: ${AP_JWT_SECRET:?set AP_JWT_SECRET}
+      AP_POSTGRES_HOST: activepieces-db
+      AP_POSTGRES_PORT: "5432"
+      AP_POSTGRES_DATABASE: activepieces
+      AP_POSTGRES_USERNAME: activepieces
+      AP_POSTGRES_PASSWORD: ${AP_DB_PASSWORD:?set AP_DB_PASSWORD}
+      AP_REDIS_HOST: activepieces-redis
+      AP_REDIS_PORT: "6379"
+      AP_TELEMETRY_ENABLED: "false"
+    depends_on: [activepieces-db, activepieces-redis]
+    ports: ["127.0.0.1:8205:80"]
+    networks: [edge, internal]
+  activepieces-db:
+    <<: *hardened
+    profiles: [activepieces]
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_DB: activepieces
+      POSTGRES_USER: activepieces
+      POSTGRES_PASSWORD: ${AP_DB_PASSWORD:?set AP_DB_PASSWORD}
+    volumes: ["activepieces-db:/var/lib/postgresql/data"]
+    networks: [internal]
+  activepieces-redis:
+    <<: *hardened
+    profiles: [activepieces]
+    image: redis:7.4.12-alpine
+    networks: [internal]
+
+  # ── Human specialist inbox: Chatwoot community edition (MIT core) ───────────────────────────────────────────
+  chatwoot:
+    <<: *hardened
+    profiles: [chatwoot]
+    image: chatwoot/chatwoot:v4.20.3-ce
+    command: ["sh", "-c", "bundle exec rails db:chatwoot_prepare && bundle exec rails s -p 3000 -b 0.0.0.0"]
+    environment: &chatwoot-env
+      RAILS_ENV: production
+      NODE_ENV: production
+      INSTALLATION_ENV: docker
+      SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE:?set CHATWOOT_SECRET_KEY_BASE}
+      FRONTEND_URL: http://127.0.0.1:8206
+      POSTGRES_HOST: chatwoot-db
+      POSTGRES_DATABASE: chatwoot
+      POSTGRES_USERNAME: chatwoot
+      POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD:?set CHATWOOT_DB_PASSWORD}
+      REDIS_URL: redis://chatwoot-redis:6379
+      ENABLE_ACCOUNT_SIGNUP: "false"
+      DISABLE_TELEMETRY: "true"
+    depends_on: [chatwoot-db, chatwoot-redis]
+    ports: ["127.0.0.1:8206:3000"]
+    networks: [edge, internal]
+  chatwoot-sidekiq:
+    <<: *hardened
+    profiles: [chatwoot]
+    image: chatwoot/chatwoot:v4.20.3-ce
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    environment: *chatwoot-env
+    depends_on: [chatwoot-db, chatwoot-redis]
+    networks: [internal]
+  chatwoot-db:
+    <<: *hardened
+    profiles: [chatwoot]
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD:?set CHATWOOT_DB_PASSWORD}
+    volumes: ["chatwoot-db:/var/lib/postgresql/data"]
+    networks: [internal]
+  chatwoot-redis:
+    <<: *hardened
+    profiles: [chatwoot]
+    image: redis:7.4.12-alpine
+    networks: [internal]
+
+  # ── Later (Phase 3) voice: LiveKit server (Apache-2.0) and Kokoro text-to-speech (Apache-2.0) ───────────────
+  livekit:
+    <<: *hardened
+    profiles: [livekit]
+    image: livekit/livekit-server:v1.13.11
+    read_only: true
+    cap_drop: ["ALL"]
+    command: ["--bind", "0.0.0.0"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}"
+    ports: ["127.0.0.1:8207:7880"]
+    networks: [edge]
+  kokoro:
+    <<: *hardened
+    profiles: [kokoro]
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    cap_drop: ["ALL"]
+    ports: ["127.0.0.1:8208:8880"]
+    networks: [edge]
+
+volumes:
+  activepieces-db: {}
+  chatwoot-db: {}

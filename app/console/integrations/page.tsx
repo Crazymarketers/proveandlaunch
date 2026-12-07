@@ -5,6 +5,7 @@ import { deliveries, partners } from "@/modules/admin/console";
 import { when } from "@/shared/format";
 import { can } from "@/modules/identity/permissions";
 import { engines } from "@/modules/research/console";
+import { ASSISTANT_TOOLS, isAssistantPartner } from "@/modules/integrations/live";
 import { IntegrationsView, type IntegrationsProps } from "./IntegrationsView";
 
 export const metadata: Metadata = { title: "Integrations" };
@@ -15,10 +16,18 @@ export default async function Integrations() {
   const props = await withPlatform({ userId: actor.userId }, async (q): Promise<IntegrationsProps> => {
     const pts = await partners(q);
     const hooks = await deliveries(q);
+    const byKey = new Map(pts.map((p) => [p.key, p]));
     return {
-      partners: pts.map((p) => ({ key: p.key, name: p.name, usedFor: p.usedFor, status: p.status, balance: p.health.balance.label, sync: p.paused ? "Paused" : p.health.lastSync,
+      // The personal assistant's tools have their own panel below, with licence and where each one runs.
+      partners: pts.filter((p) => !isAssistantPartner(p.key)).map((p) => ({ key: p.key, name: p.name, usedFor: p.usedFor, status: p.status, balance: p.health.balance.label, sync: p.paused ? "Paused" : p.health.lastSync,
         errors: p.health.errors24h, cost: p.cost, mask: p.revoked ? "Revoked" : p.mask })),
       hooks: hooks.map((h) => ({ id: h.id, title: `${h.event} to ${h.target}`, line: `${h.error} · ${when(h.at)}`, delivered: h.delivered })),
+      assistant: ASSISTANT_TOOLS.map((t) => {
+        const p = byKey.get(t.key);
+        return { key: t.key, name: t.name, role: t.role, kind: t.kind, phase: t.phase, licence: t.license.spdx === "Commercial" ? "Paid service" : t.license.spdx,
+          pinned: t.upstream.pinned, status: t.kind === "library" ? null : (p?.status ?? "Not connected"), mask: p && !p.revoked && p.mask.includes("••••") ? p.mask : null,
+          hasPage: !!p, next: t.next };
+      }),
     };
   });
   // The simulation engines, from the research module's own console read (health is a live check of each service).

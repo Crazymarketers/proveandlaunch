@@ -21,7 +21,8 @@
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "engines:up": "docker compose -f engines/docker-compose.yml up --build",
     "engines:smoke": "bash engines/scripts/smoke.sh",
-    "engines:registry": "tsx scripts/engine-registry.ts"
+    "engines:registry": "tsx scripts/engine-registry.ts",
+    "assistant:up": "docker compose -f services/assistant/docker-compose.yml up -d"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
