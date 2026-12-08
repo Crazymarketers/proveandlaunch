@@ -101,3 +101,53 @@ describe("S-008: prospects are sales data", () => {
     expect(await count(role, "select 1 from sales.companies where tenant_id = $1")).toBeGreaterThan(0);
   });
 });
+
+describe("S-012: every new approval is undecided, and only deciders write decisions (0075)", () => {
+  it.each(["marketing_member", "marketing_lead"] as const)("%s can't file a request that is already approved", async (role) => {
+    await expect(as(role, (q) => q.query(`insert into marketing.approvals(tenant_id, kind, title, submitted_by, status, decided_by, decided_at)
+      values ($1, 'ad_copy', 'Pre-approved', $2, 'approved', $3, now())`, [t, u[role], u.owner]))).rejects.toThrow(/row-level security/);
+  });
+  it("a marketing member still files a normal request", async () => {
+    const id = await as("marketing_member", (q) => submitForApproval(q, actor("marketing_member"), { kind: "ad_copy", title: "New ad copy", payload: {} }));
+    expect(id).toBeTruthy();
+  });
+  it("a marketing member can't write a decision into the history; the lead can", async () => {
+    const ev = "insert into marketing.approval_events(tenant_id, approval_id, actor_user_id, action) values ($1, $2, $3, 'approved')";
+    await expect(as("marketing_member", (q) => q.query(ev, [t, leadApproval, u.marketing_member]))).rejects.toThrow(/row-level security/);
+    expect(await as("marketing_lead", async (q) => (await q.query(ev, [t, leadApproval, u.marketing_lead])).rowCount)).toBe(1);
+  });
+  it.each(RESEARCH)("%s can't file under another module's reference", async (role) => {
+    await expect(as(role, (q) => q.query(`insert into marketing.approvals(tenant_id, kind, title, submitted_by, credits, source_module, source_id)
+      values ($1, 'over_budget_run', 'Squat', $2, 10, 'ads', $3)`, [t, u[role], randomUUID()]))).rejects.toThrow(/row-level security/);
+    const ref = `${exp}:${randomUUID()}`;
+    expect(await as(role, async (q) => (await q.query(`insert into marketing.approvals(tenant_id, kind, title, submitted_by, credits, experiment_id, source_module, source_id)
+      values ($1, 'over_budget_run', 'Own run', $2, 10, $3, 'research', $4)`, [t, u[role], exp, ref])).rowCount)).toBe(1);
+  });
+});
+
+describe("S-011: only ProveAndLaunch invites an owner (0075)", () => {
+  const invite = (role: string) => "insert into identity.invitations(tenant_id, email, role, token_hash, invited_by, expires_at) values ($1, $2, '" + role + "', $3, $4, now() + interval '7 days') returning id";
+  it("an owner can't invite another owner, or turn an invitation into one", async () => {
+    await expect(as("owner", (q) => q.query(invite("owner"), [t, `o-${randomUUID()}@hard.example`, randomUUID(), u.owner]))).rejects.toThrow(/Only ProveAndLaunch can invite an owner/);
+    const id = await as("owner", async (q) => (await q.query<{ id: string }>(invite("sales"), [t, `s-${randomUUID()}@hard.example`, randomUUID(), u.owner])).rows[0].id);
+    await expect(as("owner", (q) => q.query("update identity.invitations set role = 'owner' where id = $1", [id]))).rejects.toThrow(/Only ProveAndLaunch can invite an owner/);
+  });
+  it("an owner can't refresh the link of an owner invitation", async () => {
+    const id = await withPlatform(PLATFORM_ACTOR, async (q) => (await q.query<{ id: string }>(invite("owner"), [t, `p-${randomUUID()}@hard.example`, randomUUID(), u.owner])).rows[0].id);
+    await expect(as("owner", (q) => q.query("update identity.invitations set token_hash = $2 where id = $1", [id, randomUUID()]))).rejects.toThrow(/Only ProveAndLaunch can invite an owner/);
+  });
+});
+
+describe("S-013: spend can't lift the budget cap (0075)", () => {
+  const spend = "insert into marketing.spend(tenant_id, experiment_id, credits, actor_user_id) values ($1, $2, $3, $4)";
+  it.each(["marketing_member", ...RESEARCH] as const)("%s can't record a refund bigger than what was spent", async (role) => {
+    await expect(as(role, (q) => q.query(spend, [t, null, -1000000, u[role]]))).rejects.toThrow(/belongs to an experiment/);
+    const e = randomUUID();
+    expect(await as(role, async (q) => (await q.query(spend, [t, e, 30, u[role]])).rowCount)).toBe(1);
+    await expect(as(role, (q) => q.query(spend, [t, e, -31, u[role]]))).rejects.toThrow(/more than was spent/);
+    expect(await as(role, async (q) => (await q.query(spend, [t, e, -30, u[role]])).rowCount)).toBe(1);
+  });
+  it("spend is recorded in your own name", async () => {
+    await expect(as("marketing_member", (q) => q.query(spend, [t, null, 5, u.marketing_lead]))).rejects.toThrow(/your own name/);
+  });
+});
