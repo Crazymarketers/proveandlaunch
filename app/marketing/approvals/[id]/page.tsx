@@ -1,5 +1,5 @@
 /**
- * Page `/marketing/approvals/[id]`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ * Page `/marketing/approvals/[id]`. Permission checked on the server: `marketing.workspace` (via marketingOnly; anyone else gets a 403).
  */
 
 import type { Metadata } from "next";
@@ -7,7 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as M from "@/modules/marketing";
 import { whenWithTime } from "@/shared/format";
-import { marketingPage } from "../../page-guard";
+import { marketingOnly } from "../../page-guard";
 import { DecisionPanel } from "./DecisionPanel";
 
 export const metadata: Metadata = { title: "Approval" };
@@ -18,7 +18,7 @@ const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
 /** One piece of work: what was sent, its history, and (for a lead or the owner who didn't send it) the decision. */
 export default async function Approval({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const actor = (await marketingPage())!;
+  const actor = await marketingOnly();
   const r = await M.approvalDetail(actor, id);
   if (!r.ok) notFound();
   const a = r.data;

@@ -13,6 +13,13 @@ export async function marketingPage(): Promise<Actor | null> {
   return can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? actor : null;
 }
 
+/** Marketing-only pages: the marketing workspace, or a 403 from the server (research roles get past the frame). */
+export async function marketingOnly(): Promise<Actor> {
+  const actor = await marketingPage();
+  if (!actor) forbidden();
+  return actor;
+}
+
 /**
  * The marketing app's frame: the marketing department, the research department or the owner. Research lives in this
  * app, so research roles get in here, but marketing pages still use marketingPage and refuse them.

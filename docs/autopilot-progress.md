@@ -59,6 +59,7 @@ Verified: typecheck, lint (2 warnings already on `main`), vitest 2306 passed / 1
 - [x] Sales and AI modules: `seesTeam` for team views, `isOwner` kept for owner-only actions. Sales pages show the whole team to managers. Research roles land in `/marketing/research`; marketing pages still refuse them.
 - [x] Tests first: `tests/db/extended-roles.test.ts` (34, fail without the migration), `tests/sales/extended-roles.test.ts` (9), full matrix for 10 roles in `tests/identity/permissions.test.ts`.
 - S-001 to S-004 from the old branch don't apply to the rebuild (logged as cannot-reproduce, with why).
+- [x] Security review (2026-12-08): go, with S-005 to S-009. Owner approved the fixes; done in `0073_extended_roles_hardening.sql` and the app: ads need the marketing workspace, research roles see only their own over-budget requests, only the owner moves a lead, prospects are sales-side only, and marketing-only pages give research roles a 403. Testing turned up S-010 (research over-budget runs failed), also fixed. Tests: `tests/db/extended-roles-hardening.test.ts` (23) and `tests/security/marketing-pages.test.ts` (9), all failing without the fixes.
 
 Next up: the steady frame (task 2b), then 3, 5, 10, 15–21, 22–25.
 

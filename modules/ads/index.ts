@@ -32,7 +32,8 @@ const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, da
 type Ctx = { q: Queryable; tenantId: string; userId: string; role: Actor["role"] };
 
 async function tx<T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>): Promise<Result<T>> {
-  assertCan(actor, "research.workspace", { tenantId: actor.tenantId });
+  // Ads are marketing work: research roles (who share the research workspace) never reach them.
+  assertCan(actor, "marketing.workspace", { tenantId: actor.tenantId });
   try {
     return await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" }, (q) => fn({ q, tenantId: actor.tenantId!, userId: actor.userId, role: actor.role }));
   } catch (e) {
@@ -71,7 +72,7 @@ export function createDraftFromExperiment(actor: Actor, meta: Meta, input: z.inp
 /** A campaign draft from an experiment's winning option, with its approval state. Never publishable yet. */
 export type AdDraft = { id: string; experimentId: string; optionLabel: string; headline: string; body: string; status: "awaiting_approval" | "approved" | "rejected";
   note: string | null; createdAt: Date; canPublish: false };
-/** The business's campaign drafts, newest first (research workspace permission). */
+/** The business's campaign drafts, newest first (marketing workspace permission). */
 export function drafts(actor: Actor): Promise<Result<AdDraft[]>> {
   return tx(actor, async (c) => ok((await c.q.query<{ id: string; experiment_id: string; option_label: string; headline: string; body: string; status: AdDraft["status"]; decision_note: string | null; created_at: Date }>(
     "select id, experiment_id, option_label, headline, body, status, decision_note, created_at from ads.campaign_drafts where tenant_id = $1 order by created_at desc limit 200", [c.tenantId])).rows
