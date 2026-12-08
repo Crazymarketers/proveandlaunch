@@ -11,7 +11,7 @@ const PW = "correct horse battery staple";
 let hash: string;
 beforeAll(async () => { hash = await hashPassword(PW); });
 
-async function user(role: "super_admin" | "owner" | "sales", tenantId: string | null) {
+async function user(role: "super_admin" | "owner" | "sales_rep", tenantId: string | null) {
   const email = `${role}-${randomUUID().slice(0, 8)}@example.test`;
   const id = await withPlatform(PLATFORM_ACTOR, async (q) =>
     (await q.query<{ id: string }>(
@@ -31,7 +31,7 @@ async function enroll(userId: string, pendingToken: string) {
 describe("signIn", () => {
   it("gives the same answer for an unknown email and a wrong password", async () => {
     const t = await makeTenant();
-    const u = await user("sales", t);
+    const u = await user("sales_rep", t);
     const a = await signIn({ email: "nobody-" + randomUUID() + "@example.test", password: PW, ip: ip(), ua });
     const b = await signIn({ email: u.email, password: "wrong password here", ip: ip(), ua });
     expect(a).toEqual({ status: "invalid" });
@@ -40,7 +40,7 @@ describe("signIn", () => {
 
   it("signs in a salesperson without MFA", async () => {
     const t = await makeTenant();
-    const u = await user("sales", t);
+    const u = await user("sales_rep", t);
     const r = await signIn({ email: u.email.toUpperCase(), password: PW, ip: ip(), ua });
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
@@ -82,21 +82,21 @@ describe("signIn", () => {
 
   it("locks after 5 failures for one email", async () => {
     const t = await makeTenant();
-    const u = await user("sales", t);
+    const u = await user("sales_rep", t);
     for (let i = 0; i < 5; i++) await signIn({ email: u.email, password: "wrong password " + i, ip: ip(), ua });
     expect(await signIn({ email: u.email, password: PW, ip: ip(), ua })).toMatchObject({ status: "locked" });
   });
 
   it("refuses a user whose business is suspended", async () => {
     const t = await makeTenant();
-    const u = await user("sales", t);
+    const u = await user("sales_rep", t);
     await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.tenants set status='suspended' where id=$1", [t]));
     expect(await signIn({ email: u.email, password: PW, ip: ip(), ua })).toEqual({ status: "suspended" });
   });
 
   it("refuses a disabled user with the generic answer", async () => {
     const t = await makeTenant();
-    const u = await user("sales", t);
+    const u = await user("sales_rep", t);
     await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.users set status='disabled' where id=$1", [u.id]));
     expect(await signIn({ email: u.email, password: PW, ip: ip(), ua })).toEqual({ status: "invalid" });
   });});

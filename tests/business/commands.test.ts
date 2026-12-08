@@ -29,7 +29,7 @@ async function business(label: string) {
 beforeAll(async () => {
   await seedPriceBook();
   ({ t: tenant, n: name, o: owner } = await business("Harbour Foods"));
-  sales = { userId: await makeUser(tenant, "sales", mail()), tenantId: tenant, role: "sales" };
+  sales = { userId: await makeUser(tenant, "sales_rep", mail()), tenantId: tenant, role: "sales_rep" };
   const b = await business("Other Co");
   other = b.o;
 });
@@ -37,7 +37,7 @@ afterAll(() => setStripeClient(undefined));
 
 describe("owner-only commands", () => {
   it("refuse salespeople on the server, before touching data", async () => {
-    await expect(B.inviteMember(sales, meta, { name: "X", email: mail(), role: "sales" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(B.inviteMember(sales, meta, { name: "X", email: mail(), role: "sales_rep" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(B.saveSettings(sales, meta, { name: "Stolen" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(B.changePlan(sales, meta, { planKey: "growth" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(B.startCheckout(sales, meta, { kind: "credits", credits: 1000 })).rejects.toBeInstanceOf(ForbiddenError);
@@ -54,44 +54,60 @@ describe("owner-only commands", () => {
 describe("team", () => {
   it("invites a salesperson, emails a link, audits it, and the link joins them", async () => {
     const e = mail();
-    const r = await B.inviteMember(owner, meta, { name: "Ama Mensah", email: e, role: "sales" });
+    const r = await B.inviteMember(owner, meta, { name: "Ama Mensah", email: e, role: "sales_rep" });
     expect(r).toMatchObject({ ok: true, message: `Invite sent to ${e}` });
     const link = /\/invite\/([\w-]+)/.exec(lastMailTo(e)!.text)![1];
-    expect(await lookupInvitation(link)).toMatchObject({ business: name, email: e, name: "Ama Mensah", role: "sales", state: "open" });
+    expect(await lookupInvitation(link)).toMatchObject({ business: name, email: e, name: "Ama Mensah", role: "sales_rep", state: "open" });
     expect(await lastAudit(tenant, "team.invited")).toMatchObject({ actor_user_id: owner.userId, ip: meta.ip });
     const joined = await acceptInvitation(link, { name: "Ama Mensah", password: "another long sentence here" }, meta);
-    expect(joined).toMatchObject({ status: "ok", tenantId: tenant, role: "sales" });
+    expect(joined).toMatchObject({ status: "ok", tenantId: tenant, role: "sales_rep" });
     expect((await lookupInvitation(link))?.state).toBe("accepted");
     expect(await acceptInvitation(link, { name: "Again", password: "another long sentence here" }, meta)).toEqual({ status: "gone" });
   });
 
   it("checks the invite with the design's messages", async () => {
-    expect(await B.inviteMember(owner, meta, { name: "", email: "bad", role: "sales" })).toEqual({ ok: false, error: "Enter their full name.", field: "name" });
-    expect(await B.inviteMember(owner, meta, { name: "A", email: "bad", role: "sales" })).toEqual({ ok: false, error: "Enter an email like name@business.com.", field: "email" });
+    expect(await B.inviteMember(owner, meta, { name: "", email: "bad", role: "sales_rep" })).toEqual({ ok: false, error: "Enter their full name.", field: "name" });
+    expect(await B.inviteMember(owner, meta, { name: "A", email: "bad", role: "sales_rep" })).toEqual({ ok: false, error: "Enter an email like name@business.com.", field: "email" });
     const e = mail();
-    await B.inviteMember(owner, meta, { name: "Dup", email: e, role: "sales" });
-    expect(await B.inviteMember(owner, meta, { name: "Dup", email: e.toUpperCase(), role: "sales" }))
+    await B.inviteMember(owner, meta, { name: "Dup", email: e, role: "sales_rep" });
+    expect(await B.inviteMember(owner, meta, { name: "Dup", email: e.toUpperCase(), role: "sales_rep" }))
       .toEqual({ ok: false, error: "This person is already on your team. Use another email.", field: "email" });
     const outsider = (await db<{ email: string }>("select email from identity.users where id = $1", [other.userId]))[0].email;
-    expect(await B.inviteMember(owner, meta, { name: "X", email: outsider, role: "sales" }))
+    expect(await B.inviteMember(owner, meta, { name: "X", email: outsider, role: "sales_rep" }))
       .toEqual({ ok: false, error: "This email already has a ProveAndLaunch account. Use another email.", field: "email" });
-    // Only Sales is offered, as drawn: an owner can't create another owner.
-    expect(await B.inviteMember(owner, meta, { name: "X", email: mail(), role: "owner" as "sales" })).toMatchObject({ ok: false });
+    // An owner can't create another owner, or platform staff.
+    expect(await B.inviteMember(owner, meta, { name: "X", email: mail(), role: "owner" as "sales_rep" })).toMatchObject({ ok: false, field: "role" });
+    expect(await B.inviteMember(owner, meta, { name: "X", email: mail(), role: "specialist" as "sales_rep" })).toMatchObject({ ok: false, field: "role" });
+  });
+
+  it("invites any business role except owner, and records the role on the invite", async () => {
+    await db("update identity.tenants set seats = 60 where id = $1", [tenant]);
+    for (const role of ["co_admin_research", "co_admin_marketing", "co_admin_sales", "research", "marketing", "sales_manager", "sales_rep", "front_desk"] as const) {
+      const e = mail();
+      expect(await B.inviteMember(owner, meta, { name: "Role Test", email: e, role })).toMatchObject({ ok: true });
+      const link = /\/invite\/([\w-]+)/.exec(lastMailTo(e)!.text)![1];
+      expect(await lookupInvitation(link)).toMatchObject({ role });
+    }
+  });
+
+  it("refuses invites from co-admins: only the owner manages the team", async () => {
+    const head: Actor = { userId: await makeUser(tenant, "co_admin_sales", mail()), tenantId: tenant, role: "co_admin_sales" };
+    await expect(B.inviteMember(head, meta, { name: "X", email: mail(), role: "sales_rep" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("keeps to the allowed email domain and the seat limit", async () => {
     const b = await business("Tight Seats");
     await db("update identity.tenants set allowed_domain = 'tight.test', seats = 2 where id = $1", [b.t]);
-    expect(await B.inviteMember(b.o, meta, { name: "X", email: "x@else.test", role: "sales" }))
+    expect(await B.inviteMember(b.o, meta, { name: "X", email: "x@else.test", role: "sales_rep" }))
       .toEqual({ ok: false, error: "Your settings only allow @tight.test emails. Use one of those, or change it in Settings.", field: "email" });
-    expect((await B.inviteMember(b.o, meta, { name: "One", email: `one-${randomUUID().slice(0, 4)}@tight.test`, role: "sales" })).ok).toBe(true);
-    expect(await B.inviteMember(b.o, meta, { name: "Two", email: `two-${randomUUID().slice(0, 4)}@tight.test`, role: "sales" }))
+    expect((await B.inviteMember(b.o, meta, { name: "One", email: `one-${randomUUID().slice(0, 4)}@tight.test`, role: "sales_rep" })).ok).toBe(true);
+    expect(await B.inviteMember(b.o, meta, { name: "Two", email: `two-${randomUUID().slice(0, 4)}@tight.test`, role: "sales_rep" }))
       .toEqual({ ok: false, error: "All 2 seats are used. Remove someone or change plan in Billing.", field: "email" });
   });
 
   it("resends with a fresh link (the old one stops working) and withdraws", async () => {
     const e = mail();
-    const r = await B.inviteMember(owner, meta, { name: "Kofi", email: e, role: "sales" });
+    const r = await B.inviteMember(owner, meta, { name: "Kofi", email: e, role: "sales_rep" });
     if (!r.ok) throw new Error(r.error);
     const first = /\/invite\/([\w-]+)/.exec(lastMailTo(e)!.text)![1];
     expect(await B.resendInvite(owner, meta, { id: r.data!.id as string })).toMatchObject({ ok: true, message: `Invite sent again to ${e}` });
@@ -103,7 +119,7 @@ describe("team", () => {
   });
 
   it("removes a person (signed out, accounts handed on) and Undo brings them back", async () => {
-    const id = await makeUser(tenant, "sales", mail());
+    const id = await makeUser(tenant, "sales_rep", mail());
     await db("insert into identity.sessions(tenant_id, user_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour')", [tenant, id, randomUUID()]);
     const r = await B.removeMember(owner, meta, { id, moveTo: owner.userId });
     expect(r).toMatchObject({ ok: true });
@@ -121,7 +137,7 @@ describe("team", () => {
 
   it("resets access: signs them out everywhere and emails a new link", async () => {
     const e = mail();
-    const id = await makeUser(tenant, "sales", e);
+    const id = await makeUser(tenant, "sales_rep", e);
     await db("insert into identity.sessions(tenant_id, user_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour')", [tenant, id, randomUUID()]);
     expect(await B.resetAccess(owner, meta, { id })).toMatchObject({ ok: true, message: "Access reset · new link sent" });
     expect((await db<{ n: number }>("select count(*)::int n from identity.sessions where user_id = $1 and revoked_at is null", [id]))[0].n).toBe(0);
@@ -181,7 +197,7 @@ describe("billing", () => {
     expect(t).toEqual({ plan_key: "growth", seats: 75 });
     expect((await lastAudit(b.t, "plan.changed")).metadata).toMatchObject({ field: "Plan", before: "Starter", after: "Growth" });
     await db("update identity.tenants set seats = 75 where id = $1", [b.t]);
-    for (let i = 0; i < 15; i++) await makeUser(b.t, "sales", mail());
+    for (let i = 0; i < 15; i++) await makeUser(b.t, "sales_rep", mail());
     expect(await B.changePlan(b.o, meta, { planKey: "starter" })).toEqual({ ok: false, error: "Remove people first: 16 seats used, Starter has 15" });
   });
 

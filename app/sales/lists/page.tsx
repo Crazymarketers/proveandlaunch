@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as S from "@/modules/sales";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesActor } from "../page-guard";
 import { ListsView } from "./ListsView";
 
 export const metadata: Metadata = { title: "Prospect lists" };
@@ -11,7 +11,7 @@ const SOURCE: Record<string, [string, string]> = { search: ["From search", "tag"
 
 /** Design: Prospects-lists. People added from search, ads or the owner, with the reason each one matches. */
 export default async function Lists({ searchParams }: { searchParams: Promise<{ list?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesActor();
   const { list } = await searchParams;
   const all = data(await S.lists(actor));
   const picked = list ?? all[0]?.id;

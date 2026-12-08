@@ -40,7 +40,8 @@ Found while setting up (feeds later tasks):
 ## Task list
 **A. Foundation and redesign**
 - [x] 1. Rename MiroFish → Prove and Launch in user-facing text (already done in code; a guard test lands with task 2).
-- [ ] 2. Extended roles + permission tests (decision 3), then the steady frame with spaces.
+- [x] 2a. Extended roles + permission tests (decision 3). Branch `feat/extended-roles` (stacked on Step 0).
+- [ ] 2b. The steady frame with spaces.
 - [ ] 3. Product entitlements checked on the server.
 - [ ] 4. Super admin gaps.
 - [ ] 5. Business level gaps.
@@ -54,3 +55,26 @@ Found while setting up (feeds later tasks):
 - [ ] 11. Google and Microsoft calendars; Stripe; Resend.
 
 **C. Research**: 12–14. **D. Agents**: 15–21. **E. Quality**: 22–25. (See AUTOPILOT.md.)
+
+## Task 2a: Extended roles (branch `feat/extended-roles`)
+Plan: roles from AUTOPILOT.md and agents-interface-design.md, written as tests first, then migration 0014, code, seed and an e2e check per role. Decision record: docs/decisions/0001-extended-roles.md.
+
+Built:
+- Roles: `super_admin` and `specialist` (platform); `owner`, `co_admin_research`, `co_admin_marketing`, `co_admin_sales`, `research`, `marketing`, `sales_manager`, `sales_rep` and `front_desk` (business). `cmo` became `co_admin_marketing` and `sales` became `sales_rep`, in place. New permissions: `specialist.console`, `team.read`, `sales.team`, `marketing.workspace`, `agents.manage` and `frontdesk.workspace`.
+- Owners invite any business role except owner. Sales managers and the sales co-admin see every seller's leads. Specialists sign in on the staff page (MFA required) but get no data access until client assignments exist (task 17). `is_platform()` stays super-admin only.
+- The demo seed now has every role. `npm run db:seed:e2e` creates an E2E business with one MFA-enabled account per role. Playwright signs in once per role in global setup, because a sign-in code can't be reused.
+- Fixed while testing:
+  - Sales pages crashed on the server for roles without sales access. Next renders the layout and page together, so pages now use `salesActor()`, which calls `forbidden()`.
+  - A flaky queue test traced to the database clock running up to about 1 ms behind the app's. Queued jobs now take "now" from the database, with a regression test.
+
+Tested:
+- Typecheck and lint are clean.
+- Vitest: 488 passed, four full runs in a row.
+- Playwright: 28 passed. The tests cover sales-app access for all 9 business roles at 1280 and 375 px, specialist sign-in, and the team page and member page labels. Screenshots are in docs/screens/autopilot/task02-*.
+
+Left open:
+- F-002 (team page queries in parallel on one connection).
+- F-003 (breaker clock).
+- D-001 (restricted heading colour, for design-guardian).
+- Role picker and role changes on the team page (task 5).
+- Specialist console (task 17).

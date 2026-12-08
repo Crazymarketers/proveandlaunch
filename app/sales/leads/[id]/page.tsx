@@ -2,18 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as S from "@/modules/sales";
 import { due, whenWithTime } from "@/shared/format";
-import { data, salesPage } from "../../page-guard";
+import { data, salesActor, seesTeam } from "../../page-guard";
 import { LeadView } from "./LeadView";
 
 export const metadata: Metadata = { title: "Lead" };
 
 /** Design: Lead-z369. Contact, why now, next step, history, and logging calls with outcome tags. */
 export default async function Lead({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesActor();
   const { id } = await params;
   const d = data(await S.leadDetail(actor, id));
   if (!d) notFound();
-  const team = actor.role === "owner" ? data(await S.sellers(actor)) : [];
+  const team = seesTeam(actor) ? data(await S.sellers(actor)) : [];
   const l = d.lead;
   return (
     <LeadView

@@ -6,7 +6,7 @@ import { hashToken } from "@/shared/security/crypto";
 import { sendMail } from "@/shared/mail/mailer";
 import { appUrl } from "@/shared/config";
 import { hashPassword, validateNewPassword } from "./passwords";
-import type { Role } from "./permissions";
+import { ROLE_LABEL, type Role, type TenantRole } from "./permissions";
 
 export const INVITE_DAYS = 7;
 
@@ -49,10 +49,10 @@ export async function acceptInvitation(token: string, input: { name: string; pas
       "select * from identity.invitation_accept($1, $2, $3)", [hashToken(token), name, hash]);
     const row = r.rows[0];
     if (row.status !== "ok") return { status: row.status as "gone" | "email_taken" };
-    const role = row.role as Exclude<Role, "super_admin">;
+    const role = row.role as TenantRole;
     await actAs(q, { tenantId: row.tenant_id!, userId: row.user_id!, role });
     await audit(q, { action: "team.joined", targetType: "user", targetId: row.user_id!, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { field: "Status", before: "Invited", after: "Active", label: `${name} joined as ${role === "sales" ? "Sales" : role === "owner" ? "Owner" : "CMO"}` } });
+      metadata: { field: "Status", before: "Invited", after: "Active", label: `${name} joined as ${ROLE_LABEL[role]}` } });
     await publish(q, { type: "user.joined", tenantId: row.tenant_id, payload: { userId: row.user_id!, role } });
     return { status: "ok", userId: row.user_id!, tenantId: row.tenant_id!, role };
   });

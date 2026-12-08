@@ -66,7 +66,7 @@ const KEY = "apollo_live_" + "k".repeat(20) + "W9xZ";
 const meta = { ip: "203.0.113.9", userAgent: "vitest" };
 const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
 let t: string, other: string, rep: Actor, otherRep: Actor, admin: Actor, owner: Actor;
-const asRep = <T>(fn: Parameters<typeof withTenant<T>>[1], tenant = t, userId = rep.userId) => withTenant({ tenantId: tenant, userId, role: "sales" }, fn);
+const asRep = <T>(fn: Parameters<typeof withTenant<T>>[1], tenant = t, userId = rep.userId) => withTenant({ tenantId: tenant, userId, role: "sales_rep" }, fn);
 const ok = <T>(r: S.Result<T>): T => { if (!r.ok) throw new Error(r.error); return r.data; };
 const apolloId = async () => (await db<{ id: string }>("select id from integrations.providers where key = 'Apollo'"))[0].id;
 let since = new Date(0);
@@ -94,9 +94,9 @@ beforeAll(async () => {
     await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values ($1, 100, 'seed', 'opening')", [id]);
     await db("insert into billing.accounts(tenant_id) values ($1)", [id]);
   }
-  rep = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
+  rep = { userId: await makeUser(t, "sales_rep"), tenantId: t, role: "sales_rep" };
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner" };
-  otherRep = { userId: await makeUser(other, "sales"), tenantId: other, role: "sales" };
+  otherRep = { userId: await makeUser(other, "sales_rep"), tenantId: other, role: "sales_rep" };
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   process.env.APOLLO_ADAPTER = "live";
   setLiveHttp(http);

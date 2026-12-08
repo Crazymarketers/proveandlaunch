@@ -2,7 +2,7 @@
  * Every event ProveAndLaunch emits. Modules talk to each other only through these and through
  * exported functions, never by reading each other's tables. Add new events here first.
  */
-type Role = "owner" | "cmo" | "sales";
+import type { TenantRole as Role } from "@/modules/identity/permissions";
 
 export type EventPayloads = {
   "business.created": { businessId: string; name: string; planId: string | null };

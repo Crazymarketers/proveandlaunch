@@ -2,11 +2,11 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withAnonymous } from "@/shared/db/tenant";
 import { hashToken, newToken } from "@/shared/security/crypto";
-import type { Role } from "./permissions";
+import { isPlatformRole, type Role } from "./permissions";
 
 export const SESSION = { absoluteHours: 8, idleMinutes: 30, pendingMinutes: 10, cookie: "__Host-mf_session" } as const;
-/** Roles that must pass MFA before they get a session (brief: super admin and owners). */
-export const MFA_REQUIRED: readonly Role[] = ["super_admin", "owner"];
+/** Roles that must pass MFA before they get a session: platform staff (they see many businesses) and owners. */
+export const MFA_REQUIRED: readonly Role[] = ["super_admin", "specialist", "owner"];
 
 export type SessionUser = {
   sessionId: string; userId: string; tenantId: string | null; role: Role; name: string; email: string;
@@ -51,7 +51,7 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   const s = await lookupToken(token);
   if (!s || !isLive(s)) return null;
   if (s.user_status !== "active") return null;
-  if (s.role !== "super_admin" && s.tenant_status !== "active") return null;
+  if (!isPlatformRole(s.role) && s.tenant_status !== "active") return null;
   if ((MFA_REQUIRED.includes(s.role) || s.mfa_enabled) && !s.mfa_passed) return null;
   await withAnonymous((q) => q.query("select identity.touch_session($1)", [s.session_id]));
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email };

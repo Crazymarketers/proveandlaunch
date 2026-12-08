@@ -1,6 +1,6 @@
 import "server-only";
 import { getSession } from "@/modules/identity/sessions";
-import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, isPlatformRole, type Actor, type Permission } from "@/modules/identity/permissions";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -8,10 +8,20 @@ import { audit } from "./audit";
 
 export type RequestMeta = { ip: string; userAgent: string };
 
-/** Runs fn as the actor: platform context for staff, tenant context for everyone else. */
+/**
+ * Runs fn as the actor: platform context for the super admin, tenant context for business roles.
+ * Specialists get no data access until client assignments exist (task 17), so they are refused here.
+ */
 export function asActor<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
   if (actor.role === "super_admin") return withPlatform({ userId: actor.userId }, fn);
-  return withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role }, fn);
+  if (isPlatformRole(actor.role) || !actor.tenantId) throw new ForbiddenError("platform.console");
+  return withTenant({ tenantId: actor.tenantId, userId: actor.userId, role: actor.role }, fn);
+}
+
+/** Where a person's own security events are written: the platform log for staff, their business's log otherwise. */
+function asAuditor<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
+  if (isPlatformRole(actor.role)) return withPlatform({ userId: actor.userId }, fn);
+  return asActor(actor, fn);
 }
 
 /**
@@ -30,7 +40,7 @@ export async function authorize(
   // With no explicit target, a tenant permission applies to the actor's own business (RLS pins that too).
   if (can(actor, perm, target ?? { tenantId: actor.tenantId })) return actor;
 
-  await asActor(actor, async (q) => {
+  await asAuditor(actor, async (q) => {
     await audit(q, {
       action: "security.permission_denied", targetType: "permission", targetId: perm,
       ip: meta.ip, userAgent: meta.userAgent, metadata: { targetTenantId: target?.tenantId ?? null },

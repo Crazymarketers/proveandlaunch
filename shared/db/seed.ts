@@ -38,6 +38,9 @@ const ROUTES: Record<string, Partial<RouteChoices>> = {
 const NAMED: Record<string, string[]> = {
   northlake: ["Lucas Moreau", "Priya Raman"], harbor: ["R. Castillo"], lumen: ["T. Owusu"],
 };
+// Everyone after the owner gets a role in this order, so each demo business with 8+ people has every business role.
+const MEMBER_ROLES = ["co_admin_marketing", "sales_manager", "research", "marketing", "front_desk", "co_admin_sales", "co_admin_research"] as const;
+const roleFor = (i: number) => MEMBER_ROLES[i] ?? "sales_rep";
 const FIRST = ["Adaeze", "Bola", "Chidi", "Dana", "Emeka", "Femi", "Grace", "Hana", "Ife", "Jide", "Kofi", "Lara"];
 const LAST = ["Okoro", "Mensah", "Wright", "Balogun", "Asante", "Reyes", "Kamau", "Osei"];
 
@@ -139,8 +142,8 @@ async function main() {
       for (let i = 0; i < users - 1; i++) {
         const n = named[i] ?? `${FIRST[(i * 5 + key.length) % 12]} ${LAST[(i * 3 + key.length) % 8]} ${i >= 12 ? i : ""}`.trim();
         const invited = i === 3;
-        people[key][n] = (await q("insert into identity.users(tenant_id, email, name, role, password_hash, status, mfa_enabled, last_login_at) values ($1,$2,$3,'sales',$4,$5,$6,$7) returning id",
-          [t, email(n), n, unusable, invited ? "invited" : "active", i % 4 !== 2, invited ? null : at(0, `${String(8 + (i % 9)).padStart(2, "0")}:15`)])).rows[0].id;
+        people[key][n] = (await q("insert into identity.users(tenant_id, email, name, role, password_hash, status, mfa_enabled, last_login_at) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
+          [t, email(n), n, roleFor(i), unusable, invited ? "invited" : "active", i % 4 !== 2, invited ? null : at(0, `${String(8 + (i % 9)).padStart(2, "0")}:15`)])).rows[0].id;
       }
       // Wallet: opening purchase, then this month's usage
       await q("insert into billing.credit_ledger(tenant_id, delta, reason, kind, created_at) values ($1,$2,'Opening balance','opening',$3)", [t, bal + used, at(40)]);
@@ -213,7 +216,7 @@ async function main() {
     // Audit trail from the design
     const trail: [number, string, string | null, string, string | null, string, string, string, string, string, string][] = [
       [0, "10:42", nia, "super_admin", "kora", "routing.changed", "Verification costs", "Verification", "MillionVerifier", "ZeroBounce", "102.89.4.12"],
-      [0, "10:15", people.northlake["Lucas Moreau"], "sales", "northlake", "campaign.approved", "Ad B · sign-ups", "Campaign", "Waiting for approval", "Live", "197.210.8.3"],
+      [0, "10:15", people.northlake["Lucas Moreau"], "co_admin_marketing", "northlake", "campaign.approved", "Ad B · sign-ups", "Campaign", "Waiting for approval", "Live", "197.210.8.3"],
       [0, "09:20", null, "system", null, "routing.failover_started", "Apollo slow for 8 minutes", "Contact data", "Apollo", "Lusha", "internal"],
       [0, "09:12", nia, "super_admin", "lumen", "credits.promo_added", "Service credit for engine outage", "Wallet", "140 credits", "640 credits", "102.89.4.12"],
       [1, "16:30", nia, "super_admin", "lumen", "support_access.requested", "Low-balance alerts not arriving", "Access", "Closed", "Waiting for consent", "41.58.1.77"],

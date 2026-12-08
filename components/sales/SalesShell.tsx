@@ -22,7 +22,7 @@ const NAV: Item[] = [
 ];
 
 /** Design: the sales app shell (Prospects-lists and siblings). Salespeople never see the wallet, team, integrations or admin here. */
-export function SalesShell({ business, me, initials, role, showSearch, children }: { business: string; me: string; initials: string; role: "owner" | "sales"; showSearch: boolean; children: ReactNode }) {
+export function SalesShell({ business, me, initials, roleLabel, owner, showSearch, children }: { business: string; me: string; initials: string; roleLabel: string; owner: boolean; showSearch: boolean; children: ReactNode }) {
   const path = usePathname();
   const view = useSearchParams().get("view");
   const [menu, setMenu] = useState(false);
@@ -50,8 +50,8 @@ export function SalesShell({ business, me, initials, role, showSearch, children 
             })}
           </nav>
           <div className="side-foot">
-            <span className="eyebrow">{role === "owner" ? "Company owner" : "Team member · Sales"}</span><span>{business}</span>
-            {role === "owner" && <Link href="/app" style={{ color: "#D5F500" }}>Business dashboard</Link>}
+            <span className="eyebrow">{roleLabel}</span><span>{business}</span>
+            {owner && <Link href="/app" style={{ color: "#D5F500" }}>Business dashboard</Link>}
           </div>
         </aside>
         <div className="main">
@@ -63,8 +63,8 @@ export function SalesShell({ business, me, initials, role, showSearch, children 
                   onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>{initials}</button>
                 {acct && (
                   <div className="menu right acct-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>
-                    <div className="acct-h"><b>{me}</b><span className="tiny muted">{role === "owner" ? "Company owner" : "Team member · Sales"} · {business}</span></div>
-                    {role === "owner" && <Link href="/app" role="menuitem">Business dashboard</Link>}
+                    <div className="acct-h"><b>{me}</b><span className="tiny muted">{roleLabel} · {business}</span></div>
+                    {owner && <Link href="/app" role="menuitem">Business dashboard</Link>}
                     <form action="/sign-in/sign-out" method="post"><button type="submit" className="mi out linkbtn" role="menuitem" style={{ width: "100%", textAlign: "left" }}>Sign out</button></form>
                   </div>
                 )}

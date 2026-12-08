@@ -7,7 +7,7 @@ import { withPlatform } from "@/shared/db/tenant";
 let tenant: string, sales: string;
 beforeAll(async () => {
   tenant = await makeTenant();
-  sales = await makeUser(tenant, "sales");
+  sales = await makeUser(tenant, "sales_rep");
 });
 
 const meta = { ip: "203.0.113.5", userAgent: "vitest" };
@@ -25,7 +25,7 @@ describe("sessions", () => {
   it("returns the user for a fresh session", async () => {
     const { token } = await createSession(sales, { ...meta, mfaPassed: false });
     const s = await getSession(token);
-    expect(s).toMatchObject({ userId: sales, tenantId: tenant, role: "sales" });
+    expect(s).toMatchObject({ userId: sales, tenantId: tenant, role: "sales_rep" });
   });
 
   it("returns null for an unknown token", async () => {
@@ -62,7 +62,7 @@ describe("sessions", () => {
 
   it("a session whose business is suspended returns null", async () => {
     const t = await makeTenant();
-    const u = await makeUser(t, "sales");
+    const u = await makeUser(t, "sales_rep");
     const { token } = await createSession(u, { ...meta, mfaPassed: false });
     expect(await getSession(token)).not.toBeNull();
     await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.tenants set status = 'suspended' where id = $1", [t]));

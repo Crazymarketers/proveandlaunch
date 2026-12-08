@@ -45,11 +45,11 @@ describe("authorize (used by requireActor on every page and server action)", () 
   });
 
   it("a tenant user can't read alerts even after raising one", async () => {
-    const sales = await makeUser(tenant, "sales");
+    const sales = await makeUser(tenant, "sales_rep");
     const token = (await createSession(sales, { ...meta, mfaPassed: true })).token;
     await expect(authorize(token, "audit.read_all", meta)).rejects.toBeInstanceOf(ForbiddenError);
     const { withTenant } = await import("@/shared/db/tenant");
-    const rows = await withTenant({ tenantId: tenant, userId: sales, role: "sales" }, async (q) =>
+    const rows = await withTenant({ tenantId: tenant, userId: sales, role: "sales_rep" }, async (q) =>
       (await q.query("select * from admin.security_alerts")).rows);
     expect(rows).toHaveLength(0);
   });

@@ -36,7 +36,7 @@ describe("audit log", () => {
     const marker = "test.rollback_" + Math.floor(Math.random() * 1e9);
     await expect(withTenant(ctxA(), async (q) => {
       await audit(q, { action: marker });
-      await publish(q, { type: "user.role_changed", payload: { userId: "u", from: "sales", to: "cmo" } });
+      await publish(q, { type: "user.role_changed", payload: { userId: "u", from: "sales_rep", to: "co_admin_marketing" } });
       throw new Error("boom");
     })).rejects.toThrow("boom");
     const n = await withPlatform(PLATFORM_ACTOR, async (q) =>
@@ -56,10 +56,10 @@ describe("audit log", () => {
 
 describe("events outbox", () => {
   it("stores a typed event with the actor and tenant from the context", async () => {
-    const id = await withTenant(ctxA(), (q) => publish(q, { type: "user.invited", payload: { email: "new@example.test", role: "sales" } }));
+    const id = await withTenant(ctxA(), (q) => publish(q, { type: "user.invited", payload: { email: "new@example.test", role: "sales_rep" } }));
     const row = await withPlatform(PLATFORM_ACTOR, async (q) => (await q.query("select * from platform.events_outbox where id=$1", [id])).rows[0]);
     expect(row).toMatchObject({ type: "user.invited", tenant_id: t.a, actor_user_id: t.ownerA, published_at: null });
-    expect(row.payload).toEqual({ email: "new@example.test", role: "sales" });
+    expect(row.payload).toEqual({ email: "new@example.test", role: "sales_rep" });
   });
 
   it("a tenant can't read the outbox", async () => {

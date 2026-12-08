@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Role } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 
 export const PLATFORM_ACTOR = { userId: "00000000-0000-0000-0000-000000000001" };
@@ -13,7 +14,7 @@ export async function makeTenant(name = "Tenant " + randomUUID().slice(0, 6)) {
   });
 }
 
-export async function makeUser(tenantId: string | null, role: "super_admin" | "owner" | "cmo" | "sales", email?: string) {
+export async function makeUser(tenantId: string | null, role: Role, email?: string) {
   return withPlatform(PLATFORM_ACTOR, async (q) => {
     const r = await q.query<{ id: string }>(
       "insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1, $2, $3, $4, 'x', 'active') returning id",
@@ -29,7 +30,7 @@ export async function twoTenants() {
   const b = await makeTenant("Bravo Freight");
   const ownerA = await makeUser(a, "owner");
   const ownerB = await makeUser(b, "owner");
-  const repOf = { [a]: await makeUser(a, "sales"), [b]: await makeUser(b, "sales") };
+  const repOf = { [a]: await makeUser(a, "sales_rep"), [b]: await makeUser(b, "sales_rep") };
   await withPlatform(PLATFORM_ACTOR, async (q) => {
     for (const [t, u] of [[a, ownerA], [b, ownerB]]) {
       await q.query(
@@ -37,7 +38,7 @@ export async function twoTenants() {
         [t, u, randomUUID()],
       );
       await q.query(
-        "insert into identity.invitations(tenant_id, email, role, token_hash, invited_by, expires_at) values ($1,$2,'sales',$3,$4, now() + interval '7 days')",
+        "insert into identity.invitations(tenant_id, email, role, token_hash, invited_by, expires_at) values ($1,$2,'sales_rep',$3,$4, now() + interval '7 days')",
         [t, `invite-${randomUUID().slice(0, 6)}@example.test`, randomUUID(), u],
       );
       await q.query("insert into platform.audit_log(tenant_id, actor_user_id, actor_role, action) values ($1,$2,'owner','test.seeded')", [t, u]);

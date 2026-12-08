@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import { getPool, type Queryable } from "./client";
-import type { Role } from "@/modules/identity/permissions";
+import type { Role, TenantRole } from "@/modules/identity/permissions";
 
-export type TenantContext = { tenantId: string; userId: string; role: Exclude<Role, "super_admin"> };
+export type TenantContext = { tenantId: string; userId: string; role: TenantRole };
 export type PlatformContext = { userId: string };
 
 function signingKey(): Buffer {

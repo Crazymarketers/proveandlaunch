@@ -6,12 +6,12 @@ import { PLATFORM_ACTOR, makeTenant, makeUser } from "../helpers/fixtures";
 
 const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
 let tenantId: string, userId: string;
-const asRep = <T>(fn: Parameters<typeof withTenant<T>>[1]) => withTenant({ tenantId, userId, role: "sales" }, fn);
+const asRep = <T>(fn: Parameters<typeof withTenant<T>>[1]) => withTenant({ tenantId, userId, role: "sales_rep" }, fn);
 const PROVIDERS = ["TheirStack", "Apollo", "Lusha", "treg", "ZeroBounce", "Telnyx", "OpenAI", "Claude"];
 
 beforeAll(async () => {
   tenantId = await makeTenant("Prospect Co");
-  userId = await makeUser(tenantId, "sales");
+  userId = await makeUser(tenantId, "sales_rep");
   for (const k of ["TheirStack", "Apollo"]) await db("insert into integrations.providers(key, display_name, category) values ($1,$1,'contacts') on conflict do nothing", [k]);
 });
 afterEach(() => setMockProspectsDown(false));

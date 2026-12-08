@@ -27,7 +27,7 @@ export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats
     const a = n.trim() ? "" : "Enter their full name.";
     const c = okMail(e) ? "" : "Enter an email like name@business.com.";
     if (a || c) { setEn(a); setEe(c); document.getElementById(a ? "in" : "ie")?.focus(); return; }
-    await run(A.inviteMember({ name: n.trim(), email: e.trim(), role: "sales" }), {
+    await run(A.inviteMember({ name: n.trim(), email: e.trim(), role: "sales_rep" }), {
       onOk: () => setOpen(false),
       undo: (r) => A.withdrawInvite({ id: String(r.data?.id) }),
       onFail: (r) => { const nm = r.field === "name"; (nm ? setEn : setEe)(r.error); document.getElementById(nm ? "in" : "ie")?.focus(); },

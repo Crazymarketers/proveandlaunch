@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as S from "@/modules/sales";
 import { when } from "@/shared/format";
-import { data, salesPage } from "../../page-guard";
+import { data, salesActor } from "../../page-guard";
 import { CompanyView } from "./CompanyView";
 
 export const metadata: Metadata = { title: "Company" };
 
 /** Design: flow-sales-company (approved). Facts, why now, and the people there, hidden until revealed. */
 export default async function Company({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesActor();
   const { id } = await params;
   const d = data(await S.companyDetail(actor, id));
   if (!d) notFound();

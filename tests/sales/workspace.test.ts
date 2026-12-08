@@ -28,11 +28,11 @@ beforeAll(async () => {
   for (const k of ["TheirStack", "Apollo"]) await db("insert into integrations.providers(key, display_name, category) values ($1,$1,'contacts') on conflict do nothing", [k]);
   t = await business("Sunrise Sales");
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner" };
-  rep = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
-  rep2 = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
-  cmo = { userId: await makeUser(t, "cmo"), tenantId: t, role: "cmo" };
+  rep = { userId: await makeUser(t, "sales_rep"), tenantId: t, role: "sales_rep" };
+  rep2 = { userId: await makeUser(t, "sales_rep"), tenantId: t, role: "sales_rep" };
+  cmo = { userId: await makeUser(t, "co_admin_marketing"), tenantId: t, role: "co_admin_marketing" };
   const o = await business("Elsewhere");
-  outsider = { userId: await makeUser(o, "sales"), tenantId: o, role: "sales" };
+  outsider = { userId: await makeUser(o, "sales_rep"), tenantId: o, role: "sales_rep" };
 });
 afterEach(() => setMockProspectsDown(false));
 
@@ -110,7 +110,7 @@ describe("revealing contact details", () => {
 
   it("stops when the business is out of credits or a payment is overdue", async () => {
     const poor = await business("Tight Budget", 1);
-    const r: Actor = { userId: await makeUser(poor, "sales"), tenantId: poor, role: "sales" };
+    const r: Actor = { userId: await makeUser(poor, "sales_rep"), tenantId: poor, role: "sales_rep" };
     const c = ok(await S.searchCompanies(r, { industry: "Software", location: "Dallas, TX" }))[0];
     const p = ok(await S.companyDetail(r, c.id))!.people[0];
     expect(await S.revealContact(r, meta, { contactId: p.id })).toEqual({ ok: false, error: "Your business is out of credits. Ask your owner to top up." });
@@ -154,6 +154,22 @@ describe("lists, leads and activity", () => {
     expect(ok(await S.leadDetail(rep2, leadId))).toBeNull();
     expect(await S.logActivity(rep2, meta, { leadId, kind: "call", outcome: "interested", notes: "" })).toEqual({ ok: false, error: "That lead isn’t yours." });
     expect(ok(await S.leadDetail(outsider, leadId))).toBeNull();
+  });
+
+  it("lets a sales manager and the sales co-admin see and work everyone's leads, like the owner", async () => {
+    for (const role of ["sales_manager", "co_admin_sales"] as const) {
+      const lead: Actor = { userId: await makeUser(t, role), tenantId: t, role };
+      expect(ok(await S.pipeline(lead)).leads.map((l) => l.id)).toContain(leadId);
+      expect(ok(await S.leadDetail(lead, leadId))).not.toBeNull();
+      expect(ok(await S.sellers(lead)).map((p) => p.id)).toEqual(expect.arrayContaining([rep.userId, lead.userId]));
+    }
+  });
+
+  it("keeps people outside sales out of the sales workspace", async () => {
+    for (const role of ["research", "marketing", "front_desk", "co_admin_research"] as const) {
+      const a: Actor = { userId: await makeUser(t, role), tenantId: t, role };
+      await expect(S.pipeline(a)).rejects.toBeInstanceOf(ForbiddenError);
+    }
   });
 
   it("logs a call with an outcome tag and publishes it", async () => {
@@ -210,7 +226,7 @@ describe("the owner's sales setup", () => {
 describe("rep continuity", () => {
   it("moves a removed salesperson's open leads to the person the owner picks", async () => {
     const { removeMember } = await import("@/modules/business/commands");
-    const leaver: Actor = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
+    const leaver: Actor = { userId: await makeUser(t, "sales_rep"), tenantId: t, role: "sales_rep" };
     const co = ok(await S.searchCompanies(leaver, { industry: "Freight & logistics" }))[0];
     const person = ok(await S.companyDetail(leaver, co.id))!.people[0];
     const { leadId } = ok(await S.createLead(leaver, meta, { contactId: person.id }));
@@ -222,7 +238,7 @@ describe("rep continuity", () => {
 
 describe("rep continuity handovers", () => {
   it("hands every open lead to the person picked, audited, and undoes it once", async () => {
-    const leaver: Actor = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
+    const leaver: Actor = { userId: await makeUser(t, "sales_rep"), tenantId: t, role: "sales_rep" };
     const cos = ok(await S.searchCompanies(leaver, { industry: "Med spas" }));
     const people = [ok(await S.companyDetail(leaver, cos[0].id))!.people[0], ok(await S.companyDetail(leaver, cos[1].id))!.people[0]];
     const a = ok(await S.createLead(leaver, meta, { contactId: people[0].id })).leadId;

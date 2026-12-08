@@ -13,6 +13,7 @@
     "db:up": "tsx --env-file-if-exists=.env.local scripts/db-up.ts",
     "db:migrate": "tsx --env-file-if-exists=.env.local shared/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local shared/db/seed.ts",
+    "db:seed:e2e": "tsx --env-file-if-exists=.env.local scripts/e2e-seed.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",

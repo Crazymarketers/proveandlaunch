@@ -61,8 +61,8 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     await publish(q, { type: "business.signed_up", tenantId: c.tenantId, payload: { businessId: c.tenantId, name: business, plan: starter.key } });
     if (invite) {
       await audit(q, { action: "team.invited", targetType: "invitation", targetId: c.invitationId!, ip: meta.ip, userAgent: meta.userAgent,
-        metadata: { field: "Role", before: "—", after: "Sales", label: `Invited ${invite}` } });
-      await publish(q, { type: "user.invited", tenantId: c.tenantId, payload: { email: invite, role: "sales" } });
+        metadata: { field: "Role", before: "—", after: "Sales rep", label: `Invited ${invite}` } });
+      await publish(q, { type: "user.invited", tenantId: c.tenantId, payload: { email: invite, role: "sales_rep" } });
     }
     return { ...c, ownerName: (await Dir.userNames(q, [c.userId])).get(c.userId) ?? "Your manager" };
   });

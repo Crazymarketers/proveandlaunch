@@ -7,7 +7,7 @@ import { decryptSecret, encryptSecret, hashToken } from "@/shared/security/crypt
 import { hashPassword, verifyPassword } from "./passwords";
 import { createSession, isLive, lookupToken, MFA_REQUIRED, revokeSession } from "./sessions";
 import { newTotpSecret, otpauthUrl, verifyTotp } from "./totp";
-import type { Role } from "./permissions";
+import { isPlatformRole, type Role } from "./permissions";
 
 export type SignInResult =
   | { status: "ok"; token: string; expiresAt: Date; role: Role; previousLogin: Date | null }
@@ -49,13 +49,13 @@ export async function signIn(input: { email: string; password: string; ip: strin
   const r = await withAnonymous((q) => q.query<LoginRow>("select * from identity.login_lookup($1)", [email]));
   const u = r.rows[0];
   const ok = u ? await verifyPassword(u.password_hash, input.password) : (await verifyPassword(await dummy(), input.password), false);
-  const wrongPage = u && input.audience && (input.audience === "staff") !== (u.role === "super_admin");
+  const wrongPage = u && input.audience && (input.audience === "staff") !== isPlatformRole(u.role);
   if (!u || !ok || u.status !== "active" || wrongPage) {
     await recordAttempt(email, input.ip, false);
     return { status: "invalid" };
   }
   if (u.locked_until && new Date(u.locked_until).getTime() > Date.now()) return { status: "locked", until: new Date(u.locked_until) };
-  if (u.role !== "super_admin" && u.tenant_status !== "active") return { status: "suspended" };
+  if (!isPlatformRole(u.role) && u.tenant_status !== "active") return { status: "suspended" };
 
   const meta = { ip: input.ip, userAgent: input.ua };
   if (u.mfa_enabled || MFA_REQUIRED.includes(u.role) || u.tenant_require_mfa) {
@@ -72,7 +72,7 @@ async function finish(userId: string, role: Role, email: string, meta: { ip: str
   await withAnonymous((q) => q.query("select identity.mark_login($1)", [userId]));
   // "Every sign-in is logged."
   const entry = { action: "auth.signed_in", ip: meta.ip, userAgent: meta.userAgent, metadata: { method: how } };
-  if (role === "super_admin") await withPlatform({ userId }, (q) => audit(q, entry));
+  if (isPlatformRole(role)) await withPlatform({ userId }, (q) => audit(q, entry));
   else {
     const t = (await withAnonymous((q) => q.query<{ tenant_id: string }>("select tenant_id from identity.login_lookup($1)", [email]))).rows[0]?.tenant_id;
     if (t) await withTenant({ tenantId: t, userId, role }, (q) => audit(q, entry));

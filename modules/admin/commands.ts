@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { assertCan, canAssignRole, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, canAssignRole, type Actor, type Permission, type TenantRole } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -187,7 +187,7 @@ export function changeOwner(actor: Actor, meta: Meta, input: { tenantId: string;
     const t = await tenant(q, p.tenantId);
     if (p.typed.trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);
     const u = (await Dir.getUser(q, p.newOwnerId)) ?? refuse("That person isn’t in this business any more.");
-    const next = { id: u.id, name: u.name, role: u.role as "owner" | "cmo" | "sales", tenant_id: u.tenantId, status: u.status };
+    const next = { id: u.id, name: u.name, role: u.role as TenantRole, tenant_id: u.tenantId, status: u.status };
     // Super admins may act across businesses, so check the person is in *this* one.
     if (next.tenant_id !== t.id) refuse("That person isn’t in your business");
     const owners = await Dir.listOwners(q, t.id);
@@ -196,10 +196,10 @@ export function changeOwner(actor: Actor, meta: Meta, input: { tenantId: string;
     if (next.status !== "active") refuse("Only someone who has accepted their invitation can become the owner.");
     if (next.role === "owner") return ok(`${next.name} is already an owner`);
     await Dir.setRole(q, next.id, "owner");
-    for (const o of owners) await Dir.setRole(q, o.id, "sales");
+    for (const o of owners) await Dir.setRole(q, o.id, "sales_rep");
     await log(q, meta, { action: "owner.changed", tenantId: t.id, reason: p.reason, field: "Owner", before: owners.map((o) => o.name).join(", ") || "—", after: next.name, targetType: "user", targetId: next.id });
     await publish(q, { type: "user.role_changed", tenantId: t.id, payload: { userId: next.id, from: next.role, to: "owner" } });
-    for (const o of owners) await publish(q, { type: "user.role_changed", tenantId: t.id, payload: { userId: o.id, from: "owner", to: "sales" } });
+    for (const o of owners) await publish(q, { type: "user.role_changed", tenantId: t.id, payload: { userId: o.id, from: "owner", to: "sales_rep" } });
     return ok(`${next.name} is now the owner of ${t.name}`);
   });
 }

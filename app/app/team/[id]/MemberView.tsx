@@ -6,6 +6,10 @@ import { Drawer } from "@/components/business/Drawer";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
+import { ROLES, ROLE_LABEL, ROLE_SUMMARY } from "@/modules/identity/permissions";
+
+// The page passes the role's label; old invites may still carry a retired label.
+const summaryFor = (label: string) => ROLE_SUMMARY[ROLES.find((r) => ROLE_LABEL[r] === label) ?? "sales_rep"];
 
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
@@ -43,7 +47,7 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
       <div className="split">
         <div className="stack" style={{ gap: 24 }}>
           <section className="panel"><div className="panel-h"><h2 className="h2">Role</h2></div>
-            <div className="pad stack"><b>{m.role}</b><span className="small muted">{isOwner ? "Everything inside this business: team, billing, sales and settings." : "Leads, pipeline, meetings, calls, email and texts. Not billing, team or settings. Nobody can change their own role."}</span></div>
+            <div className="pad stack"><b>{m.role}</b><span className="small muted">{summaryFor(m.role)}{isOwner ? "" : " Nobody can change their own role."}</span></div>
           </section>
           <section className="panel"><div className="panel-h"><h2 className="h2">Their accounts</h2></div>
             <div className="empty"><h3 className="h2">No accounts yet</h3><span className="small">Accounts they own appear here.</span><Link className="btn ghost sm" href="/app/sales">View sales</Link></div>

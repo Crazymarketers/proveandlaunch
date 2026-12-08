@@ -70,7 +70,7 @@ describe("console commands", () => {
 
   it("won't make someone from another business the owner", async () => {
     const other = await makeTenant();
-    const stranger = await makeUser(other, "sales");
+    const stranger = await makeUser(other, "sales_rep");
     const r = await C.changeOwner(admin, meta, { tenantId: tenant, newOwnerId: stranger, reason: "x", typed: "Commands Co" });
     expect(r).toEqual({ ok: false, error: "That person isn’t in your business" });
   });

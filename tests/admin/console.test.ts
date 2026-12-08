@@ -9,8 +9,8 @@ beforeAll(async () => {
   a = await makeTenant("Detail A");
   b = await makeTenant("Detail B");
   ownerA = await makeUser(a, "owner");
-  await makeUser(a, "sales");
-  await makeUser(b, "sales");
+  await makeUser(a, "sales_rep");
+  await makeUser(b, "sales_rep");
   await withPlatform(PLATFORM_ACTOR, async (q) => {
     await q.query("insert into platform.audit_log(tenant_id, actor_role, action, reason) values ($1,'system','business.suspended','for A'),($2,'system','business.suspended','for B')", [a, b]);
     await q.query("insert into platform.failed_jobs(id, tenant_id, provider_key, error) values ('JOB-DA1',$1,'apollo','timeout')", [a]);

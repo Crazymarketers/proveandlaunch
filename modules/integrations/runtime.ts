@@ -158,8 +158,10 @@ export async function runProviderJob<T>(key: string, ctx: CallCtx, operation: st
 // ---------- Background jobs (provider sync, retention) ----------
 
 export async function enqueue(q: Queryable, j: { providerKey: string; operation: string; payload?: unknown; runAfter?: Date; maxAttempts?: number }) {
-  await q.query("insert into integrations.jobs(provider_key, operation, payload, run_after, max_attempts) values ($1,$2,$3,$4,$5)",
-    [j.providerKey, j.operation, JSON.stringify(j.payload ?? {}), j.runAfter ?? new Date(now()), j.maxAttempts ?? 3]);
+  // "Now" comes from the database clock, the same one drain() compares against. The app's clock can run ahead of it
+  // (Docker, Workers vs Supabase), which would leave a job queued for now not yet due.
+  await q.query("insert into integrations.jobs(provider_key, operation, payload, run_after, max_attempts) values ($1,$2,$3,coalesce($4::timestamptz, now()),$5)",
+    [j.providerKey, j.operation, JSON.stringify(j.payload ?? {}), j.runAfter ?? null, j.maxAttempts ?? 3]);
 }
 
 export type Handler = (job: { id: number; providerKey: string; payload: Record<string, unknown> }) => Promise<void>;

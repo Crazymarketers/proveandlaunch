@@ -5,7 +5,7 @@ import { hashToken, newToken } from "@/shared/security/crypto";
 import { sendMail } from "@/shared/mail/mailer";
 import { appUrl } from "@/shared/config";
 import { hashPassword, validateNewPassword } from "./passwords";
-import type { Role } from "./permissions";
+import type { TenantRole } from "./permissions";
 
 /** Design copy: "a reset link is on its way. It works for 30 minutes." */
 export const RESET = { minutes: 30, maxPerHour: 3 } as const;
@@ -48,10 +48,10 @@ export async function completePasswordReset(token: string, password: string, met
   if (!token || token.length > 200) return { status: "gone" };
   const hash = await hashPassword(pw);
   return withAnonymous(async (q) => {
-    const r = await q.query<{ user_id: string; tenant_id: string; role: Role }>("select * from identity.reset_complete($1, $2)", [hashToken(token), hash]);
+    const r = await q.query<{ user_id: string; tenant_id: string; role: string }>("select * from identity.reset_complete($1, $2)", [hashToken(token), hash]);
     const u = r.rows[0];
     if (!u) return { status: "gone" as const };
-    await actAs(q, { tenantId: u.tenant_id, userId: u.user_id, role: u.role as Exclude<Role, "super_admin"> });
+    await actAs(q, { tenantId: u.tenant_id, userId: u.user_id, role: u.role as TenantRole });
     await audit(q, { action: "auth.password_reset", targetType: "user", targetId: u.user_id, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { field: "Password", before: "—", after: "Changed", label: "Password reset by email link" } });
     return { status: "ok" as const };

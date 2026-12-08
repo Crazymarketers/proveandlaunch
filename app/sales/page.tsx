@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import * as S from "@/modules/sales";
 import { ago, dayLong, time } from "@/shared/format";
-import { data, salesPage } from "./page-guard";
+import { data, salesActor, seesTeam } from "./page-guard";
 
 export const metadata: Metadata = { title: "My day" };
 
@@ -11,9 +11,9 @@ const KIND_TAG: Record<string, string> = { call: "tag ink", meeting: "tag lime",
 
 /** Design: Home-xtw7, salesperson view. The owner opening the sales app sees the same page for the whole team. */
 export default async function MyDay() {
-  const actor = (await salesPage())!;
+  const actor = await salesActor();
   const d = data(await S.dashboard(actor));
-  const team = actor.role === "owner";
+  const team = seesTeam(actor);
   const now = new Date();
   const overdue = d.dueToday.filter((l) => l.nextAt! < now).length;
   const empty = d.open === 0 && d.won.count === 0;

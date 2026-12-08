@@ -14,7 +14,7 @@ const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => w
 let hash: string;
 beforeAll(async () => { hash = await hashPassword(PW); });
 
-async function person(role: "super_admin" | "owner" | "sales", tenantId: string | null) {
+async function person(role: "super_admin" | "owner" | "sales_rep", tenantId: string | null) {
   const email = `${role}-${randomUUID().slice(0, 8)}@biz.test`;
   const [r] = await db<{ id: string }>("insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1,$2,'T',$3,$4,'active') returning id", [tenantId, email, role, hash]);
   return { id: r.id, email };
@@ -29,13 +29,13 @@ describe("business sign-in", () => {
 
   it("refuses business people on the staff page", async () => {
     const t = await makeTenant();
-    const s = await person("sales", t);
+    const s = await person("sales_rep", t);
     expect(await signIn({ email: s.email, password: PW, ip: ip(), ua: "v", audience: "staff" })).toEqual({ status: "invalid" });
   });
 
   it("asks a salesperson for two-step setup when the business requires it", async () => {
     const t = await makeTenant();
-    const s = await person("sales", t);
+    const s = await person("sales_rep", t);
     expect((await signIn({ email: s.email, password: PW, ip: ip(), ua: "v", audience: "business" })).status).toBe("ok");
     await db("update identity.tenants set require_mfa = true where id = $1", [t]);
     expect((await signIn({ email: s.email, password: PW, ip: ip(), ua: "v", audience: "business" })).status).toBe("mfa_setup_required");
@@ -44,7 +44,7 @@ describe("business sign-in", () => {
   it("ends sessions at the business's sign-out time", async () => {
     const t = await makeTenant();
     await db("update identity.tenants set session_hours = 1 where id = $1", [t]);
-    const s = await person("sales", t);
+    const s = await person("sales_rep", t);
     const r = await signIn({ email: s.email, password: PW, ip: ip(), ua: "v", audience: "business" });
     if (r.status !== "ok") throw new Error(r.status);
     const row = await lookupToken(r.token);
@@ -56,7 +56,7 @@ describe("business sign-in", () => {
 describe("password reset", () => {
   it("emails a one-time link, sets the password, and signs out everywhere", async () => {
     const t = await makeTenant();
-    const s = await person("sales", t);
+    const s = await person("sales_rep", t);
     await db("insert into identity.sessions(tenant_id, user_id, token_hash, expires_at) values ($1,$2,$3, now() + interval '1 hour')", [t, s.id, randomUUID()]);
     await requestPasswordReset(s.email);
     const token = /\/reset\/([\w-]+)/.exec(lastMailTo(s.email)!.text)![1];
@@ -78,7 +78,7 @@ describe("password reset", () => {
     await requestPasswordReset(staff.email);
     expect(sentMail().length).toBe(before);
     const t = await makeTenant();
-    const s = await person("sales", t);
+    const s = await person("sales_rep", t);
     for (let i = 0; i < RESET.maxPerHour + 2; i++) await requestPasswordReset(s.email);
     expect(sentMail().filter((m) => m.to === s.email)).toHaveLength(RESET.maxPerHour);
   });

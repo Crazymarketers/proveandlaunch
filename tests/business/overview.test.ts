@@ -38,8 +38,8 @@ describe("owner activity", () => {
 
 describe("owner team view", () => {
   it("lists active people and live invites, and finds neither from another business", async () => {
-    const s = await makeUser(t, "sales");
-    const outsider = await makeUser(other, "sales");
+    const s = await makeUser(t, "sales_rep");
+    const outsider = await makeUser(other, "sales_rep");
     const r = await asOwner((q) => team(q, t));
     expect(r.rows.map((x) => x.id)).toEqual(expect.arrayContaining([owner, s]));
     expect(await asOwner((q) => member(q, t, outsider))).toBeNull();

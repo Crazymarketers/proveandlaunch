@@ -1,5 +1,6 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
+import type { TenantRole } from "./permissions";
 
 /**
  * The identity module's tables (tenants, users, invitations) as functions other modules may call.
@@ -108,7 +109,7 @@ export async function userNames(q: Queryable, ids: (string | null | undefined)[]
   return new Map(r.rows.map((x) => [x.id, x.name]));
 }
 /** Callers must check canAssignRole first. */
-export async function setRole(q: Queryable, userId: string, role: "owner" | "cmo" | "sales"): Promise<void> {
+export async function setRole(q: Queryable, userId: string, role: TenantRole): Promise<void> {
   await q.query("update identity.users set role = $2 where id = $1", [userId, role]);
 }
 
@@ -131,7 +132,7 @@ export async function getInvitation(q: Queryable, id: string): Promise<Invitatio
   const r = await q.query<InviteRow>("select id, tenant_id, email::text, name, role, invited_by, expires_at, created_at from identity.invitations where id = $1 and accepted_at is null", [id]);
   return r.rows[0] ? toInvite(r.rows[0]) : null;
 }
-export async function createInvitation(q: Queryable, i: { tenantId: string; email: string; name: string; role: "sales"; tokenHash: string; invitedBy: string; days: number }): Promise<string> {
+export async function createInvitation(q: Queryable, i: { tenantId: string; email: string; name: string; role: TenantRole; tokenHash: string; invitedBy: string; days: number }): Promise<string> {
   return (await q.query<{ id: string }>(`insert into identity.invitations(tenant_id, email, name, role, token_hash, invited_by, expires_at)
     values ($1, lower($2)::citext, $3, $4, $5, $6, now() + make_interval(days => $7)) returning id`,
     [i.tenantId, i.email, i.name, i.role, i.tokenHash, i.invitedBy, i.days])).rows[0].id;

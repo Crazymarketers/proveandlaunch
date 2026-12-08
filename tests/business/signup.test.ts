@@ -44,7 +44,7 @@ describe("sign up", () => {
   it("says when the email already has an account", async () => {
     const t = await makeTenant();
     const addr = email();
-    await makeUser(t, "sales", addr);
+    await makeUser(t, "sales_rep", addr);
     expect((await startSignup({ name: "Someone", email: addr, password: "a long sentence for a password", ip: "10.9.9.2" })).status).toBe("exists");
   });
 
@@ -121,7 +121,7 @@ describe("set up the business", () => {
     expect(bal.b).toBe(1000);
     expect(await db("select 1 from business.settings where tenant_id = $1", [r.tenantId])).toHaveLength(1);
     const [inv] = await db<{ role: string; invited_by: string }>("select * from identity.invitations where tenant_id = $1", [r.tenantId]);
-    expect(inv.role).toBe("sales");
+    expect(inv.role).toBe("sales_rep");
     expect(lastMailTo(invitee)?.text).toContain("/invite/");
     const actions = (await db<{ action: string; actor_role: string; ip: string }>("select action, actor_role, ip from platform.audit_log where tenant_id = $1 order by id", [r.tenantId]));
     expect(actions.map((a) => a.action)).toEqual(["business.signed_up", "team.invited"]);

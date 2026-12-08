@@ -15,7 +15,7 @@ Read these before changing anything:
 
 1. **Tenant isolation:** every tenant table has `tenant_id` and Postgres row-level security. The app connects as `proveandlaunch_app`, which is not a superuser, does not own the tables and cannot bypass RLS. Every query runs inside `withTenant()` or `withPlatform()` from `shared/db/tenant.ts`.
 2. **Permissions are checked on the server** with `assertCan()` from `modules/identity/permissions.ts`. Never rely on the UI hiding something.
-3. **Nobody changes their own role.** Only owners assign CMO or Sales, and only the super admin assigns owners.
+3. **Nobody changes their own role.** Only owners assign business roles (co-admins, research, marketing, sales managers and reps, front desk), and only the super admin assigns owners. Platform staff (super admin, specialist) are never made through role assignment. See `docs/decisions/0001-extended-roles.md`.
 4. **Provider names are never shown** to businesses or salespeople, only in the super admin console. Keys never leave the server and are only ever shown masked.
 5. **Every sensitive action writes to the audit log** (`shared/security/audit.ts`) inside the same transaction.
 6. **Modules never read another module's tables.** They talk through events (`shared/events`) or a module's exported functions.

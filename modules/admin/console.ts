@@ -1,5 +1,6 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
+import { ROLE_LABEL } from "@/modules/identity/permissions";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
 import { hasLiveAdapter, providerHealth } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
@@ -252,7 +253,7 @@ export async function costByProvider(q: Queryable, from: Date, to: Date) {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ROLE_NAME: Record<string, string> = { owner: "Owner", cmo: "CMO", sales: "Sales" };
+const ROLE_NAME: Record<string, string> = { ...ROLE_LABEL, cmo: "Co-admin · Marketing", sales: "Sales rep" };
 export type Person = { id: string; name: string; role: string; lastSeen: Date | null; mfa: boolean; status: "Active" | "Invited" | "Signed out" | "Disabled" };
 export type BizDetail = { biz: Biz; people: Person[]; usage: { label: string; credits: number }[]; failedJobs: number; openAlerts: number; activity: AuditRow[] };
 

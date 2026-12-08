@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, isTenantRole, ROLE_LABEL, type Actor, type Permission, type TenantRole } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -58,14 +58,16 @@ async function member(q: Queryable, tenantId: string, id: string) {
 
 // ---------- Team ----------
 
-export function inviteMember(actor: Actor, meta: Meta, input: { name: string; email: string; role: "sales" }) {
+export function inviteMember(actor: Actor, meta: Meta, input: { name: string; email: string; role: TenantRole }) {
   let mailOut: (() => Promise<void>) | null = null;
   return run(actor, "team.manage", async (q, tenantId) => {
     const name = String(input.name ?? "").trim().slice(0, 200);
     const email = String(input.email ?? "").trim().toLowerCase();
     if (!name) refuse("Enter their full name.", "name");
     if (!okEmail(email)) refuse("Enter an email like name@business.com.", "email");
-    if (input.role !== "sales") refuse("Only the Sales role can be invited for now.", "role");
+    // Owners invite any business role except owner; owners and platform staff are made by ProveAndLaunch.
+    const role = input.role;
+    if (!isTenantRole(role) || role === "owner") refuse("Pick a role from the list. Only ProveAndLaunch can add an owner.", "role");
     const p = (await Dir.getProfile(q, tenantId))!;
     if (p.allowedDomain && email.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, or change it in Settings.`, "email");
     if (await Dir.onTeam(q, tenantId, email)) refuse("This person is already on your team. Use another email.", "email");
@@ -73,9 +75,9 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
     if ((await Dir.seatsTaken(q, tenantId)) >= seats) refuse(`All ${seats} seats are used. Remove someone or change plan in Billing.`, "email");
     const token = newToken();
-    const id = await Dir.createInvitation(q, { tenantId, email, name, role: "sales", tokenHash: hashToken(token), invitedBy: actor.userId, days: INVITE_DAYS });
-    await log(q, meta, { action: "team.invited", targetType: "invitation", targetId: id, field: "Role", after: "Sales", label: `Invited ${name}` });
-    await publish(q, { type: "user.invited", tenantId, payload: { email, role: "sales" } });
+    const id = await Dir.createInvitation(q, { tenantId, email, name, role, tokenHash: hashToken(token), invitedBy: actor.userId, days: INVITE_DAYS });
+    await log(q, meta, { action: "team.invited", targetType: "invitation", targetId: id, field: "Role", after: ROLE_LABEL[role], label: `Invited ${name}` });
+    await publish(q, { type: "user.invited", tenantId, payload: { email, role } });
     const inviter = (await Dir.userNames(q, [actor.userId])).get(actor.userId) ?? "Your manager";
     mailOut = () => mailInvitation({ to: email, business: p.name, inviter, token });
     return ok(`Invite sent to ${email}`, { id });
