@@ -65,6 +65,13 @@ describe("S-006: research stays out of marketing in the database", () => {
     // The marketing lead sees it in the inbox.
     expect(await count("marketing_lead", "select 1 from marketing.approvals where tenant_id = $1 and id = $2", [id])).toBe(1);
   });
+  it.each(RESEARCH)("%s can't file a request that is already decided, or fake a decision in the history (S-012)", async (role) => {
+    await expect(as(role, (q) => q.query(`insert into marketing.approvals(tenant_id, kind, title, submitted_by, credits, status, decided_by, decided_at)
+      values ($1, 'over_budget_run', 'Pre-approved', $2, 1000000, 'approved', $3, now())`, [t, u[role], u.owner]))).rejects.toThrow(/row-level security/);
+    const id = await as(role, (q) => submitForApproval(q, actor(role), { kind: "over_budget_run", title: "Run over budget (40 credits)", payload: {}, credits: 40 }));
+    await expect(as(role, (q) => q.query("insert into marketing.approval_events(tenant_id, approval_id, actor_user_id, action) values ($1, $2, $3, 'approved')", [t, id, u[role]])))
+      .rejects.toThrow(/row-level security/);
+  });
   it("marketing still sees its own approvals and history", async () => {
     expect(await count("marketing_lead", "select 1 from marketing.approvals where tenant_id = $1 and id = $2", [leadApproval])).toBe(1);
     expect(await count("marketing_member", "select 1 from marketing.approval_events where tenant_id = $1 and approval_id = $2", [leadApproval])).toBe(1);
