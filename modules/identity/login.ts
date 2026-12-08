@@ -76,6 +76,8 @@ export async function signIn(input: { email: string; password: string; ip: strin
 
   const meta = { ip: input.ip, userAgent: input.ua };
   if (u.mfa_enabled || MFA_REQUIRED.includes(u.role) || u.tenant_require_mfa) {
+    // A test account the database owner exempted until a set time (migration 0077) skips two-step; the app can't set it.
+    if (await mfaExempt(u.id)) return finish(u.id, u.role, u.email, meta, "password_mfa_exempt", u.must_change_password);
     const pending = await createSession(u.id, { ...meta, mfaPassed: false, pending: true });
     return { status: u.mfa_enabled ? "mfa_required" : "mfa_setup_required", pendingToken: pending.token };
   }
@@ -103,6 +105,11 @@ async function finish(userId: string, role: Role, email: string, meta: { ip: str
     if (t) await withTenant({ tenantId: t, userId, role }, (q) => audit(q, entry));
   }
   return { status: "ok" as const, token: s.token, expiresAt: s.expiresAt, role, previousLogin: previous };
+}
+
+/** Whether the database owner has exempted this one account from two-step until a time still in the future. */
+async function mfaExempt(userId: string): Promise<boolean> {
+  return (await withAnonymous((q) => q.query<{ ok: boolean }>("select identity.mfa_exempt($1) ok", [userId]))).rows[0]?.ok === true;
 }
 
 async function mfaState(userId: string) {
