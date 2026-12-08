@@ -21,7 +21,8 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        # pgvector build of Postgres 16: migration 0069 needs the vector extension (Supabase ships it too).
+        image: pgvector/pgvector:0.8.7-pg16
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["54329:5432"]
