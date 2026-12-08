@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    exclude: ["**/node_modules/**", "**/.git/**", "engines/**"],
+    exclude: ["**/node_modules/**", "**/.git/**", "engines/**", "e2e/**"],
     globalSetup: ["./tests/helpers/global-setup.ts"],
     setupFiles: ["./tests/helpers/env.ts"],
     fileParallelism: false,

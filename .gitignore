@@ -56,3 +56,8 @@ __pycache__/
 engines/**/tinytroupe.*.log
 .pytest_cache/
 engines/shared/*.egg-info/
+
+# Playwright
+/test-results/
+/playwright-report/
+/e2e/.auth/
