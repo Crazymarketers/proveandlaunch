@@ -94,7 +94,7 @@ export async function startConnect(q: Queryable, actor: Actor, meta: Meta): Prom
   assertCan(actor, "payments.manage", { tenantId: actor.tenantId });
   const tenantId = actor.tenantId!;
   const s = connect();
-  if (!s) refuse("Payments aren’t switched on for ProveAndLaunch yet. Try again later.");
+  if (!s) refuse("Payments aren’t switched on for Prove and Launch yet. Try again later.");
   let row = await accountRow(q, tenantId);
   if (!row) {
     const business = (await getTenant(q, tenantId))?.name ?? "";
@@ -110,7 +110,7 @@ export async function startConnect(q: Queryable, actor: Actor, meta: Meta): Prom
       if (e instanceof PaymentsDown) throw e;
       // Connect isn't switched on in the platform's Stripe account yet (a one-time step for ProveAndLaunch).
       console.error(JSON.stringify({ level: "error", msg: "couldn't create a connected account", error: String((e as Error).message).slice(0, 200) }));
-      return refuse("Payments aren’t switched on for ProveAndLaunch yet. We’ve been told. Try again later.");
+      return refuse("Payments aren’t switched on for Prove and Launch yet. We’ve been told. Try again later.");
     }
     row = (await q.query<AccountRow>(`insert into payments.accounts(tenant_id, stripe_account_id, status, connected_by) values ($1,$2,'onboarding',$3) returning *`,
       [tenantId, a.id, actor.userId])).rows[0];

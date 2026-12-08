@@ -28,7 +28,7 @@ const CONNECT_ERROR: Record<string, string> = {
   mismatch: "That sign-in didn’t match this session. Start connecting again.",
   scopes: "Booking needs permission to see when you’re free and to add events. Connect again and leave both boxes ticked.",
   failed: "We couldn’t finish connecting your calendar. Try again.",
-  unavailable: "Calendar connections aren’t switched on yet. Ask ProveAndLaunch support.",
+  unavailable: "Calendar connections aren’t switched on yet. Ask Prove and Launch support.",
 };
 
 export function MeetingPanel({ leadId, leadName, contactEmail, calendar, meetings, blocked, connectError }: {

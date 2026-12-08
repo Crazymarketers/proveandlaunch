@@ -115,7 +115,7 @@ async function mfaState(userId: string) {
 }
 
 /** Starts (or restarts) enrolment for a user who doesn't have MFA on yet. */
-export async function beginMfaEnrollment(userId: string, account = "ProveAndLaunch account") {
+export async function beginMfaEnrollment(userId: string, account = "Prove and Launch account") {
   const secret = newTotpSecret();
   const r = await withAnonymous((q) =>
     q.query<{ ok: boolean }>("select identity.set_mfa_secret($1, $2) ok", [userId, encryptSecret(secret)]));

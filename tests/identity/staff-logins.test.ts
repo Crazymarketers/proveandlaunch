@@ -199,7 +199,7 @@ describe("first sign-in with a temporary password", () => {
     const coOwner = await makeUser(a, "owner", `co.${randomUUID().slice(0, 6)}@${NO_EMAIL_DOMAIN}`);
     const r = await B.resetAccess(ownerA, meta, { id: coOwner });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toMatch(/ProveAndLaunch support/);
+    expect(!r.ok && r.error).toMatch(/Prove and Launch support/);
     expect(await db("select 1 from platform.audit_log where action = 'team.access_reset' and target_id = $1", [coOwner])).toHaveLength(0);
   });
 

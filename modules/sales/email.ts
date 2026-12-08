@@ -125,8 +125,8 @@ export function sendTestEmail(actor: Actor, meta: Meta): Promise<Result<{ demo: 
     if (mb.state === "needs_reconnect") refuse("Your mailbox sign-in stopped working. Connect it again.");
     const to = mb.state === "connected" ? mb.address : "demo@example.com";
     const set = await settings(c);
-    const body = "This is a test from ProveAndLaunch. If you can read it, emails to your leads will go out from this mailbox.";
-    const r = await myMailbox.send(c.q, actor, { to, subject: "Test email from ProveAndLaunch", text: set.footer ? withFooter(body, set.footer) : body,
+    const body = "This is a test from Prove and Launch. If you can read it, emails to your leads will go out from this mailbox.";
+    const r = await myMailbox.send(c.q, actor, { to, subject: "Test email from Prove and Launch", text: set.footer ? withFooter(body, set.footer) : body,
       fromName: await senderName(c), leadId: null }).catch(refusal);
     await log(c, meta, { action: "mailbox.test_sent", targetType: "user", targetId: c.userId, label: "Sent a test email to their own mailbox" });
     return ok({ demo: r.demo }, r.demo ? "Demo mailbox: nothing was really sent." : `Test email sent to ${to}. Check your inbox.`);

@@ -36,7 +36,7 @@ export function CreditsView({ checkout, connected, balance, packs, ops }: {
         <section className="panel"><div className="panel-h"><h2 className="h2">What one action costs</h2></div>
           {ops.length
             ? <div className="pad">{ops.map((o) => <div key={o.label} className="kv"><span>{o.label}</span><b className="num">{o.credits} {o.credits === 1 ? "credit" : "credits"}</b></div>)}</div>
-            : <div className="empty"><h3 className="h2">Prices aren’t set yet</h3><span className="small">ProveAndLaunch is setting up what each action costs.</span><Link className="btn ghost sm" href="/app/billing">Back to billing</Link></div>}
+            : <div className="empty"><h3 className="h2">Prices aren’t set yet</h3><span className="small">Prove and Launch is setting up what each action costs.</span><Link className="btn ghost sm" href="/app/billing">Back to billing</Link></div>}
         </section>
       </div>
       {dialog}

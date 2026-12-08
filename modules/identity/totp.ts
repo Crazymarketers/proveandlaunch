@@ -65,7 +65,7 @@ export function verifyTotp(secret: string, code: string, nowMs = Date.now(), las
 }
 
 /** The otpauth:// URL an authenticator app scans as a QR code. */
-export function otpauthUrl(secret: string, account: string, issuer = "ProveAndLaunch"): string {
+export function otpauthUrl(secret: string, account: string, issuer = "Prove and Launch"): string {
   const label = encodeURIComponent(`${issuer}:${account}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

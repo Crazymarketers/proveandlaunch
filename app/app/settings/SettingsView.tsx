@@ -57,7 +57,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
   };
   const exp = () => ask({ title: "Export all business data?", description: "The file holds customer names, emails and phone numbers. The export is recorded in Activity.", verb: "Export data", typeToConfirm: base.name },
     () => run(A.exportData({ typed: base.name }), { onOk: (r) => download(String(r.data?.csv ?? ""), String(r.data?.filename ?? "business-data.csv"), toast) }));
-  const closeB = () => ask({ title: `Ask to close ${base.name}?`, description: "Your team keeps working until ProveAndLaunch confirms. After that, everything is kept for 30 days.", verb: "Request closing", danger: true, typeToConfirm: base.name },
+  const closeB = () => ask({ title: `Ask to close ${base.name}?`, description: "Your team keeps working until Prove and Launch confirms. After that, everything is kept for 30 days.", verb: "Request closing", danger: true, typeToConfirm: base.name },
     () => run(A.requestClosing({ typed: base.name })));
   const onTabKey = (e: KeyboardEvent, i: number) => {
     const s = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -125,7 +125,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
           <section className="panel" style={{ maxWidth: 720 }}>
             <div className="list">
               <div className="li"><span className="grow"><b>Export everything</b><small>Accounts, contacts, deals, calls and notes as CSV files</small></span><button type="button" className="btn ghost" onClick={exp}>Export data</button></div>
-              <div className="li"><span className="grow"><b>Close this business</b><small>{closing ? `You asked to close it on ${closing}. ProveAndLaunch will confirm by email.` : "ProveAndLaunch keeps your data for 30 days, then removes it for good"}</small></span>
+              <div className="li"><span className="grow"><b>Close this business</b><small>{closing ? `You asked to close it on ${closing}. Prove and Launch will confirm by email.` : "Prove and Launch keeps your data for 30 days, then removes it for good"}</small></span>
                 <button type="button" className="btn danger" disabled={!!closing} onClick={closeB}>{closing ? "Closing requested" : "Request closing"}</button></div>
             </div>
           </section>
@@ -157,7 +157,7 @@ function RingCentralSettings({ rc, pending, fire, ask, run }: { rc: { enabled: b
     : fire(A.setRecordingAnnouncement({ on: true }));
   return (
     <div className="list">
-      <div className="li"><span className="grow"><b>Your team uses RingCentral</b><small>Each salesperson connects their own RingCentral in Your settings, then calls leads from ProveAndLaunch</small></span>
+      <div className="li"><span className="grow"><b>Your team uses RingCentral</b><small>Each salesperson connects their own RingCentral in Your settings, then calls leads from Prove and Launch</small></span>
         <button type="button" className={"toggle" + (rc.enabled ? " on" : "")} role="switch" aria-checked={rc.enabled} aria-label="Your team uses RingCentral" disabled={pending} onClick={toggleUse} /></div>
       {rc.enabled && (
         <div className="pad stack" style={{ gap: 12 }}>

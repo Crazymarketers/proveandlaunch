@@ -101,7 +101,7 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     }
     return { ...c, ownerName: (await Dir.userNames(q, [c.userId])).get(c.userId) ?? "Your manager" };
   });
-  if (out.status === "name_taken") return { status: "invalid", errors: { business: "A business with this name already uses ProveAndLaunch. Add your city or trading name." } };
+  if (out.status === "name_taken") return { status: "invalid", errors: { business: "A business with this name already uses Prove and Launch. Add your city or trading name." } };
   if (out.status !== "ok") return { status: out.status };
 
   // Sent after the commit, so nobody gets a link to a business that was rolled back.

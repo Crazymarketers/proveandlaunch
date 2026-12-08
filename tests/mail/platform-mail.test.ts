@@ -43,7 +43,7 @@ async function sendInvite(to = `p${randomUUID().slice(0, 6)}@example.com`): Prom
 
 beforeAll(async () => {
   process.env.RESEND_ADAPTER = "live";
-  process.env.MAIL_FROM = "ProveAndLaunch <no-reply@mail.example.com>";
+  process.env.MAIL_FROM = "Prove and Launch <no-reply@mail.example.com>";
   setRuntimeClock({ sleep: async () => {} });
   setCatalogHttp(http);
   tenant = await makeTenant();
@@ -62,7 +62,7 @@ describe("sending platform email", () => {
     const id = await sendInvite(to);
     expect(calls).toHaveLength(1);
     expect(calls[0].headers.authorization).toBe("Bearer re_test_platform_key");
-    expect(calls[0].body).toMatchObject({ from: "ProveAndLaunch <no-reply@mail.example.com>", to: [to] });
+    expect(calls[0].body).toMatchObject({ from: "Prove and Launch <no-reply@mail.example.com>", to: [to] });
     const [row] = await db<Record<string, unknown>>("select * from integrations.mail_messages where provider_message_id = $1", [id]);
     expect(row).toMatchObject({ template: "invite", tenant_id: tenant, recipient_domain: "example.com", status: "sent", recipient_hash: hashSubject("email", to) });
     expect(JSON.stringify(row)).not.toContain("ada.lovelace");

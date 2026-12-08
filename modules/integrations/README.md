@@ -11,6 +11,7 @@ gets our own data back: never a provider name, key or token.
 | `outreach` | list sequences, enrol, pause, resume, remove, activity | Saleshandy (the business's own account), demo |
 | `calling` | calls, numbers, texts, recordings, 10DLC registration | Telnyx (platform account), RingCentral (rep's own line), demo |
 | `calendar` | free/busy, book, move, cancel, watch | Google, Microsoft 365 (each person's own calendar), demo |
+| `credentials` | provider registry lookup, exclusion list check | NPI registry, OIG exclusion list, SAM.gov exclusions (free government data; `credentials.ts` asks every list), demo |
 
 Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
 

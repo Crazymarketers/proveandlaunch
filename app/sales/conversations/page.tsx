@@ -78,7 +78,7 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
           <div className="panel"><div className="empty"><b>{tab === "review" ? "Nothing to review" : "No calls yet"}</b><span className="small">{tab === "review" ? "AI call summaries that need your approval show here." : "Calls from the Sales Floor and lead pages show here."}</span>
             {tab !== "review" && <Link className="btn lime sm" href="/sales/floor">Open the Sales Floor</Link>}</div></div>
         )}
-      <p className="tiny muted">Calls are logged even when there’s no recording. Recording is never required to use ProveAndLaunch{ph?.recordCalls ? ", and recorded calls always play the consent message first." : "."}</p>
+      <p className="tiny muted">Calls are logged even when there’s no recording. Recording is never required to use Prove and Launch{ph?.recordCalls ? ", and recorded calls always play the consent message first." : "."}</p>
     </div>
   );
 }

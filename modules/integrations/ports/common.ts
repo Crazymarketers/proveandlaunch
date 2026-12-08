@@ -11,8 +11,8 @@ export type PlatformAccount = { clientId: string | null };
 /** A provider's answer and how many of the provider's own credits it used (for cost tracking). */
 export type Metered<T> = { value: T; units: number };
 
-/** An integration contract: data, outreach, calling, calendar or mailbox. */
-export type Port = "data" | "outreach" | "calling" | "calendar" | "mailbox";
+/** An integration contract: data, outreach, calling, calendar, mailbox or credentials. */
+export type Port = "data" | "outreach" | "calling" | "calendar" | "mailbox" | "credentials";
 
 /** Rate limit, timeout, retries and breaker settings for one provider. */
 export type Limits = { perMinute: number; timeoutMs: number; maxAttempts: number; breakerAfter: number; coolDownMs: number; budgetMs: number };

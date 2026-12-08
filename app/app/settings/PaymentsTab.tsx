@@ -59,7 +59,7 @@ function Connection({ data }: { data: NonNullable<PaymentsView> }) {
     <section className="panel" aria-labelledby="pay-conn">
       <div className="panel-h" style={{ flexWrap: "wrap", gap: 8 }}>
         <div className="stack s4"><h2 className="h2" id="pay-conn">Payments · Stripe</h2>
-          <span className="small muted">Your own Stripe account. Customers pay your business directly; Stripe’s normal fees apply and ProveAndLaunch takes nothing.</span></div>
+          <span className="small muted">Your own Stripe account. Customers pay your business directly; Stripe’s normal fees apply and Prove and Launch takes nothing.</span></div>
         <span role="status">{state}</span>
       </div>
       <div className="list">
@@ -68,7 +68,7 @@ function Connection({ data }: { data: NonNullable<PaymentsView> }) {
         {status === "ready" && <div className="li"><span className="grow"><b>Your team</b><small>Salespeople can send invoices from a lead, even during a call. Refunds and payouts are in your Stripe dashboard.</small></span></div>}
       </div>
       <div className="pad stack" style={{ gap: 12 }}>
-        {!data.available && <p className="notice alert" role="note" style={{ margin: 0 }}>Payments aren’t switched on for ProveAndLaunch yet. You’ll be able to connect here soon.</p>}
+        {!data.available && <p className="notice alert" role="note" style={{ margin: 0 }}>Payments aren’t switched on for Prove and Launch yet. You’ll be able to connect here soon.</p>}
         {data.returned && status === "onboarding" && <p className="notice" role="note" style={{ margin: 0 }}>Stripe hasn’t finished checking yet. Continue setup, or check again in a minute.</p>}
         {err && <p className="ferr" role="alert" style={{ margin: 0 }}>{err}</p>}
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

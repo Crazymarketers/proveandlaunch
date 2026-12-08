@@ -24,7 +24,7 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
   const { move, drawer } = useStageMove();
   const { ask, dialog } = useConfirm();
   const optOut = () => ask({ title: `Mark ${lead.name} as opted out?`, danger: true, verb: "Mark as opted out",
-    description: "They asked not to be contacted. No one on ProveAndLaunch, in any business, will be able to contact them again, and this lead closes as lost. Only ProveAndLaunch support can undo it." },
+    description: "They asked not to be contacted. No one on Prove and Launch, in any business, will be able to contact them again, and this lead closes as lost. Only Prove and Launch support can undo it." },
     () => run(markOptedOut({ leadId: lead.id })));
   const form = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState("call");

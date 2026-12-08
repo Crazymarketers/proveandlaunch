@@ -28,7 +28,7 @@ export const COMPANY_CONNECT_ERRORS: Record<string, string> = {
   mismatch: "That sign-in didn’t match this browser. Start again from this page.",
   personal: "That’s a personal account. Sign in with your company’s work account (Google Workspace or Microsoft 365).",
   not_admin: "Only an admin of your company’s Google Workspace or Microsoft 365 can connect it. Ask your IT admin to sign in here, or to make you an admin.",
-  taken: "That company account is already connected to another business on ProveAndLaunch. Contact support if this is your company.",
+  taken: "That company account is already connected to another business on Prove and Launch. Contact support if this is your company.",
   unavailable: "Connecting a company account isn’t available right now. Try again later.",
   failed: "Connecting didn’t finish. Try again.",
 };
@@ -67,7 +67,7 @@ export function CompanyMailCard({ company, error, justConnected }: { company: Co
 
   let content: ReactNode;
   if (company.state === "off") {
-    content = <p className="small muted" style={{ margin: 0 }}>Sending through your company’s Google Workspace or Microsoft 365 isn’t switched on for ProveAndLaunch yet. Each person can connect their own mailbox in Your settings.</p>;
+    content = <p className="small muted" style={{ margin: 0 }}>Sending through your company’s Google Workspace or Microsoft 365 isn’t switched on for Prove and Launch yet. Each person can connect their own mailbox in Your settings.</p>;
   } else if (company.state === "not_connected") {
     content = <>
       <p className="small" style={{ margin: 0 }}>Connect your company’s email once, and everyone on your team emails leads from their own work address, with nothing for them to set up. Anyone who connects their own mailbox keeps using it.</p>

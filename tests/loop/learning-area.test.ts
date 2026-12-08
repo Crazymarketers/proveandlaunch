@@ -108,7 +108,7 @@ describe("the Learning page", () => {
   it("lists this company's experiments with their loop stages and carries the label", async () => {
     const p = ok(await learningPage(mlead, {}));
     expect(p.label).toBe(LEARNING_LABEL);
-    expect(LEARNING_LABEL).toBe("ProveAndLaunch updates your company's personas and evidence from real results. It doesn't retrain the underlying AI models.");
+    expect(LEARNING_LABEL).toBe("Prove and Launch updates your company's personas and evidence from real results. It doesn't retrain the underlying AI models.");
     expect(p.label).not.toMatch(/mirofish|tinytroupe|concordia|agentsociety/i);
     const ids = p.experiments.map((e) => e.experimentId);
     expect(ids).toEqual(expect.arrayContaining([panel, reaction, market]));

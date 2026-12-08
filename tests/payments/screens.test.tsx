@@ -76,7 +76,7 @@ describe("owner's Payments tab", () => {
   });
   it("can't connect while the platform hasn't switched payments on", () => {
     const h = tab(view({ available: false }));
-    expect(h).toContain("aren’t switched on for ProveAndLaunch yet");
+    expect(h).toContain("aren’t switched on for Prove and Launch yet");
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>Connect Stripe/);
   });
   it("lists products and archived ones, and this month's invoices by person", () => {

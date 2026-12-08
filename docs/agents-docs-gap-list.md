@@ -90,3 +90,11 @@ Branched from PR 69, with no changes to `modules/agents`:
 5. **A5:** rename "ProveAndLaunch" to "Prove and Launch" in user-facing text, keeping the wordmark unless you say otherwise.
 
 Later, as their own stages: A2 (learning loop) after Stage 5, A3 (building the new interface) after the design is approved, A4 (co-admin and front-desk roles) with A3, and H3 to H7 after Stage 5.
+
+## Status (2026-12-08)
+
+Approved ("Build the five items now"). Built in this branch: C1 (`docs/hiring-pack-design.md`, `docs/hiring-pack-plan.md`
+with the licence check), C2 (`modules/hiring`, migration `0070_hiring.sql`), C3 (credentials contract and the NPI
+registry, OIG and SAM.gov adapters, off until switched on), C4 (`modules/hiring/fairness.ts`), C5 ("ProveAndLaunch" →
+"Prove and Launch" in user-facing text; the PROVEANDLAUNCH® wordmark, the disclaimer wording and database error
+messages are unchanged, see the PR).

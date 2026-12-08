@@ -174,7 +174,7 @@ export async function activity(q: Queryable, tenantId: string, limit = 500): Pro
     const detail = m.field && m.field !== "—" ? (m.before && m.before !== "—" ? `${m.field}: ${m.before} → ${m.after}` : m.after && m.after !== "—" ? `${m.field}: ${m.after}` : m.field) : "";
     return {
       id: a.id, at: a.at, action: m.label ?? actionLabel(a.action), detail,
-      who: a.actor_role === "super_admin" ? "ProveAndLaunch staff" : a.actor_role === "system" || !a.actor_user_id ? "ProveAndLaunch" : names.get(a.actor_user_id) ?? "Someone who left",
+      who: a.actor_role === "super_admin" ? "Prove and Launch staff" : a.actor_role === "system" || !a.actor_user_id ? "Prove and Launch" : names.get(a.actor_user_id) ?? "Someone who left",
     };
   });
 }

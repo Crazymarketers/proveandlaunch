@@ -14,6 +14,7 @@ import { mockOutreach, mockWebhook } from "./adapters/mock-outreach";
 import { mockCalling } from "./adapters/mock-calling";
 import { mockCalendar } from "./adapters/mock-calendar";
 import { mockMailbox } from "./adapters/mock-mailbox";
+import { checkSamKey, leieAdapter, mockCredentials, nppesAdapter, samAdapter } from "./adapters/credential-sources";
 import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV, GOOGLE_TOKEN_URL, googleCalendar, googleOAuth } from "./adapters/google-calendar";
 import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV, MICROSOFT_SCOPES, microsoftCalendar, microsoftLogin, microsoftOAuth } from "./adapters/microsoft-calendar";
 import { RC_CLIENT_ID_ENV, RC_KEY, RC_SERVER, rcHandshake, rcVerify, ringcentralCalling, ringcentralOAuth, type RcDeps } from "./adapters/ringcentral";
@@ -247,7 +248,7 @@ export function supports(key: string, port: Port, op: string): boolean {
 }
 
 /** The demo implementation of each port. */
-const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox };
+const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox, credentials: mockCredentials };
 /** The demo implementation of a port. */
 export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 
@@ -433,4 +434,26 @@ registerAdapter({
   key: IMAP_SMTP_KEY, displayName: "Email (IMAP/SMTP)", version: "1.0.0", flag: "IMAP_SMTP_ADAPTER", ownership: "user",
   ports: { mailbox: () => imapSmtp() },
   limits: { ...MAILBOX_LIMITS, perMinute: 120, timeoutMs: 25_000, budgetMs: 30_000 }, creditCents: 0,
+});
+
+/*
+ * Credential sources for the Hiring pack (H4): free government data. Off until each flag is "live". The registry and the
+ * OIG file need no key; SAM.gov needs a free api.data.gov key on the console. Limits are well inside each source's own:
+ * the OIG adapter downloads a ~15 MB file at most once a day, so it gets a longer timeout and fewer attempts.
+ */
+registerAdapter({
+  key: "NPIRegistry", displayName: "NPI Registry", version: "1.0.0", flag: "NPI_REGISTRY_ADAPTER", ownership: "platform",
+  ports: { credentials: (d) => nppesAdapter({ http: d.http }) }, unsupported: ["checkExclusion"],
+  limits: { perMinute: 60, timeoutMs: 10_000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 20_000 }, creditCents: 0,
+});
+registerAdapter({
+  key: "OIGExclusions", displayName: "OIG exclusion list", version: "1.0.0", flag: "OIG_EXCLUSIONS_ADAPTER", ownership: "platform",
+  ports: { credentials: (d) => leieAdapter({ http: d.http }) }, unsupported: ["lookupProvider"],
+  limits: { perMinute: 30, timeoutMs: 45_000, maxAttempts: 2, breakerAfter: 3, coolDownMs: 300_000, budgetMs: 90_000 }, creditCents: 0,
+});
+registerAdapter({
+  key: "SAMExclusions", displayName: "SAM.gov exclusions", version: "1.0.0", flag: "SAM_EXCLUSIONS_ADAPTER", ownership: "platform",
+  ports: { credentials: (d) => samAdapter({ apiKey: d.apiKey, http: d.http }) }, unsupported: ["lookupProvider"],
+  limits: { perMinute: 30, timeoutMs: 10_000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 20_000 }, creditCents: 0,
+  checkKey: (secret, signal, h) => checkSamKey(secret, signal, h),
 });

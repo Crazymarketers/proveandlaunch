@@ -16,6 +16,7 @@ is the only code that runs SQL on it. Modules talk to each other in two ways onl
 | [business](business/README.md) | `business` | Owner screens: sign-up onboarding, team, settings, branding, plan changes |
 | [billing](billing/README.md) | `billing` | Stripe (one adapter), credit ledger, invoices, payment standing and receipts |
 | [integrations](integrations/README.md) | `integrations` | Every outside provider behind one contract per capability: data, outreach, calling, calendar, email |
+| [hiring](hiring/README.md) | `hiring` | Run's Hiring pack: role templates, rules engine, candidate record, credential checks, human decisions, fairness |
 | [sales](sales/README.md) | `sales` | Prospect search, lists, leads, pipeline, activity, meetings, calls, sequences, setup |
 | [ai](ai/README.md) | `ai` | The AI sales assistant: call prep, follow-up drafts, summaries, hot leads |
 | [privacy](privacy/README.md) | `privacy` | Shared opt-out list and 30-day deletion requests |

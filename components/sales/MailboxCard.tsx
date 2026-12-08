@@ -58,7 +58,7 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
   const signIn = choices.filter((c) => c.kind === "sign_in");
   const appPassword = mailbox.state !== "demo" && choices.some((c) => c.kind === "app_password") ? mailbox.presets : [];
   const disconnect = (label: string) => ask({ title: `Disconnect ${label}?`, danger: true, verb: "Disconnect mailbox",
-    description: "You won’t be able to email leads from ProveAndLaunch until you connect a mailbox again. Emails already sent stay in your mailbox and on your leads." },
+    description: "You won’t be able to email leads from Prove and Launch until you connect a mailbox again. Emails already sent stay in your mailbox and on your leads." },
     () => run(disconnectMailbox()));
 
   const head = (
@@ -93,7 +93,7 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
   } else if (mailbox.state === "not_connected" && !choices.length) {
     content = <>
       {mailbox.company && <div className="notice alert" role="alert">{COMPANY_NOTE[mailbox.company.reason](mailbox.company.label)}</div>}
-      <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for ProveAndLaunch yet. Log your emails on each lead for now.</p>
+      <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for Prove and Launch yet. Log your emails on each lead for now.</p>
     </>;
   } else if (mailbox.state === "not_connected") {
     content = <>
