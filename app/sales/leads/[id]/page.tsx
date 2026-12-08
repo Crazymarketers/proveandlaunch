@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { due, whenWithTime } from "@/shared/format";
-import { data, salesPage } from "../../page-guard";
+import { data, salesPage, seesTeam } from "../../page-guard";
 import { LeadView } from "./LeadView";
 import type { AssistantData } from "./AssistantPanel";
 import type { CalendarView, MeetingView } from "./MeetingPanel";
@@ -55,7 +55,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
   const calls: CallData = cp && { via: cp.via, canCall: cp.canCall, canText: cp.canText, blocked: cp.blocked, textBlocked: cp.textBlocked, phoneMasked: cp.phoneMasked,
     recordCalls: cp.recordCalls, consentMessage: cp.consentMessage, optOutLine: cp.optOutLine,
     calls: cp.calls.map((c) => ({ id: c.id, when: whenWithTime(new Date(c.startedAt)), label: c.label, length: c.length, recorded: c.recorded, consent: c.consent,
-      recording: c.recording, transcript: c.transcript, mine: actor.role === "owner" || c.userId === actor.userId })),
+      recording: c.recording, transcript: c.transcript, mine: seesTeam(actor) || c.userId === actor.userId })),
     texts: cp.texts.map((t) => ({ id: t.id, direction: t.direction, body: t.body, status: t.status, when: whenWithTime(new Date(t.at)) })) };
   const cs = ai?.callSummary;
   const callSummary: CallSummaryView = cs ? { id: cs.id, status: cs.status as NonNullable<CallSummaryView>["status"], when: whenWithTime(cs.createdAt),

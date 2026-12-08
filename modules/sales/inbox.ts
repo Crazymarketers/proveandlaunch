@@ -112,17 +112,17 @@ async function load(c: Ctx, box?: string): Promise<{ items: InboxItem[]; boxes: 
   {
     const acts = (await c.q.query<Act>(`select a.id, a.lead_id, a.at, a.notes from sales.activities a
       where a.tenant_id = $1 and a.user_id is null and ${REPLY_NOTES} and a.at > now() - interval '60 days' order by a.at desc, a.id desc limit 300`, [c.tenantId])).rows;
-    const sellers = await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner });
+    const sellers = await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner, seesTeam: c.seesTeam });
     const names = new Map(sellers.map((s) => [s.id, s.name]));
-    const boxes = c.isOwner ? [{ k: "all", l: "All team mailboxes" }, { k: "mine", l: "My mailbox" }, ...sellers.filter((s) => s.id !== c.userId).map((s) => ({ k: s.id, l: `${s.name} · leads` }))]
+    const boxes = c.seesTeam ? [{ k: "all", l: "All team mailboxes" }, { k: "mine", l: "My mailbox" }, ...sellers.filter((s) => s.id !== c.userId).map((s) => ({ k: s.id, l: `${s.name} · leads` }))]
       : [{ k: "mine", l: "My mailbox" }];
     if (!acts.length) return { items: [], boxes };
     const leadIds = [...new Set(acts.map((a) => a.lead_id))];
-    const leads = new Map((await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId, 1000)).filter((l) => leadIds.includes(l.id)).map((l) => [l.id, l]));
+    const leads = new Map((await R.leads(c.q, c.tenantId, c.seesTeam ? null : c.userId, 1000)).filter((l) => leadIds.includes(l.id)).map((l) => [l.id, l]));
     const consent = new Set((await c.q.query<{ id: string }>("select id from sales.leads where tenant_id = $1 and id = any($2::uuid[]) and sms_consent_at is not null", [c.tenantId, leadIds])).rows.map((r) => r.id));
     const done = new Set((await c.q.query<{ activity_id: string }>("select activity_id from sales.inbox_done where tenant_id = $1", [c.tenantId])).rows.map((r) => Number(r.activity_id)));
     const mine = await myMailbox.messages(c.q, leadIds);
-    const want = !box || box === "all" || !c.isOwner ? null : box === "mine" ? c.userId : box;
+    const want = !box || box === "all" || !c.seesTeam ? null : box === "mine" ? c.userId : box;
     const items: InboxItem[] = [];
     for (const a of acts) {
       const l = leads.get(a.lead_id);

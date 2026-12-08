@@ -5,7 +5,7 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import { sellsHere, type Actor } from "@/modules/identity/permissions";
 import { listPeople, userNames } from "@/modules/identity/directory";
 import { publish } from "@/shared/events/outbox";
 import { isOptedOut, recordOptOut } from "@/modules/privacy/optouts";
@@ -30,7 +30,7 @@ export async function ownLead(c: Ctx, leadId: string, opts: { forWrite?: boolean
   if (!id.success) return opts.forWrite ? refuse("That lead no longer exists.") : null;
   const l = await R.getLead(c.q, c.tenantId, id.data);
   if (!l) return opts.forWrite ? refuse("That lead no longer exists.") : null;
-  if (!c.isOwner && l.ownerId !== c.userId) return opts.forWrite ? refuse("That lead isn’t yours.") : null;
+  if (!c.seesTeam && l.ownerId !== c.userId) return opts.forWrite ? refuse("That lead isn’t yours.") : null;
   return l;
 }
 
@@ -126,7 +126,7 @@ export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; 
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     const to = Id("Pick someone on your team.").parse(input.to);
     // Only someone who can hold leads: an active owner or salesperson in this business (never marketing or a removed person).
-    const holders = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    const holders = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
     if (!holders.some((u) => u.id === to)) refuse("Pick someone on your team.");
     const names = await userNames(c.q, [to, l.ownerId]);
     await R.updateLead(c.q, c.tenantId, l.id, { ownerId: to });
@@ -139,14 +139,14 @@ export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; 
 
 /** People who can hold leads: active owners and salespeople. */
 export function sellers(actor: Actor) {
-  return read(actor, async (c) => (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales")).map((u) => ({ id: u.id, name: u.name })));
+  return read(actor, async (c) => (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role)).map((u) => ({ id: u.id, name: u.name })));
 }
 
 /** The pipeline board: leads by stage. */
 export function pipeline(actor: Actor) {
   return read(actor, async (c) => {
-    const leads = await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId);
-    const owners = c.isOwner ? await userNames(c.q, [...new Set(leads.map((l) => l.ownerId))]) : new Map<string, string>();
+    const leads = await R.leads(c.q, c.tenantId, c.seesTeam ? null : c.userId);
+    const owners = c.seesTeam ? await userNames(c.q, [...new Set(leads.map((l) => l.ownerId))]) : new Map<string, string>();
     return { leads: leads.map((l) => ({ ...l, ownerName: owners.get(l.ownerId) ?? null })), stages: STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s] })) };
   });
 }
@@ -169,7 +169,7 @@ export function leadDetail(actor: Actor, leadId: string) {
 /** My dashboard: today's follow-ups, this month's results and outcome tags. The owner sees the whole team. */
 export function dashboard(actor: Actor) {
   return read(actor, async (c) => {
-    const who = c.isOwner ? null : c.userId;
+    const who = c.seesTeam ? null : c.userId;
     const all = await R.leads(c.q, c.tenantId, who);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -198,7 +198,7 @@ export function dashboard(actor: Actor) {
 export function teamSales(actor: Actor) {
   return run(actor, "business.settings", async (c) => {
     const all = await R.leads(c.q, c.tenantId, null, 2000);
-    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
     const names = new Map(people.map((u) => [u.id, u.name]));
     for (const id of await userNames(c.q, all.map((l) => l.ownerId)).then((m) => [...m])) names.set(id[0], id[1]);
     const ids = [...new Set([...people.map((p) => p.id), ...all.map((l) => l.ownerId)])];

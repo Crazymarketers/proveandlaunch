@@ -2,7 +2,7 @@
  * Every event ProveAndLaunch emits. Modules talk to each other only through these and through
  * exported functions, never by reading each other's tables. Add new events here first.
  */
-type Role = "owner" | "marketing_lead" | "marketing_member" | "sales";
+type Role = "owner" | "co_admin_sales" | "co_admin_research" | "marketing_lead" | "marketing_member" | "research" | "sales_manager" | "sales" | "front_desk";
 
 /**
  * Every event type in the platform and its payload. Payloads carry ids and small facts, never personal data or

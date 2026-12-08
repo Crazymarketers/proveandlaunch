@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { can, assertCan, canAssignRole, ForbiddenError, PERMISSIONS, MARKETING_ROLES, isMarketing, isMarketingLead, roleLabel, BUSINESS_ROLES, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, assertCan, canAssignRole, ForbiddenError, PERMISSIONS, MARKETING_ROLES, isMarketing, isMarketingLead, roleLabel, BUSINESS_ROLES, ASSIGNABLE_ROLES, ROLE_SUMMARY, isSeller, sellsHere, isResearch, type Actor, type Permission } from "@/modules/identity/permissions";
 
 const T1 = "11111111-1111-1111-1111-111111111111";
 const T2 = "22222222-2222-2222-2222-222222222222";
@@ -8,8 +8,13 @@ const owner: Actor = { userId: "o", tenantId: T1, role: "owner" };
 const lead: Actor = { userId: "l", tenantId: T1, role: "marketing_lead" };
 const member: Actor = { userId: "mm", tenantId: T1, role: "marketing_member" };
 const sales: Actor = { userId: "s", tenantId: T1, role: "sales" };
+const salesHead: Actor = { userId: "cs", tenantId: T1, role: "co_admin_sales" };
+const researchHead: Actor = { userId: "cr", tenantId: T1, role: "co_admin_research" };
+const researcher: Actor = { userId: "r", tenantId: T1, role: "research" };
+const manager: Actor = { userId: "sm", tenantId: T1, role: "sales_manager" };
+const frontDesk: Actor = { userId: "fd", tenantId: T1, role: "front_desk" };
 
-// Expected matrix, straight from docs/build-plan.md (Permissions).
+// Expected matrix, from docs/build-plan.md (Permissions) and docs/decisions/0001-extended-roles.md.
 const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "platform.console": ["super_admin"],
   "business.manage_all": ["super_admin"],
@@ -17,32 +22,33 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "plans.manage": ["super_admin"],
   "audit.read_all": ["super_admin"],
   "privacy.manage": ["super_admin"],
-  "business.read_own": ["owner", "marketing_lead", "marketing_member", "sales"],
+  "business.read_own": ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"],
   "business.settings": ["owner"],
   "billing.manage": ["owner"],
   "team.manage": ["owner"],
   "audit.read_own": ["owner"],
   "integrations.connect": ["owner"],
   "payments.manage": ["owner"],
-  "payments.invoice": ["owner", "sales"],
-  "sales.workspace": ["owner", "sales"],
+  "payments.invoice": ["owner", "co_admin_sales", "sales_manager", "sales"],
+  "sales.workspace": ["owner", "co_admin_sales", "sales_manager", "sales"],
+  "sales.team": ["owner", "co_admin_sales", "sales_manager"],
   "platform.research": ["super_admin"],
-  "research.workspace": ["owner", "marketing_lead", "marketing_member"],
+  "research.workspace": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],
   "marketing.workspace": ["owner", "marketing_lead", "marketing_member"],
   "marketing.submit": ["marketing_lead", "marketing_member"],
   "marketing.approve": ["owner", "marketing_lead"],
   "marketing.budget.read": ["owner", "marketing_lead", "marketing_member"],
   "marketing.budget.set": ["owner"],
-  "marketing.insight": ["owner", "marketing_lead", "marketing_member"],
+  "marketing.insight": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],
   "learning.record_signal": ["owner", "marketing_lead"],
   "ads.launch": ["owner", "marketing_lead"],
   "ads.report": ["owner", "marketing_lead", "marketing_member"],
-  "playbooks.read": ["owner", "marketing_lead", "marketing_member", "sales"],
-  "research.approve": ["owner", "marketing_lead"],
-  "research.results.view": ["owner", "marketing_lead", "marketing_member"],
-  "research.outcome.run": ["marketing_lead", "marketing_member"],
-  "research.outcome.approve_round": ["marketing_lead"],
-  "research.chat": ["marketing_lead", "marketing_member"],
+  "playbooks.read": ["owner", "co_admin_sales", "marketing_lead", "marketing_member", "sales_manager", "sales"],
+  "research.approve": ["owner", "co_admin_research", "marketing_lead"],
+  "research.results.view": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],
+  "research.outcome.run": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
+  "research.outcome.approve_round": ["co_admin_research", "marketing_lead"],
+  "research.chat": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
   "research.ad_copy.approve": ["marketing_lead"],
   "research.owner_summary": ["owner"],
 };
@@ -51,7 +57,7 @@ describe("permission matrix", () => {
   it("covers every permission", () => {
     expect([...PERMISSIONS].sort()).toEqual(Object.keys(MATRIX).sort());
   });
-  for (const actor of [admin, owner, lead, member, sales]) {
+  for (const actor of [admin, owner, lead, member, sales, salesHead, researchHead, researcher, manager, frontDesk]) {
     for (const [perm, roles] of Object.entries(MATRIX) as [Permission, Actor["role"][]][]) {
       const allowed = roles.includes(actor.role);
       it(`${actor.role} ${allowed ? "can" : "cannot"} ${perm}`, () => {
@@ -116,6 +122,20 @@ describe("role assignment rules", () => {
   it("a marketing member cannot promote themselves to lead", () => {
     expect(canAssignRole(member, person("marketing_member", T1, member.userId), "marketing_lead", 1)).toEqual({ ok: false, reason: "You can't change your own role" });
   });
+  it("an owner can give every new business role, and take it back", () => {
+    for (const r of ["co_admin_sales", "co_admin_research", "research", "sales_manager", "front_desk"] as const) {
+      expect(canAssignRole(owner, person("sales"), r, 1)).toEqual({ ok: true });
+      expect(canAssignRole(owner, person(r), "sales", 1)).toEqual({ ok: true });
+    }
+  });
+  it("co-admins and sales managers cannot assign roles, not even within their department", () => {
+    expect(canAssignRole(salesHead, person("sales"), "sales_manager", 1)).toEqual({ ok: false, reason: "Only owners can change roles" });
+    expect(canAssignRole(manager, person("sales"), "sales_manager", 1).ok).toBe(false);
+    expect(canAssignRole(researchHead, person("research"), "co_admin_research", 1).ok).toBe(false);
+  });
+  it("a sales manager cannot promote themselves to sales co-admin", () => {
+    expect(canAssignRole(manager, person("sales_manager", T1, manager.userId), "co_admin_sales", 1)).toEqual({ ok: false, reason: "You can't change your own role" });
+  });
   it("nobody can be made a super admin through role assignment", () => {
     expect(canAssignRole(admin, person("owner"), "super_admin", 2)).toEqual({ ok: false, reason: "Platform staff are created separately" });
   });
@@ -123,7 +143,7 @@ describe("role assignment rules", () => {
 
 describe("marketing role helpers", () => {
   it("lists the business roles and the two marketing roles; CMO no longer exists", () => {
-    expect([...BUSINESS_ROLES]).toEqual(["owner", "marketing_lead", "marketing_member", "sales"]);
+    expect([...BUSINESS_ROLES]).toEqual(["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"]);
     expect([...MARKETING_ROLES]).toEqual(["marketing_lead", "marketing_member"]);
     expect((BUSINESS_ROLES as readonly string[]).includes("cmo")).toBe(false);
   });
@@ -141,5 +161,31 @@ describe("marketing role helpers", () => {
     expect(roleLabel("marketing_member")).toBe("Marketing member");
     expect(roleLabel("sales")).toBe("Sales");
     expect(roleLabel("super_admin")).toBe("Platform staff");
+    expect(roleLabel("co_admin_sales")).toBe("Co-admin · Sales");
+    expect(roleLabel("co_admin_research")).toBe("Co-admin · Research");
+    expect(roleLabel("sales_manager")).toBe("Sales manager");
+    expect(roleLabel("research")).toBe("Research");
+    expect(roleLabel("front_desk")).toBe("Front desk");
+  });
+});
+
+describe("extended role helpers", () => {
+  it("an owner can give every business role except owner, and every one has a summary", () => {
+    expect([...ASSIGNABLE_ROLES].sort()).toEqual(BUSINESS_ROLES.filter((r) => r !== "owner").sort());
+    for (const r of BUSINESS_ROLES) expect(ROLE_SUMMARY[r].length).toBeGreaterThan(20);
+  });
+  it("tells sellers apart from everyone else", () => {
+    for (const r of ["sales", "sales_manager", "co_admin_sales"]) expect(isSeller(r)).toBe(true);
+    for (const r of ["owner", "research", "front_desk", "marketing_lead"]) expect(isSeller(r)).toBe(false);
+    expect(sellsHere("owner")).toBe(true);
+    expect(sellsHere("front_desk")).toBe(false);
+  });
+  it("research roles are not marketing roles", () => {
+    expect(isResearch("research")).toBe(true);
+    expect(isResearch("co_admin_research")).toBe(true);
+    expect(isMarketing("research")).toBe(false);
+  });
+  it("front desk can open nothing but its own business's basics", () => {
+    expect(PERMISSIONS.filter((p) => can(frontDesk, p, { tenantId: T1 }))).toEqual(["business.read_own"]);
   });
 });

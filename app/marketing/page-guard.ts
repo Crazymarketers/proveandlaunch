@@ -1,6 +1,6 @@
 import "server-only";
 import { can, type Actor } from "@/modules/identity/permissions";
-import { forbidden } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 
 /**
@@ -11,6 +11,25 @@ import { requireActor } from "@/shared/security/request-context";
 export async function marketingPage(): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
   return can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? actor : null;
+}
+
+/**
+ * The marketing app's frame: the marketing department, the research department or the owner. Research lives in this
+ * app, so research roles get in here, but marketing pages still use marketingPage and refuse them.
+ */
+export async function workspacePage(): Promise<Actor | null> {
+  const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  const t = { tenantId: actor.tenantId };
+  return can(actor, "marketing.workspace", t) || can(actor, "research.workspace", t) ? actor : null;
+}
+
+/** The marketing home page: research-only roles go to research; anyone else without marketing gets a 403. */
+export async function marketingHome(): Promise<Actor> {
+  const actor = await marketingPage();
+  if (actor) return actor;
+  const me = await workspacePage();
+  if (me) redirect("/marketing/research");
+  forbidden();
 }
 
 /** Unwraps a marketing read; a refused read is a server error the error boundary shows. */
@@ -24,7 +43,7 @@ export function data<T>(r: { ok: true; data: T } | { ok: false; error: string })
  * already shows them the restricted state, so this only stops the page's own reads).
  */
 export async function researchPage(): Promise<Actor> {
-  const actor = await marketingPage();
+  const actor = await workspacePage();
   if (!actor || !can(actor, "research.workspace", { tenantId: actor.tenantId })) forbidden();
   return actor;
 }

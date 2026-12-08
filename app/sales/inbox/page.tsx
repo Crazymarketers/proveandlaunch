@@ -10,7 +10,7 @@ import * as AP from "@/modules/ai/autopilot";
 import { shell } from "@/modules/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesPage, seesTeam } from "../page-guard";
 import { replyDetail } from "./detail";
 import { InboxView } from "./InboxView";
 
@@ -39,7 +39,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       tabs={S.INBOX_TABS.map(([k, l]) => ({ k, l, c: items.filter((i) => i.tabs.includes(k)).length }))}
       need={items.filter((i) => i.tabs.includes("need")).length}
       threads={inTab.map((i) => ({ id: i.id, name: i.name, company: i.company, when: ago(i.at), snip: i.text ?? i.textNote ?? "Reply received", kind: S.REPLY_KIND[i.kind].label, kindTag: S.REPLY_KIND[i.kind].tag,
-        done: i.done, owner: actor.role === "owner" ? i.ownerName : "", on: i.id === pick?.id }))}
+        done: i.done, owner: seesTeam(actor) ? i.ownerName : "", on: i.id === pick?.id }))}
       sel={sel}
       afu={{ presets: s.presets, maxTouches: s.maxTouches, canManage: s.canManage, running: data(running) }}
     />

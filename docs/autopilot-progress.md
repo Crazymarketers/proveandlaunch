@@ -1,7 +1,7 @@
 # Autopilot progress
 
 ## Waiting on the owner
-- [ ] Approve or reject the security findings S-001 to S-004 (from the review of the old extended-roles branch). They will be re-checked against the rebuilt roles work before anything is fixed.
+- [ ] Brand spelling: the app says "ProveAndLaunch", AUTOPILOT.md says "Prove and Launch". Kept as in the app until you choose.
 - [ ] Merge the Step 0 PR when happy. Merging to `main` deploys production (Workers Builds), so Claude never merges it.
 
 ## Standing rules (owner, 2026-12-07)
@@ -16,6 +16,7 @@
 3. Extended roles land as one change with permission tests, before the frame.
 4. One branch and PR per task, merged once all tests pass and it's on staging.
 5. Mac notifications are fine. Email the owner only via Resend once it's green. Gmail is read-only, for provider codes only.
+7. (2026-12-07) Extended roles keep `main`'s names (marketing_lead, marketing_member, sales) and add the missing ones. The specialist role waits for its console (task 17). See docs/decisions/0001-extended-roles.md.
 6. (2026-12-07, after finding local `main` was 295 commits stale) Rebuild all autopilot work on `origin/main`; wipe the staging database and apply `main`'s migrations; re-audit the task list against `main`. The old PRs #73 and #74 are superseded.
 
 ## Step 0: Setup (branch `chore/autopilot-setup-v2`, from `origin/main` 5d5e49f)
@@ -52,7 +53,14 @@ Verified: typecheck, lint (2 warnings already on `main`), vitest 2306 passed / 1
 | 24 | Security and tenant isolation | Partial | Tests and reviews exist; no ASVS L2 audit. |
 | 25 | Final report | Missing | |
 
-Next up: task 2 (extended roles on `main`'s identity code, as migration 0066), then the frame, then 3, 5, 10, 15–21, 22–25.
+## Task 2a: Extended roles (branch `feat/extended-roles-v2`, stacked on Step 0)
+- [x] Migration `0066_extended_roles.sql`: co_admin_sales, co_admin_research, research, sales_manager, front_desk. Every role placed on a department side of the database deny-lists; `app.is_sales_rep()` keeps reps to their own work while managers see the team's; personal items stay personal; invoicing open to every seller; owners create logins for every business role.
+- [x] `permissions.ts`: roles, labels, `ROLE_SUMMARY`, `ASSIGNABLE_ROLES`, `isSeller` / `sellsHere` / `isResearch`, new `sales.team` permission. Pickers (team invite, member role, console create login) read the one list.
+- [x] Sales and AI modules: `seesTeam` for team views, `isOwner` kept for owner-only actions. Sales pages show the whole team to managers. Research roles land in `/marketing/research`; marketing pages still refuse them.
+- [x] Tests first: `tests/db/extended-roles.test.ts` (34, fail without the migration), `tests/sales/extended-roles.test.ts` (9), full matrix for 10 roles in `tests/identity/permissions.test.ts`.
+- S-001 to S-004 from the old branch don't apply to the rebuild (logged as cannot-reproduce, with why).
+
+Next up: the steady frame (task 2b), then 3, 5, 10, 15–21, 22–25.
 
 Notes from the audit that change how later steps work:
 - Provider keys entered in Console > Integrations go into the encrypted vault, not env vars. The Chrome key flow fits that: paste on the staging Integrations page and press Check. Only Stripe, Anthropic, OAuth client IDs and `*_ADAPTER=live` flags are env vars.

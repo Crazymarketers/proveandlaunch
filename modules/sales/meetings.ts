@@ -146,7 +146,7 @@ async function ownMeeting(c: Ctx, meetingId: string): Promise<Meeting & { lead: 
   const id = Id("That meeting no longer exists.").parse(meetingId);
   const m = (await c.q.query<Row>(`select ${COLS} from sales.meetings where tenant_id = $1 and id = $2 for update`, [c.tenantId, id])).rows[0];
   if (!m) return refuse("That meeting no longer exists.");
-  if (!c.isOwner && m.owner_id !== c.userId) refuse("That meeting isn’t yours.");
+  if (!c.seesTeam && m.owner_id !== c.userId) refuse("That meeting isn’t yours.");
   // The event is on the booker's calendar: only they can move or cancel it from here.
   if (m.owner_id !== c.userId) refuse("This meeting is on someone else’s calendar. Ask them to change it.");
   if (m.status === "cancelled") refuse("That meeting was already cancelled.");

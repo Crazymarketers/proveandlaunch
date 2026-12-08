@@ -8,7 +8,7 @@ import * as S from "@/modules/sales";
 import * as AP from "@/modules/ai/autopilot";
 import { shell } from "@/modules/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage } from "../page-guard";
+import { data, salesPage, seesTeam } from "../page-guard";
 import { meetingSel } from "./detail";
 import { MeetingsView } from "./MeetingsView";
 
@@ -31,7 +31,7 @@ export default async function Meetings({ searchParams }: { searchParams: Promise
   const s = data(ap);
   return (
     <MeetingsView
-      tab={tab} isOwner={actor.role === "owner"} me={sh.me} business={sh.business} readOnly={sh.readOnly}
+      tab={tab} isOwner={seesTeam(actor)} me={sh.me} business={sh.business} readOnly={sh.readOnly}
       stats={b.stats} counts={{ upcoming: b.upcoming.length, needs: b.needs.length, outcomes: b.outcomes.length }}
       calendar={c ? (c.state === "connected" ? `Connected${c.label ? ` · ${c.label}` : ""}` : c.state === "demo" ? "Demo calendar" : c.state === "needs_reconnect" ? "Needs reconnecting" : "Not connected") : "Not connected"}
       list={list.map((m) => ({ id: m.id, lead: m.lead, company: m.company, when: m.when, owner: m.owner, title: m.title, tag: m.outcome ? S.MEETING_OUTCOME_LABEL[m.outcome] : m.needs ?? S.RESPONSE_LABEL[m.response],

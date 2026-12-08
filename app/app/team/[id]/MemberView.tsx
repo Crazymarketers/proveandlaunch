@@ -12,6 +12,7 @@ import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
+import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel } from "@/modules/identity/permissions";
 
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
@@ -27,17 +28,12 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
   const [temp, setTemp] = useState<string | null>(null);
   const noEmail = m.kind === "user" && !m.email.includes("@");
   const isOwner = m.role === "Owner";
-  const ROLES = [["sales", "Sales"], ["marketing_lead", "Marketing lead"], ["marketing_member", "Marketing member"]] as const;
+  const ROLES = ASSIGNABLE_ROLES.map((r) => [r, roleLabel(r)] as const);
   const current = ROLES.find(([, l]) => l === m.role)?.[0] ?? "sales";
   const [role, setRole] = useState<(typeof ROLES)[number][0]>(current);
-  const HELP: Record<string, string> = {
-    Owner: "Everything inside this business: team, billing, research, sales and settings.",
-    Sales: "Leads, pipeline, meetings, calls, email and texts. Not research, billing, team or settings.",
-    "Marketing lead": "Research, experiments, campaigns and approvals. Approves what leaves marketing. Sales results as totals only.",
-    "Marketing member": "Research, experiments and campaigns. Sends work to a lead for approval. Sales results as totals only.",
-  };
+  const HELP: Record<string, string> = Object.fromEntries(BUSINESS_ROLES.map((r) => [roleLabel(r), ROLE_SUMMARY[r]]));
   const saveRole = () => ask({ title: `Make ${m.name} ${ROLES.find(([v]) => v === role)![1]}?`,
-    description: current === "sales" && role !== "sales" ? "Their open leads move to you. They can be moved on from the pipeline." : "They see the new workspace next time a page loads.", verb: "Change role" },
+    description: isSeller(current) && !isSeller(role) ? "Their open leads move to you. They can be moved on from the pipeline." : "They see the new workspace next time a page loads.", verb: "Change role" },
     () => run(A.changeRole({ id: m.id, role }), { onOk: () => router.refresh() }));
   const inv = m.kind === "invite";
 

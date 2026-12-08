@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, canAssignRole, roleLabel, type Actor, type Permission } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -70,7 +70,7 @@ async function mailed(send: () => Promise<void>): Promise<boolean> {
 }
 
 /** Roles an owner can invite or assign. Owners are made only by ProveAndLaunch. */
-export const TEAM_ROLES = ["sales", "marketing_lead", "marketing_member"] as const;
+export const TEAM_ROLES = ASSIGNABLE_ROLES;
 /** A role an owner may give a team member. */
 export type TeamRole = (typeof TEAM_ROLES)[number];
 const isTeamRole = (r: unknown): r is TeamRole => (TEAM_ROLES as readonly unknown[]).includes(r);
@@ -87,7 +87,7 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     const email = String(input.email ?? "").trim().toLowerCase();
     if (!name) refuse("Enter their full name.", "name");
     if (!okEmail(email)) refuse("Enter an email like name@business.com.", "email");
-    if (!isTeamRole(input.role)) refuse("Choose Sales, Marketing lead or Marketing member.", "role");
+    if (!isTeamRole(input.role)) refuse("Choose a role from the list.", "role");
     const role = input.role;
     const p = (await Dir.getProfile(q, tenantId))!;
     if (p.allowedDomain && email.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, or change it in Settings.`, "email");
@@ -120,7 +120,7 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
   const login = Logins.parseLogin(input?.login);
   if (!name) return { ok: false, error: "Enter their full name.", field: "name" };
   if (!login) return { ok: false, error: "Enter a work email, or a username of 3 to 40 letters, numbers, dots or dashes.", field: "login" };
-  if (!isTeamRole(input.role)) return { ok: false, error: "Choose Sales, Marketing lead or Marketing member.", field: "role" };
+  if (!isTeamRole(input.role)) return { ok: false, error: "Choose a role from the list.", field: "role" };
   const role = input.role;
   const pw = await Logins.prepareTempPassword(input.password);
   if (!pw.ok) return { ok: false, error: pw.error, field: "password" };
@@ -194,7 +194,7 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
     if (input.moveTo) {
       const t = await member(q, tenantId, input.moveTo);
       if (t.id === u.id || t.status !== "active") refuse("Choose someone active to take their accounts.");
-      if (t.role !== "sales" && t.role !== "owner") refuse("Choose someone who sells to take their accounts.");
+      if (!sellsHere(t.role)) refuse("Choose someone who sells to take their accounts.");
       to = t.id;
     }
     await Dir.setUserStatus(q, u.id, "disabled");
@@ -215,14 +215,14 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
  */
 export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: TeamRole }) {
   return run(actor, "team.manage", async (q, tenantId) => {
-    if (!isTeamRole(input.role)) refuse("Choose Sales, Marketing lead or Marketing member.", "role");
+    if (!isTeamRole(input.role)) refuse("Choose a role from the list.", "role");
     const u = await member(q, tenantId, input.id);
     const check = canAssignRole(actor, { userId: u.id, tenantId: u.tenantId, currentRole: u.role as Actor["role"] }, input.role, (await Dir.listOwners(q, tenantId)).length);
     if (!check.ok) refuse(check.reason);
     if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
     if (u.role === input.role) return ok(`${u.name} is already ${roleLabel(input.role)}`);
     // Someone leaving sales hands their open leads to the owner, so no customer is left without a salesperson.
-    const moved = u.role === "sales" ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
+    const moved = isSeller(u.role) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
     await Dir.setRole(q, u.id, input.role);
     await log(q, meta, { action: "team.role_changed", targetType: "user", targetId: u.id, field: "Role", before: roleLabel(u.role), after: roleLabel(input.role),
       label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}` });
