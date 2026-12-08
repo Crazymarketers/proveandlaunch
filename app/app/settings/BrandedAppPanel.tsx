@@ -1,11 +1,12 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 
 /**
- * Settings → Branding → "Your branded app" (white-label). The owner sets the app's name, two colours and a logo. The
+ * Settings → Branding → "Your branded app" (white-label). The owner sets the app's name and two colours; the logo is the
+ * one uploaded in the Logo field above (LogoField), so there is one logo per business. The
  * custom address and the Powered by line are set by the platform, so they only show here as read-only facts.
  * Text colours on the brand colours are chosen on the server for contrast; the preview uses the same rule.
  */
@@ -15,7 +16,6 @@ export type BrandedAppView = {
 } | null;
 
 const MAX_NAME = 40;
-const MAX_KB = 100;
 
 /** Same rule as textOn() on the server: whichever of ink or white gives more contrast. */
 function textOn(hex: string): string {
@@ -32,7 +32,6 @@ export function BrandedAppPanel({ data }: { data: BrandedAppView }) {
   const [brand, setBrand] = useState(data?.brandColour ?? "#111111");
   const [accent, setAccent] = useState(data?.accentColour ?? "#D5F500");
   const [err, setErr] = useState<{ field: string; msg: string } | null>(null);
-  const file = useRef<HTMLInputElement>(null);
 
   if (data === null) {
     return <section className="panel pad"><p className="ferr" role="alert" style={{ margin: 0 }}>We couldn’t load your branded app. Nothing was changed. Reload the page to try again.</p></section>;
@@ -48,15 +47,6 @@ export function BrandedAppPanel({ data }: { data: BrandedAppView }) {
     }
     return go();
   };
-  const upload = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > MAX_KB * 1024) { setErr({ field: "appLogo", msg: `Use an image of ${MAX_KB} KB or less.` }); return; }
-    const form = new FormData(); form.set("logo", f);
-    await run(A.uploadAppLogo(form), { onOk: () => setErr(null), onFail: (r) => setErr({ field: "appLogo", msg: r.error }) });
-    if (file.current) file.current.value = "";
-  };
-  const removeLogo = () => ask({ title: "Remove your logo?", description: "Your app name shows in its place.", verb: "Remove logo" }, () => run(A.removeAppLogo()));
-
   const domain = data.customDomain
     ? data.domainStatus === "live" ? <span className="tag ok">Live at {data.customDomain}</span>
       : <span className="tag">{data.customDomain} · being set up</span>
@@ -79,14 +69,8 @@ export function BrandedAppPanel({ data }: { data: BrandedAppView }) {
             <div className="field"><label htmlFor="bab">Main colour</label><div className="row"><input id="bab" className="sw" type="color" value={brand} onChange={(e) => setBrand(e.target.value)} /><span className="num">{brand.toUpperCase()}</span></div></div>
             <div className="field"><label htmlFor="baa">Highlight colour</label><div className="row"><input id="baa" className="sw" type="color" value={accent} onChange={(e) => setAccent(e.target.value)} /><span className="num">{accent.toUpperCase()}</span></div></div>
           </div>
-          <div className="field">
-            <label htmlFor="bal">Logo</label>
-            <input id="bal" ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="input" disabled={pending}
-              onChange={(e) => upload(e.target.files?.[0])} aria-invalid={!!fe("appLogo")} aria-describedby={fe("appLogo") ? "balx" : "balh"} />
-            {fe("appLogo") ? <p className="ferr" id="balx" role="alert">{fe("appLogo")}</p>
-              : <span className="small muted" id="balh">PNG, JPEG or WebP, {MAX_KB} KB at most. It uploads as soon as you choose it.</span>}
-            {data.logo && <button type="button" className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={removeLogo} disabled={pending}>Remove logo</button>}
-          </div>
+          <div className="field"><span className="flabel">Logo</span>
+            <span className="small muted">{data.logo ? "Uses the logo you uploaded above." : "Upload your logo above. Until then, your app name shows."}</span></div>
           <div className="field"><span className="flabel">Your own address</span>{domain}</div>
           <div className="field"><span className="flabel">“Powered by” line</span>
             <span className="small muted">{data.poweredBy ? `A small “Powered by ${data.platformName}” line shows at the bottom of the menu.` : "Hidden."}</span></div>

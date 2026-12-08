@@ -1,5 +1,5 @@
 import "server-only";
-import { getAppBrand, shellBrand } from "./white-label";
+import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
 import { loginNames } from "@/modules/identity/staff-logins";
@@ -41,7 +41,8 @@ export async function dashboard(q: Queryable, tenantId: string, userId: string) 
   const p = (await Dir.getProfile(q, tenantId))!;
   return {
     invitedCount: invites.length + people.filter((u) => u.role !== "owner").length,
-    hasLogo: !!brand.logoText,
+    // Done once there is an uploaded logo (Settings → Branding) or, as before, a short name for the logo.
+    hasLogo: !!brand.logoText || await hasUploadedLogo(q, tenantId),
     planName: plan?.name ?? "Starter",
     planChosen: !!acct.planChosenAt,
     trialEndsAt: acct.trialEndsAt,

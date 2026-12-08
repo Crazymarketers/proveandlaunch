@@ -60,6 +60,11 @@ export async function getAppBrand(q: Queryable, tenantId: string): Promise<AppBr
   return { ...toBrand(r, r?.powered_by ?? fallback), customDomain: r?.custom_domain ?? null, domainStatus: r?.domain_status ?? "none", poweredByOverride: r?.powered_by ?? null };
 }
 
+/** Whether the business has uploaded a logo, without reading the image itself (the dashboard's "Add your logo" step). */
+export async function hasUploadedLogo(q: Queryable, tenantId: string): Promise<boolean> {
+  return (await q.query("select 1 from business.branding where tenant_id = $1 and logo is not null", [tenantId])).rowCount! > 0;
+}
+
 /** Saves the owner's part: app name and colours (values already checked by the command). */
 export async function saveLook(q: Queryable, tenantId: string, v: { appName: string | null; brandColour: string; accentColour: string }, by: string): Promise<void> {
   await q.query(`insert into business.branding(tenant_id, app_name, brand_colour, accent_colour, updated_by) values ($1,$2,$3,$4,$5)
