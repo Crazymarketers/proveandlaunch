@@ -65,6 +65,8 @@ const TENANT_TABLES = [
   "marketing.notifications",
 ];
 const PLATFORM_ONLY = [
+  // Platform default routing (migration 0076).
+  "integrations.default_routing",
   // Provider prices and the waterfall model (pricing review 2026-12-05): they name providers, so the super admin only.
   "admin.provider_costs",
   "admin.waterfall_routes",
@@ -261,7 +263,9 @@ describe("database roles and RLS coverage", () => {
             -- The platform's own partner sign-ins (tokens vault-encrypted): platform-only (listed in PLATFORM_ONLY).
             'integrations.platform_connections',
             -- What each provider charges us and the waterfall model: platform-only (listed in PLATFORM_ONLY).
-            'admin.provider_costs','admin.waterfall_routes','admin.waterfall_steps')
+            'admin.provider_costs','admin.waterfall_routes','admin.waterfall_steps',
+            -- The platform default route (one row): platform-only (listed in PLATFORM_ONLY).
+            'integrations.default_routing')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

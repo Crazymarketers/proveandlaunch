@@ -18,7 +18,7 @@ const STEPS = ["Business", "Owner", "Plan and products", "Wallet and routing", "
 /** Starts on no country (the person picks one) and on the chosen plan's included credits (QA review M7). */
 const blank = (plans: Plan[]) => {
   const plan = plans.find((p) => p.key === "growth") ?? plans[0];
-  return { name: "", website: "", country: "", industry: "", owner: "", email: "", plan: plan?.key ?? "", prove: false, launch: true, run: false, runIndustry: "", runResult: "", units: String(plan?.credits ?? 0), route: "Standard" as Route };
+  return { name: "", website: "", country: "", industry: "", owner: "", email: "", plan: plan?.key ?? "", prove: false, launch: true, run: false, sms: false, runIndustry: "", runResult: "", units: String(plan?.credits ?? 0), route: "Standard" as Route };
 };
 /** Same rule as the server: empty, or a web address like company.com. */
 const okWebsite = (w: string) => { const t = w.trim(); if (!t) return true; try { return !/\s/.test(t) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`).hostname); } catch { return false; } };
@@ -43,6 +43,7 @@ export function NewBusiness({ plans, presets, industries }: { plans: Plan[]; pre
     if (i === 2 && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return "Add a work email, like name@company.com.";
     if (i === 3 && !plan) return plans.length ? "Pick a plan." : "There are no plans yet. Add one in Plans, then come back.";
     if (i === 3 && !f.prove && !f.launch && !f.run) return "Turn on at least one product.";
+    if (i === 3 && f.sms && !f.launch && !f.run) return "SMS texts from Launch or Run. Turn one of those on too.";
     if (i === 3 && f.run && !f.runIndustry) return "Choose the industry for Run.";
     if (i === 3 && f.run && !f.runResult) return "Choose the result for Run.";
     if (i === 4 && !(parseInt(f.units, 10) >= 0)) return "Enter the opening credits, or 0.";
@@ -60,7 +61,7 @@ export function NewBusiness({ plans, presets, industries }: { plans: Plan[]; pre
     for (let j = 1; j < 5; j++) { const e2 = bad(j); if (e2) { setStep(j); setErr(e2); return; } }
     setBusy(true);
     const r = await run(createBusiness({ name: f.name, website: f.website, country: f.country, industry: f.industry, ownerName: f.owner, ownerEmail: f.email,
-      planKey: f.plan, prove: f.prove, launch: f.launch, run: f.run, runIndustry: f.run ? f.runIndustry : "", runResult: f.run ? f.runResult : "", credits: parseInt(f.units, 10) || 0, route: f.route }), {
+      planKey: f.plan, prove: f.prove, launch: f.launch, run: f.run, sms: f.sms, runIndustry: f.run ? f.runIndustry : "", runResult: f.run ? f.runResult : "", credits: parseInt(f.units, 10) || 0, route: f.route }), {
       onOk: (res) => setMade({ id: String(res.data?.tenantId), name: String(res.data?.name), owner: String(res.data?.owner), credits: Number(res.data?.credits ?? 0) }),
     });
     setBusy(false);

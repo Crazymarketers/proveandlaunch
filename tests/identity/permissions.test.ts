@@ -46,6 +46,8 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "research.ad_copy.approve": ["marketing_lead"],
   "research.owner_summary": ["owner"],
   "run.workspace": ["owner"],
+  "texting.send": ["owner", "sales"],
+  "texting.manage": ["owner"],
 };
 
 describe("permission matrix", () => {

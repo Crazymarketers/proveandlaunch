@@ -20,7 +20,7 @@ import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
 import * as WL from "./white-label";
-import { PRODUCTS, PRODUCT_INFO, type Product } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
@@ -495,9 +495,12 @@ export function removeAppLogo(actor: Actor, meta: Meta) {
  */
 export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
-    const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch or Run." }).parse(input?.product);
+    const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch, Run or SMS." }).parse(input?.product);
     const name = PRODUCT_INFO[product].name;
-    if (actor.products?.[product] || (await Dir.getTenant(q, tenantId))?.products[product]) refuse(`${name} is already part of your plan.`);
+    const current = (await Dir.getTenant(q, tenantId))?.products;
+    if (actor.products?.[product] || current?.[product]) refuse(`${name} is already part of your plan.`);
+    // SMS is texting inside Launch or Run (decided 2026-12-08), so it can only be added to one of them.
+    if (product === "sms" && current && !smsHome(current)) refuse("SMS texts from Launch or Run. Ask for one of those first.");
     const id = await Dir.createProductRequest(q, tenantId, product, actor.userId);
     if (!id) return ok(`You’ve already asked for ${name}. We’ll let you know.`);
     await log(q, meta, { action: "product.requested", field: name, before: "Off", after: "Requested", label: `Asked for ${name}`, targetType: "product_request", targetId: id });

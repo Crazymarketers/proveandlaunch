@@ -135,6 +135,18 @@ export async function userNames(q: Queryable, ids: (string | null | undefined)[]
   const r = await q.query<{ id: string; name: string }>("select id, name from identity.users where id = any($1::uuid[])", [list]);
   return new Map(r.rows.map((x) => [x.id, x.name]));
 }
+/** Escapes LIKE wildcards so a search for "%" or "_" matches those characters, not everything. */
+const likeText = (s: string) => `%${s.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+/** Ids of people whose name contains the text (case ignored), at most `limit`. For the console's audit search. */
+export async function userIdsByName(q: Queryable, text: string, limit = 500): Promise<string[]> {
+  if (!text.trim()) return [];
+  return (await q.query<{ id: string }>("select id from identity.users where name ilike $1 escape '\\' limit $2", [likeText(text.trim()), limit])).rows.map((r) => r.id);
+}
+/** Ids of businesses whose name contains the text (case ignored), at most `limit`. For the console's audit search. */
+export async function tenantIdsByName(q: Queryable, text: string, limit = 500): Promise<string[]> {
+  if (!text.trim()) return [];
+  return (await q.query<{ id: string }>("select id from identity.tenants where name ilike $1 escape '\\' limit $2", [likeText(text.trim()), limit])).rows.map((r) => r.id);
+}
 /** Callers must check canAssignRole first. */
 export async function setRole(q: Queryable, userId: string, role: BusinessRole): Promise<void> {
   await q.query("update identity.users set role = $2 where id = $1", [userId, role]);

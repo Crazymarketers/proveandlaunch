@@ -93,9 +93,19 @@ export async function routes(q: Queryable): Promise<Map<string, Record<string, s
 export async function getRoute(q: Queryable, tenantId: string): Promise<Record<string, string> | null> {
   return (await q.query<{ choices: Record<string, string> }>("select choices from integrations.routing where tenant_id = $1", [tenantId])).rows[0]?.choices ?? null;
 }
+/** Saves a business's own routing choices (only the capabilities that differ from the platform default). */
 export async function saveRoute(q: Queryable, tenantId: string, choices: Record<string, string>): Promise<void> {
   await q.query(`insert into integrations.routing(tenant_id, choices, updated_at) values ($1,$2, now())
     on conflict (tenant_id) do update set choices = excluded.choices, updated_at = now()`, [tenantId, choices]);
+}
+/** The platform default routing choices (migration 0076). Empty means the built-in default for everything. */
+export async function defaultRoute(q: Queryable): Promise<Record<string, string>> {
+  return (await q.query<{ choices: Record<string, string> }>("select choices from integrations.default_routing where id")).rows[0]?.choices ?? {};
+}
+/** Saves the platform default routing choices. */
+export async function saveDefaultRoute(q: Queryable, choices: Record<string, string>, userId: string): Promise<void> {
+  await q.query(`insert into integrations.default_routing(id, choices, updated_by, updated_at) values (true, $1, $2, now())
+    on conflict (id) do update set choices = excluded.choices, updated_by = excluded.updated_by, updated_at = now()`, [choices, userId]);
 }
 
 // ---------- Vault ----------

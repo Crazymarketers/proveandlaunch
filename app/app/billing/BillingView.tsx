@@ -1,4 +1,5 @@
 "use client";
+import type { Product } from "@/modules/identity/entitlements";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
@@ -12,8 +13,8 @@ export function BillingView(p: {
   checkout: string | null; connected: boolean; failed: { title: string; text: string } | null; kpis: [string, string, string][]; invoices: Inv[]; noInvoices: string;
   seats: { used: number; limit: number }; credits: string; days: string; card: string; portal: boolean;
   usage: { op: string; label: string; count: string; credits: string; money: string }[];
-  /** Prove, Launch and Run: on, asked for, or off. Only the platform switches a product on; the owner can ask. */
-  products?: { key: "prove" | "launch" | "run"; name: string; plain: string; blurb: string; state: "on" | "asked" | "off" }[];
+  /** Prove, Launch, Run and the SMS add-on: on, asked for, or off. Only the platform switches a product on; the owner can ask. */
+  products?: { key: Product; name: string; plain: string; blurb: string; state: "on" | "asked" | "off" }[];
 }) {
   const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();

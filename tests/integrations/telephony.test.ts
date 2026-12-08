@@ -220,6 +220,17 @@ describe("texting", () => {
     expect(await audits(t, "text.sent")).toHaveLength(1);
   });
 
+  it("refuses texts and the carrier registration when the business doesn't have SMS switched on", async () => {
+    const noSms = { prove: false, launch: true, run: false, sms: false };
+    const repNoSms: Actor = { ...rep, products: noSms }, ownerNoSms: Actor = { ...owner, products: noSms };
+    expect(await S.sendText(repNoSms, meta, { leadId: lead, body: "Hi Maria" })).toMatchObject({ ok: false });
+    await expect(as(ownerNoSms, (q) => I.calling.saveRegistration(q, ownerNoSms, {}))).rejects.toBeInstanceOf(ForbiddenError);
+    const p = ok(await S.callPanel(repNoSms, lead))!;
+    expect(p.textBlocked).toBe("Texting isn’t switched on for your business. Your owner can ask for SMS in Billing.");
+    // With SMS on, the same rep texts as before.
+    expect(ok(await S.sendText({ ...rep, products: { ...noSms, sms: true } }, meta, { leadId: lead, body: "Hi again" })).segments).toBe(1);
+  });
+
   it("takes a signed STOP reply from the provider and blocks texts and calls to that person everywhere", async () => {
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const pub = (publicKey.export({ format: "der", type: "spki" }) as Buffer).subarray(12).toString("base64");

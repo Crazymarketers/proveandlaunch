@@ -24,8 +24,12 @@ so the anonymous context never reads the tables directly.
 
 ## Products (entitlements, migration 0068)
 
-`entitlements.ts` holds the three products a business can have on: Prove (research), Launch (sales) and Run (agents),
-stored in `identity.tenants.products`. Only the platform switches them (console, or approving an owner's request from
+`entitlements.ts` holds the products a business can have on: the three apps, Prove (research, "test ideas"), Launch
+(sales) and Run (AI agents), plus the SMS add-on (migration 0076), stored in `identity.tenants.products`. SMS turns on
+texting (`texting.send`, `texting.manage`: texts to leads and the carrier registration) inside Launch now and Run's
+agents later. It has no screens, so it never counts as the one product a business needs, and it can only be on while
+Launch or Run is (`smsHome()`; the console, product requests and create-a-business all refuse otherwise). A missing
+`sms` key reads as off. Only the platform switches them (console, or approving an owner's request from
 Billing, `identity.product_requests`). Two checks run on the server, and both fail closed:
 
 - **Per permission:** `PERMISSION_PRODUCTS` names the products each permission needs. `can()` refuses a permission

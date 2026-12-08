@@ -87,6 +87,10 @@ const RULES = {
   "research.owner_summary": ["owner"],
   /** Run (agents): Today, Results, Agents, Approvals and Specialist. Owners only until the company-user role (Stage 4). */
   "run.workspace": ["owner"],
+  /** Text a person from the business's registered number (SMS add-on). Sales still owns the lead (sales.workspace). */
+  "texting.send": ["owner", "sales"],
+  /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
+  "texting.manage": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */

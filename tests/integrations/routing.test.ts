@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { costPerLead, marginPerLead, DEFAULT_ROUTE, isValidChoice, savings, withDefaults } from "@/modules/integrations/routing";
+import { costPerLead, marginPerLead, DEFAULT_ROUTE, effectiveRoute, isValidChoice, overridesOf, PLATFORM_CAPABILITIES, presetOverrides, savings, withDefaults } from "@/modules/integrations/routing";
 
 describe("routing", () => {
   it("prices the design's route as the design does", () => {
@@ -24,5 +24,19 @@ describe("routing", () => {
     const s = savings(withDefaults({ con: "Lusha → Apollo", ver: "ZeroBounce", ai: "Claude" }));
     expect(s.map((x) => x.title)).toEqual(["try Apollo before Lusha", "verify with treg", "use OpenAI for drafts"]);
     expect(s.every((x) => x.savesCents > 0)).toBe(true);
+  });
+});
+
+describe("two levels: platform default and a business's own choices (2026-12-08)", () => {
+  it("uses the business's choice, then the platform default, then the built-in default, and skips unknown names", () => {
+    expect(effectiveRoute({ con: "Apollo only" }, null)).toEqual({ ...DEFAULT_ROUTE, con: "Apollo only" });
+    expect(effectiveRoute({ con: "Apollo only" }, { con: "Lusha → Apollo" }).con).toBe("Lusha → Apollo");
+    expect(effectiveRoute({ con: "Some old partner" }, { ver: "Nope" })).toEqual(DEFAULT_ROUTE);
+    expect(overridesOf({ ai: "Claude", con: "Unknown" })).toEqual(["ai"]);
+  });
+  it("keeps calls and texts out of the platform default, and saves only what a preset changes", () => {
+    expect(PLATFORM_CAPABILITIES).not.toContain("voice");
+    expect(presetOverrides("Standard")).toEqual({});
+    expect(presetOverrides("Lowest cost")).toEqual({ con: "Apollo only", ver: "MillionVerifier", ai: "Grok" });
   });
 });

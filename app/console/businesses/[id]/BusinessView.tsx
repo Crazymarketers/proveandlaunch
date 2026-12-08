@@ -191,7 +191,7 @@ export function BusinessView(p: DetailProps) {
                 <div className="li" key={k}><span className="grow"><b>{n}</b><small>{PRODUCT_INFO[k].plain} · {PRODUCT_INFO[k].blurb}{asked ? ` · Requested ${asked.when}` : ""}</small></span>
                   {asked && !b.products[k] && <><button type="button" className="btn ghost sm" onClick={() => decide(asked, false)}>Decline</button>
                     <button type="button" className="btn lime sm" onClick={() => decide(asked, true)}>Approve</button></>}
-                  <button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={b.products[k]} aria-label={n} onClick={() => toggleProduct(k, n)}></button></div>
+                  <button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={!!b.products[k]} aria-label={n} onClick={() => toggleProduct(k, n)}></button></div>
               );
             })}</div>
             {b.products.run && (<div className="pad stack">
