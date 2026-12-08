@@ -43,3 +43,13 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/e2e/.auth/
+
+# read-only reference repos (STANDARDS.md section 7), never shipped
+/reference/

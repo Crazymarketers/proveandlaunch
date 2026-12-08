@@ -197,7 +197,7 @@ Sign in, overview, Autopilot, prospect lists, Sales Floor and dialer, lead, inbo
 
 ## Hosting on Cloudflare
 
-- **Build:** `npm run cf:build` runs `next build`, then OpenNext writes `.open-next/worker.js`. `wrangler.jsonc` points at `worker.ts`, which wraps it. `npm run cf:preview` runs it locally in workerd; `npm run cf:deploy` deploys.
+- **Build:** `npm run cf:build` runs `next build`, then OpenNext writes `.open-next/worker.js`. `wrangler.jsonc` points at `worker.ts`, which wraps it. `npm run cf:preview` runs it locally in workerd; `npm run cf:deploy:staging` deploys the staging Worker (`proveandlaunch-staging`, its own Supabase project and Hyperdrive config); `npm run cf:deploy:production` deploys production and needs the owner's yes. Roll back either with `npx wrangler rollback [--env staging]`.
 - **worker.ts** does three things: hands the precompiled Argon2id WebAssembly to `modules/identity/passwords.ts` (Workers can't compile WebAssembly at run time), sets `DATABASE_URL` from the Hyperdrive binding, and runs each request in its own database scope. A Postgres connection can't be shared between requests on Workers, so `getPool()` returns a small per-request pool there and one shared pool on Node.
 - **Database:** Supabase Postgres. The app connects as `proveandlaunch_app` (not the Supabase `postgres` role, which bypasses RLS) through a Hyperdrive config: `npx wrangler hyperdrive create proveandlaunch-db --connection-string=…`, then put its id in `wrangler.jsonc`. Migrations run from a machine or CI with `MIGRATION_DATABASE_URL`, never from the Worker.
 - **Secrets:** `npx wrangler secret put` for `CONTEXT_SIGNING_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (and `DATABASE_URL` if Hyperdrive isn't used). Plain settings go in `vars`.
