@@ -75,7 +75,7 @@ const RANK: Record<string, number> = { sent: 1, failed: 1, delayed: 2, delivered
 
 /** How each email template is named in the delivery log. */
 export const TEMPLATE_LABEL: Record<string, string> = {
-  signup_code: "A sign-up code", invite: "An invitation", password_reset: "A password reset", password_changed: "A password-changed notice",
+  signup_code: "A sign-up code", invite: "An invitation", password_reset: "A password reset", password_changed: "A password-changed notice", two_step_off: "A two-step-off notice",
   security_alert: "A security alert", billing_receipt: "A billing receipt",
 };
 const WHAT: Partial<Record<MailEventType, string>> = { bounced: "bounced", complained: "was marked as spam", suppressed: "was blocked (address on the suppression list)", failed: "failed to send" };

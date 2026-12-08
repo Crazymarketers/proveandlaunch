@@ -64,6 +64,7 @@ export function MarketingShell({ business, me, initials, roleLabel, isOwner, ite
                   <div className="menu right acct-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>
                     <div className="acct-h"><b>{me}</b><span className="tiny muted">{isOwner ? "Company owner" : roleLabel} · {business}</span></div>
                     {isOwner && <Link href="/app" role="menuitem">Business dashboard</Link>}
+                    <Link href="/marketing/account" role="menuitem" onClick={() => setAcct(false)}>My account</Link>
                     <form action="/sign-in/sign-out" method="post"><button type="submit" className="mi out linkbtn" role="menuitem" style={{ width: "100%", textAlign: "left" }}>Sign out</button></form>
                   </div>
                 )}

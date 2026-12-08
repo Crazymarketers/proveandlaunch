@@ -8,6 +8,8 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { TwoStepOff } from "@/components/ui/TwoStepOff";
+import { twoStepLabel, type TwoStepView } from "@/components/ui/two-step-label";
 import { changeMyPassword, saveMyProfile, signOutOtherDevices } from "../workspace-actions";
 
 type Notify = Record<string, Record<string, boolean>>;
@@ -15,10 +17,12 @@ type Props = {
   p: { name: string; email: string | null; role: string; jobTitle: string; phone: string; timeZone: string; workStart: string; workEnd: string; signature: string; notify: Notify; mfa: boolean;
     devices: { label: string; lastSeen: string; current: boolean }[] };
   zones: string[]; topics: [string, string][]; channels: [string, string][]; readOnly: boolean;
+  /** The person's own two-step sign-in, with whether their role or business requires it. */
+  twoStep: TwoStepView;
 };
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-export function ProfileView({ p, zones, topics, channels, readOnly }: Props) {
+export function ProfileView({ p, zones, topics, channels, readOnly, twoStep }: Props) {
   const { run, fire, pending } = useRun();
   const confirm = useConfirm();
   const [f, setF] = useState({ name: p.name, jobTitle: p.jobTitle, phone: p.phone, timeZone: p.timeZone, workStart: p.workStart, workEnd: p.workEnd, signature: p.signature });
@@ -95,7 +99,8 @@ export function ProfileView({ p, zones, topics, channels, readOnly }: Props) {
                 <span className="row" style={{ gap: 8 }}><button type="submit" className="btn sm" disabled={pending || !pw.current || !pw.next}>Save new password</button><button type="button" className="btn ghost sm" onClick={() => setPw(null)}>Cancel</button></span>
               </form>
             )}
-            <div className="rule-row"><span className="small">Two-step sign-in</span><span className={p.mfa ? "tag ok" : "tag ghost"}>{p.mfa ? "On · authenticator app" : "Off"}</span></div>
+            <div className="rule-row"><span className="small">Two-step sign-in</span><span className={twoStep.on ? "tag ok" : "tag ghost"}>{twoStepLabel(twoStep)}</span></div>
+            {twoStep.on && <span style={{ alignSelf: "flex-start" }}><TwoStepOff status={twoStep} /></span>}
             <div className="rule-row" style={{ alignItems: "flex-start" }}><span className="small">Signed in on</span>
               <span className="tiny muted" style={{ textAlign: "right" }}>{p.devices.map((d, i) => <span key={i}>{d.current ? "This browser · now" : `${d.label} · ${d.lastSeen}`}<br /></span>)}</span></div>
             <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} disabled={pending || p.devices.filter((d) => !d.current).length === 0}

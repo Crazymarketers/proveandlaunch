@@ -100,6 +100,7 @@ export function ConsoleShell({ user, openAlerts, health, search, children }: {
           <div className="side-foot">
             <span className="eyebrow">Every action is logged</span>
             <span>Changes made here are written to the audit log.</span>
+            <Link href="/console/security#my-sign-in" style={{ color: "#D5F500" }}>Your two-step sign-in</Link>
             <form action="/staff-sign-in/sign-out" method="post"><button type="submit" className="linkbtn" style={{ color: "#D5F500" }}>Sign out</button></form>
           </div>
         </aside>
