@@ -54,7 +54,7 @@ Verified: typecheck, lint (2 warnings already on `main`), vitest 2306 passed / 1
 | 25 | Final report | Missing | |
 
 ## Task 2a: Extended roles (branch `feat/extended-roles-v2`, stacked on Step 0)
-- [x] Migration `0066_extended_roles.sql`: co_admin_sales, co_admin_research, research, sales_manager, front_desk. Every role placed on a department side of the database deny-lists; `app.is_sales_rep()` keeps reps to their own work while managers see the team's; personal items stay personal; invoicing open to every seller; owners create logins for every business role.
+- [x] Migration `0072_extended_roles.sql`: co_admin_sales, co_admin_research, research, sales_manager, front_desk. Every role placed on a department side of the database deny-lists; `app.is_sales_rep()` keeps reps to their own work while managers see the team's; personal items stay personal; invoicing open to every seller; owners create logins for every business role.
 - [x] `permissions.ts`: roles, labels, `ROLE_SUMMARY`, `ASSIGNABLE_ROLES`, `isSeller` / `sellsHere` / `isResearch`, new `sales.team` permission. Pickers (team invite, member role, console create login) read the one list.
 - [x] Sales and AI modules: `seesTeam` for team views, `isOwner` kept for owner-only actions. Sales pages show the whole team to managers. Research roles land in `/marketing/research`; marketing pages still refuse them.
 - [x] Tests first: `tests/db/extended-roles.test.ts` (34, fail without the migration), `tests/sales/extended-roles.test.ts` (9), full matrix for 10 roles in `tests/identity/permissions.test.ts`.

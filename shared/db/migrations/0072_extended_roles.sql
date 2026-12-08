@@ -1,4 +1,5 @@
--- Extended business roles (docs/decisions/0001-extended-roles.md). Adds, inside a business:
+-- Extended business roles (docs/decisions/0001-extended-roles.md). Numbered 0072, after the open branches' 0066-0071.
+-- Policy calls are wrapped as "(select app.x())" so they run once per query (the 0066 speed rule). Adds, inside a business:
 --   co_admin_sales     heads sales: every seller's work, the team (read only), invoices
 --   sales_manager      every seller's work, invoices
 --   co_admin_research  heads research: research, approvals of research rounds, the team (read only)
@@ -44,40 +45,40 @@ grant execute on function app.is_seller() to proveandlaunch_app;
 -- so they stay personal for everyone on the sales side.
 drop policy sales_own_leads on sales.leads;
 create policy sales_own_leads on sales.leads as restrictive for all
-  using (not app.is_sales_rep() or owner_id = app.current_user_id())
-  with check (not app.is_sales_rep() or owner_id = app.current_user_id());
+  using (not (select app.is_sales_rep()) or owner_id = (select app.current_user_id()))
+  with check (not (select app.is_sales_rep()) or owner_id = (select app.current_user_id()));
 drop policy sales_own_activities on sales.activities;
 create policy sales_own_activities on sales.activities as restrictive for all
-  using (not app.is_sales_rep() or lead_id in (select id from sales.leads))
-  with check (not app.is_sales_rep() or lead_id in (select id from sales.leads));
+  using (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads))
+  with check (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads));
 drop policy sales_own_suggestions on ai.suggestions;
 create policy sales_own_suggestions on ai.suggestions as restrictive for all
-  using (not app.is_sales_rep() or lead_id in (select id from sales.leads))
-  with check (not app.is_sales_rep() or lead_id in (select id from sales.leads));
+  using (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads))
+  with check (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads));
 drop policy sales_own_meetings on sales.meetings;
 create policy sales_own_meetings on sales.meetings as restrictive for all
-  using (not app.is_sales_rep() or owner_id = app.current_user_id())
-  with check (not app.is_sales_rep() or owner_id = app.current_user_id());
+  using (not (select app.is_sales_rep()) or owner_id = (select app.current_user_id()))
+  with check (not (select app.is_sales_rep()) or owner_id = (select app.current_user_id()));
 drop policy sales_own_calls on integrations.calls;
 create policy sales_own_calls on integrations.calls as restrictive for all
-  using (not app.is_sales_rep() or user_id = app.current_user_id())
-  with check (not app.is_sales_rep() or user_id = app.current_user_id());
+  using (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()))
+  with check (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()));
 drop policy sales_own_recordings on integrations.call_recordings;
 create policy sales_own_recordings on integrations.call_recordings as restrictive for all
-  using (not app.is_sales_rep() or call_id in (select id from integrations.calls))
-  with check (not app.is_sales_rep() or call_id in (select id from integrations.calls));
+  using (not (select app.is_sales_rep()) or call_id in (select id from integrations.calls))
+  with check (not (select app.is_sales_rep()) or call_id in (select id from integrations.calls));
 drop policy sales_own_texts on integrations.texts;
 create policy sales_own_texts on integrations.texts as restrictive for all
-  using (not app.is_sales_rep() or user_id = app.current_user_id())
-  with check (not app.is_sales_rep() or user_id = app.current_user_id());
+  using (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()))
+  with check (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()));
 drop policy sales_own_dials on integrations.ringcentral_dials;
 create policy sales_own_dials on integrations.ringcentral_dials as restrictive for all
-  using (not app.is_sales_rep() or user_id = app.current_user_id())
-  with check (not app.is_sales_rep() or user_id = app.current_user_id());
+  using (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()))
+  with check (not (select app.is_sales_rep()) or user_id = (select app.current_user_id()));
 drop policy sales_own_auto_followups on ai.auto_followups;
 create policy sales_own_auto_followups on ai.auto_followups as restrictive for all
-  using (not app.is_sales_rep() or lead_id in (select id from sales.leads))
-  with check (not app.is_sales_rep() or lead_id in (select id from sales.leads));
+  using (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads))
+  with check (not (select app.is_sales_rep()) or lead_id in (select id from sales.leads));
 
 -- ---------- Who creates logins ----------
 -- An owner creates logins for every business role except owner. Role changes stay owner-only (guard_role_change, 0036).
@@ -108,8 +109,8 @@ $$;
 -- ---------- Invoicing: every seller, not only reps ----------
 drop policy team_link on payments.products;
 create policy team_link on payments.products for update
-  using (tenant_id = app.current_tenant() and app.is_seller())
-  with check (tenant_id = app.current_tenant() and app.is_seller());
+  using (tenant_id = (select app.current_tenant()) and (select app.is_seller()))
+  with check (tenant_id = (select app.current_tenant()) and (select app.is_seller()));
 create or replace function payments.guard_product_update() returns trigger
 language plpgsql set search_path = pg_catalog, public, extensions as $$
 begin
@@ -121,14 +122,14 @@ begin
 end $$;
 drop policy team_write on payments.customers;
 create policy team_write on payments.customers for insert
-  with check (app.is_platform() or (tenant_id = app.current_tenant() and (app.current_role() in ('owner','system') or app.is_seller())));
+  with check ((select app.is_platform()) or (tenant_id = (select app.current_tenant()) and ((select app.current_role()) in ('owner','system') or (select app.is_seller()))));
 drop policy invoice_insert on payments.invoices;
 create policy invoice_insert on payments.invoices for insert
-  with check (app.is_platform() or (tenant_id = app.current_tenant() and (app.current_role() in ('owner','system')
-    or (app.is_seller() and created_by = app.current_user_id()))));
+  with check ((select app.is_platform()) or (tenant_id = (select app.current_tenant()) and ((select app.current_role()) in ('owner','system')
+    or ((select app.is_seller()) and created_by = (select app.current_user_id())))));
 drop policy invoice_update on payments.invoices;
 create policy invoice_update on payments.invoices for update
-  using (app.is_platform() or (tenant_id = app.current_tenant() and (app.current_role() in ('owner','system')
-    or (app.is_seller() and created_by = app.current_user_id()))))
-  with check (app.is_platform() or (tenant_id = app.current_tenant() and (app.current_role() in ('owner','system')
-    or (app.is_seller() and created_by = app.current_user_id()))));
+  using ((select app.is_platform()) or (tenant_id = (select app.current_tenant()) and ((select app.current_role()) in ('owner','system')
+    or ((select app.is_seller()) and created_by = (select app.current_user_id())))))
+  with check ((select app.is_platform()) or (tenant_id = (select app.current_tenant()) and ((select app.current_role()) in ('owner','system')
+    or ((select app.is_seller()) and created_by = (select app.current_user_id())))));

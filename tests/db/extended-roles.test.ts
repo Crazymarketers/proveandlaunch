@@ -5,7 +5,7 @@ import type { BusinessRole } from "@/modules/identity/permissions";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 
 /**
- * Extended roles (migration 0066). The database keeps departments apart with deny-lists (no_sales, no_marketing), so
+ * Extended roles (migration 0072). The database keeps departments apart with deny-lists (no_sales, no_marketing), so
  * every new role must land on the right side of them, or it would see everything by default:
  * - sales side (sales manager, sales co-admin): sees the whole team's selling work, never research or marketing;
  * - research side (research, research co-admin): never individual sales work;

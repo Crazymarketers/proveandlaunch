@@ -1,7 +1,7 @@
 /**
  * Roles and permissions. `can()`/`assertCan()` are the only server-side permission checks; screens never decide
  * access. Also the role-assignment rules: nobody changes their own role, owners assign every business role except
- * owner, only the super admin assigns owners. The database mirrors the department split (migration 0066).
+ * owner, only the super admin assigns owners. The database mirrors the department split (migration 0072).
  */
 
 import { ForbiddenError } from "./errors";
@@ -9,7 +9,7 @@ export { ForbiddenError } from "./errors";
 
 /**
  * Roles inside a business. The CMO role was replaced by the Marketing department (migration 0034); the sales and research
- * heads, sales managers, research and front desk came with extended roles (migration 0066, docs/decisions/0001).
+ * heads, sales managers, research and front desk came with extended roles (migration 0072, docs/decisions/0001).
  * `marketing_lead` is the marketing co-admin and `sales` is a sales rep.
  */
 export const BUSINESS_ROLES = ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"] as const;
@@ -86,7 +86,7 @@ const RULES = {
   /** Send and void invoices to customers from the selling screens. Never marketing. */
   "payments.invoice": ["owner", "co_admin_sales", "sales_manager", "sales"],
   "sales.workspace": ["owner", "co_admin_sales", "sales_manager", "sales"],
-  /** Every seller's leads, calls, meetings and mailboxes. A rep sees only their own (the database agrees, migration 0066). */
+  /** Every seller's leads, calls, meetings and mailboxes. A rep sees only their own (the database agrees, migration 0072). */
   "sales.team": ["owner", "co_admin_sales", "sales_manager"],
   // Marketing and research departments. Sales never sees research, campaigns or approvals.
   "research.workspace": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],

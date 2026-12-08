@@ -7,7 +7,7 @@ import { withPlatform } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
- * Extended roles in the sales app (migration 0066): sales managers and the sales co-admin see every seller's work,
+ * Extended roles in the sales app (migration 0072): sales managers and the sales co-admin see every seller's work,
  * reps see their own, and research and front desk can't open the sales app at all.
  */
 const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
