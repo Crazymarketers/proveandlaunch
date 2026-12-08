@@ -1,8 +1,8 @@
 # Autopilot progress
 
 ## Waiting on the owner
-- [ ] Run `! npx wrangler login` in Claude Code (needed to create the staging Hyperdrive config and deploy staging).
-- [ ] Create a new Supabase project named `proveandlaunch-staging` (free plan, US West, same region as production) and tell Claude when it's ready. Claude will need its database connection string; paste it into `.env.staging.local` yourself, or share it when asked. Claude never prints it.
+- [x] wrangler login (done by the owner, 2026-12-07).
+- [x] Supabase project `proveandlaunch-staging` (created by Claude in Chrome, free plan, West US Oregon, 2026-12-07).
 
 ## Standing rules (owner, 2026-12-07)
 - Ask before anything that costs money or can't be undone.
@@ -28,7 +28,13 @@ Plan: make the local loop and staging deploy reproducible before any feature wor
 - [x] `wrangler.jsonc` `env.staging`: separate Worker `proveandlaunch-staging`, own Hyperdrive (id pending), own cron and vars (`APP_ENV=staging`).
 - [x] Deploy scripts split: `cf:deploy:staging` and `cf:deploy:production` (the old `cf:deploy` went straight to production).
 - [x] Key registry: Vercel row replaced by Cloudflare; Supabase row points at the staging project.
-- [ ] Staging Hyperdrive + secrets + first deploy (blocked on wrangler login and the Supabase project).
+- [x] Supabase staging project `proveandlaunch-staging` (ref bugsruyfakkbgjojgyqf, us-west-2, free plan, Nano). DB password, API keys and all staging secrets live only in `.env.local` under `STAGING_` names.
+- [x] `scripts/supabase-bootstrap.ts` + `bootstrap({ existingDatabase: true })`: creates `proveandlaunch_owner` and `proveandlaunch_app` in Supabase's `postgres` database (no CREATE DATABASE; extensions in the `extensions` schema).
+- [x] Migrations 0001–0014 applied to staging as the owner; context signing key installed. Checked: the app role is not superuser, has no RLS bypass, owns no tables, and sees 0 users without a tenant context.
+- [x] Staging Hyperdrive `proveandlaunch-staging-db` (83185b2a8ce9457ab40fe688ba03ba43) → session pooler as `proveandlaunch_app`. Secrets set on the staging Worker: CONTEXT_SIGNING_KEY, MFA_ENCRYPTION_KEY, VAULT_ENCRYPTION_KEY, JOBS_SECRET. Stripe keys come with the integration-key step.
+- [x] First staging deploy: https://proveandlaunch-staging.ajibola-2bb.workers.dev. Demo data seeded (5 fictional businesses; super admin nia@platform.example enrols MFA at first sign-in).
+- [x] Staging reaches the database: `/sign-in` 200, `/api/jobs/run` 401 without the secret and `{"done":1,"failed":0}` with it (a queued job ran through Hyperdrive).
+- Note: staging runs the `feat/extended-roles` code because the staging DB has migration 0014. It holds fictional data only and no specialist accounts, so S-001 (pending owner approval) has nothing to act on there; production stays untouched.
 
 Verified: typecheck, lint, 323 vitest tests, 6 Playwright smoke tests.
 

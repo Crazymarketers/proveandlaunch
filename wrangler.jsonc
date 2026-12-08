@@ -27,7 +27,7 @@
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "proveandlaunch-staging" }],
       "triggers": { "crons": ["*/5 * * * *"] },
       // Created with: npx wrangler hyperdrive create proveandlaunch-staging-db --connection-string="postgres://proveandlaunch_app.<staging-ref>:…@…pooler.supabase.com:5432/postgres"
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "STAGING_HYPERDRIVE_ID", "localConnectionString": "postgres://proveandlaunch_app:app-test-pw@localhost:54329/proveandlaunch_dev" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "83185b2a8ce9457ab40fe688ba03ba43", "localConnectionString": "postgres://proveandlaunch_app:app-test-pw@localhost:54329/proveandlaunch_dev" }],
       "vars": { "APP_ENV": "staging", "APP_URL": "https://proveandlaunch-staging.ajibola-2bb.workers.dev", "BREACHED_PASSWORD_CHECK": "true" }
     }
   }
