@@ -57,6 +57,8 @@ export async function bootstrap(opts: {
     await c.query("GRANT CREATE ON SCHEMA public TO proveandlaunch_owner");
     await c.query('CREATE EXTENSION IF NOT EXISTS citext');
     await c.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+    // pgvector for agent memory (migration 0069). On Supabase it is switched on under Database → Extensions.
+    await c.query('CREATE EXTENSION IF NOT EXISTS vector');
     // Same as Supabase, where citext and pgcrypto live in the "extensions" schema.
     await c.query("ALTER ROLE proveandlaunch_owner SET search_path = public, extensions");
     await c.query("ALTER ROLE proveandlaunch_app SET search_path = public, extensions");

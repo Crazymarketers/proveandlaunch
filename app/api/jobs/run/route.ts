@@ -14,6 +14,7 @@ import { runAutopilot } from "@/modules/ai/autopilot";
 import { purgeAdImages, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
 import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
+import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
 
 /**
  * Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
@@ -58,9 +59,13 @@ export async function POST(req: Request) {
     const media = await runMediaJobs(5).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "media analysis failed", error: e.message.slice(0, 200) })); return { started: 0, finished: 0, refused: 0, waiting: 0 }; });
     const briefs = await runBriefJobs(5).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "smart brief jobs failed", error: e.message.slice(0, 200) })); return { turns: 0, briefs: 0, failed: 0 }; });
     const mediaPurged = await purgeMedia().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research media purge failed", error: e.message.slice(0, 200) })); return 0; });
+    // Run (agents): planning and task steps on our own durable queue, then agent memory past its retention.
+    const planned = await startDuePlanning().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "agent planning failed", error: e.message.slice(0, 200) })); return 0; });
+    const agents = await runAgentJobs(20).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "agent jobs failed", error: e.message.slice(0, 200) })); return { done: 0, failed: 1 }; });
+    const memoryPurged = await purgeExpiredMemory().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "agent memory purge failed", error: e.message.slice(0, 200) })); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
     return new Response("Try again", { status: 500 });
