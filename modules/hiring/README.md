@@ -14,7 +14,7 @@ a person's advance-or-reject decision, fairness reports and erasure. Owners only
 | `fairness.ts` | Pass rates by group, four-fifths adverse-impact alerts, the auditor CSV. Groups under 5 are hidden. |
 | `index.ts` | Commands: `createTemplate`, `saveDraft`, `approveVersion`, `listTemplates`, `addCandidate`, `openApplication`, `recordScreen`, `runCredentialChecks`, `recordManualCredential`, `decideApplication`, `shortlist`, `candidateRecord`, `recordSelfId`, `fairnessReport`, `exportFairnessAudit`, `eraseCandidate`. |
 
-## Tables (`hiring` schema, migration 0070)
+## Tables (`hiring` schema, migration 0071)
 
 `templates`, `template_versions` (approved versions frozen by a trigger), `candidates`, `applications` (a rejection needs
 the deciding person and a reason, enforced by a check and a trigger), `credential_checks`, `timeline` (append-only),

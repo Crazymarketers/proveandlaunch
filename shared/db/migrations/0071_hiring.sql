@@ -1,6 +1,6 @@
 -- Hiring pack, first part (docs/hiring-pack-design.md, docs/agents-docs-gap-list.md section C): role templates with
 -- versions, the candidate record, applications with the rules engine's answer, credential checks with proof, a
--- timeline, and voluntary self-identification for fairness checks. Numbered 0070, after Stage 2's 0069_agents_core.
+-- timeline, and voluntary self-identification for fairness checks. Numbered 0071, after Stage 2's 0069_agents_core and two-step sign-in's 0070.
 --
 -- Rules kept by the database as well as the app:
 --  * Tenant isolation: every table has tenant_id, RLS enabled and forced, policies written with (select app.x()).

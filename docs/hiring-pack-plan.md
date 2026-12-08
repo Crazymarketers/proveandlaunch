@@ -8,7 +8,7 @@ Date: 2026-12-08. Source: `docs/hiring-pack-design.md` (the Take2 teardown). App
 | Prompt | Built | Where |
 | --- | --- | --- |
 | H1 | This plan and the licence check below | `docs/hiring-pack-plan.md`, `docs/hiring-pack-design.md` |
-| H2 | Versioned role templates, the rules engine (knockouts and thresholds as readable data checked by code), four starter roles, the candidate record | `modules/hiring` (`spec.ts`, `rules.ts`, `seeds.ts`, `index.ts`), migration 0070 |
+| H2 | Versioned role templates, the rules engine (knockouts and thresholds as readable data checked by code), four starter roles, the candidate record | `modules/hiring` (`spec.ts`, `rules.ts`, `seeds.ts`, `index.ts`), migration 0071 |
 | H4, free sources only | Credential Checker: NPI registry, OIG exclusion list (LEIE), SAM.gov exclusions, plus a person's own recorded check for licences no live source covers yet | `modules/integrations` credentials contract and `adapters/credential-sources.ts` |
 | H5, server side only | Human review: ranked shortlist, one decision per candidate, rejection only by a person with a reason | `modules/hiring` `shortlist`, `decideApplication` |
 | H6, fairness only | Pass rates by self-identified group, four-fifths alerts, audit CSV | `modules/hiring/fairness.ts` |
@@ -74,4 +74,4 @@ needed for it. A software-licensing lawyer should still review before go-live (b
 - Nursys access (verify), state boards through the browser worker, Verifiable or Medallion, Checkr with FCRA steps.
 - Lawyer review per client state: AI hiring rules (for example New York City's bias audit rule), consent for calls,
   texts and recordings, background-check rules, results-based contracts.
-- Apply migration 0070 after 0066 → 0067 → 0068 → 0069.
+- Apply migration 0071 after 0066 → 0067 → 0068 → 0069 → 0070 (two-step sign-in, PR 71).

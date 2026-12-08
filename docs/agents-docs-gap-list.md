@@ -94,7 +94,7 @@ Later, as their own stages: A2 (learning loop) after Stage 5, A3 (building the n
 ## Status (2026-12-08)
 
 Approved ("Build the five items now"). Built in this branch: C1 (`docs/hiring-pack-design.md`, `docs/hiring-pack-plan.md`
-with the licence check), C2 (`modules/hiring`, migration `0070_hiring.sql`), C3 (credentials contract and the NPI
+with the licence check), C2 (`modules/hiring`, migration `0071_hiring.sql`), C3 (credentials contract and the NPI
 registry, OIG and SAM.gov adapters, off until switched on), C4 (`modules/hiring/fairness.ts`), C5 ("ProveAndLaunch" →
 "Prove and Launch" in user-facing text; the PROVEANDLAUNCH® wordmark, the disclaimer wording and database error
 messages are unchanged, see the PR).
