@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import * as Research from "@/modules/research";
 import { MAX_IMAGE_BYTES, BUSINESS_IMAGE_QUOTA, readAdImage, sniffImage } from "@/modules/research/ad-images";
@@ -71,6 +71,23 @@ describe("uploadAdImage", () => {
     expect(MAX_IMAGE_BYTES).toBe(1_572_864);
     expect(err(await Research.uploadAdImage(owner, meta, { bytes: PNG(MAX_IMAGE_BYTES + 1) }))).toMatch(/1\.5 MB/);
     expect(ok(await Research.uploadAdImage(owner, meta, { bytes: PNG(MAX_IMAGE_BYTES) })).bytes).toBe(MAX_IMAGE_BYTES);
+  });
+
+  it("when image storage isn't set up on the server, says so plainly instead of failing with a blank error", async () => {
+    const t = await business("Unset Co");
+    const fresh: Actor = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner" };
+    await acceptDisclaimer(fresh);
+    const saved = process.env.RECORDINGS_ENCRYPTION_KEY;
+    delete process.env.RECORDINGS_ENCRYPTION_KEY;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const msg = err(await Research.uploadAdImage(fresh, meta, { bytes: PNG() }));
+      expect(msg).toMatch(/aren’t switched on/);
+      expect(msg).not.toMatch(/RECORDINGS|ENCRYPTION|key/i); // no setting names shown to a business
+      expect(logged.mock.calls.flat().join(" ")).toMatch(/RECORDINGS_ENCRYPTION_KEY/); // the operator sees why in the logs
+      const n = await db<{ n: number }>("select count(*)::int n from research.ad_assets where tenant_id = $1", [t]);
+      expect(n[0].n).toBe(0); // nothing half-saved
+    } finally { process.env.RECORDINGS_ENCRYPTION_KEY = saved; logged.mockRestore(); }
   });
 
   it("refuses once the business has used its image storage", async () => {

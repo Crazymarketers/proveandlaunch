@@ -4,7 +4,7 @@ import { can, type Actor } from "@/modules/identity/permissions";
 import { assertWritable } from "@/modules/billing/standing";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
-import { ok, refuse, tx, type Ctx, type Result } from "../tx";
+import { assertStorageReady, ok, refuse, tx, type Ctx, type Result } from "../tx";
 import { MEDIA_KINDS, type MediaKind, type MediaMime } from "./formats";
 import { MediaRefused, completeUpload, deleteAsset, listAssets, purgeExpiredMedia, putPart, startUpload, type MediaAsset, type MediaStatus } from "./store";
 
@@ -31,6 +31,7 @@ export function startMediaUpload(actor: Actor, _meta: Meta, input: { kind: Media
   return tx(actor, async (c) => {
     const p = StartSchema.parse(input);
     await writable(c);
+    assertStorageReady("research file upload"); // before anything is saved, so nothing is left half-started
     const s = await guarded(() => startUpload(c.q, { tenantId: c.tenantId, userId: c.userId, kind: p.kind, bytes: p.bytes, head: p.head, purpose: p.purpose }));
     return ok({ assetId: s.assetId, kind: s.kind, mime: s.mime, partBytes: s.partBytes, parts: s.parts }, "Upload started");
   });

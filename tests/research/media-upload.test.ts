@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import * as Research from "@/modules/research";
 import { PART_BYTES, BUSINESS_MEDIA_QUOTA, MAX_OPEN_UPLOADS } from "@/modules/research/media/formats";
@@ -42,6 +42,21 @@ beforeAll(async () => {
 afterEach(async () => {
   delete (globalThis as { __adImagesBucket?: unknown }).__adImagesBucket;
   await db("delete from research.media_assets where tenant_id = any($1)", [[owner.tenantId, other.tenantId]]);
+});
+
+describe("when file storage isn't set up on the server", () => {
+  it("refuses at the start with a plain message, logs the reason, and leaves nothing half-started", async () => {
+    const saved = process.env.RECORDINGS_ENCRYPTION_KEY;
+    delete process.env.RECORDINGS_ENCRYPTION_KEY;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const msg = err(await Research.startMediaUpload(owner, meta, { kind: "image", bytes: 1000, head: head(PNG(1000)) }));
+      expect(msg).toMatch(/aren’t switched on/);
+      expect(msg).not.toMatch(/RECORDINGS|ENCRYPTION|key/i);
+      expect(logged.mock.calls.flat().join(" ")).toMatch(/RECORDINGS_ENCRYPTION_KEY/);
+      expect((await db<{ n: number }>("select count(*)::int n from research.media_assets where tenant_id = $1", [owner.tenantId]))[0].n).toBe(0);
+    } finally { process.env.RECORDINGS_ENCRYPTION_KEY = saved; logged.mockRestore(); }
+  });
 });
 
 describe("permissions", () => {

@@ -81,6 +81,15 @@ export const encryptConnection = (plain: string, aad: string) => encryptSecret(p
 export const decryptConnection = (enc: string, aad: string) => decryptSecret(enc, connectionsKey(), aad);
 
 /**
+ * True when RECORDINGS_ENCRYPTION_KEY is set and is 32 bytes. Business files (ad images, research media, recordings)
+ * can't be stored without it, so uploads check this first and refuse plainly instead of failing with a blank error.
+ */
+export function recordingsKeyReady(): boolean {
+  const k = process.env.RECORDINGS_ENCRYPTION_KEY;
+  return !!k && Buffer.from(k, "base64").length === 32;
+}
+
+/**
  * Call recordings and transcripts (and texts): a fourth master key, with a separate key per business derived from it
  * (HKDF-SHA256), so one business's key never opens another's. `aad` binds each value to its business and record.
  */

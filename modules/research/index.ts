@@ -107,7 +107,7 @@ const INCOMPLETE = "The research run came back incomplete. Try running it again.
 const TOO_LONG = "The research run took too long and was stopped. Try running it again.";
 const PREP_FAILED = "We couldn’t gather evidence or build personas for this experiment. Try preparing it again.";
 
-import { tx, refuse, ok, Refusal, type Ctx, type Result } from "./tx";
+import { tx, refuse, ok, Refusal, assertStorageReady, type Ctx, type Result } from "./tx";
 import { answerChat, failChat } from "./chat";
 const statusOf = (e: R.Experiment): ExperimentStatus => ({ status: e.status, label: STATUS_LABELS[e.status], percent: e.percent, error: e.error, updatedAt: e.updatedAt });
 const mustGet = async (c: Ctx, id: string, lock = false) => (await R.get(c.q, c.tenantId, id, lock)) ?? refuse(NOT_FOUND);
@@ -179,6 +179,7 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
 export function uploadAdImage(actor: Actor, meta: Meta, file: { bytes: Uint8Array }): Promise<Result<{ assetId: string; mime: string; bytes: number }>> {
   return tx(actor, async (c) => {
     await writable(c);
+    assertStorageReady("ad image upload"); // a setup gap, not the person's fault: say so plainly
     let a;
     try { a = await storeAdImage(c.q, { tenantId: c.tenantId, userId: c.userId, bytes: file.bytes }); }
     catch (e) { if (e instanceof ImageRefused) refuse(e.message, "image"); throw e; }
