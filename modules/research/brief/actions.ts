@@ -4,6 +4,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { assertWritable } from "@/modules/billing/standing";
 import { audit } from "@/shared/security/audit";
 import { mediaBelongs } from "../media/store";
+import { mediaConf } from "../media/client";
 import { ok, refuse, tx, type Ctx, type Result } from "../tx";
 import { BRIEF_FIELDS, FIELD_LABELS, checkFieldValue, prefillFromBrief, type BriefField, type BriefValues, type Suggestion } from "./fields";
 
@@ -160,6 +161,8 @@ export function addSpokenTurn(actor: Actor, meta: Meta, briefId: string, input: 
 /** Asks for suggestions (in the background): waits for spoken answers to be read first. */
 export function suggestBrief(actor: Actor, meta: Meta, briefId: string): Promise<Result<{ status: "suggesting" }>> {
   return tx(actor, async (c) => {
+    // Suggestions are worked out by the media service; without it they would wait for ever, so say so instead.
+    if (!mediaConf()) refuse("Suggestions for every step aren’t set up on this site yet. Fill in each step yourself; it only takes a minute.");
     const r = await mustGet(c, briefId, true);
     if (r.status === "suggesting") refuse("We’re already working on suggestions for this brief.");
     await writable(c);

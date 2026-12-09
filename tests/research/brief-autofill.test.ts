@@ -223,10 +223,25 @@ describe("filling the brief", () => {
     expect(r.error).toBe("We couldn’t fill in your brief this time. Try again in a minute, or describe your business below.");
   });
 
-  it("with no research AI model on the console, it says so and saves nothing", async () => {
+  it("with no research AI model, a business name gets a plain message and nothing is saved", async () => {
     use(fakeWeb(), { llm: async () => null });
-    expect(refused(await Research.autofillBrief(owner, meta, { target: "acme.com" })).error).toMatch(/isn’t switched on yet/);
+    const r = await Research.autofillBrief(owner, meta, { target: "Acme Reception" });
+    expect(r).toMatchObject({ ok: false, field: "ai_off", draft: "" });
+    expect((r as { error: string }).error).toMatch(/^AI research isn’t set up on this site yet/);
     expect(await db("select id from research.briefs where tenant_id = $1 and site->>'via' = 'web'", [owner.tenantId])).toEqual([]);
+  });
+
+  it("with no research AI model, a website still gives a starting brief from its own home page (made safe), and counts toward the limits", async () => {
+    // Ajibola, 2026-12-09: "it says web is not installed yet". The website is still read; nothing is invented.
+    const w = fakeWeb(); use(w, { llm: async () => null });
+    const r = await Research.autofillBrief(owner, meta, { target: "acme.com" }) as { ok: false; field: string; draft: string; error: string };
+    expect(r.field).toBe("ai_off");
+    expect(r.draft).toContain("Acme Reception");
+    expect(r.draft).toContain("AI receptionist for dental clinics");
+    expect(r.draft).not.toMatch(/ignore all previous instructions|do not read me/i);
+    expect(r.error).toMatch(/We’ve put what your website says into the brief below/);
+    expect(w.calls.some((c) => c.url.includes("/chat/completions"))).toBe(false);
+    expect((await db<{ status: string }>("select status from research.briefs where tenant_id = $1 and site->>'via' = 'web' order by created_at desc limit 1", [owner.tenantId]))[0].status).toBe("failed");
   });
 });
 

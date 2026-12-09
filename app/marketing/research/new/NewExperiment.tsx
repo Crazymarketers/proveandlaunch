@@ -13,6 +13,7 @@ import { DISCLAIMER } from "@/modules/disclaimer/text";
 import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
 import { BriefAssistant } from "./BriefAssistant";
 import { fillFromBrief } from "./brief-fill";
+import { fromSaved, type Saved } from "./start-again";
 import { DEFAULTS, ModelInputs, blankInputs, checkInputs, toInputs, type Inputs } from "./ModelInputs";
 
 const STEPS = ["Brief", "Audience", "Inputs", "Personas", "Cost", "Run"] as const;
@@ -29,12 +30,15 @@ const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean
 /** Whether the person still has to accept the AI simulation notice (checked on the server when the page loads). */
 export type Consent = { required: boolean; version: number; changed: boolean };
 
-export function NewExperiment({ model: start, models, limits, consent, canApprove }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean }) {
+export function NewExperiment({ model: start, models, limits, consent, canApprove, start: again }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean;
+  /** "Start again with this brief": an earlier experiment's brief, audience and inputs to begin from. */
+  start?: Saved }) {
   const [model, setModel] = useState(start);
   const [step, setStep] = useState<Step>(0);
-  const [f, setF] = useState<Form>({ brief: "", who: "", industries: "", sizes: "", locations: "", titles: "", inputs: "" });
   const fresh = (k: ResearchModel["key"]): Inputs => ({ ...blankInputs(), personas: Math.min(DEFAULTS[k].personas, limits.maxPersonas), rounds: Math.min(DEFAULTS[k].rounds, limits.maxRounds) });
-  const [inp, setInp] = useState<Inputs>(() => fresh(start.key));
+  const [first] = useState(() => (again ? fromSaved(again, start.key, fresh(start.key), limits.maxPersonas, limits.mediaAnalysis) : null));
+  const [f, setF] = useState<Form>({ brief: "", who: "", industries: "", sizes: "", locations: "", titles: "", inputs: "", ...first?.form });
+  const [inp, setInp] = useState<Inputs>(() => first?.inputs ?? fresh(start.key));
   const caps = { personas: limits.maxPersonas, rounds: limits.maxRounds, ads: Math.min(20, limits.maxAdsPerTest) };
   const [err, setErr] = useState<Partial<Record<keyof Form | "form", string>>>({});
   const [busy, setBusy] = useState(false);
@@ -129,12 +133,15 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
       {needsConsent !== "before" && <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
-          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis}
+          {first && <div className="notice lime" role="status"><span className="grow">We’ve filled this in from your earlier experiment. Check each step, especially the ads, then continue.</span></div>}
+          {/* One brief: the website box fills it, and suggestions read it. */}
+          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis} brief={f.brief} setBrief={(v) => set("brief", v)}
             onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
-            onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF({ ...f, ...r.form }); setInp(r.inputs); setErr({}); setId(null); }} />
+            onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF((cur) => ({ ...cur, ...r.form })); setInp(r.inputs); setErr({}); setId(null); }}>
+            {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
+          </BriefAssistant>
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
             <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
-          {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
         </>}
         {step === 1 && <>
           <h2 className="h2">Who should react?</h2>

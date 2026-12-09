@@ -120,6 +120,15 @@ describe("when nothing can look at files (no media service on this site)", () =>
       // One saved while files could still be looked at: refused plainly, not "still looking" for ever.
       expect(err(await Research.prepare(owner, meta, saved))).toBe("Video and sound ads can’t be tested yet. Use an image ad or a video script instead.");
       expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(false);
+      // What's happening says plainly it can't go ahead, and offers to start again from the same brief.
+      const act = ok(await Research.experimentActivity(owner, saved));
+      expect(act.steps[0]).toMatchObject({ key: "files", state: "failed" });
+      expect(act.restart).toBe(true);
+      expect(act.next).toMatch(/^Press Start again with this brief/);
+      const back = ok(await Research.experimentForEditing(owner, saved));
+      expect(back).toMatchObject({ modelType: "ad_test", brief: INPUT(v, a).brief });
+      expect(err(await Research.experimentForEditing(other, saved))).toBe("That experiment doesn’t exist.");
+      expect(err(await Research.experimentForEditing(owner, "nope"))).toBe("That experiment doesn’t exist.");
     } finally { setMediaServiceForTests(MEDIA_ON); }
     expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(true);
     // Out of the way of the media job tests (runMediaJobs takes any business's waiting files).
