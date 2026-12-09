@@ -24,6 +24,8 @@ export type Activity = {
   steps: ActivityStep[]; files: ActivityFile[];
   /** What the person should do now, in one sentence. Always set: when there's nothing to do, it says so and why. */
   next: string;
+  /** Offer "Start again with this brief" (a new experiment filled in from this one): it can't go ahead as it is. */
+  restart: boolean;
   /** The background worker's turn for this experiment, when one is waiting or working. */
   job: { state: "waiting" | "working" | "retrying" | "gave_up"; attempt: number; maxAttempts: number; nextAt: string | null } | null;
 };
@@ -45,6 +47,9 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     // Files: the experiment's own (video and sound ads, an Idea or Reaction test's pictures, video and sound).
     const ids = mediaIdsOf(x.inputs);
     const analysing = mediaConf() !== null;
+    // Video and sound ads need their file looked at; with nothing to look at files they can't be tested at all.
+    const adIds = new Set(Array.isArray((x.inputs as { ads?: unknown }).ads)
+      ? ((x.inputs as { ads: { mediaAssetId?: unknown }[] }).ads).flatMap((a) => (typeof a?.mediaAssetId === "string" ? [a.mediaAssetId] : [])) : []);
     const rows = ids.length ? (await c.q.query<{ id: string; kind: ActivityFile["kind"]; status: string; refusal: string | null }>(
       "select id, kind, status, refusal from research.media_assets where tenant_id = $1 and id = any($2::uuid[]) and purpose = 'research'", [c.tenantId, ids])).rows : [];
     const files: ActivityFile[] = ids.map((id) => {
@@ -53,6 +58,7 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
       if (r.status === "ready") return { kind: r.kind, state: "ready", detail: null };
       if (r.status === "refused") return { kind: r.kind, state: "refused", detail: r.refusal ?? "It couldn’t be used." };
       if (r.status === "uploading") return { kind: r.kind, state: "uploading", detail: "The upload didn’t finish." };
+      if (!analysing && adIds.has(id)) return { kind: r.kind, state: "not_checked", detail: "Video and sound ads can’t be tested yet. Use an image ad or a video script instead." };
       if (!analysing) return { kind: r.kind, state: "not_checked", detail: "Files can’t be looked at yet, so this test goes ahead without it." };
       return { kind: r.kind, state: r.status === "checking" ? "checking" : "waiting", detail: null };
     });
@@ -71,6 +77,7 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
       const bad = files.filter((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading").length;
       const busy = files.filter((f) => f.state === "waiting" || f.state === "checking").length;
       steps.push({ key: "files", label: "Look at and listen to your files", ...(bad ? { state: "failed" as const, detail: `${bad} of ${files.length} can’t be used. Replace ${bad === 1 ? "it" : "them"} and copy the experiment.` }
+        : !analysing && adIds.size ? { state: "failed" as const, detail: "Video and sound ads can’t be tested yet. Start again with this brief and use an image ad or a video script instead." }
         : !analysing ? { state: "skipped" as const, detail: "Files can’t be looked at yet, so this test goes ahead without them." }
         : busy ? { state: "now" as const, detail: `${files.length - busy} of ${files.length} done. Each file takes a few minutes.` }
         : { state: "done" as const, detail: `${files.length} ${files.length === 1 ? "file" : "files"} ready.` }) });
@@ -95,7 +102,9 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     const canApprove = can(c.actor, "research.approve", { tenantId: c.tenantId });
     const badFiles = files.some((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading");
     const busyFiles = files.some((f) => f.state === "waiting" || f.state === "checking");
-    const next = badFiles && BEFORE_RUN.includes(s) ? "Replace the file that can’t be used: start a new experiment with a different file."
+    const avBlocked = !analysing && adIds.size > 0 && BEFORE_RUN.includes(s);
+    const next = avBlocked ? "Press Start again with this brief, then change the video or sound ad to an image ad or a video script."
+      : badFiles && BEFORE_RUN.includes(s) ? "Press Start again with this brief and use a different file."
       : s === "draft" ? (busyFiles ? "Nothing to do yet. Your files are being looked at; press Build focus group in a few minutes." : "Press Build focus group.")
       : s === "preparing" ? "Nothing to do. This takes a few minutes; you can leave this page and come back from Experiments."
       : s === "awaiting_approval" && !approved ? (canApprove ? "Look through the people below, then press Approve focus group." : "Ask a marketing lead or the owner to approve the focus group.")
@@ -103,11 +112,12 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
       : isActive(s) ? "Nothing to do. Results show here when the run finishes."
       : s === "complete" ? "Open the results."
       : s === "failed" && !ran ? "Press Build focus group to try again."
-      : "Start a new experiment.";
+      : "Press Start again with this brief to set up a new experiment from it.";
+    const restart = avBlocked || (badFiles && BEFORE_RUN.includes(s)) || s === "cancelled" || (s === "failed" && ran);
     const live = job && (job.status === "queued" || job.status === "running" || job.status === "failed") && !(job.status === "failed" && !failed);
     return ok({
       status: s, label: STATUS_LABELS[s], percent: x.percent, updatedAt: x.updatedAt.toISOString(), final: s !== "preparing" && !isActive(s) && !files.some((f) => f.state === "waiting" || f.state === "checking"),
-      steps, files, next,
+      steps, files, next, restart,
       job: live ? {
         state: job.status === "running" ? "working" : job.status === "failed" ? "gave_up" : job.last_error ? "retrying" : "waiting",
         attempt: Math.max(1, job.attempts), maxAttempts: job.max_attempts, nextAt: job.status === "queued" ? job.run_after.toISOString() : null,

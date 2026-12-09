@@ -237,6 +237,18 @@ export function getStatus(actor: Actor, experimentId: string): Promise<Result<Ex
   return tx(actor, async (c) => ok(statusOf(await mustGet(c, experimentId))));
 }
 
+/**
+ * What the person wrote for an experiment of their own business (brief, audience, inputs), so the wizard can start a new
+ * experiment from it ("Start again with this brief") instead of making them type it all again. research.workspace.
+ */
+export function experimentForEditing(actor: Actor, experimentId: string): Promise<Result<{ modelType: ModelType; brief: string; audience: R.Experiment["audience"]; inputs: unknown }>> {
+  return tx(actor, async (c) => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(experimentId)) refuse(NOT_FOUND);
+    const e = await mustGet(c, experimentId);
+    return ok({ modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs });
+  });
+}
+
 /** The standard result, without engine details. Every claim says whether it rests on evidence or is simulated opinion. */
 export function getResults(actor: Actor, experimentId: string): Promise<Result<BusinessResult>> {
   return tx(actor, async (c) => {

@@ -80,3 +80,19 @@ describe("What's happening", () => {
     expect(src("app/marketing/experiments/[experimentId]/LiveProgress.tsx")).toContain("<WhatsHappening id={p.id}");
   });
 });
+
+describe("Start again with this brief", () => {
+  it("puts the brief, audience and ads back; a video ad comes back as a script when files can't be looked at", async () => {
+    const { fromSaved } = await import("@/app/marketing/research/new/start-again");
+    const { blankInputs } = await import("@/app/marketing/research/new/ModelInputs");
+    const saved = { brief: "We place vetted tech talent and virtual assistants with US startups.", audience: { description: "US startup founders", jobTitles: ["Founder", "CTO"] },
+      inputs: { goal: "sign_ups", personaCount: 30, rounds: 3, segments: ["Seed stage"], ads: [
+        { id: "a", name: "Hire faster", format: "video", headline: "Hire in 72 hours", mediaAssetId: "00000000-0000-4000-8000-000000000009" },
+        { id: "b", name: "Image ad", format: "image", body: "Top 1% talent", imageAssetId: "00000000-0000-4000-8000-00000000000a" }] } };
+    const r = fromSaved(saved, "ad", blankInputs(), 50, false);
+    expect(r.form).toMatchObject({ brief: saved.brief, who: "US startup founders", titles: "Founder, CTO" });
+    expect(r.inputs).toMatchObject({ goal: "sign_ups", personas: 30, rounds: 3, segments: "Seed stage" });
+    expect(r.inputs.ads.map((a) => [a.name, a.format, a.headline, a.imageAssetId])).toEqual([["Hire faster", "video_script", "Hire in 72 hours", ""], ["Image ad", "image", "", "00000000-0000-4000-8000-00000000000a"]]);
+    expect(fromSaved(saved, "ad", blankInputs(), 50, true).inputs.ads[0].format).toBe("video");
+  });
+});
