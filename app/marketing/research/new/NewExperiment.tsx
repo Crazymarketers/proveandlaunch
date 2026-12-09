@@ -134,12 +134,14 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
           {first && <div className="notice lime" role="status"><span className="grow">We’ve filled this in from your earlier experiment. Check each step, especially the ads, then continue.</span></div>}
-          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis}
+          {/* One brief: the website box fills it, and suggestions read it. */}
+          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis} brief={f.brief} setBrief={(v) => set("brief", v)}
             onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
-            onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF({ ...f, ...r.form }); setInp(r.inputs); setErr({}); setId(null); }} />
+            onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF((cur) => ({ ...cur, ...r.form })); setInp(r.inputs); setErr({}); setId(null); }}>
+            {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
+          </BriefAssistant>
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
             <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
-          {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
         </>}
         {step === 1 && <>
           <h2 className="h2">Who should react?</h2>

@@ -265,3 +265,11 @@ describe("suggestions with sources, then edits", () => {
     expect(v.fields.every((f) => f.suggested === null)).toBe(true); // "nonsense" suggestions are dropped, not shown
   });
 });
+
+describe("when the media service isn't set up on this site", () => {
+  it("asking for suggestions says so straight away instead of waiting for ever", async () => {
+    setMediaServiceForTests({ url: "", token: "" });
+    const { briefId } = ok(await Research.startBrief(owner, meta, { description: DESC }));
+    expect(err(await Research.suggestBrief(owner, meta, briefId))).toBe("Suggestions for every step aren’t set up on this site yet. Fill in each step yourself; it only takes a minute.");
+  });
+});

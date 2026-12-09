@@ -24,13 +24,17 @@ type Props = {
   onPickTest: (modelType: Props["modelType"]) => void;
   /** Files can be looked at and listened to on this site; when not, the file picker isn't offered. */
   media?: boolean;
+  /** The wizard's one brief: suggestions read it, and a website read without AI research fills it. */
+  brief: string; setBrief: (s: string) => void;
+  /** The brief field itself, shown right under the website box (one brief, not two). */
+  children?: React.ReactNode;
 };
 
 const MAX_RECORDING_MS = 115_000;
 /** The first recording type this browser can make that we accept. */
 const recordingType = () => ["audio/mp4", "audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"].find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t));
 
-export function BriefAssistant({ modelType, onUse, onPickTest, media = true }: Props) {
+export function BriefAssistant({ modelType, onUse, onPickTest, media = true, brief, setBrief, children }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState({ description: "", url: "", audience: "" });
   const [files, setFiles] = useState<FileRef[]>([]);
@@ -56,11 +60,13 @@ export function BriefAssistant({ modelType, onUse, onPickTest, media = true }: P
     return () => clearInterval(t);
   }, [b?.id, working]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const basics = () => ({ description: text.description, url: text.url.trim() || null, audience: text.audience.trim() || null, media: usable(files) });
+  // The website box at the top is the brief's website too (when it holds an address, not a name).
+  const site = () => { const t = target.trim(); return /^\S+\.\S+$/.test(t) ? (/^https?:\/\//i.test(t) ? t : `https://${t}`) : null; };
+  const basics = () => ({ description: brief, url: site(), audience: text.audience.trim() || null, media: usable(files) });
 
   async function suggest() {
     setErr(null); setNote(null);
-    if (text.description.trim().length < 10) { setErr("Tell us a little more about what you do (at least 10 characters)."); return; }
+    if (brief.trim().length < 10) { setErr("Write a little more in the brief first (at least 10 characters)."); return; }
     const fp = fileProblem(files); if (fp) { setErr(fp); return; }
     setBusy(true);
     try {
@@ -105,10 +111,15 @@ export function BriefAssistant({ modelType, onUse, onPickTest, media = true }: P
     setFilling(true);
     try {
       const r = await autofillBriefAction({ target });
-      if (!r.ok) { setErr(r.error); return; }
+      if (!r.ok) {
+        // AI research isn't set up: say so plainly, and use what the website itself says as the starting brief.
+        if ("field" in r && r.field === "ai_off") { if ("draft" in r && r.draft) setBrief(String(r.draft)); setNote(r.error); return; }
+        setErr(r.error); return;
+      }
       if (!live.current) return;
       setB(r.data);
       setText({ description: r.data.description, url: r.data.url ?? "", audience: r.data.audience ?? "" });
+      setBrief(r.data.description);
       const p = await briefPrefillAction(r.data.id, modelType);
       if (!p.ok) { setErr(p.error); return; }
       onUse(p.data as Prefill, []);
@@ -134,28 +145,21 @@ export function BriefAssistant({ modelType, onUse, onPickTest, media = true }: P
       {!open && err && <p className="ferr" role="alert">{err}</p>}
       {!open && note && <p className="small" role="status">{note}</p>}
       {!open && b && <Suggestions b={b} modelType={modelType} recValue={recValue} busy={busy} save={field} use={() => void use()} onPickTest={onPickTest} />}
-      {!open && <div className="row"><span className="sp" /><button type="button" className="btn ghost sm" onClick={() => { setErr(null); setOpen(true); }}>Or describe your business yourself</button></div>}
     </section>
   );
-  if (!open) return start;
+  // Suggestions need the media service (see suggestBrief); `media` says whether it is set up on this site.
+  const more = !open && media && <div className="row"><span className="sp" /><button type="button" className="btn ghost sm" onClick={() => { setErr(null); setOpen(true); }}>Get suggestions for every step from my brief</button></div>;
+  if (!open) return <>{start}{children}{more}</>;
 
   return (
     <>
     {start}
+    {children}
     <section className="panel pad stack s16" aria-labelledby="brief-h" aria-busy={busy || !!working}>
-      <div className="row"><h3 id="brief-h" className="h3 grow" style={{ flex: 1 }}>Your brief</h3><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>Hide</button></div>
-      <div className="field">
-        <label htmlFor="sb-desc">What your business does</label>
-        <textarea id="sb-desc" className="input" rows={4} maxLength={6000} value={text.description} onChange={(e) => setText({ ...text, description: e.target.value })} aria-describedby="sb-desc-h" />
-        <span className="help" id="sb-desc-h">What you sell, to whom, for how much, and what you want to decide. Rough notes are fine.</span>
-      </div>
-      <div className="g2">
-        <div className="field"><label htmlFor="sb-url">Website<span className="muted"> (optional)</span></label>
-          <input id="sb-url" className="input" inputMode="url" autoComplete="url" placeholder="https://" maxLength={300} value={text.url} onChange={(e) => setText({ ...text, url: e.target.value })} aria-describedby="sb-url-h" />
-          <span className="help" id="sb-url-h">We read your public home page only.</span></div>
-        <div className="field"><label htmlFor="sb-aud">Who you sell to<span className="muted"> (optional)</span></label>
-          <input id="sb-aud" className="input" maxLength={1000} value={text.audience} onChange={(e) => setText({ ...text, audience: e.target.value })} /></div>
-      </div>
+      <div className="row"><h3 id="brief-h" className="h3 grow" style={{ flex: 1 }}>Suggestions for every step</h3><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>Hide</button></div>
+      <p className="small muted" style={{ margin: 0 }}>We read your brief above{site() ? " and your website" : ""}, then suggest the audience, the test and its questions. You can change anything.</p>
+      <div className="field"><label htmlFor="sb-aud">Who you sell to<span className="muted"> (optional)</span></label>
+        <input id="sb-aud" className="input" maxLength={1000} value={text.audience} onChange={(e) => setText({ ...text, audience: e.target.value })} /></div>
       {media && <MediaFiles id="sb-media" label="Pictures, video or sound" help="Ads, product shots, a demo or a pitch. We look at and listen to them, and the personas use them." kinds={["image", "video", "audio"]} max={5} files={files} update={setFiles} />}
       <div className="row"><span className="sp" /><button type="button" className="btn" onClick={() => void suggest()} disabled={busy || b?.status === "suggesting"}>
         {b?.status === "suggesting" ? "Working on suggestions…" : b?.status === "ready" ? "Suggest again" : "Suggest the rest"}</button></div>

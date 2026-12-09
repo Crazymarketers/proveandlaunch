@@ -217,7 +217,29 @@ async function fail(actor: Actor, meta: Meta, id: string, reason: string) {
  * Fills a new brief from a website address or business name (research.workspace: owners, marketing leads and members).
  * Returns the brief's id; read it with briefFor. Refusals the person can act on come back as { ok: false }.
  */
-export async function autofillBrief(actor: Actor, meta: Meta, input: z.input<typeof Input>): Promise<Result<{ briefId: string }>> {
+/** What the person sees when the research AI model isn't set up: plain words, and what still happens. */
+export const AI_OFF = "AI research isn’t set up on this site yet, so we can’t fill in every step for you.";
+/** A refusal that still carries a starting brief read from the website (when AI research isn't set up). */
+export type AutofillResult = Result<{ briefId: string }> | { ok: false; error: string; field: "ai_off"; draft: string };
+
+/**
+ * Without the research AI model, a website's own home page still gives a starting brief: its title, description and
+ * headings, made safe (instructions removed), nothing invented. The person edits it. Same limits as a full fill-in.
+ */
+async function draftFromSite(actor: Actor, meta: Meta, t: Target, d: AutofillDeps): Promise<AutofillResult> {
+  const r = await tx(actor, async (c) => ok(await reserve(c, meta, t)));
+  if (!r.ok) return r;
+  const site = t.kind === "url" ? await readSite(t.url, d) : { pages: [], message: "" };
+  const home = site.pages[0];
+  await fail(actor, meta, r.data, "ai_off");
+  const parts = home ? [safe(home.title, 200), safe(home.description, 600), home.headings.slice(0, 4).map((h) => safe(h, 120)).filter(Boolean).join(". ")].filter(Boolean) : [];
+  const draft = parts.join(". ").replace(/\.\s*\./g, ".").slice(0, 1500);
+  return { ok: false, field: "ai_off", draft,
+    error: draft ? `${AI_OFF} We’ve put what your website says into the brief below. Add what you want to find out, then continue.`
+      : `${AI_OFF} ${site.message ? site.message + " " : ""}Write your brief below and continue.` };
+}
+
+export async function autofillBrief(actor: Actor, meta: Meta, input: z.input<typeof Input>): Promise<AutofillResult> {
   const d = deps();
   // Permission first, before anything is read or fetched (tx checks research.workspace again).
   const pre = await tx(actor, async () => ok(undefined));
@@ -232,7 +254,10 @@ export async function autofillBrief(actor: Actor, meta: Meta, input: z.input<typ
     try { t = { kind: "url", url: refuseOwn(t.url) }; } catch (e) { if (e instanceof PageRefused) return { ok: false, error: e.message, field: "target" }; throw e; }
   }
   const llm = await d.llm();
-  if (!llm) return { ok: false, error: "Filling a brief from the web isn’t switched on yet. Describe your business below instead." };
+  if (!llm) {
+    if (t.kind === "url") return draftFromSite(actor, meta, t, d);
+    return { ok: false, field: "ai_off", draft: "", error: `${AI_OFF} Type your website address instead, or write your brief below and continue.` };
+  }
   const r = await tx(actor, async (c) => ok(await reserve(c, meta, t)));
   if (!r.ok) return r;
   const id = r.data;
