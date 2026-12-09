@@ -81,10 +81,14 @@ describe("the wizard's files", () => {
 });
 
 describe("the smart brief panel", () => {
-  it("starts closed, offering to fill the wizard in from the business's own words", () => {
+  it("starts with one box: website or business name, with a labelled field, then offers describing it yourself", () => {
     const html = renderToStaticMarkup(<BriefAssistant modelType="ad_test" onUse={() => {}} onPickTest={() => {}} />);
-    expect(html).toContain("Start from your brief");
-    expect(html).toContain("Fill this in for me");
+    expect(html).toContain("Start with your website or business name");
+    expect(html).toMatch(/<label for="af-target">Website or business name<\/label>/);
+    expect(html).toContain("industry, company size, location and job titles");
+    expect(html).toContain(">Fill in my brief<");
+    expect(html).toContain("Or describe your business yourself");
+    expect(html).not.toContain("What your business does"); // the long form waits until asked for
   });
   it("each suggestion is marked Suggested with where it came from, a rough guess says so, and can be kept or changed", () => {
     const f = { field: "team_size" as const, label: "Team size", suggested: { value: "5–20 staff", sources: ["estimate"], confidence: "low" as const, why: "Typical for clinics" }, sourceLabels: ["Our estimate"], kept: null };

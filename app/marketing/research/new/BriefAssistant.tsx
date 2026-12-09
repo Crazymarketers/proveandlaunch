@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { BriefView } from "@/modules/research";
-import { answerBriefAction, answerBriefAloudAction, briefAction, briefPrefillAction, setBriefFieldAction, startBriefAction, suggestBriefAction, updateBriefAction } from "../actions";
+import { answerBriefAction, answerBriefAloudAction, autofillBriefAction, briefAction, briefPrefillAction, setBriefFieldAction, startBriefAction, suggestBriefAction, updateBriefAction } from "../actions";
 import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
 import { choicesOf, isList, showValue, editValue } from "./brief-fill";
 import { uploadMedia } from "../upload-media";
 
 /**
- * The smart brief, on the wizard's first step: the business says what it does (typed, or answering our questions out
+ * The smart brief, on the wizard's first step. First, one box: the business types its website address or its name, and
+ * we research the web and fill in the whole brief (what it is about, audience, industries, company sizes, locations,
+ * job titles...), then every step of the wizard, straight away. Or, the business says what it does (typed, or answering our questions out
  * loud), gives its website, audience and files, and gets a suggestion for everything the test needs, each marked
  * Suggested with where it came from. Owners, marketing leads and members keep or change each one, then "Use these
  * answers" fills every step of the wizard. Nothing runs until they go through the steps as usual.
@@ -34,6 +36,8 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [target, setTarget] = useState("");
+  const [filling, setFilling] = useState(false);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
 
@@ -92,16 +96,50 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
     setNote("Done: every step is filled in from your brief. Check each one as you go; you can still change anything.");
   }
 
-  if (!open) return (
-    <div className="panel pad row">
-      <span className="grow" style={{ flex: 1, minWidth: 200 }}><b>Start from your brief</b><br /><span className="small muted">Tell us about your business in your own words, typed or spoken, and we’ll suggest everything else.</span></span>
-      <button type="button" className="btn" onClick={() => setOpen(true)}>Fill this in for me</button>
-    </div>
-  );
+  /** Website or business name → the whole brief, researched on the web, then every step of the wizard filled in. */
+  async function autofill() {
+    setErr(null); setNote(null);
+    if (target.trim().length < 2) { setErr("Type your website address or your business name."); return; }
+    setFilling(true);
+    try {
+      const r = await autofillBriefAction({ target });
+      if (!r.ok) { setErr(r.error); return; }
+      if (!live.current) return;
+      setB(r.data);
+      setText({ description: r.data.description, url: r.data.url ?? "", audience: r.data.audience ?? "" });
+      const p = await briefPrefillAction(r.data.id, modelType);
+      if (!p.ok) { setErr(p.error); return; }
+      onUse(p.data as Prefill, []);
+      setNote("Done: we filled in every step from what we found. Check each one as you go; you can change anything before you run.");
+    } catch { setErr("That didn’t go through. Try again."); } finally { setFilling(false); }
+  }
 
   const recommended = b?.fields.find((x) => x.field === "recommended_test");
   const recValue = (recommended?.kept?.value ?? recommended?.suggested?.value) as Props["modelType"] | undefined;
+  const start = (
+    <section className="panel pad stack s12" aria-labelledby="af-h" aria-busy={filling}>
+      <h3 id="af-h" className="h3">Start with your website or business name</h3>
+      <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="field grow" style={{ flex: 1, minWidth: 220 }}>
+          <label htmlFor="af-target">Website or business name</label>
+          <input id="af-target" className="input" placeholder="acme.com or Acme Dental" maxLength={300} autoComplete="url" spellCheck={false} value={target} disabled={filling}
+            onChange={(e) => setTarget(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void autofill(); } }} aria-describedby="af-help" />
+          <span className="help" id="af-help">We research it on the web and fill in the whole brief: what it’s about, the audience, industry, company size, location and job titles. You can change anything before you run.</span>
+        </div>
+        <button type="button" className="btn" onClick={() => void autofill()} disabled={filling}>{filling ? "Researching…" : b && b.status === "ready" ? "Fill in again" : "Fill in my brief"}</button>
+      </div>
+      {filling && <p className="small muted" role="status">Researching {target.trim()} on the web. This usually takes under a minute.</p>}
+      {!open && err && <p className="ferr" role="alert">{err}</p>}
+      {!open && note && <p className="small" role="status">{note}</p>}
+      {!open && b && <Suggestions b={b} modelType={modelType} recValue={recValue} busy={busy} save={field} use={() => void use()} onPickTest={onPickTest} />}
+      {!open && <div className="row"><span className="sp" /><button type="button" className="btn ghost sm" onClick={() => { setErr(null); setOpen(true); }}>Or describe your business yourself</button></div>}
+    </section>
+  );
+  if (!open) return start;
+
   return (
+    <>
+    {start}
     <section className="panel pad stack s16" aria-labelledby="brief-h" aria-busy={busy || !!working}>
       <div className="row"><h3 id="brief-h" className="h3 grow" style={{ flex: 1 }}>Your brief</h3><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>Hide</button></div>
       <div className="field">
@@ -123,21 +161,31 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
 
       {b?.status === "suggesting" && <p className="small muted" role="status">Reading what you told us{b.url ? ", your website" : ""}{b.media.length ? " and your files" : ""}. This usually takes under a minute.</p>}
       {b?.status === "failed" && <p className="ferr" role="alert">We couldn’t make suggestions this time. Try again in a few minutes, or fill in the steps yourself.</p>}
-      {b && b.url && b.site.message && <p className="small muted">{b.site.read ? `We read your website${b.site.title ? ` (“${b.site.title}”)` : ""}.` : b.site.message}</p>}
-
       {b && (b.nextQuestions.length > 0 || b.turns.length > 0) && <Questions brief={b} onAnswered={async () => { const r = await briefAction(b.id); if (r.ok) setB(r.data); }} />}
 
-      {b?.status === "ready" && <>
-        {b.summary && <p>{b.summary}</p>}
-        <ul className="list panel" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Suggestions">
-          {b.fields.filter((x) => x.suggested || x.kept).map((x) => <Field key={x.field} f={x} save={field} />)}
-        </ul>
-        {recValue && recValue !== modelType && <p className="small">We suggest the <b>{showValue("recommended_test", recValue)}</b> for this. <button type="button" className="btn ghost sm" onClick={() => onPickTest(recValue)}>Switch to it</button></p>}
-        <div className="row"><span className="sp" /><button type="button" className="btn" onClick={() => void use()} disabled={busy}>Use these answers</button></div>
-      </>}
+      {b && <Suggestions b={b} modelType={modelType} recValue={recValue} busy={busy} save={field} use={() => void use()} onPickTest={onPickTest} />}
       {note && <p className="small" role="status">{note}</p>}
     </section>
+    </>
   );
+}
+
+/** What we found: where it came from, each suggestion to keep or change, and "Use these answers" to fill the wizard again. */
+function Suggestions({ b, modelType, recValue, busy, save, use, onPickTest }: {
+  b: BriefView; modelType: Props["modelType"]; recValue: Props["modelType"] | undefined; busy: boolean;
+  save: (field: string, input: { value?: unknown; keepSuggestion?: boolean }) => Promise<boolean>; use: () => void; onPickTest: Props["onPickTest"];
+}) {
+  return <>
+    {(b.site.read || b.site.message) && <p className="small muted">{b.site.read ? `We read ${b.url ? "the website" : "what we found"}${b.site.title ? ` (“${b.site.title}”)` : ""}.` : ""}{b.site.message ? ` ${b.site.message}` : ""}</p>}
+    {b.status === "ready" && <>
+      {b.summary && <p>{b.summary}</p>}
+      <ul className="list panel" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Suggestions">
+        {b.fields.filter((x) => x.suggested || x.kept).map((x) => <Field key={x.field} f={x} save={save} />)}
+      </ul>
+      {recValue && recValue !== modelType && <p className="small">We suggest the <b>{showValue("recommended_test", recValue)}</b> for this. <button type="button" className="btn ghost sm" onClick={() => onPickTest(recValue)}>Switch to it</button></p>}
+      <div className="row"><span className="sp" /><button type="button" className="btn" onClick={use} disabled={busy}>Use these answers</button></div>
+    </>}
+  </>;
 }
 
 /** (Exported for tests.) One suggestion: its value, Suggested or Kept, where it came from, and Keep / Change. */

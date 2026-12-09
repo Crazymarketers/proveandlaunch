@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { REDACTED, cleanText, neutralize } from "@/modules/ai/guard";
 import { AD_GOALS } from "../types";
 import { PANEL } from "../models/idea-test/inputs";
 
@@ -14,7 +14,8 @@ import { PANEL } from "../models/idea-test/inputs";
 
 const safe = (max: number) => z.string().transform((s) => neutralize(cleanText(s, max)).text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\s+/g, " ").trim())
   .pipe(z.string().min(1).max(max));
-const words = (n: number, max: number) => z.array(z.string()).transform((xs) => [...new Set(xs.map((x) => safe(max).safeParse(x)).flatMap((r) => (r.success ? [r.data] : [])))].slice(0, n))
+// A list item that held an instruction is dropped whole (not kept as the "[removed...]" marker).
+const words = (n: number, max: number) => z.array(z.string()).transform((xs) => [...new Set(xs.map((x) => safe(max).safeParse(x)).flatMap((r) => (r.success && !r.data.includes(REDACTED) ? [r.data] : [])))].slice(0, n))
   .pipe(z.array(z.string()).min(1));
 
 /** The value schema of every field. */
