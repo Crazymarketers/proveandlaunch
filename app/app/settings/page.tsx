@@ -14,6 +14,8 @@ import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
 import type { PaymentsView } from "./PaymentsTab";
 
+import { getLogo } from "@/modules/business/settings";
+
 export const metadata: Metadata = { title: "Settings" };
 
 /** Design: flow-biz-11-settings. Sign-out choices stop at 8 hours: the security standard caps sessions there. */
@@ -51,6 +53,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       month: sum.byUser.map((x) => ({ name: `${names.get(x.userId) ?? "Former team member"}${x.currency === "usd" ? "" : ` (${x.currency.toUpperCase()})`}`, sent: x.sent, paid: P.money(x.paidCents, x.currency), open: P.money(x.openCents, x.currency) })),
     };
   }).catch(() => null);
+  // The logo fails on its own field, not over the whole page.
+  const logo = await asOwner(actor, (q, t) => getLogo(q, t)).catch(() => null);
   const rc = await asOwner(actor, (q) => I.phoneLine.announcementStatus(q));
   // Support access requests fail on their own panel, not over the whole page.
   const STATUS: Record<string, string> = { waiting: "Waiting for your answer", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Withdrawn", refused: "Refused" };
@@ -73,6 +77,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       payments={payments}
       initialTab={tab}
       support={support}
+      logo={logo}
     />
   );
 }

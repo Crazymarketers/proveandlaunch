@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ChooseOwnPassword } from "../ChooseOwnPassword";
 import { submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { CodeInput } from "@/components/ui/CodeInput";
 
 /** Design: flow-sa-01-staffsignin. Setup and recovery-code steps are added in the same style. */
 export function StaffSignIn({ domain }: { domain: string }) {
@@ -54,14 +55,14 @@ export function StaffSignIn({ domain }: { domain: string }) {
             <p className="muted">Platform staff need a second step. Scan this with an authenticator app, then enter the 6-digit code it shows.</p>
             <div className="panel pad" style={{ display: "grid", placeItems: "center", padding: 16 }}><div style={{ width: 176, height: 176 }} role="img" aria-label="QR code for your authenticator app" dangerouslySetInnerHTML={{ __html: s.qr }} /></div>
             <p className="small muted">Can’t scan? Enter this key instead: <b className="num" style={{ wordBreak: "break-all" }}>{s.secret.match(/.{1,4}/g)?.join(" ")}</b></p>
-            <div className="field"><label htmlFor="cd">Code</label><input id="cd" className="input num" style={{ fontSize: "22px", letterSpacing: ".2em" }} inputMode="numeric" autoComplete="one-time-code" maxLength={6} spellCheck={false} aria-invalid={!!e3} aria-describedby={e3 ? "x3" : undefined} value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} />{e3 && <p className="ferr" id="x3" role="alert">{e3}</p>}</div>
+            <div className="field"><label htmlFor="cd">Code</label><CodeInput id="cd" aria-invalid={!!e3} aria-describedby={e3 ? "x3" : undefined} value={code} onChange={setCode} />{e3 && <p className="ferr" id="x3" role="alert">{e3}</p>}</div>
             <button className="btn lime wide" type="submit" disabled={busy}>Turn on sign-in codes</button>
           </form>
         )}
         {s.step === "code" && (
           <form className="stack" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); go(submitCode(code, enrolling)); }}>
             <h2 className="h1">Enter your 6-digit code</h2><p className="muted">Open your authenticator app for {em}.</p>
-            <div className="field"><label htmlFor="cd">Code</label><input id="cd" className="input num" style={{ fontSize: "22px", letterSpacing: ".2em" }} inputMode="numeric" autoComplete="one-time-code" maxLength={6} spellCheck={false} aria-invalid={!!e3} aria-describedby={e3 ? "x3" : undefined} value={code} onChange={(e) => { setCode(e.target.value.replace(/[^0-9]/g, "")); if (s.e3) setS({ ...s, e3: undefined }); }} />{e3 && <p className="ferr" id="x3" role="alert">{e3}</p>}</div>
+            <div className="field"><label htmlFor="cd">Code</label><CodeInput id="cd" aria-invalid={!!e3} aria-describedby={e3 ? "x3" : undefined} value={code} onChange={(d) => { setCode(d); if (s.e3) setS({ ...s, e3: undefined }); }} />{e3 && <p className="ferr" id="x3" role="alert">{e3}</p>}</div>
             <button className="btn lime wide" type="submit" disabled={busy}>Verify code</button>
             <div className="row between">{!enrolling && <button className="btn quiet" type="button" onClick={() => { setS({ step: "rec" }); setRec(""); setTimeout(() => document.getElementById("rc")?.focus(), 30); }}>Use a recovery code</button>}<button className="btn quiet" type="button" onClick={() => setS({ step: "pw" })}>Change email</button></div>
           </form>

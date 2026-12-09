@@ -23,7 +23,7 @@ export default async function Dashboard() {
   const chk: [string, string, boolean, string, string][] = [
     ["Create your business", "Done", true, "", ""],
     ["Invite a salesperson", d.invitedCount ? `${d.invitedCount} invited` : "They find buyers and make the calls", d.invitedCount > 0, "/app/team?invite=1", "Send an invite"],
-    ["Add your logo and colour", "Emails and proposals look like you", d.hasLogo, "/app/settings", "Open settings"],
+    ["Add your logo and colour", "Emails and proposals look like you", d.hasLogo, "/app/settings?tab=branding", "Open branding"],
     ["Choose a plan", d.trialEndsAt && d.trialEndsAt > new Date() ? `You’re on a 14-day trial of ${d.planName}` : `You’re on ${d.planName}`, d.planChosen, "/app/billing/plan", "Compare plans"],
   ];
   const fresh = chk.some((c) => !c[2]);

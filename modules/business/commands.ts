@@ -18,7 +18,7 @@ import * as Pay from "@/modules/billing/stripe";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
-import { getBranding, saveBranding } from "./settings";
+import { getBranding, saveBranding, MAX_LOGO_BYTES, sniffImage, saveLogo } from "./settings";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
@@ -323,6 +323,33 @@ export function saveSettings(actor: Actor, meta: Meta, patch: SettingsPatch) {
     await publish(q, { type: "settings.changed", tenantId, payload: { fields: keys } });
     if (v.name) await publish(q, { type: "business.updated", tenantId, payload: { businessId: tenantId, fields: ["name"] } });
     return ok("Settings saved");
+  });
+}
+
+/**
+ * Uploads the business's logo (Settings → Branding). The file is checked by its own first bytes, never its name or the
+ * type the browser claims: PNG, JPEG or WebP, 100 KB at most. Owner only, audited in the same transaction.
+ */
+export function uploadLogo(actor: Actor, meta: Meta, file: { bytes: Uint8Array; size: number }) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    if (!file.size) refuse("Choose an image file.", "logoFile");
+    if (file.size > MAX_LOGO_BYTES || file.bytes.length > MAX_LOGO_BYTES) refuse("Use an image of 100 KB or less.", "logoFile");
+    const mime = sniffImage(file.bytes) ?? refuse("Use a PNG, JPEG or WebP image.", "logoFile");
+    await saveLogo(q, tenantId, { mime, bytes: Buffer.from(file.bytes) });
+    await log(q, meta, { action: "settings.logo_changed", targetType: "business", targetId: tenantId, field: "Logo",
+      after: `${mime.replace("image/", "").toUpperCase()}, ${Math.ceil(file.size / 1024)} KB`, label: "Logo uploaded" });
+    return ok("Logo saved");
+  });
+}
+
+/** Removes the business's logo; the short name shows in its place. Owner only, audited. */
+export function removeLogo(actor: Actor, meta: Meta) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    await saveLogo(q, tenantId, null);
+    await log(q, meta, { action: "settings.logo_changed", targetType: "business", targetId: tenantId, field: "Logo", before: "Logo", after: "—", label: "Logo removed" });
+    return ok("Logo removed");
   });
 }
 

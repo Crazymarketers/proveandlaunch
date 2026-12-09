@@ -32,6 +32,15 @@ export async function restoreMember(i: Parameters<typeof C.restoreMember>[2]) { 
 export async function resetAccess(i: Parameters<typeof C.resetAccess>[2]) { return action("team.manage", C.resetAccess, i); }
 export async function changeRole(i: Parameters<typeof C.changeRole>[2]) { return action("team.manage", C.changeRole, i); }
 export async function saveSettings(i: Parameters<typeof C.saveSettings>[2]) { return action("business.settings", C.saveSettings, i); }
+/** The business's logo, as a file upload (FormData "logo"). Who is asking is checked before the file is read; the bytes are checked by the command. */
+export async function uploadLogo(form: FormData) {
+  const me = await requireActor("business.read_own", { signIn: "/sign-in" });
+  if (!can(me, "business.settings", { tenantId: me.tenantId })) return { ok: false, error: "Only the owner can do this." } as C.Result;
+  const f = form instanceof FormData ? form.get("logo") : null;
+  const file = f instanceof Blob && f.size <= 2_000_000 ? { bytes: new Uint8Array(await f.arrayBuffer()), size: f.size } : { bytes: new Uint8Array(), size: f instanceof Blob ? f.size : 0 };
+  return action("business.settings", C.uploadLogo, file);
+}
+export async function removeLogo() { return action("business.settings", (a, m) => C.removeLogo(a, m), undefined); }
 export async function setRequireMfa(i: Parameters<typeof C.setRequireMfa>[2]) { return action("business.settings", C.setRequireMfa, i); }
 export async function exportData(i: Parameters<typeof C.exportData>[2]) { return action("business.settings", C.exportData, i); }
 export async function requestClosing(i: Parameters<typeof C.requestClosing>[2]) { return action("business.settings", C.requestClosing, i); }

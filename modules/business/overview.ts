@@ -8,7 +8,7 @@ import * as Billing from "@/modules/billing/accounts";
 import { stripeConnected } from "@/modules/billing/stripe";
 import { standing } from "@/modules/billing/standing";
 import { actionLabel, priceBook, type PriceBook } from "@/modules/admin/console";
-import { getBranding } from "./settings";
+import { getBranding, hasLogo } from "./settings";
 import { CREDIT_PACKS } from "./options";
 
 /**
@@ -38,7 +38,8 @@ export async function dashboard(q: Queryable, tenantId: string, userId: string) 
   const p = (await Dir.getProfile(q, tenantId))!;
   return {
     invitedCount: invites.length + people.filter((u) => u.role !== "owner").length,
-    hasLogo: !!brand.logoText,
+    // Done once there is an uploaded logo (Settings → Branding) or, as before, a short name for the logo.
+    hasLogo: !!brand.logoText || await hasLogo(q, tenantId),
     planName: plan?.name ?? "Starter",
     planChosen: !!acct.planChosenAt,
     trialEndsAt: acct.trialEndsAt,

@@ -8,6 +8,7 @@ import { ConnectionsTab, type ConnectionView } from "./ConnectionsTab";
 import { PhoneTab, type PhoneView } from "./PhoneTab";
 import { SupportAccessPanel, type SupportRow } from "./SupportAccessPanel";
 import { PaymentsTab, type PaymentsView } from "./PaymentsTab";
+import { LogoField, LOGO_MAX_KB } from "./LogoField";
 
 type V = { name: string; website: string; industry: string; logo: string; accent: string; allowedDomain: string; signOutAfter: string; keepRecordings: string };
 type Tab = "p" | "b" | "s" | "c" | "m" | "t" | "d";
@@ -15,26 +16,41 @@ const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Secur
 const TAB_OF: Partial<Record<string, Tab>> = { name: "p", website: "p", industry: "p", logo: "b", accent: "b", allowedDomain: "s", signOutAfter: "s", keepRecordings: "s" };
 const FOCUS: Partial<Record<string, string>> = { name: "sn", website: "sw", industry: "si", logo: "sl", accent: "sc", allowedDomain: "sd", signOutAfter: "so", keepRecordings: "sk" };
 
-export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null }: {
+export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null, logo = null }: {
   base: V; requireMfa: boolean; closing: string | null; options: { industries: string[]; signOut: string[]; keep: string[] };
   connections: ConnectionView[] | null; phone: PhoneView; payments?: PaymentsView; initialTab?: string;
   ringCentral?: { enabled: boolean; confirmed: boolean; confirmedOn: string | null } | null;
   /** ProveAndLaunch support's requests to look inside the business; null when they couldn't be loaded. */
   support?: SupportRow[] | null;
+  /** The business's logo as a data: URL (Settings → Branding), or null when there is none or it couldn't be loaded. */
+  logo?: string | null;
 }) {
   const { run, fire, pending } = useRun();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
-  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "payments" ? "m" : initialTab === "phone" ? "t" : initialTab === "security" ? "s" : "p");
+  const [tab, setTab] = useState<Tab>(initialTab === "connections" ? "c" : initialTab === "payments" ? "m" : initialTab === "phone" ? "t" : initialTab === "security" ? "s" : initialTab === "branding" ? "b" : "p");
   const [d, setD] = useState<Partial<V>>({});
   const [err, setErr] = useState<{ field: string; msg: string } | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [logoErr, setLogoErr] = useState("");
   const v: V = { ...base, ...d };
   const changed = (Object.keys(d) as (keyof V)[]).filter((k) => d[k] !== base[k]);
   const set = (k: keyof V) => (e: { target: { value: string } }) => { setD({ ...d, [k]: e.target.value }); if (err?.field === k) setErr(null); };
   const fe = (k: string) => (err?.field === k ? err.msg : "");
   const h = v.accent.replace("#", "");
   const lum = (parseInt(h.slice(0, 2), 16) * 299 + parseInt(h.slice(2, 4), 16) * 587 + parseInt(h.slice(4, 6), 16) * 114) / 1000;
+
+  // Logo upload (Branding tab): checked here for size, then on the server by its bytes. Uploads as soon as it's chosen.
+  const pickLogo = async (f: File | undefined) => {
+    if (!f) return;
+    const input = document.getElementById("slf") as HTMLInputElement | null;
+    if (f.size > LOGO_MAX_KB * 1024) { setLogoErr(`Use an image of ${LOGO_MAX_KB} KB or less.`); if (input) input.value = ""; return; }
+    const form = new FormData(); form.set("logo", f);
+    await run(A.uploadLogo(form), { onOk: () => setLogoErr(""), onFail: (r) => setLogoErr(r.error) });
+    if (input) input.value = "";
+  };
+  const removeLogo = () => ask({ title: "Remove your logo?", description: "Your short name shows in its place.", verb: "Remove logo" },
+    () => run(A.removeLogo(), { onOk: () => setLogoErr("") }));
 
   const showErr = (field: string, msg: string) => {
     setErr({ field, msg });
@@ -83,12 +99,16 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
         {tab === "b" && (
           <div className="split">
             <section className="panel pad stack" style={{ gap: 20 }}>
-              <Field id="sl" label="Short name for your logo" error={fe("logo")}><input id="sl" className="input" maxLength={14} autoComplete="off" value={v.logo} onChange={set("logo")} aria-invalid={!!fe("logo")} aria-describedby={fe("logo") ? "slx" : undefined} /></Field>
+              <LogoField logo={logo} name={v.name} pending={pending} error={logoErr} onPick={pickLogo} onRemove={removeLogo} />
+              <Field id="sl" label="Short name, shown when there’s no logo" error={fe("logo")}><input id="sl" className="input" maxLength={14} autoComplete="off" value={v.logo} onChange={set("logo")} aria-invalid={!!fe("logo")} aria-describedby={fe("logo") ? "slx" : undefined} /></Field>
               <Field id="sc" label="Accent colour" error={fe("accent")}><div className="row"><input id="sc" className="sw" type="color" value={v.accent} onChange={set("accent")} /><span className="num">{v.accent.toUpperCase()}</span></div></Field>
             </section>
             <section className="panel"><div className="panel-h"><h2 className="h2">How customers see you</h2></div>
               <div className="pad"><div className="prev">
-                <div style={{ background: "#111", color: "#fff", padding: 20, font: "400 28px/1 Anton, sans-serif", textTransform: "uppercase" }}>{v.logo || v.name}</div>
+                <div style={{ background: "#111", color: "#fff", padding: 20, font: "400 28px/1 Anton, sans-serif", textTransform: "uppercase" }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from our own server, no optimisation needed */}
+                  {logo ? <img src={logo} alt={`${v.name} logo`} style={{ maxHeight: 32, maxWidth: 160, display: "block" }} /> : (v.logo || v.name)}
+                </div>
                 <div style={{ padding: 20 }} className="stack"><span>Hi Daniel, thanks for your time today.</span>
                   <span className="btn" style={{ alignSelf: "flex-start", background: v.accent, color: lum > 140 ? "#111111" : "#FFFFFF", borderColor: v.accent }}>See the proposal</span></div>
               </div></div>
