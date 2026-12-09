@@ -179,6 +179,8 @@ describe("files in an Idea test, against the database", () => {
       // Another business can't see it.
       expect(err(await Research.experimentActivity(other, id))).toBe("That experiment wasn’t found.");
       expect(err(await Research.experimentActivity(owner, "not-an-id"))).toBe("That experiment wasn’t found.");
+      // Out of the way of the media job tests (runMediaJobs takes any business's waiting files).
+      await asOwner("update research.media_assets set status = 'refused', refusal = 'test' where id = $1", [v]);
     } finally { setEvidenceSourcesForTests(null); setJobTimingForTests(null); setJobTenantsForTests(null); setMediaServiceForTests(null); }
   });
 });

@@ -122,5 +122,7 @@ describe("when nothing can look at files (no media service on this site)", () =>
       expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(false);
     } finally { setMediaServiceForTests(MEDIA_ON); }
     expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(true);
+    // Out of the way of the media job tests (runMediaJobs takes any business's waiting files).
+    await asOwner("update research.media_assets set status = 'refused', refusal = 'test' where id = any($1::uuid[])", [[v, a]]);
   });
 });
