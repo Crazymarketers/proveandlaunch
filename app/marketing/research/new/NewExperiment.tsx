@@ -129,7 +129,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
       {needsConsent !== "before" && <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
-          <BriefAssistant modelType={model.modelType}
+          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis}
             onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
             onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF({ ...f, ...r.form }); setInp(r.inputs); setErr({}); setId(null); }} />
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
@@ -146,7 +146,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
         </>}
         {step === 2 && <>
           <h2 className="h2">{model.key === "ad" ? "Which ads should they judge?" : model.key === "idea" ? "How will it be sold?" : model.key === "reaction" ? "Who hears it, and where?" : "Which markets, for what?"}</h2>
-          <ModelInputs model={model} i={inp} caps={caps} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
+          <ModelInputs model={model} i={inp} caps={caps} media={limits.mediaAnalysis} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
           {err.inputs && <p className="ferr" role="alert">{err.inputs}</p>}
         </>}
         {step >= 3 && id && <PrepareAndRun id={id} status="draft" canApprove={canApprove} onPhase={onPhase} />}

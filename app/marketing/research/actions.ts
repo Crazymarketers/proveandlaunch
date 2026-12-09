@@ -144,3 +144,8 @@ export async function setBriefFieldAction(briefId: string, input: { field: strin
 export async function briefPrefillAction(briefId: string, modelType: "ad_test" | "idea_test" | "reaction" | "market") {
   return Research.briefPrefill(await who(), String(briefId), modelType);
 }
+
+/** "What's happening" behind an experiment: files, steps and the background worker's turn (research.workspace). */
+export async function experimentActivity(id: string) {
+  return Research.experimentActivity(await who(), String(id));
+}

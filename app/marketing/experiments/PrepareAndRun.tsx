@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 import { num } from "@/shared/format";
+import { WhatsHappening } from "./WhatsHappening";
 import { approveGroup, costEstimate, experimentStatus, focusGroup, prepareExperiment, runExperiment } from "../research/actions";
 
 /** Which preparation step the experiment is on. */
@@ -122,6 +123,8 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase }: { id: 
       </>}
 
       {err && <p className="ferr" role="alert">{err}</p>}
+      {/* Behind the scenes, live: files, each step, the background worker's turn. Looks again when the screen moves on or an action fails. */}
+      <WhatsHappening id={id} refreshKey={`${status}:${group?.status ?? ""}:${err}`} />
     </div>
   );
 }

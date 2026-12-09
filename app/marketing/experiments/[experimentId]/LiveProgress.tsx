@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ago } from "@/shared/format";
 import { cancelExperiment, experimentProgress } from "../../research/actions";
 import { PrepareAndRun } from "../PrepareAndRun";
+import { WhatsHappening } from "../WhatsHappening";
 import { statusTag } from "../status";
 
 const POLL_MS = 5000;
@@ -79,6 +80,8 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
         <div className="row"><span className="small muted">Updated {ago(p.updatedAt)}</span><span className="sp" />
           {active && <button type="button" className="btn ghost" onClick={stop}>Stop experiment</button>}</div>
       </section>
+      {/* Before the run, PrepareAndRun carries the panel; from then on it sits under the progress. */}
+      {!beforeRun && <WhatsHappening id={p.id} refreshKey={`${p.status}:${p.percent}`} />}
       {dialog}
     </div>
   );

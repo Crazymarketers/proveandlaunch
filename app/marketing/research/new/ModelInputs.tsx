@@ -141,9 +141,11 @@ const Sel = ({ id, value, onChange, opts }: { id: string; value: string; onChang
 );
 
 /** Renders the inputs step for the chosen model. */
-export function ModelInputs({ model, i, set, update, caps }: { model: ResearchModel; i: Inputs; set: (patch: Partial<Inputs>) => void;
+export function ModelInputs({ model, i, set, update, caps, media = true }: { model: ResearchModel; i: Inputs; set: (patch: Partial<Inputs>) => void;
   /** Functional update, for uploads that finish after the form has moved on. */
-  update: (fn: (cur: Inputs) => Partial<Inputs>) => void; caps: { personas: number; rounds: number; ads: number } }) {
+  update: (fn: (cur: Inputs) => Partial<Inputs>) => void; caps: { personas: number; rounds: number; ads: number };
+  /** Files can be looked at and listened to on this site. When not, video and sound ads and file pickers aren't offered. */
+  media?: boolean }) {
   const b = BOUNDS[model.key];
   const maxP = model.key === "market" ? Math.min(b.personas[1], Math.floor(caps.personas / Math.max(2, i.markets.filter((m) => m.name.trim()).length))) : Math.min(b.personas[1], caps.personas);
   const maxR = Math.min(b.rounds[1], caps.rounds);
@@ -176,7 +178,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
             <legend className="small"><b>Ad {n + 1}</b></legend>
             <div className="g2">
               <F id={`ad-${n}-name`} label="Name"><input id={`ad-${n}-name`} className="input" maxLength={80} value={a.name} onChange={(e) => setAd(n, { name: e.target.value })} /></F>
-              <F id={`ad-${n}-format`} label="Format"><Sel id={`ad-${n}-format`} value={a.format} onChange={(v) => setAd(n, { format: v as Ad["format"] })} opts={[["text", "Text"], ["image", "Image"], ["video", "Video"], ["audio", "Sound"], ["video_script", "Video script"]]} /></F>
+              <F id={`ad-${n}-format`} label="Format"><Sel id={`ad-${n}-format`} value={a.format} onChange={(v) => setAd(n, { format: v as Ad["format"] })} opts={[["text", "Text"], ["image", "Image"], ...(media || a.format === "video" || a.format === "audio" ? [["video", "Video"], ["audio", "Sound"]] as [string, string][] : []), ["video_script", "Video script"]]} /></F>
             </div>
             <F id={`ad-${n}-headline`} label="Headline" optional><input id={`ad-${n}-headline`} className="input" maxLength={150} value={a.headline} onChange={(e) => setAd(n, { headline: e.target.value })} /></F>
             <F id={`ad-${n}-body`} label="Body copy" optional><textarea id={`ad-${n}-body`} className="input" rows={3} maxLength={1500} value={a.body} onChange={(e) => setAd(n, { body: e.target.value })} /></F>
@@ -201,7 +203,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
         </div>
         <F id="m-alts" label="What buyers use today" optional help="Competitors or alternatives, one per line. “Doing nothing” is always included."><textarea id="m-alts" className="input" rows={3} value={i.alternatives} onChange={(e) => set({ alternatives: e.target.value })} aria-describedby="m-alts-h" /></F>
         <F id="m-feat" label="Key features" optional help="One per line, up to 10."><textarea id="m-feat" className="input" rows={3} value={i.features} onChange={(e) => set({ features: e.target.value })} aria-describedby="m-feat-h" /></F>
-        <MediaFiles id="m-media" label="Pictures, video or sound of it" help="Product photos, packaging, a demo or a pitch: the personas see and hear them." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />
+        {media && <MediaFiles id="m-media" label="Pictures, video or sound of it" help="Product photos, packaging, a demo or a pitch: the personas see and hear them." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />}
       </>}
 
       {model.key === "reaction" && <>
@@ -220,7 +222,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
             </div>))}
           {i.stakeholders.length < 6 && <div><button type="button" className="btn" onClick={() => set({ stakeholders: [...i.stakeholders, { kind: "customers", label: "" }] })}>Add a group</button></div>}
         </fieldset>
-        <MediaFiles id="m-media" label="The post, video or recording" help="What people will see or hear: each group reacts to it." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />
+        {media && <MediaFiles id="m-media" label="The post, video or recording" help="What people will see or hear: each group reacts to it." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />}
       </>}
 
       {model.key === "market" && <>

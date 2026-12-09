@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import * as Research from "@/modules/research";
 import { PART_BYTES } from "@/modules/research/media/formats";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
+import { setMediaServiceForTests } from "@/modules/research/media/client";
 import { PLATFORM_ACTOR, acceptDisclaimer, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
@@ -45,7 +46,11 @@ beforeAll(async () => {
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner" };
   other = { userId: await makeUser(o, "owner"), tenantId: o, role: "owner" };
   await acceptDisclaimer(owner, other);
+  // A media service is set up for these tests (it is never reached: files are marked ready by hand).
+  setMediaServiceForTests(MEDIA_ON);
 });
+afterAll(() => setMediaServiceForTests(null));
+const MEDIA_ON = { url: "http://media", token: "t".repeat(40), fetch: (() => { throw new Error("media service not expected"); }) as never };
 
 describe("Ad test experiments with video and audio", () => {
   it("uses the business's own files and keeps them 90 more days", async () => {
@@ -100,5 +105,22 @@ describe("running an Ad test with video and audio", () => {
       await asOwner("delete from research.media_assets where id = $1", [a]);
       expect(err(await Research.run(owner, meta, id))).toMatch(/has been deleted/);
     } finally { setEngineForTests(null); setEvidenceSourcesForTests(null); setJobTimingForTests(null); setJobTenantsForTests(null); }
+  });
+});
+
+describe("when nothing can look at files (no media service on this site)", () => {
+  it("won't save or run a video or sound ad, and says what to use instead", async () => {
+    const v = await upload(owner, "video"), a = await upload(owner, "audio");
+    const saved = ok(await Research.createExperiment(owner, meta, INPUT(v, a) as never)).experimentId;
+    setMediaServiceForTests({ url: "", token: "" });
+    try {
+      expect(Research.mediaAnalysisOn()).toBe(false);
+      const r = await Research.createExperiment(owner, meta, INPUT(v, a) as never);
+      expect(r).toMatchObject({ ok: false, field: "inputs.ads", error: "Video and sound ads can’t be tested yet. Use an image ad or a video script instead." });
+      // One saved while files could still be looked at: refused plainly, not "still looking" for ever.
+      expect(err(await Research.prepare(owner, meta, saved))).toBe("Video and sound ads can’t be tested yet. Use an image ad or a video script instead.");
+      expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(false);
+    } finally { setMediaServiceForTests(MEDIA_ON); }
+    expect(ok(await Research.workspaceLimits(owner)).mediaAnalysis).toBe(true);
   });
 });
