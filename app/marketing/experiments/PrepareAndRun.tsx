@@ -22,7 +22,11 @@ const FAILED = "That didn’t go through. Nothing was lost; try again.";
  * personas, in the background), review and approve it (marketing lead or owner), see the most it will cost, run.
  * Used by the new experiment wizard (its Personas, Cost and Run steps) and by an experiment's page for a draft.
  */
-export function PrepareAndRun({ id, status: start, canApprove, onPhase }: { id: string; status: Status; canApprove: boolean; onPhase?: (p: Phase) => void }) {
+/**
+ * `onStarted` runs once the run has been accepted. On the experiment page it swaps this panel for live progress
+ * straight away; without it (the wizard) we go to the experiment page.
+ */
+export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarted }: { id: string; status: Status; canApprove: boolean; onPhase?: (p: Phase) => void; onStarted?: () => void | Promise<void> }) {
   const router = useRouter();
   const [status, setStatus] = useState<Status>(start);
   const [group, setGroup] = useState<FocusGroupView | null>(null);
@@ -73,7 +77,7 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase }: { id: 
     const r = await runExperiment(id, est!.estimateId);
     if (!r.ok) await load(); // the cost may have changed: show the new estimate
     return r;
-  }, () => router.push(`/marketing/experiments/${id}`));
+  }, () => (onStarted ? onStarted() : router.push(`/marketing/experiments/${id}`)));
 
   return (
     <div className="stack s16" aria-busy={busy}>
