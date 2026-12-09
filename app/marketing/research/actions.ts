@@ -106,6 +106,16 @@ type BriefBasics = { description: string; url?: string | null; audience?: string
 export async function startBriefAction(input: BriefBasics) {
   return Research.startBrief(await who(), await requestMeta(), input);
 }
+/**
+ * Fills a new brief from the business's website address or name: we read the site safely and search the public web,
+ * then suggest every field. Waits for the answer (usually under a minute); nothing runs until the person continues.
+ */
+export async function autofillBriefAction(input: { target: string }) {
+  const actor = await who();
+  const r = await Research.autofillBrief(actor, await requestMeta(), { target: String(input?.target ?? "").slice(0, 400) });
+  if (!r.ok) return r;
+  return Research.briefFor(actor, r.data.briefId);
+}
 /** Changes what the brief says (its words, website, audience or files). */
 export async function updateBriefAction(briefId: string, input: BriefBasics) {
   return Research.updateBrief(await who(), await requestMeta(), String(briefId), input);

@@ -62,6 +62,17 @@ named by us ("What you told us", "Your website", "Your video 1", "Our estimate")
 field (`setBriefField`, audited by field name only); `briefPrefill` fills any research model's form. Spoken answers are
 written out by `transcribe` and the recording deleted. Tables `briefs`, `brief_turns` (migration 0055). Design: `docs/superpowers/specs/2026-12-05-multimodal-research-design.md`.
 
+Fill from the web (`brief/autofill.ts`, `brief/web-page.ts`): the wizard's first box takes a website address or a
+business name. `autofillBrief` reads the site (home page plus up to two about-type pages) and public web search results
+(`data.research`, provider never named), asks the research AI model set on the console once, checks every value with
+`checkSuggestions` and saves a ready brief (no migration: briefs made this way carry `site.via = "web"`). It runs in the
+app itself, so it works without the media service. Guards: SSRF (https only, no IP addresses, internal names or our own
+host, DNS-over-HTTPS check that every address is public, fails closed, redirects re-checked, 1.5 MB / 8 s caps), prompt
+injection (page text cleaned with `neutralize`, fenced as untrusted `<source>` data, the model has no tools, answers
+schema-checked with links, emails and instruction-like items dropped), limits (one at a time per person, 10 an hour per
+person, 30 per business), audit rows with counts only. Not charged (absorbed, as for other suggestions); tokens kept on
+the row.
+
 ## Tables (`research` schema)
 
 `experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
