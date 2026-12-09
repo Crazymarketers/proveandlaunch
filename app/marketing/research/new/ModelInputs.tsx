@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { ResearchModel } from "@/modules/research/models";
 import { uploadAdImageAction } from "../actions";
+import { fitAdImage } from "./fit-ad-image";
 import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
 
 /**
@@ -72,7 +73,7 @@ export function checkInputs(key: ResearchModel["key"], i: Inputs, caps: { person
     if (i.ads.length > caps.ads) return `Your plan allows up to ${caps.ads} ads per Ad test.`;
     for (const a of i.ads) {
       if (!a.name.trim()) return "Give each ad a name.";
-      if (a.format === "image" && !a.imageAssetId) return `Upload the image for “${a.name}”.`;
+      if (a.format === "image" && !a.imageAssetId) return a.imageName === "Uploading…" ? `Wait for the image for “${a.name}” to finish uploading.` : `Upload the image for “${a.name}”.`;
       if (a.format === "video_script" && !a.script.trim()) return `Add the script for “${a.name}”.`;
       if ((a.format === "video" || a.format === "audio") && !a.file.length) return `Upload the ${a.format === "video" ? "video" : "sound file"} for “${a.name}”.`;
       if (a.format === "video" || a.format === "audio") { const m = fileProblem(a.file); if (m) return m; }
@@ -151,9 +152,14 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
   const ownFiles = (fn: (fs: FileRef[]) => FileRef[]) => update((cur) => ({ media: fn(cur.media) }));
   const upload = async (n: number, file: File | undefined) => {
     if (!file) return;
-    const fd = new FormData(); fd.set("image", file);
-    const r = await uploadAdImageAction(fd).catch(() => ({ ok: false as const, error: "The upload didn’t go through. Try again." }));
-    if (r.ok) setAd(n, { imageAssetId: r.data.assetId, imageName: file.name }); else setAd(n, { imageAssetId: "", imageName: r.error });
+    setAd(n, { imageAssetId: "", imageName: "Uploading…" });
+    // Big images are shrunk here first: the server takes 1.5 MB and refuses larger requests before our code runs.
+    const fitted = await fitAdImage(file);
+    if (!fitted) { setAd(n, { imageAssetId: "", imageName: "We couldn’t read that image or bring it under 1.5 MB. Try a PNG, JPEG or WebP." }); return; }
+    const fd = new FormData(); fd.set("image", fitted);
+    const r = await uploadAdImageAction(fd).catch(() => ({ ok: false as const, error: "The upload didn’t go through. Check your connection and try again." }));
+    if (r.ok) setAd(n, { imageAssetId: r.data.assetId, imageName: fitted === file ? file.name : `${file.name} (made smaller to fit)` });
+    else setAd(n, { imageAssetId: "", imageName: r.error });
   };
   const num = (k: "personas" | "rounds", label: string, min: number, max: number, help: string) => (
     <F id={`m-${k}`} label={label} help={help}>
@@ -176,7 +182,7 @@ export function ModelInputs({ model, i, set, update, caps }: { model: ResearchMo
             <F id={`ad-${n}-body`} label="Body copy" optional><textarea id={`ad-${n}-body`} className="input" rows={3} maxLength={1500} value={a.body} onChange={(e) => setAd(n, { body: e.target.value })} /></F>
             <F id={`ad-${n}-cta`} label="Call to action" optional><input id={`ad-${n}-cta`} className="input" maxLength={60} value={a.cta} onChange={(e) => setAd(n, { cta: e.target.value })} /></F>
             {a.format === "video_script" && <F id={`ad-${n}-script`} label="Video script"><textarea id={`ad-${n}-script`} className="input" rows={4} maxLength={4000} value={a.script} onChange={(e) => setAd(n, { script: e.target.value })} /></F>}
-            {a.format === "image" && <F id={`ad-${n}-img`} label="Image" help={a.imageAssetId ? `Uploaded: ${a.imageName}` : a.imageName || "PNG, JPEG or WebP, up to 1.5 MB."}>
+            {a.format === "image" && <F id={`ad-${n}-img`} label="Image" help={a.imageAssetId ? `Uploaded: ${a.imageName}` : a.imageName || "PNG, JPEG or WebP. Big images are made smaller to fit 1.5 MB."}>
               <input id={`ad-${n}-img`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => upload(n, e.target.files?.[0])} aria-describedby={`ad-${n}-img-h`} /></F>}
             {(a.format === "video" || a.format === "audio") && <MediaFiles id={`ad-${n}-media`} required max={1} kinds={[a.format]} files={a.file} update={adFiles(n)}
               label={a.format === "video" ? "Video" : "Sound file"} help={a.format === "video" ? "The finished ad, as people will see it. We note what is on screen and said, second by second." : "The finished ad, as people will hear it. We write out what is said and check the sound."} />}

@@ -1,4 +1,5 @@
 import "server-only";
+import { recordingsKeyReady } from "@/shared/security/crypto";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
 import { ReadOnlyAccount } from "@/modules/billing/standing";
@@ -40,4 +41,16 @@ export async function tx<T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>, pe
     if (e instanceof ConsentRequired) return { ok: false, error: e.message, field: "consent" };
     throw e;
   }
+}
+
+/** What a business sees when the server can't store files yet (the encryption secret is missing). */
+export const STORAGE_OFF = "File uploads aren’t switched on for this site yet. We’ve logged it for the team; try again later.";
+/**
+ * Refuses an upload when files can't be stored on this server. The missing secret is named in the server log only,
+ * never to the business.
+ */
+export function assertStorageReady(what: string): void {
+  if (recordingsKeyReady()) return;
+  console.error(`[research] ${what} refused: RECORDINGS_ENCRYPTION_KEY is not set (or not 32 bytes) on this server`);
+  refuse(STORAGE_OFF, "file");
 }
