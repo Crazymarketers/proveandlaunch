@@ -77,6 +77,9 @@ beforeAll(async () => {
   member = { userId: await makeUser(t, "marketing_member"), tenantId: t, role: "marketing_member" };
   rep = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales" };
   other = { userId: await makeUser(o, "owner"), tenantId: o, role: "owner" };
+  // runMediaJobs takes any business's waiting files, oldest first: files other test files left waiting would be picked
+  // before this file's own. Set them aside so these tests only see their own.
+  await db("update research.media_assets set status = 'refused', refusal = 'Set aside by the media job tests' where status in ('uploaded','checking') and not (tenant_id = any($1))", [[t, o]]);
 });
 afterEach(async () => {
   setMediaServiceForTests(null);

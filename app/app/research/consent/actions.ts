@@ -10,5 +10,6 @@ export async function acceptDisclaimer(input: { version: number; understood: boo
   if (!can(actor, "research.workspace", { tenantId: actor.tenantId })) return { ok: false, error: "Research isn’t part of your role." };
   const r = await Disclaimer.acceptDisclaimer(actor, await requestMeta(), input);
   revalidatePath("/app/research", "layout");
+  revalidatePath("/marketing", "layout");
   return r;
 }

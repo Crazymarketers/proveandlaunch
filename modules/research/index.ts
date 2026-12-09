@@ -23,6 +23,7 @@ import { engineByKey, engineFor, engineKeyFor } from "./engine";
 import "./ad-test"; // registers the Ad test profile with the shared layer
 import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAssets } from "./ad-images";
 import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
+import { mediaConf } from "./media/client";
 import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
 import { gather } from "./evidence";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
@@ -65,6 +66,14 @@ export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from 
 export { type Result } from "./tx";
 export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
+export { experimentActivity, type Activity, type ActivityStep, type ActivityFile } from "./activity";
+
+/**
+ * Whether uploaded files can be looked at and listened to right now (the media service is set up). When it isn't,
+ * video and sound ads can't be tested, and pictures, video or sound added to an Idea or Reaction test aren't used.
+ */
+export const mediaAnalysisOn = (): boolean => mediaConf() !== null;
+const NO_AV_ADS = "Video and sound ads can’t be tested yet. Use an image ad or a video script instead.";
 export { mediaSummaryFor, type MediaSummary } from "./media/evidence-source";
 export { type MediaAsset, type MediaStatus } from "./media/store";
 export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, BUSINESS_MEDIA_QUOTA, type MediaKind, type MediaMime } from "./media/formats";
@@ -156,6 +165,7 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
       // Video and audio ads use the business's own files, of the right kind, not yet refused or deleted.
       const videos = p.inputs.ads.flatMap((a) => (a.format === "video" && a.mediaAssetId ? [a.mediaAssetId] : []));
       const sounds = p.inputs.ads.flatMap((a) => (a.format === "audio" && a.mediaAssetId ? [a.mediaAssetId] : []));
+      if (videos.length + sounds.length > 0 && !mediaAnalysisOn()) refuse(NO_AV_ADS, "inputs.ads");
       if (!(await mediaBelongs(c.q, c.tenantId, videos, ["video"]))) refuse("One of the videos isn’t available. Upload it again.", "inputs.ads");
       if (!(await mediaBelongs(c.q, c.tenantId, sounds, ["audio"]))) refuse("One of the sound files isn’t available. Upload it again.", "inputs.ads");
       await touchMedia(c.q, c.tenantId, [...videos, ...sounds]);
@@ -341,11 +351,12 @@ export function compare(actor: Actor, ids: string[]): Promise<Result<CompareRow[
 }
 
 /** The plan's research limits and how many experiments ran this month. */
-export type WorkspaceLimits = PlanLimits & { usedThisMonth: number };
+/** The plan's limits, this month's experiments, and whether files can be looked at (see mediaAnalysisOn). */
+export type WorkspaceLimits = PlanLimits & { usedThisMonth: number; mediaAnalysis: boolean };
 /** The plan's research limits and this month's experiments, for the wizard and the model picker. */
 export async function workspaceLimits(actor: Actor): Promise<Result<WorkspaceLimits>> {
   const s = await settings();
-  return tx(actor, async (c) => ok({ ...(await planLimitsFor(c.q, c.tenantId, s)), usedThisMonth: await experimentsThisMonth(c.q, c.tenantId) }));
+  return tx(actor, async (c) => ok({ ...(await planLimitsFor(c.q, c.tenantId, s)), usedThisMonth: await experimentsThisMonth(c.q, c.tenantId), mediaAnalysis: mediaAnalysisOn() }));
 }
 
 /** The owner's research overview: counts, credits and recent experiments. */
@@ -655,10 +666,19 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
 /**
  * Refuses to prepare or run while any of the experiment's files is still being seen and heard, or was refused, so the
  * evidence and the engine always get the finished record. Keeps the files 90 more days.
+ *
+ * When nothing can look at files (the media service isn't set up), waiting would never end: a video or sound ad is
+ * refused with a plain way forward, and an Idea or Reaction test's own files are left out (they only add evidence; the
+ * evidence source skips files that aren't ready) so the experiment can go ahead.
  */
 async function mediaReady(c: Ctx, inputs: unknown): Promise<void> {
   const ids = mediaIdsOf(inputs);
   if (!ids.length) return;
+  if (!mediaAnalysisOn()) {
+    const ads = inputs && typeof inputs === "object" ? (inputs as { ads?: unknown }).ads : undefined;
+    if (Array.isArray(ads) && ads.some((a) => typeof (a as { mediaAssetId?: unknown })?.mediaAssetId === "string")) refuse(NO_AV_ADS);
+    return;
+  }
   const r = await mediaReadiness(c.q, c.tenantId, ids);
   if (r.missing) refuse("One of your files has been deleted. Upload it again and copy the experiment.");
   if (r.refused.length) refuse(`One of your files couldn’t be used: ${r.refused[0]} Replace it and copy the experiment.`);

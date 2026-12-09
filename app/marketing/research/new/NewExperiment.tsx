@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResearchModel } from "@/modules/research/models";
 import type { WorkspaceLimits } from "@/modules/research";
 import { saveExperiment } from "../actions";
+import { ConsentStep } from "@/components/research/ConsentStep";
+import { DISCLAIMER } from "@/modules/disclaimer/text";
 import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
 import { BriefAssistant } from "./BriefAssistant";
 import { fillFromBrief } from "./brief-fill";
@@ -24,7 +26,10 @@ const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean
  * After that the shared research layer takes over (PrepareAndRun): build the focus group, review and approve it, see the
  * most it will cost, run. The rail follows along: Personas while building and reviewing, Cost once approved.
  */
-export function NewExperiment({ model: start, models, limits, consentPath, canApprove }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consentPath: string; canApprove: boolean }) {
+/** Whether the person still has to accept the AI simulation notice (checked on the server when the page loads). */
+export type Consent = { required: boolean; version: number; changed: boolean };
+
+export function NewExperiment({ model: start, models, limits, consent, canApprove }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean }) {
   const [model, setModel] = useState(start);
   const [step, setStep] = useState<Step>(0);
   const [f, setF] = useState<Form>({ brief: "", who: "", industries: "", sizes: "", locations: "", titles: "", inputs: "" });
@@ -34,8 +39,12 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
   const [err, setErr] = useState<Partial<Record<keyof Form | "form", string>>>({});
   const [busy, setBusy] = useState(false);
   const [id, setId] = useState<string | null>(null);
-  /** The person hasn't accepted the AI simulation notice yet (the research module refuses with field "consent"). */
-  const [needsConsent, setNeedsConsent] = useState(false);
+  /**
+   * The AI simulation notice. Asked before anything is typed when the page loads without it ("before"), or in place when
+   * the server refuses a save with field "consent" part way (the notice changed while they were filling in): "midway".
+   * Either way it is accepted right here; nothing navigates, so the brief, audience and uploaded files stay.
+   */
+  const [needsConsent, setNeedsConsent] = useState<false | "before" | "midway">(consent.required ? "before" : false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setF({ ...f, [k]: v }); setErr({ ...err, [k]: undefined, form: undefined }); if (id) setId(null); };
   const left = Math.max(0, limits.maxExperimentsMonth - limits.usedThisMonth);
   const onPhase = useCallback((p: Phase) => setStep(p === "cost" ? 4 : 3), []);
@@ -57,6 +66,13 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
   const FIELD: Record<string, [keyof Form, Step]> = { brief: ["brief", 0], "audience.description": ["who", 1], "audience.industries": ["industries", 1], "audience.locations": ["locations", 1],
     "audience.jobTitles": ["titles", 1], "audience.companySizes": ["sizes", 1] };
 
+  /** Accepted in place: carry on where they were. Midway, the save they tried is tried again for them. */
+  function consentAccepted() {
+    const was = needsConsent;
+    setNeedsConsent(false); setErr({});
+    if (was === "midway") void next();
+  }
+
   async function next() {
     const e = check(step);
     if (Object.keys(e).length) { setErr(e); return; }
@@ -70,7 +86,7 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
       setBusy(false);
       if (!r.ok) {
         const m = "field" in r && r.field ? (r.field.startsWith("inputs") ? (["inputs", 2] as [keyof Form, Step]) : FIELD[r.field]) : undefined;
-        if (m) { setStep(m[1]); setErr({ [m[0]]: r.error }); } else { setErr({ form: r.error }); setNeedsConsent("field" in r && r.field === "consent"); }
+        if (m) { setStep(m[1]); setErr({ [m[0]]: r.error }); } else { if ("field" in r && r.field === "consent") { setErr({}); setNeedsConsent("midway"); } else setErr({ form: r.error }); }
         return;
       }
       setId(r.data.experimentId);
@@ -102,10 +118,18 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
             <b aria-hidden="true">{i < step ? "✓" : i + 1}</b>{l}{i < step && <span className="sr-only"> (done)</span>}</li>))}
       </ol>
 
-      <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
+      <div className="stack s16">
+      {needsConsent && <div className="stack s16">
+        {needsConsent === "midway" && <p className="small" role="status">Your brief, audience and files are kept. Accept the notice below and we’ll save them and carry on.</p>}
+        {needsConsent === "before" && consent.changed && <p className="small" role="status">The notice has changed since you last accepted it. Please read the new version.</p>}
+        <ConsentStep version={consent.version} checkbox={DISCLAIMER.checkbox} full={DISCLAIMER.full} onAccepted={consentAccepted}
+          title={needsConsent === "before" ? "Before you start" : "One step before we save"} />
+      </div>}
+
+      {needsConsent !== "before" && <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
-          <BriefAssistant modelType={model.modelType}
+          <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis}
             onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
             onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF({ ...f, ...r.form }); setInp(r.inputs); setErr({}); setId(null); }} />
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
@@ -122,19 +146,20 @@ export function NewExperiment({ model: start, models, limits, consentPath, canAp
         </>}
         {step === 2 && <>
           <h2 className="h2">{model.key === "ad" ? "Which ads should they judge?" : model.key === "idea" ? "How will it be sold?" : model.key === "reaction" ? "Who hears it, and where?" : "Which markets, for what?"}</h2>
-          <ModelInputs model={model} i={inp} caps={caps} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
+          <ModelInputs model={model} i={inp} caps={caps} media={limits.mediaAnalysis} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
           {err.inputs && <p className="ferr" role="alert">{err.inputs}</p>}
         </>}
         {step >= 3 && id && <PrepareAndRun id={id} status="draft" canApprove={canApprove} onPhase={onPhase} />}
 
-        {err.form && <p className="ferr" role="alert">{err.form}{needsConsent && <> <Link href={`${consentPath}?next=${encodeURIComponent("/marketing/research/new?model=" + model.key)}`}>Read and accept the simulation notice</Link>.</>}</p>}
+        {err.form && <p className="ferr" role="alert">{err.form}</p>}
         {step < 3 && <div className="row">
           {step > 0 && <button className="btn ghost" type="button" disabled={busy} onClick={() => { setErr({}); setStep((step - 1) as Step); }}>Back</button>}
           <span className="sp" />
           <span className="small muted">{left} of {limits.maxExperimentsMonth} experiments left this month</span>
-          <button className="btn lime" type="submit" disabled={busy}>{busy ? "Saving…" : step === 2 ? "Save and build focus group" : "Continue"}</button>
+          <button className="btn lime" type="submit" disabled={busy || needsConsent === "midway"}>{busy ? "Saving…" : step === 2 ? "Save and build focus group" : "Continue"}</button>
         </div>}
-      </form>
+      </form>}
+      </div>
       </div>
     </div>
   );

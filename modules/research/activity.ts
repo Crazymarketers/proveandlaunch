@@ -1,0 +1,117 @@
+import "server-only";
+import { can, type Actor } from "@/modules/identity/permissions";
+import { mediaConf } from "./media/client";
+import { ok, refuse, tx, type Result } from "./tx";
+import * as R from "./repo";
+import * as L from "./layer-repo";
+import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
+
+/**
+ * "What's happening": everything going on behind an experiment, in the business's own words, for the screen that
+ * builds and runs it. Read-only, research.workspace, inside the business's own transaction (RLS).
+ *
+ * Shows each file and whether it has been looked at, each step from saving to results with its state, and the
+ * background job's turn (when it next runs, which try it is on). Never shows engine, provider or model names, or a
+ * job's raw error text (that can name a provider): only that a try didn't work and when the next one is.
+ */
+
+export type StepState = "done" | "now" | "waiting" | "failed" | "skipped";
+export type ActivityStep = { key: "files" | "saved" | "evidence" | "personas" | "approval" | "run" | "results"; label: string; state: StepState; detail: string | null };
+export type ActivityFile = { kind: "image" | "video" | "audio"; state: "uploading" | "waiting" | "checking" | "ready" | "refused" | "not_checked" | "missing"; detail: string | null };
+export type Activity = {
+  /** final: nothing is happening in the background, so there's no need to look again. */
+  status: Status; label: string; percent: number; updatedAt: string; final: boolean;
+  steps: ActivityStep[]; files: ActivityFile[];
+  /** What the person should do now, in one sentence. Always set: when there's nothing to do, it says so and why. */
+  next: string;
+  /** The background worker's turn for this experiment, when one is waiting or working. */
+  job: { state: "waiting" | "working" | "retrying" | "gave_up"; attempt: number; maxAttempts: number; nextAt: string | null } | null;
+};
+
+/** How often the scheduled worker runs (wrangler.jsonc triggers): the honest "it starts within" figure. */
+export const WORKER_EVERY_MINUTES = 5;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BEFORE_RUN: Status[] = ["draft", "preparing", "awaiting_approval"];
+
+/** The activity of one experiment of the signed-in person's business. */
+export function experimentActivity(actor: Actor, experimentId: string): Promise<Result<Activity>> {
+  return tx(actor, async (c) => {
+    if (!UUID.test(experimentId)) refuse("That experiment wasn’t found.");
+    const e = await R.get(c.q, c.tenantId, experimentId);
+    if (!e) refuse("That experiment wasn’t found.");
+    const x = e!;
+
+    // Files: the experiment's own (video and sound ads, an Idea or Reaction test's pictures, video and sound).
+    const ids = mediaIdsOf(x.inputs);
+    const analysing = mediaConf() !== null;
+    const rows = ids.length ? (await c.q.query<{ id: string; kind: ActivityFile["kind"]; status: string; refusal: string | null }>(
+      "select id, kind, status, refusal from research.media_assets where tenant_id = $1 and id = any($2::uuid[]) and purpose = 'research'", [c.tenantId, ids])).rows : [];
+    const files: ActivityFile[] = ids.map((id) => {
+      const r = rows.find((y) => y.id === id);
+      if (!r) return { kind: "image", state: "missing", detail: "This file has been deleted." };
+      if (r.status === "ready") return { kind: r.kind, state: "ready", detail: null };
+      if (r.status === "refused") return { kind: r.kind, state: "refused", detail: r.refusal ?? "It couldn’t be used." };
+      if (r.status === "uploading") return { kind: r.kind, state: "uploading", detail: "The upload didn’t finish." };
+      if (!analysing) return { kind: r.kind, state: "not_checked", detail: "Files can’t be looked at yet, so this test goes ahead without it." };
+      return { kind: r.kind, state: r.status === "checking" ? "checking" : "waiting", detail: null };
+    });
+
+    const g = await L.focusGroup(c.q, c.tenantId, x.id);
+    const evidence = (await c.q.query<{ n: number }>("select count(*)::int n from research.evidence where tenant_id = $1 and experiment_id = $2", [c.tenantId, x.id])).rows[0].n;
+    const job = (await c.q.query<{ status: string; attempts: number; max_attempts: number; run_after: Date; last_error: string | null }>(
+      `select status, attempts, max_attempts, run_after, last_error from research.jobs where tenant_id = $1 and experiment_id = $2 and operation <> 'ask'
+       order by id desc limit 1`, [c.tenantId, x.id])).rows[0];
+
+    const s = x.status;
+    const failed = s === "failed", ran = !!x.startedAt;
+    const groups = g ? new Set(g.members.map((m) => m.groupName)).size : 0;
+    const steps: ActivityStep[] = [];
+    if (ids.length) {
+      const bad = files.filter((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading").length;
+      const busy = files.filter((f) => f.state === "waiting" || f.state === "checking").length;
+      steps.push({ key: "files", label: "Look at and listen to your files", ...(bad ? { state: "failed" as const, detail: `${bad} of ${files.length} can’t be used. Replace ${bad === 1 ? "it" : "them"} and copy the experiment.` }
+        : !analysing ? { state: "skipped" as const, detail: "Files can’t be looked at yet, so this test goes ahead without them." }
+        : busy ? { state: "now" as const, detail: `${files.length - busy} of ${files.length} done. Each file takes a few minutes.` }
+        : { state: "done" as const, detail: `${files.length} ${files.length === 1 ? "file" : "files"} ready.` }) });
+    }
+    steps.push({ key: "saved", label: "Save your brief", state: "done", detail: null });
+    const prepDone = s !== "draft" && s !== "preparing" && !(failed && !ran && !g);
+    steps.push({ key: "evidence", label: "Gather evidence about your audience",
+      state: s === "preparing" ? (evidence ? "done" : "now") : prepDone || evidence ? "done" : failed && !ran ? "failed" : "waiting",
+      detail: evidence ? `${evidence} ${evidence === 1 ? "source" : "sources"} found.` : s === "preparing" ? "Searching now." : null });
+    steps.push({ key: "personas", label: "Draft the focus group",
+      state: g ? "done" : s === "preparing" ? (evidence ? "now" : "waiting") : failed && !ran ? "failed" : "waiting",
+      detail: g ? `${g.members.length} simulated people in ${groups} ${groups === 1 ? "group" : "groups"}.` : null });
+    const approved = g?.status === "approved" || (!BEFORE_RUN.includes(s) && !(failed && !ran));
+    steps.push({ key: "approval", label: "Approve the focus group", state: approved ? "done" : g && s === "awaiting_approval" ? "now" : "waiting",
+      detail: approved ? null : g && s === "awaiting_approval" ? "Waiting for a marketing lead or the owner to approve it." : null });
+    steps.push({ key: "run", label: "Run the simulation",
+      state: s === "complete" ? "done" : isActive(s) ? "now" : failed && ran ? "failed" : s === "cancelled" && ran ? "failed" : "waiting",
+      detail: isActive(s) ? `${STATUS_LABELS[s]} · ${x.percent}%` : s === "cancelled" ? "Cancelled." : null });
+    steps.push({ key: "results", label: "Results ready", state: s === "complete" ? "done" : "waiting", detail: null });
+    if (failed) { const now = steps.find((t) => t.state === "failed"); if (now) now.detail = x.error ?? "It didn’t work. Nothing was charged for the run."; }
+
+    const canApprove = can(c.actor, "research.approve", { tenantId: c.tenantId });
+    const badFiles = files.some((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading");
+    const busyFiles = files.some((f) => f.state === "waiting" || f.state === "checking");
+    const next = badFiles && BEFORE_RUN.includes(s) ? "Replace the file that can’t be used: start a new experiment with a different file."
+      : s === "draft" ? (busyFiles ? "Nothing to do yet. Your files are being looked at; press Build focus group in a few minutes." : "Press Build focus group.")
+      : s === "preparing" ? "Nothing to do. This takes a few minutes; you can leave this page and come back from Experiments."
+      : s === "awaiting_approval" && !approved ? (canApprove ? "Look through the people below, then press Approve focus group." : "Ask a marketing lead or the owner to approve the focus group.")
+      : s === "awaiting_approval" ? "Check what it costs, then press Run experiment."
+      : isActive(s) ? "Nothing to do. Results show here when the run finishes."
+      : s === "complete" ? "Open the results."
+      : s === "failed" && !ran ? "Press Build focus group to try again."
+      : "Start a new experiment.";
+    const live = job && (job.status === "queued" || job.status === "running" || job.status === "failed") && !(job.status === "failed" && !failed);
+    return ok({
+      status: s, label: STATUS_LABELS[s], percent: x.percent, updatedAt: x.updatedAt.toISOString(), final: s !== "preparing" && !isActive(s) && !files.some((f) => f.state === "waiting" || f.state === "checking"),
+      steps, files, next,
+      job: live ? {
+        state: job.status === "running" ? "working" : job.status === "failed" ? "gave_up" : job.last_error ? "retrying" : "waiting",
+        attempt: Math.max(1, job.attempts), maxAttempts: job.max_attempts, nextAt: job.status === "queued" ? job.run_after.toISOString() : null,
+      } : null,
+    });
+  });
+}

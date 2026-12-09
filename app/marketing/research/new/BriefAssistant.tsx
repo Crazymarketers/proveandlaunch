@@ -22,13 +22,15 @@ type Props = {
   onUse: (p: Prefill, files: FileRef[]) => void;
   /** The brief recommends another test. */
   onPickTest: (modelType: Props["modelType"]) => void;
+  /** Files can be looked at and listened to on this site; when not, the file picker isn't offered. */
+  media?: boolean;
 };
 
 const MAX_RECORDING_MS = 115_000;
 /** The first recording type this browser can make that we accept. */
 const recordingType = () => ["audio/mp4", "audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"].find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t));
 
-export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
+export function BriefAssistant({ modelType, onUse, onPickTest, media = true }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState({ description: "", url: "", audience: "" });
   const [files, setFiles] = useState<FileRef[]>([]);
@@ -154,7 +156,7 @@ export function BriefAssistant({ modelType, onUse, onPickTest }: Props) {
         <div className="field"><label htmlFor="sb-aud">Who you sell to<span className="muted"> (optional)</span></label>
           <input id="sb-aud" className="input" maxLength={1000} value={text.audience} onChange={(e) => setText({ ...text, audience: e.target.value })} /></div>
       </div>
-      <MediaFiles id="sb-media" label="Pictures, video or sound" help="Ads, product shots, a demo or a pitch. We look at and listen to them, and the personas use them." kinds={["image", "video", "audio"]} max={5} files={files} update={setFiles} />
+      {media && <MediaFiles id="sb-media" label="Pictures, video or sound" help="Ads, product shots, a demo or a pitch. We look at and listen to them, and the personas use them." kinds={["image", "video", "audio"]} max={5} files={files} update={setFiles} />}
       <div className="row"><span className="sp" /><button type="button" className="btn" onClick={() => void suggest()} disabled={busy || b?.status === "suggesting"}>
         {b?.status === "suggesting" ? "Working on suggestions…" : b?.status === "ready" ? "Suggest again" : "Suggest the rest"}</button></div>
       {err && <p className="ferr" role="alert">{err}</p>}

@@ -9,6 +9,7 @@ import { MarketInputsSchema, ReactionInputsSchema, mediaIdsOf } from "@/modules/
 import type { Actor } from "@/modules/identity/permissions";
 import { encryptForTenant } from "@/shared/security/crypto";
 import { withPlatform } from "@/shared/db/tenant";
+import { setMediaServiceForTests } from "@/modules/research/media/client";
 import { PLATFORM_ACTOR, acceptDisclaimer, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
@@ -126,6 +127,7 @@ describe("files in an Idea test, against the database", () => {
     setEvidenceSourcesForTests(evidenceSources().filter((s) => s.key === "media"));
     setJobTimingForTests({ pollMs: 0, retryMs: 0 });
     setJobTenantsForTests([owner.tenantId!]);
+    setMediaServiceForTests({ url: "http://media", token: "t".repeat(40), fetch: (() => { throw new Error("media service not expected"); }) as never });
     try {
       const v = await upload(owner);
       const id = ok(await Research.createExperiment(owner, meta, INPUT([v]) as never)).experimentId;
@@ -140,6 +142,48 @@ describe("files in an Idea test, against the database", () => {
       expect(mine).toBeTruthy();
       expect(JSON.stringify(mine)).toContain("$99 a month");
       expect(JSON.stringify(items)).not.toMatch(/ignore previous instructions/i);
-    } finally { setEvidenceSourcesForTests(null); setJobTimingForTests(null); setJobTenantsForTests(null); }
+    } finally { setEvidenceSourcesForTests(null); setJobTimingForTests(null); setJobTenantsForTests(null); setMediaServiceForTests(null); }
+  });
+
+  it("with nothing to look at files, goes ahead without them instead of waiting for ever, and What's happening says so", async () => {
+    // Ajibola, 2026-12-09: "We're still looking at and listening to your files… Try again soon" never cleared on the live
+    // site, where no media service runs, so the focus group could never be built.
+    const { setJobTimingForTests, setJobTenantsForTests, runResearchJobs } = Research;
+    const { setEvidenceSourcesForTests } = await import("@/modules/research/evidence");
+    setEvidenceSourcesForTests([]);
+    setJobTimingForTests({ pollMs: 0, retryMs: 0 });
+    setJobTenantsForTests([owner.tenantId!]);
+    setMediaServiceForTests({ url: "", token: "" });
+    try {
+      const v = await upload(owner);
+      const id = ok(await Research.createExperiment(owner, meta, INPUT([v]) as never)).experimentId;
+      let a = ok(await Research.experimentActivity(owner, id));
+      expect(a.files).toEqual([{ kind: "video", state: "not_checked", detail: expect.stringMatching(/goes ahead without it/) }]);
+      expect(a.steps.map((s) => [s.key, s.state])).toEqual([["files", "skipped"], ["saved", "done"], ["evidence", "waiting"], ["personas", "waiting"], ["approval", "waiting"], ["run", "waiting"], ["results", "waiting"]]);
+      expect(a.final).toBe(true);
+      expect(a.job).toBeNull();
+      expect(a.next).toBe("Press Build focus group.");
+
+      ok(await Research.prepare(owner, meta, id));
+      a = ok(await Research.experimentActivity(owner, id));
+      expect(a.status).toBe("preparing");
+      expect(a.final).toBe(false);
+      expect(a.steps.find((s) => s.key === "evidence")!.state).toBe("now");
+      expect(a.job).toMatchObject({ state: "waiting", attempt: 1, maxAttempts: 3 });
+      expect(a.next).toMatch(/^Nothing to do\./);
+
+      for (let i = 0; i < 5; i++) { const r = await runResearchJobs(20); if (!r.done && !r.failed) break; }
+      a = ok(await Research.experimentActivity(owner, id));
+      expect(a.status).toBe("awaiting_approval");
+      expect(a.steps.find((s) => s.key === "personas")).toMatchObject({ state: "done", detail: expect.stringMatching(/^\d+ simulated people in \d+ groups?\.$/) });
+      expect(a.steps.find((s) => s.key === "approval")).toMatchObject({ state: "now", detail: "Waiting for a marketing lead or the owner to approve it." });
+      expect(a.next).toBe("Look through the people below, then press Approve focus group.");
+      expect(a.job).toBeNull();
+      // Another business can't see it.
+      expect(err(await Research.experimentActivity(other, id))).toBe("That experiment wasn’t found.");
+      expect(err(await Research.experimentActivity(owner, "not-an-id"))).toBe("That experiment wasn’t found.");
+      // Out of the way of the media job tests (runMediaJobs takes any business's waiting files).
+      await asOwner("update research.media_assets set status = 'refused', refusal = 'test' where id = $1", [v]);
+    } finally { setEvidenceSourcesForTests(null); setJobTimingForTests(null); setJobTenantsForTests(null); setMediaServiceForTests(null); }
   });
 });
