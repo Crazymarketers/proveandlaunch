@@ -43,3 +43,23 @@ jobs:
       - run: npm run typecheck
       # The full suite with coverage floors (vitest.config.mts): a drop in coverage fails the check.
       - run: npm run test:coverage
+
+  # Automatic fixes (branches named autofix/…) must also pass the safety gate, run from main's copy of the gate so a
+  # branch can't loosen its own rules. The scheduled fixer merges only when every check here is green.
+  autofix-gate:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'autofix/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Safety gate (main's copy)
+        run: |
+          mkdir -p /tmp/gate/modules/ops /tmp/gate/scripts
+          git show origin/${{ github.base_ref }}:modules/ops/gate.ts > /tmp/gate/modules/ops/gate.ts
+          git show origin/${{ github.base_ref }}:scripts/autofix-gate.ts > /tmp/gate/scripts/autofix-gate.ts
+          npx --yes tsx@4 /tmp/gate/scripts/autofix-gate.ts origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}

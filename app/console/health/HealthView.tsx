@@ -1,13 +1,13 @@
 "use client";
 /**
- * Console system health view: the current incident, uptime, job queues, failed jobs, alert channels and platform
- * email.
+ * Console system health view: the current incident, uptime, job queues, failed jobs, the problem list behind the
+ * automatic fixer, alert channels and platform email.
  */
 
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
-import { retryJobs, setQueuePaused } from "../actions";
+import { retryJobs, setProblemStatus, setQueuePaused } from "../actions";
 
 /** What the health page passes in. */
 export type HealthProps = {
@@ -17,6 +17,8 @@ export type HealthProps = {
   queues: { key: string; name: string; metric: string; detail: string; health: string; paused: boolean }[];
   jobs: { id: string; tenantId: string | null; business: string; provider: string; error: string; attempts: number; status: string }[];
   alertChannels: { slack: boolean; email: boolean };
+  problems: { id: string; sort: "claude_fix" | "needs_you" | "watch"; status: string; area: string; message: string; count: number; regressions: number; lastSeen: string; fixPr: number | null; fromBrowser: boolean; fixNote: string | null }[];
+  repoUrl: string;
   mail: {
     days: number; state: "on" | "off" | "no_sender";
     counts: { label: string; value: number; bad: boolean }[];
@@ -25,7 +27,7 @@ export type HealthProps = {
 };
 
 /** Renders system health. */
-export function HealthView({ incident, kpis, uptime, queues, jobs, alertChannels, mail }: HealthProps) {
+export function HealthView({ incident, kpis, uptime, queues, jobs, alertChannels, problems, repoUrl, mail }: HealthProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();
   const failed = jobs.filter((j) => j.status === "failed");
@@ -72,6 +74,9 @@ export function HealthView({ incident, kpis, uptime, queues, jobs, alertChannels
               <td className="acts">{j.status === "failed" && <button type="button" className="btn ghost sm" onClick={() => fire(retryJobs({ id: j.id }))} aria-label={`Retry ${j.id}`}>Retry job</button>}</td></tr>))}
         </tbody></table></div>
       ) : <section className="panel empty"><h2 className="h2">No failed jobs</h2><span className="small">Jobs that fail after three tries wait here so you can retry them.</span></section>}
+      <Problems problems={problems} repoUrl={repoUrl} onIgnore={(p) => ask({ title: "Stop fixing this automatically?", description: "Claude will leave it alone until you hand it back. It still counts if it happens again.", verb: "Stop fixing", needReason: true },
+        (reason) => run(setProblemStatus({ id: p.id, to: "ignored", reason }), { undo: () => setProblemStatus({ id: p.id, to: "open" }) }))}
+        onReopen={(p) => fire(setProblemStatus({ id: p.id, to: "open" }))} />
       <PlatformEmail mail={mail} />
       {dialog}
     </>
@@ -81,6 +86,42 @@ export function HealthView({ incident, kpis, uptime, queues, jobs, alertChannels
 function channelLine(c: HealthProps["alertChannels"]): string {
   const on = [c.slack && "Slack", c.email && "email"].filter(Boolean).join(" and ");
   return on ? `New alerts and incidents are also sent to ${on}.` : "Alerts only show in the console. Add a Slack webhook or alert email to get them elsewhere.";
+}
+
+const SORT_LABEL = { needs_you: "Needs you", claude_fix: "Claude fixes", watch: "Just watching" } as const;
+const STATUS_LABEL: Record<string, [string, string]> = {
+  open: ["Waiting", "warn"], fixing: ["Being fixed", "warn"], pr_opened: ["Fix ready", "warn"], fix_merged: ["Fix live, watching", "ok"], fixed: ["Fixed", "ok"],
+  not_a_bug: ["Not a bug", "off"], needs_person: ["Needs you", "bad"], ignored: ["Not auto-fixing", "off"],
+};
+
+/**
+ * The problem list: errors caught while people use the app, one row per bug with how often it happened and how far the
+ * automatic fix got. Needs-you problems come first. One action per row: stop automatic fixing, or hand it back.
+ */
+function Problems({ problems, repoUrl, onIgnore, onReopen }: { problems: HealthProps["problems"]; repoUrl: string; onIgnore: (p: HealthProps["problems"][number]) => void; onReopen: (p: HealthProps["problems"][number]) => void }) {
+  const live = problems.filter((p) => p.status === "fix_merged").length;
+  return (
+    <>
+      <div className="row between"><h2 className="h2">Problems</h2>{live > 0 && <span className="st ok">{live} {live === 1 ? "fix" : "fixes"} live, watching</span>}</div>
+      <p className="small muted">Errors people hit while using the app. Claude fixes code problems on its own, tests them and puts them live; anything touching money, sign-in, keys or the database waits for you.</p>
+      {problems.length ? (
+        <div className="tbl-wrap" role="region" aria-label="Problems" tabIndex={0}><table className="tbl"><thead><tr><th>Problem</th><th>Where</th><th>Who fixes</th><th className="r">Times</th><th>Last seen</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+          {problems.map((p) => {
+            const [label, tone] = STATUS_LABEL[p.status] ?? [p.status, "warn"];
+            const closed = p.status === "ignored" || p.status === "not_a_bug";
+            return (
+              <tr key={p.id}><td>{p.message}{p.regressions > 0 && <span className="tiny muted"> · came back {p.regressions}×</span>}{p.fixNote && <><br /><span className="tiny muted">{p.fixNote}</span></>}</td>
+                <td className="num">{p.area}{p.fromBrowser && <span className="tiny muted"> · browser</span>}</td><td>{SORT_LABEL[p.sort]}</td>
+                <td className="r num">{p.count}</td><td className="num">{p.lastSeen}</td>
+                <td><span className={"st " + tone}>{label}</span>{p.fixPr && <> <a href={`${repoUrl}/pull/${p.fixPr}`} target="_blank" rel="noreferrer" aria-label={`Fix pull request ${p.fixPr} (opens GitHub)`}>#{p.fixPr}</a></>}</td>
+                <td className="acts">{closed
+                  ? <button type="button" className="btn ghost sm" onClick={() => onReopen(p)} aria-label={`Hand back to Claude: ${p.message}`}>Hand back</button>
+                  : p.status === "open" && p.sort !== "needs_you" && <button type="button" className="btn ghost sm" onClick={() => onIgnore(p)} aria-label={`Stop fixing automatically: ${p.message}`}>Stop fixing</button>}</td></tr>);
+          })}
+        </tbody></table></div>
+      ) : <section className="panel empty"><h2 className="h2">No problems caught</h2><span className="small">Errors people hit while using the app show here, and Claude starts fixing code problems on its own.</span></section>}
+    </>
+  );
 }
 
 const EVENT_LABEL: Record<string, string> = { bounced: "Bounced", complained: "Marked as spam", suppressed: "Blocked", failed: "Failed" };
