@@ -150,7 +150,7 @@ export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mai
                 ? <div className="kv"><span>App client ID</span><b><span className="st ok">Set</span></b></div>
                 : <div className="stack" style={{ gap: 4 }}><div className="kv"><span>App client ID</span><b><span className="st warn">Not set</span></b></div>
                   <span className="small">Add <span className="num" translate="no">{appClient.env}</span> (the app’s client ID) in Cloudflare → Workers → proveandlaunch → Settings → Variables and secrets, type Secret. The secret below can’t be checked until it’s there.</span></div>)}
-              {appClient && <span className="small muted">Callback addresses to add in {p.name}’s app settings: {appClient.callbacks.map((c, i) => <span key={c}>{i ? ", " : ""}<span className="num" translate="no">{c}</span></span>)}</span>}
+              {appClient && <span className="small muted">Callback addresses to add in {p.name}’s app settings: {appClient.callbacks.map((c, i) => <span key={c}>{i ? ", " : ""}<span className="num" style={{ overflowWrap: "anywhere" }} translate="no">{c}</span></span>)}</span>}
               <div className="field"><label htmlFor="secret">{p.appSecret ? (p.hasKey ? "Paste a new app client secret" : "Paste the app client secret") : p.hasKey ? "Paste a new key" : "Paste the key"}</label>
                 {/* Not a password: one-time-code and the ignore hints keep browsers and password managers from filling a saved login here. */}
                 <input id="secret" name="provider-key" className="input num" type="password" autoComplete="one-time-code" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
@@ -349,7 +349,7 @@ function SignIn({ name, k, s }: { name: string; k: string; s: SignInProps }) {
       ) : (<>
         <div className="kv"><span>Sign-in</span><b><span className="st warn">Not set up</span></b></div>
         <span className="small muted">
-          To sign in instead of pasting a key: {s.setup} Then set <span className="num" translate="no">{s.clientIdEnv}</span> and <span className="num" translate="no">{s.clientSecretEnv}</span> as secrets in Cloudflare. Callback address: <span className="num" translate="no">{s.callback}</span>
+          To sign in instead of pasting a key: {s.setup} Then set <span className="num" translate="no">{s.clientIdEnv}</span> and <span className="num" translate="no">{s.clientSecretEnv}</span> as secrets in Cloudflare. Callback address: <span className="num" style={{ overflowWrap: "anywhere" }} translate="no">{s.callback}</span>
         </span>
       </>)}
       {dialog}
