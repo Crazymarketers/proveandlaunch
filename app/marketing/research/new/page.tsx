@@ -5,6 +5,7 @@
 import { can } from "@/modules/identity/permissions";
 import type { Metadata } from "next";
 import * as Research from "@/modules/research";
+import * as Disclaimer from "@/modules/disclaimer";
 import { modelByKey, RESEARCH_MODELS } from "@/modules/research/models";
 import { researchPage } from "@/app/marketing/page-guard";
 import { NewExperiment } from "./NewExperiment";
@@ -18,6 +19,9 @@ export default async function NewExperimentPage({ searchParams }: PageProps<"/ma
   const model = modelByKey(typeof sp.model === "string" ? sp.model : null) ?? RESEARCH_MODELS[0];
   const lim = await Research.workspaceLimits(actor);
   if (!lim.ok) throw new Error("research read refused"); // the error boundary shows the error state
-  return <NewExperiment model={model} models={[...RESEARCH_MODELS]} limits={lim.data} consentPath={actor.role === "owner" ? "/app/research/consent" : "/marketing/consent"}
+  // Asked before anything is typed: the AI simulation notice is accepted here, in place, never on another page.
+  const consent = await Disclaimer.consentStatus(actor);
+  if (!consent.ok) throw new Error("research read refused");
+  return <NewExperiment model={model} models={[...RESEARCH_MODELS]} limits={lim.data} consent={{ required: consent.data.required, version: consent.data.version, changed: consent.data.acceptedVersion !== null }}
     canApprove={can(actor, "research.approve", { tenantId: actor.tenantId })} />;
 }
