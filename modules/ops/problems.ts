@@ -25,6 +25,7 @@ export type ProblemRow = {
 const MAX_WRITES_PER_MINUTE = 60;
 const WATCH_PROMOTE_PER_DAY = 5;
 const SPIKE_PER_HOUR = 50;
+const MAX_NEW_BROWSER_PER_HOUR = 100;
 let windowStart = 0, writes = 0;
 /** Tests reset the per-isolate write limit. */
 export function resetProblemLimiter() { windowStart = 0; writes = 0; }
@@ -66,6 +67,8 @@ export async function recordProblem(i: ProblemInput): Promise<void> {
                 hour_started > now() - interval '1 hour' as hour_fresh, day_started > now() - interval '1 day' as day_fresh
            from ops.problems where fingerprint = $1 for update`, [fp])).rows[0];
       if (!old) {
+        // Anyone can send a browser report, so new browser problems are capped per hour: a flood can't fill the table.
+        if (i.source === "browser" && (await q.query<{ n: number }>("select count(*)::int n from ops.problems where source = 'browser' and first_seen > now() - interval '1 hour'")).rows[0].n >= MAX_NEW_BROWSER_PER_HOUR) return;
         const r = (await q.query<{ id: string; inserted: boolean }>(
           `insert into ops.problems(fingerprint, source, area, error_type, message, stack, sort) values ($1,$2,$3,$4,$5,$6,$7)
            on conflict (fingerprint) do update set count = ops.problems.count + 1, last_seen = now()

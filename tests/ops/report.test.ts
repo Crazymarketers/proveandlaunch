@@ -29,6 +29,12 @@ describe("browser error reports", () => {
   it("refuses bad input", async () => {
     expect((await send("not json")).status).toBe(400);
   });
+  it("stops taking new browser problems after 100 in an hour", async () => {
+    await db("update ops.problems set first_seen = now() - interval '2 hours' where source = 'browser'");
+    for (let i = 0; i < 110; i++) { resetReportLimiter(); resetProblemLimiter(); await send({ message: `flood ${"abcdefghij"[i % 10]}${"abcdefghijk"[Math.floor(i / 10)]}`, area: "/flood" }); }
+    expect((await db("select count(*)::int n from ops.problems where source = 'browser' and area = '/flood'"))[0].n).toBe(100);
+    await db("update ops.problems set first_seen = now() - interval '2 hours' where source = 'browser'"); // leave room for other tests
+  });
   it("limits each address to 10 reports a minute", async () => {
     for (let i = 0; i < 10; i++) expect((await send({ message: `m${i}`, area: "/a" })).status).toBe(204);
     expect((await send({ message: "m", area: "/a" })).status).toBe(429);
