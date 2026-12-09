@@ -275,7 +275,8 @@ function buildCommon(s: State, durationMs: number): ResearchResultInput {
   const kind = s.o.length ? "option" as const : "segment" as const;
   const labels = s.o.length ? s.o : s.g.length ? s.g : titles.slice(0, 4);
   const scores = labels.map((l) => ({ kind, label: l, score: r.int(38, 86), n: s.pc }));
-  const best = [...scores].sort((a, b) => b.score - a.score)[0];
+  const top = () => [...scores].sort((a, b) => b.score - a.score)[0];
+  let best = top();
 
   // Personas: up to 12 shown, whatever the panel size.
   const objectionPool = r.shuffle(OBJECTIONS).slice(0, 5);
@@ -326,6 +327,7 @@ function buildCommon(s: State, durationMs: number): ResearchResultInput {
   if (adTest) {
     // One overall score per ad, the same numbers as the ad block.
     for (const sc of scores) sc.score = Math.round(adTest.ads.find((x) => x.name === sc.label)?.overall ?? sc.score);
+    best = top(); // the scores changed, so the verdict names the ad that is now first on the scoreboard
   }
   const prompt = Math.floor(s.mt * (0.35 + r.next() * 0.15)), completion = Math.floor(s.mt * (0.1 + r.next() * 0.05));
   const cite = (k: number) => (s.e.length ? [s.e[k % s.e.length]] : []);

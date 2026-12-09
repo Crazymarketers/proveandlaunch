@@ -104,3 +104,13 @@ describe("Ad test model", () => {
     expect(JSON.stringify(v)).not.toMatch(/"engine"|engineCommit|llmModel|amountCents/);
   });
 });
+
+describe("demo ad test verdict (live QA: the verdict named Ad 2 while the scoreboard put Ad 1 first)", () => {
+  it("names the ad that is first on the scoreboard, whatever the seed", async () => {
+    for (let i = 0; i < 25; i++) {
+      const r = await mockAdResult(2 + (i % 4));
+      const top = [...r.scores].sort((a, b) => b.score - a.score)[0];
+      expect(r.verdict).toContain(`"${top.label}" did best with a score of ${top.score} out of 100`);
+    }
+  });
+});
