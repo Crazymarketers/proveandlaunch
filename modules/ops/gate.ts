@@ -27,6 +27,7 @@ const PROTECTED: [RegExp, string][] = [
   [/^app\/setup\//, "first super admin setup"],
   [/^modules\/integrations\/(vault|catalog|runtime|keys?|partner-keys?)[^/]*\.ts$/, "provider keys"],
   [/^modules\/ops\/(gate|feed|clean)\.ts$/, "the fixer's own rules"],
+  [/^docs\/auto-fixer/, "the fixer's own rules"],
   [/^scripts\//, "scripts"],
   [/^\.github\//, "CI and deploy workflows"],
   [/(^|\/)\.env/, "environment files"],

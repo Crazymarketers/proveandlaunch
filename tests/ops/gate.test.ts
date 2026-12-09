@@ -23,7 +23,7 @@ describe("autofix safety gate", () => {
     "shared/db/migrations/0080_x.sql", "modules/identity/sessions.ts", "modules/identity/permissions.ts", "shared/security/audit.ts",
     "modules/billing/stripe.ts", "modules/payments/connect.ts", "app/api/stripe/webhook/route.ts", "app/(auth)/sign-in/page.tsx",
     "proxy.ts", "worker.ts", "wrangler.jsonc", "next.config.ts", "open-next.config.ts", "package.json", "package-lock.json",
-    ".github/workflows/ci.yml", ".env.example", "modules/ops/gate.ts", "scripts/autofix-gate.ts", "app/api/ops/feed/route.ts",
+    ".github/workflows/ci.yml", ".env.example", "modules/ops/gate.ts", "docs/auto-fixer-prompt.md", "scripts/autofix-gate.ts", "app/api/ops/feed/route.ts",
     "shared/db/tenant.ts", "modules/integrations/vault.ts", "vitest.config.mts", "app/api/jobs/run/route.ts", "app/api/webhooks/[provider]/route.ts",
   ])("refuses %s", (path) => {
     const r = checkAutofixDiff([f(path), TEST]);
