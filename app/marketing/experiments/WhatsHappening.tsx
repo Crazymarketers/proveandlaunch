@@ -57,6 +57,7 @@ export function WhatsHappening({ id, refreshKey }: { id: string; refreshKey?: st
         {!a && !err && <p className="small muted" role="status" style={{ margin: 0 }}>Checking…</p>}
         {err && <p className="small" role="status" style={{ margin: 0 }}>{err}</p>}
         {a && <>
+          <div className="notice lime" role="status"><span className="grow"><b>Your next step:</b> {a.next}</span></div>
           <ol aria-label="Steps" style={{ listStyle: "none", margin: 0, padding: 0 }} className="stack s8">
             {a.steps.map((s) => (
               <li key={s.key} className="row" style={{ gap: 10, alignItems: "flex-start", flexWrap: "wrap" }} aria-current={s.state === "now" ? "step" : undefined}>

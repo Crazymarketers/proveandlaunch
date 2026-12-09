@@ -1,5 +1,5 @@
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import { can, type Actor } from "@/modules/identity/permissions";
 import { mediaConf } from "./media/client";
 import { ok, refuse, tx, type Result } from "./tx";
 import * as R from "./repo";
@@ -22,6 +22,8 @@ export type Activity = {
   /** final: nothing is happening in the background, so there's no need to look again. */
   status: Status; label: string; percent: number; updatedAt: string; final: boolean;
   steps: ActivityStep[]; files: ActivityFile[];
+  /** What the person should do now, in one sentence. Always set: when there's nothing to do, it says so and why. */
+  next: string;
   /** The background worker's turn for this experiment, when one is waiting or working. */
   job: { state: "waiting" | "working" | "retrying" | "gave_up"; attempt: number; maxAttempts: number; nextAt: string | null } | null;
 };
@@ -90,10 +92,22 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     steps.push({ key: "results", label: "Results ready", state: s === "complete" ? "done" : "waiting", detail: null });
     if (failed) { const now = steps.find((t) => t.state === "failed"); if (now) now.detail = x.error ?? "It didn’t work. Nothing was charged for the run."; }
 
+    const canApprove = can(c.actor, "research.approve", { tenantId: c.tenantId });
+    const badFiles = files.some((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading");
+    const busyFiles = files.some((f) => f.state === "waiting" || f.state === "checking");
+    const next = badFiles && BEFORE_RUN.includes(s) ? "Replace the file that can’t be used: start a new experiment with a different file."
+      : s === "draft" ? (busyFiles ? "Nothing to do yet. Your files are being looked at; press Build focus group in a few minutes." : "Press Build focus group.")
+      : s === "preparing" ? "Nothing to do. This takes a few minutes; you can leave this page and come back from Experiments."
+      : s === "awaiting_approval" && !approved ? (canApprove ? "Look through the people below, then press Approve focus group." : "Ask a marketing lead or the owner to approve the focus group.")
+      : s === "awaiting_approval" ? "Check what it costs, then press Run experiment."
+      : isActive(s) ? "Nothing to do. Results show here when the run finishes."
+      : s === "complete" ? "Open the results."
+      : s === "failed" && !ran ? "Press Build focus group to try again."
+      : "Start a new experiment.";
     const live = job && (job.status === "queued" || job.status === "running" || job.status === "failed") && !(job.status === "failed" && !failed);
     return ok({
       status: s, label: STATUS_LABELS[s], percent: x.percent, updatedAt: x.updatedAt.toISOString(), final: s !== "preparing" && !isActive(s) && !files.some((f) => f.state === "waiting" || f.state === "checking"),
-      steps, files,
+      steps, files, next,
       job: live ? {
         state: job.status === "running" ? "working" : job.status === "failed" ? "gave_up" : job.last_error ? "retrying" : "waiting",
         attempt: Math.max(1, job.attempts), maxAttempts: job.max_attempts, nextAt: job.status === "queued" ? job.run_after.toISOString() : null,
