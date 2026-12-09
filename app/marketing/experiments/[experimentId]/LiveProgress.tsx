@@ -4,12 +4,12 @@
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Progress } from "@/modules/research";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ago } from "@/shared/format";
 import { cancelExperiment, experimentProgress } from "../../research/actions";
-import { PrepareAndRun } from "../PrepareAndRun";
+import { PrepareAndRun, type Phase } from "../PrepareAndRun";
 import { WhatsHappening } from "../WhatsHappening";
 import { statusTag } from "../status";
 
@@ -29,7 +29,16 @@ const WHAT: Record<string, string> = {
 export function LiveProgress({ initial, canApprove }: { initial: Progress; canApprove: boolean }) {
   const [p, setP] = useState(initial);
   const [err, setErr] = useState("");
+  const [phase, setPhase] = useState<Phase | null>(null);
   const { ask, dialog } = useConfirm();
+  // A fresh server render (after a revalidate) brings newer progress: take it (React's "adjust state on prop change").
+  const [seen, setSeen] = useState(initial);
+  if (initial !== seen) { setSeen(initial); setP(initial); }
+  /** The run was accepted: fetch where it is now, so this page swaps to live progress without a reload. */
+  const started = useCallback(async () => {
+    const r = await experimentProgress(initial.id).catch(() => null);
+    if (r?.ok) setP(r.data); else setP((cur) => ({ ...cur, status: "queued" }));
+  }, [initial.id]);
   const active = ACTIVE.has(p.status);
   const beforeRun = p.status === "draft" || p.status === "preparing" || p.status === "awaiting_approval";
 
@@ -52,7 +61,7 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
   return (
     <div className="stack s16">
       <div className="ti-h">
-        <div><span className="eyebrow">{p.modelName} model · Experiment</span><h1>{p.status === "complete" ? "Results are ready" : p.status === "failed" ? "The run couldn’t finish" : p.status === "cancelled" ? "Experiment stopped" : p.status === "draft" ? "Not started yet" : p.status === "preparing" ? "Building the focus group" : p.status === "awaiting_approval" ? "Waiting for approval" : "Running your test"}</h1>
+        <div><span className="eyebrow">{p.modelName} model · Experiment</span><h1>{p.status === "complete" ? "Results are ready" : p.status === "failed" ? "The run couldn’t finish" : p.status === "cancelled" ? "Experiment stopped" : p.status === "draft" ? "Not started yet" : p.status === "preparing" ? "Building the focus group" : p.status === "awaiting_approval" ? (phase === "cost" ? "Ready to run" : "Waiting for approval") : "Running your test"}</h1>
           <p>{p.briefPreview}</p></div>
         <span className="row" style={{ gap: 6 }}>
           <Link className="btn" href="/marketing/experiments">All experiments</Link>
@@ -61,7 +70,7 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
         </span>
       </div>
 
-      {beforeRun && <section className="panel pad"><PrepareAndRun id={p.id} status={p.status} canApprove={canApprove} /></section>}
+      {beforeRun && <section className="panel pad"><PrepareAndRun id={p.id} status={p.status} canApprove={canApprove} onPhase={setPhase} onStarted={started} /></section>}
 
       <section className="panel pad stack s16" aria-labelledby="pr-h">
         <div className="row between"><h2 className="h2" id="pr-h">Progress</h2>{statusTag(p.status, p.label)}</div>

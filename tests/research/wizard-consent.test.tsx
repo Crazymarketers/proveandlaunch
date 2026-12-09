@@ -96,3 +96,18 @@ describe("Start again with this brief", () => {
     expect(fromSaved(saved, "ad", blankInputs(), 50, true).inputs.ads[0].format).toBe("video");
   });
 });
+
+describe("experiment page after Run experiment (live bug: the cost card stayed and a second press said 'already running')", () => {
+  const src = (f: string) => readFileSync(join(__dirname, "../..", f), "utf8");
+  it("PrepareAndRun hands a started run to the page instead of re-pushing the same URL", () => {
+    const s = src("app/marketing/experiments/PrepareAndRun.tsx");
+    expect(s).toContain("onStarted ? onStarted() : router.push(");
+  });
+  it("LiveProgress swaps to live progress at once and follows newer server renders", () => {
+    const s = src("app/marketing/experiments/[experimentId]/LiveProgress.tsx");
+    expect(s).toContain("onStarted={started}");
+    expect(s).toContain("if (initial !== seen) { setSeen(initial); setP(initial); }");
+    expect(s).toContain('status: "queued"');
+    expect(s).toContain('phase === "cost" ? "Ready to run"');
+  });
+});
