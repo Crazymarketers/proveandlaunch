@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
-import { assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -372,12 +372,12 @@ export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof N
 
 // ---------- Logins made directly (platform email is off, so invitations can't arrive) ----------
 
-const LOGIN_ROLES = ["owner", "sales", "marketing_lead", "marketing_member"] as const;
+const LOGIN_ROLES = ["owner", ...ASSIGNABLE_ROLES] as const;
 const NewLogin = z.object({
   tenantId: Id,
   name: z.string().trim().min(1, "Enter their full name.").max(200),
   login: z.string().max(320),
-  role: z.enum(LOGIN_ROLES, { message: "Choose Owner, Sales, Marketing lead or Marketing member." }),
+  role: z.enum(LOGIN_ROLES, { message: "Choose a role from the list." }),
   password: z.string().max(256).optional(),
   reason: Reason,
 });

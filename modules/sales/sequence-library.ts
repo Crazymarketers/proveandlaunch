@@ -46,7 +46,7 @@ async function visibleEnrolments(c: Ctx) {
   const ids = [...new Set(all.map((e) => e.leadId))];
   const leads = new Map((await c.q.query<{ id: string; name: string; company: string }>(
     `select l.id, ct.name, co.name company from sales.leads l join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
-     where l.tenant_id = $1 and l.id = any($2::uuid[]) and ($3 or l.owner_id = $4)`, [c.tenantId, ids, c.isOwner, c.userId])).rows.map((r) => [r.id, r]));
+     where l.tenant_id = $1 and l.id = any($2::uuid[]) and ($3 or l.owner_id = $4)`, [c.tenantId, ids, c.seesTeam, c.userId])).rows.map((r) => [r.id, r]));
   const meetings = new Map((await c.q.query<{ lead_id: string; first: Date }>(
     "select lead_id, min(created_at) first from sales.meetings where tenant_id = $1 and lead_id = any($2::uuid[]) group by lead_id", [c.tenantId, [...leads.keys()]])).rows.map((r) => [r.lead_id, r.first]));
   const list = all.filter((e) => leads.has(e.leadId)).map((e) => {
@@ -75,7 +75,7 @@ export function sequenceLibrary(actor: Actor): Promise<Result<Library>> {
   return read(actor, async (c) => {
     const status = await outreach.status(c.q);
     const { list, meetings } = await visibleEnrolments(c);
-    const base = { status, enrolments: list, mine: !c.isOwner };
+    const base = { status, enrolments: list, mine: !c.seesTeam };
     if (status.mode === "none") return { ...base, editing: null, canEdit: false, rows: [], unreachable: false };
     try {
       const editing = await outreach.stepEditing(c.q);

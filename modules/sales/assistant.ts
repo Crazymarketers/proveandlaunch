@@ -11,7 +11,7 @@ import { meetingsForLead, type Meeting } from "./meetings";
  * What the assistant (modules/ai) may read about leads, always inside the caller's business transaction (RLS) and
  * only for leads this person may work: their own, or anyone's for the owner. The ai module never queries sales tables.
  */
-export type Who = { q: Queryable; tenantId: string; userId: string; isOwner: boolean };
+export type Who = { q: Queryable; tenantId: string; userId: string; isOwner: boolean; seesTeam: boolean };
 /** One lead with its company, activity, meetings and whether they opted out: what the AI assistant may read. */
 export type LeadFacts = { lead: LeadRow; company: CompanyRow | null; activity: ActivityRow[]; optedOut: boolean; meetings?: Meeting[] };
 /** What hot-lead scoring reads for one lead: the lead, company signals and recent activity. */
@@ -32,7 +32,7 @@ export async function leadFacts(c: Who, leadId: string): Promise<LeadFacts | { e
 
 /** Open leads this person works, with their company signals and the last 14 days of activity, for hot-lead flags. */
 export async function openLeadSignals(c: Who): Promise<HotInput[]> {
-  const leads = (await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId)).filter((l) => l.stage !== "won" && l.stage !== "lost");
+  const leads = (await R.leads(c.q, c.tenantId, c.seesTeam ? null : c.userId)).filter((l) => l.stage !== "won" && l.stage !== "lost");
   if (!leads.length) return [];
   const since = new Date(Date.now() - 14 * 86400000);
   const ids = leads.map((l) => l.id);

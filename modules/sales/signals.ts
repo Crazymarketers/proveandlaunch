@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import { sellsHere, type Actor } from "@/modules/identity/permissions";
 import { getTenant, getUser } from "@/modules/identity/directory";
 import * as Data from "@/modules/integrations/prospects";
 import type { CompanyFilters } from "@/modules/integrations/prospects";
@@ -257,7 +257,7 @@ export async function refreshSignalSearches(opts: { max?: number } = {}): Promis
       const u = await getUser(q, s.created_by);   // one query at a time on a connection
       const t = await getTenant(q, s.tenant_id);
       if (!t || t.status !== "active") return "The business isn’t active";
-      if (!u || u.tenantId !== s.tenant_id || u.status !== "active" || (u.role !== "sales" && u.role !== "owner")) return "The person who saved it no longer sells here";
+      if (!u || u.tenantId !== s.tenant_id || u.status !== "active" || !sellsHere(u.role)) return "The person who saved it no longer sells here";
       if (+s.last_opened_at < Date.now() - PAUSE_UNOPENED_DAYS * 86400000) return `Not opened for ${PAUSE_UNOPENED_DAYS} days`;
       return { role: u.role as "owner" | "sales" };
     });

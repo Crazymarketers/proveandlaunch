@@ -1,11 +1,11 @@
 /**
- * Page `/marketing/playbooks`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ * Page `/marketing/playbooks`. Permission checked on the server: `marketing.workspace` (via marketingOnly; anyone else gets a 403).
  */
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { can } from "@/modules/identity/permissions";
-import { marketingPage } from "../page-guard";
+import { marketingOnly } from "../page-guard";
 
 export const metadata: Metadata = { title: "Playbooks" };
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Playbooks" };
  * (sales.approvedPlaybooks); until the first one is approved this shows how they get here.
  */
 export default async function Playbooks() {
-  const actor = (await marketingPage())!;
+  const actor = await marketingOnly();
   if (!can(actor, "playbooks.read", { tenantId: actor.tenantId })) {
     return <section className="panel empty"><h1 className="h1">Playbooks aren’t part of your role</h1><span className="small">Ask the owner if you need them.</span></section>;
   }

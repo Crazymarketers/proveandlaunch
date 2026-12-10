@@ -12,6 +12,7 @@ import { isOnly, ownerHome } from "@/modules/identity/entitlements";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { OwnerLearningCard } from "@/components/learning/OwnerLearningCard";
 import { ownerCard } from "@/modules/learning/view";
+import { roleLabel } from "@/modules/identity/permissions";
 
 export const metadata: Metadata = { title: "Dashboard" };
 const STAGES = ["New", "Contacted", "Meeting", "Proposal", "Won"];
@@ -32,7 +33,7 @@ export default async function Dashboard() {
   ];
   const fresh = chk.some((c) => !c[2]);
   const todo: { k: string; t: string; s: string; h: string; l: string; c: string }[] = [
-    ...d.invites.map((i) => ({ k: "Team", t: `${i.name} hasn’t joined yet`, s: `Invited as ${i.role === "sales" ? "Sales" : i.role}`, h: "/app/team", l: "Open team", c: "st warn" })),
+    ...d.invites.map((i) => ({ k: "Team", t: `${i.name} hasn’t joined yet`, s: `Invited as ${roleLabel(i.role)}`, h: "/app/team", l: "Open team", c: "st warn" })),
     ...(d.credits < 3000 ? [{ k: "Credits", t: `${num(d.credits)} credits left`, s: `About ${Math.max(1, Math.round(d.credits / Math.max(1, d.used / 30)))} days`, h: "/app/billing/credits", l: "Buy credits", c: "st bad" }] : []),
     ...d.noMfa.map((u) => ({ k: "Security", t: `${u.name} hasn’t turned on two-step sign-in`, s: d.requireMfa ? "Your policy asks for it" : "It keeps their account safe", h: `/app/team/${u.id}`, l: "Open person", c: "st warn" })),
   ].slice(0, 5);

@@ -99,7 +99,7 @@ export type Settings = {
   canManage: boolean;
 };
 
-type Ctx = { q: Queryable; tenantId: string; userId: string; isOwner: boolean };
+type Ctx = { q: Queryable; tenantId: string; userId: string; isOwner: boolean; seesTeam: boolean };
 class Refusal extends Error { constructor(msg: string, public field?: string) { super(msg); } }
 const refuse = (msg: string, field?: string): never => { throw new Refusal(msg, field); };
 const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, data });
@@ -108,7 +108,7 @@ async function tx<T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>): Promise<
   assertCan(actor, "sales.workspace", { tenantId: actor.tenantId });
   const tenantId = actor.tenantId!;
   try {
-    return await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" | "sales" }, (q) => fn({ q, tenantId, userId: actor.userId, isOwner: actor.role === "owner" }));
+    return await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" | "sales" }, (q) => fn({ q, tenantId, userId: actor.userId, isOwner: actor.role === "owner", seesTeam: can(actor, "sales.team", { tenantId }) }));
   } catch (e) {
     if (e instanceof Refusal || e instanceof S.UserError) return e.field ? { ok: false, error: e.message, field: e.field } : { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check the details and try again." };
@@ -362,8 +362,8 @@ function toItem(r: R.Row, names: Map<string, string>): QueueItem {
 /** The queue: this person's drafts; the owner sees everyone's. */
 export function queue(actor: Actor): Promise<Result<QueueItem[]>> {
   return tx(actor, async (c) => {
-    const rows = await R.queue(c.q, c.tenantId, c.isOwner ? null : c.userId);
-    const names = c.isOwner ? new Map((await S.teamSellers(c)).map((p) => [p.id, p.name])) : new Map<string, string>();
+    const rows = await R.queue(c.q, c.tenantId, c.seesTeam ? null : c.userId);
+    const names = c.seesTeam ? new Map((await S.teamSellers(c)).map((p) => [p.id, p.name])) : new Map<string, string>();
     return ok(rows.map((r) => toItem(r, names)));
   });
 }
@@ -483,7 +483,7 @@ const startOfDay = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); retu
 /** The live feed: every piece of work labelled Automatic, Drafted, Approved or Rejected, and today's counts. */
 export function activity(actor: Actor) {
   return tx(actor, async (c) => {
-    const rows = await R.recent(c.q, c.tenantId, c.isOwner ? null : c.userId, 30);
+    const rows = await R.recent(c.q, c.tenantId, c.seesTeam ? null : c.userId, 30);
     const feed = rows.map((r) => {
       const content = r.content as Record<string, unknown>;
       const what = TYPE[r.kind] ?? (r.kind === "brief" ? "Call brief" : r.kind === "call_summary" ? "Call summary" : "Meeting summary");
@@ -493,7 +493,7 @@ export function activity(actor: Actor) {
       if (r.kind === "brief" || r.kind === "call_summary") return { k: "Automatic", t: `${what} prepared for ${who}`, s: r.why ?? "Ready on the lead", at: r.createdAt };
       return { k: "Drafted", t: `${what} drafted · ${who}`, s: "Waiting for approval", at: r.createdAt };
     });
-    const today = (await R.countsByUser(c.q, c.tenantId, startOfDay())).filter((x) => c.isOwner || x.userId === c.userId);
+    const today = (await R.countsByUser(c.q, c.tenantId, startOfDay())).filter((x) => c.seesTeam || x.userId === c.userId);
     const sum = (k: "drafted" | "approved" | "rejected" | "waiting") => today.reduce((a, x) => a + x[k], 0);
     return ok({ feed, today: [{ l: "Drafted today", v: sum("drafted") }, { l: "Approved today", v: sum("approved") }, { l: "Rejected today", v: sum("rejected") }, { l: "Waiting now", v: sum("waiting") }] });
   });
@@ -506,7 +506,7 @@ export const MANUAL_BASELINE = 22;
 export function capacity(actor: Actor) {
   return tx(actor, async (c) => {
     const since = new Date(Date.now() - 30 * 86400000);
-    const people = (await S.teamSellers(c)).filter((p) => c.isOwner || p.id === c.userId);
+    const people = (await S.teamSellers(c)).filter((p) => c.seesTeam || p.id === c.userId);
     const acts = await S.touchesByUser(c, since);
     const drafts = await R.countsByUser(c.q, c.tenantId, since);
     const leads = await S.workLeads(c);
@@ -543,7 +543,7 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
       const row = await companyRow(q, tenantId);
       if (row.paused) return null;
       const owners = await listOwners(q, tenantId);
-      const who = { q, tenantId, userId: SYSTEM_USER_ID, isOwner: true };
+      const who = { q, tenantId, userId: SYSTEM_USER_ID, isOwner: true, seesTeam: true };
       const leads = await S.workLeads(who);
       const sellers = await S.teamSellers(who);
       const runs = (await q.query<{ id: string; lead_id: string; user_id: string; preset: string; touches: number; sent: number; gap_days: number }>(

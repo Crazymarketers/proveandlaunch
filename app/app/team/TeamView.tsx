@@ -10,6 +10,7 @@ import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { ASSIGNABLE_ROLES, ROLE_SUMMARY, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
 
 /** One team row: a member or an invitation. */
 export type Row = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: string; seen: string; status: "Active" | "Invited" | "Expired" };
@@ -17,12 +18,8 @@ const FILTERS = ["Everyone", "Active", "Invited"] as const;
 type F = (typeof FILTERS)[number];
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 const stCls = (s: Row["status"]) => "st " + (s === "Active" ? "ok" : s === "Invited" ? "warn" : "bad");
-type InviteRole = "sales" | "marketing_lead" | "marketing_member";
-const ROLE_HELP: Record<InviteRole, string> = {
-  sales: "Sales people see leads, pipeline, calls, email and texts. They don’t see research, billing, team or settings.",
-  marketing_lead: "Marketing leads run research and approve what leaves marketing. They see sales results as totals only, never single calls or emails.",
-  marketing_member: "Marketing members run research and send work to a lead for approval. They see sales results as totals only.",
-};
+type InviteRole = AssignableRole;
+const ROLE_HELP = ROLE_SUMMARY;
 /** Username someone signs in with, when they have no email: 3 to 40 letters, numbers, dots, dashes or underscores. */
 const okLogin = (v: string) => okMail(v) || /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(v.trim());
 type Mode = "invite" | "login";
@@ -127,7 +124,7 @@ export function TeamView({ rows, seats, used, openInvite }: { rows: Row[]; seats
         <div className="field">
           <label htmlFor="ir">Role</label>
           <select id="ir" className="select" value={role} onChange={(x) => setRole(x.target.value as InviteRole)} aria-describedby="irh">
-            <option value="sales">Sales</option><option value="marketing_lead">Marketing lead</option><option value="marketing_member">Marketing member</option>
+            {ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
           </select>
           <span className="small muted" id="irh">{ROLE_HELP[role]}</span>
         </div>

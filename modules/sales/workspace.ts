@@ -6,7 +6,7 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import { sellsHere, type Actor } from "@/modules/identity/permissions";
 import { listPeople } from "@/modules/identity/directory";
 import { isOptedOut } from "@/modules/privacy/optouts";
 import { log, ok, refuse, run, type Meta, type Result, writable } from "./common";
@@ -40,7 +40,7 @@ type Db = { id: string; last_touch: Date | null; last_email: Date | null; last_r
 
 /** Open leads (not won or lost) this person works, newest activity first, with their touches. */
 export async function workLeads(c: Who, opts: { includeClosed?: boolean; limit?: number } = {}): Promise<WorkLead[]> {
-  const leads = (await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId, opts.limit ?? 500)).filter((l) => opts.includeClosed || (l.stage !== "won" && l.stage !== "lost"));
+  const leads = (await R.leads(c.q, c.tenantId, c.seesTeam ? null : c.userId, opts.limit ?? 500)).filter((l) => opts.includeClosed || (l.stage !== "won" && l.stage !== "lost"));
   if (!leads.length) return [];
   const ids = leads.map((l) => l.id);
   const extra = (await c.q.query<Db>(`
@@ -53,7 +53,7 @@ export async function workLeads(c: Who, opts: { includeClosed?: boolean; limit?:
       (select min(m.starts_at) from sales.meetings m where m.tenant_id = l.tenant_id and m.lead_id = l.id and m.status = 'scheduled' and m.ends_at > now()) next_meeting
     from sales.leads l join sales.companies co on co.id = l.company_id
     where l.tenant_id = $1 and l.id = any($2::uuid[])`, [c.tenantId, ids])).rows;
-  const names = c.isOwner ? await ownerNames(c, leads.map((l) => l.ownerId)) : new Map<string, string>();
+  const names = c.seesTeam ? await ownerNames(c, leads.map((l) => l.ownerId)) : new Map<string, string>();
   const by = new Map(extra.map((r) => [r.id, r]));
   const out: WorkLead[] = [];
   for (const l of leads) {
@@ -73,7 +73,7 @@ async function ownerNames(c: Who, ids: string[]): Promise<Map<string, string>> {
 
 /** Active people who sell: the owner and salespeople, with how many open leads each holds. */
 export async function teamSellers(c: Who): Promise<{ id: string; name: string; role: string; open: number }[]> {
-  const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+  const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
   const counts = (await c.q.query<{ owner_id: string; n: number }>("select owner_id, count(*)::int n from sales.leads where tenant_id = $1 and stage not in ('won','lost') group by owner_id", [c.tenantId])).rows;
   const by = new Map(counts.map((r) => [r.owner_id, r.n]));
   return people.map((u) => ({ id: u.id, name: u.name, role: u.role, open: by.get(u.id) ?? 0 }));

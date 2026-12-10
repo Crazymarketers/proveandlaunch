@@ -10,7 +10,7 @@ import { ago, dayLong, time } from "@/shared/format";
 import * as AP from "@/modules/ai/autopilot";
 import { shell } from "@/modules/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage } from "./page-guard";
+import { data, salesPage, seesTeam } from "./page-guard";
 import { OverviewActions } from "./OverviewActions";
 
 export const metadata: Metadata = { title: "My day" };
@@ -25,7 +25,8 @@ export default async function MyDay() {
   const [hot, drafts, wk, ap, running, sh] = await Promise.all([AI.hotLeads(actor).then(data), AI.waiting(actor).then(data), S.weekOverview(actor).then(data), AP.settings(actor).then(data), AP.runsRunning(actor).then(data),
     withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, (q) => shell(q, actor.tenantId!, actor.userId))]);
   const delta = (a: number, b: number) => (a === b ? "same as last week" : `${a > b ? "+" : "−"}${Math.abs(a - b)} vs last week`);
-  const team = actor.role === "owner";
+  const team = seesTeam(actor);
+  const owner = actor.role === "owner";
   const now = new Date();
   const overdue = d.dueToday.filter((l) => l.nextAt! < now).length;
   const empty = d.open === 0 && d.won.count === 0;
@@ -40,7 +41,7 @@ export default async function MyDay() {
           </h1>
           <p className="lead-p">{empty ? "Pick people from a prospect list and add them as leads. Each one comes with the reason to call." : "Follow-ups first, then the newest leads. Every call gets an outcome tag so the team learns what works."}</p>
           {empty ? <div className="row"><Link className="btn lime" href="/sales/lists">Open prospect lists</Link><Link className="btn ghost" href="/sales/floor">Open Sales Floor</Link></div>
-            : <OverviewActions owner={team} me={sh.me} afu={{ presets: ap.presets, maxTouches: ap.maxTouches, canManage: ap.canManage, running }} />}
+            : <OverviewActions owner={owner} me={sh.me} afu={{ presets: ap.presets, maxTouches: ap.maxTouches, canManage: ap.canManage, running }} />}
         </div>
       </section>
 

@@ -114,7 +114,7 @@ export function callStatus(actor: Actor, callId: string): Promise<Result<(Omit<C
     const id = Id("That call no longer exists.").safeParse(callId);
     if (!id.success) return null;
     const v = await calling.callById(c.q, id.data);
-    if (!v || (!c.isOwner && v.userId !== c.userId)) return null;
+    if (!v || (!c.seesTeam && v.userId !== c.userId)) return null;
     return { ...v, startedAt: v.startedAt.toISOString() };
   });
 }
@@ -124,7 +124,7 @@ export function callRecording(actor: Actor, meta: Meta, callId: string): Promise
   return run(actor, "sales.workspace", async (c) => {
     const id = Id("That call no longer exists.").safeParse(callId);
     const v = id.success ? await calling.callById(c.q, id.data) : null;
-    if (!v || (!c.isOwner && v.userId !== c.userId)) return ok(null);
+    if (!v || (!c.seesTeam && v.userId !== c.userId)) return ok(null);
     const r = await calling.recordingFor(c.q, v.id);
     if (r) await log(c, meta, { action: "call.recording_played", targetType: "call", targetId: v.id, label: "Played a call recording" });
     return ok(r);

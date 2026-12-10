@@ -1,5 +1,5 @@
 /**
- * Page `/marketing/campaigns`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ * Page `/marketing/campaigns`. Permission checked on the server: `marketing.workspace` (via marketingOnly; anyone else gets a 403).
  */
 
 import type { Metadata } from "next";
@@ -7,14 +7,14 @@ import Link from "next/link";
 import * as M from "@/modules/marketing";
 import { can } from "@/modules/identity/permissions";
 import { ago } from "@/shared/format";
-import { data, marketingPage } from "../page-guard";
+import { data, marketingOnly } from "../page-guard";
 import { CampaignForm } from "./CampaignForm";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
 /** Campaign drafts: members and leads write one and send it to a lead; nothing goes out until it's approved. */
 export default async function Campaigns() {
-  const actor = (await marketingPage())!;
+  const actor = await marketingOnly();
   const t = { tenantId: actor.tenantId };
   const submits = can(actor, "marketing.submit", t);
   const all = can(actor, "marketing.approve", t)
