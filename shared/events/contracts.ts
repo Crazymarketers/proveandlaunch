@@ -198,6 +198,21 @@ export type EventPayloads = {
   "marketing.budget_set": { monthlyCredits: number | null };
   /** The ads module drafted copy and it waits for a marketing lead (marketing files the approval in submittedBy's name). */
   "ad.draft_created": { draftId: string; experimentId: string; optionLabel: string; submittedBy: string };
+  // Run (agents), modules/agents. Ids and small facts only: never a conversation, a number or a patient detail.
+  "agent.hired": { agentId: string; industry: string; skills: string[] };
+  "agent.autonomy_changed": { agentId: string; action: string; from: number; to: number; cause: "owner" | "suggestion" | "step_down" | "unattended_sends_off" };
+  /** Enough clean approvals: the owner is asked whether to raise this action one level. */
+  "agent.autonomy_suggested": { agentId: string; action: string; level: number };
+  "agent.stepped_down": { agentId: string; action: string; from: number; to: number; kind: "complaint" | "error" };
+  "agent.unattended_sends_changed": { on: boolean };
+  "agent.paused": { agentId: string | null };
+  "agent.resumed": { agentId: string | null };
+  /** A task finished: done alone, done by a person after a recommendation, or undone. The Results engine (Stage 5) counts these. */
+  "agent.task_finished": { agentId: string; taskId: string; skill: string; action: string; status: "done" | "done_by_person" | "undone" | "declined" };
+  "agent.policy_blocked": { agentId: string; taskId: string; checks: string[] };
+  /** Work handed to a person. The one approvals inbox (gap map section 4) reads these from every module. */
+  "approval.requested": { module: "agents"; handoffId: string; agentId: string; queue: "approvals" | "specialist"; reason: string };
+  "approval.decided": { module: "agents"; handoffId: string; agentId: string; decision: "approved" | "edited_approved" | "declined" | "resolved" };
 };
 /** What the Marketing department can be asked to approve. */
 export type ApprovalKind = "ad_copy" | "buyer_profile" | "campaign_draft" | "extra_paid_round" | "over_budget_run";

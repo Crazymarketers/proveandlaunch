@@ -56,3 +56,4 @@ __pycache__/
 engines/**/tinytroupe.*.log
 .pytest_cache/
 engines/shared/*.egg-info/
+services/**/.venv/

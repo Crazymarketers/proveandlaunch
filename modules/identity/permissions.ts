@@ -87,6 +87,12 @@ const RULES = {
   "research.owner_summary": ["owner"],
   /** Run (agents): Today, Results, Agents, Approvals and Specialist. Owners only until the company-user role (Stage 4). */
   "run.workspace": ["owner"],
+  /** Hire agents and set their autonomy, limits, unattended sending and pause (modules/agents). Owners only for now. */
+  "run.manage": ["owner"],
+  /** Decide what agents hand to a person: approve, edit and approve, decline, or resolve. */
+  "run.approve": ["owner"],
+  /** Agent first names per industry and which outside providers have a signed BAA (modules/agents). */
+  "platform.agents": ["super_admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */
