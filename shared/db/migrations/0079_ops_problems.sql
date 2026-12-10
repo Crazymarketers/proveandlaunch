@@ -40,7 +40,7 @@ create index problems_open_idx on ops.problems (status, sort, count desc);
 
 alter table ops.problems enable row level security;
 alter table ops.problems force row level security;
-create policy platform_only on ops.problems using (app.is_platform()) with check (app.is_platform());
+create policy platform_only on ops.problems using ((select app.is_platform())) with check ((select app.is_platform()));
 grant select, insert, update on ops.problems to proveandlaunch_app;
 
 alter table admin.security_alerts drop constraint if exists security_alerts_kind_check;

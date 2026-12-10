@@ -127,7 +127,7 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   // Every business: the dashboard, team, billing, settings and activity; the platform console; sign-in and its relatives.
   [/^\/app(\/|$)/, null],
   [/^\/console(\/|$)/, null],
-  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|stripe|webhooks)(\/|$)/, null],
+  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|stripe|webhooks)(\/|$)/, null],
   [/^\/(sign-in|sign-up|sales-sign-in|staff-sign-in|invite|reset|setup|opt-out|terms)(\/|$)/, null],
   [/^\/$/, null],
 ];

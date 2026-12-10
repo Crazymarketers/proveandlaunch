@@ -29,6 +29,8 @@ export async function marketingOnly(): Promise<Actor> {
  */
 export async function workspacePage(): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  // A business without Prove gets a 403 whatever the role: research and marketing both belong to Prove.
+  if (notEntitled(actor, "marketing.workspace") || notEntitled(actor, "research.workspace")) forbidden();
   const t = { tenantId: actor.tenantId };
   return can(actor, "marketing.workspace", t) || can(actor, "research.workspace", t) ? actor : null;
 }

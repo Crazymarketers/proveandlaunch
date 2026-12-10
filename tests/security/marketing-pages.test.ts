@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createSession } from "@/modules/identity/sessions";
 import type { BusinessRole } from "@/modules/identity/permissions";
-import { makeTenant, makeUser } from "../helpers/fixtures";
+import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
+import { withPlatform } from "@/shared/db/tenant";
 
 /**
  * S-009: research roles get into the marketing app's frame (research lives there), so the marketing-only pages must
@@ -24,6 +25,8 @@ const signIn = (r: BusinessRole) => { token = sessions[r]; };
 
 beforeAll(async () => {
   const t = await makeTenant();
+  // Marketing and research belong to Prove; a new business has only Launch.
+  await withPlatform(PLATFORM_ACTOR, (q) => q.query(`update identity.tenants set products = '{"prove": true, "launch": true, "run": false}' where id = $1`, [t]));
   for (const r of ["research", "co_admin_research", "marketing_member"] as const)
     sessions[r] = (await createSession(await makeUser(t, r), { ip: "203.0.113.41", userAgent: "vitest", mfaPassed: true })).token;
 });
