@@ -11,6 +11,7 @@ import type { Company } from "./models";
 import { hitOf, normaliseCompanies } from "./models";
 import { linkExternal } from "./webhooks";
 import * as Prospects from "./prospects";
+import * as Discussions from "./discussions";
 import * as O from "./outreach";
 import * as T from "./telephony";
 import * as N from "./numbers";
@@ -102,6 +103,11 @@ export const data = {
 
   /** News, social posts or search trends for a later research workspace. Never names the source; costs the business nothing. */
   research: Prospects.research,
+
+  /** Public posts and comments about a subject from every platform allowed for this business. Never names the platform. */
+  discussions: Discussions.searchDiscussions,
+  /** Whether any discussion platform is switched on for this business. */
+  discussionsOn: Discussions.discussionsOn,
 
   /** A company's buying signals. Every provider call that costs us credits goes in the lookup ledger (no business credits). */
   async getSignals(q: Queryable, companyRef: string): Promise<Signal[]> {
@@ -328,3 +334,4 @@ export const phoneLine = {
 };
 export { OptedOutError as CallOptedOut, CallBlockedError as CallBlocked } from "./ringcentral";
 export { setCallLedger, type CallLedger } from "./call-ledger";
+export { DISCUSSION_PLACES, PLACE_LABELS, type Place, type DiscussionPost, type DiscussionAsk } from "./ports/discussions";

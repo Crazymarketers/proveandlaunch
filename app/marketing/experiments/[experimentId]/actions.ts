@@ -1,8 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import * as Research from "@/modules/research";
 import * as Outcomes from "@/modules/research/outcomes";
 import * as Chat from "@/modules/research/chat";
+import * as Reruns from "@/modules/research/reruns";
 import * as Ads from "@/modules/ads";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
@@ -59,5 +61,29 @@ export async function approveRound(experimentId: string, goalId: string, input: 
 export async function stopOutcome(experimentId: string, goalId: string): Promise<R<undefined>> {
   const r = await Outcomes.stopOutcome(await me(), await requestMeta(), goalId);
   if (r.ok) revalidatePath(`${base(experimentId)}/outcome`);
+  return r;
+}
+
+/** Reruns a finished experiment with chosen improvements (a member's become requests). New focus groups start building straight away. */
+export async function startRerun(experimentId: string, input: Reruns.RerunInput): Promise<R<Reruns.RerunStarted>> {
+  const actor = await me();
+  const r = await Reruns.startRerun(actor, await requestMeta(), experimentId, input);
+  if (r.ok) {
+    const tenantId = actor.tenantId!;
+    for (const id of r.data.prepare) after(() => Research.prepareNow(tenantId, id));
+    revalidatePath(`${base(experimentId)}/results`);
+  }
+  return r;
+}
+
+/** The owner or a lead starts or declines a member's requested rerun. */
+export async function decideRerun(experimentId: string, rerunId: string, input: { start: boolean; acceptedCredits: number }): Promise<R<{ experimentId: string | null; prepare: boolean }>> {
+  const actor = await me();
+  const r = await Reruns.decideRerun(actor, await requestMeta(), rerunId, input);
+  if (r.ok) {
+    const tenantId = actor.tenantId!, id = r.data.experimentId;
+    if (r.data.prepare && id) after(() => Research.prepareNow(tenantId, id));
+    revalidatePath(`${base(experimentId)}/results`);
+  }
   return r;
 }

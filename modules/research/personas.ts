@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import type { AudienceFacts } from "@/modules/sales";
 import { keywords } from "./evidence";
 import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence, PersonaFields } from "./types";
+import type { UseCase } from "./use-case";
+import type { ReadPost, Voice } from "./discussions";
+import { PLACE_LABELS } from "@/modules/integrations";
 
 /**
  * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
@@ -19,6 +22,10 @@ export type GroundingPhrase = { text: string; category: string; share: number };
 export type WriterInput = {
   tenantId: string; brief: string; audience: Audience; inputs: ExperimentInputs; segment: string; index: number;
   facts: AudienceFacts | null; evidence: StoredEvidence[]; grounding: GroundingPhrase[];
+  /** What we understood about the business (use-case.ts). Every persona is written from it when there is one. */
+  useCase?: UseCase | null;
+  /** The group of real speakers online this persona is written from (discussions.ts), with a few of their posts. */
+  voice?: (Voice & { quotes: ReadPost[] }) | null;
 };
 /** A drafted persona with the evidence it rests on. */
 export type DraftPersona = PersonaFields & { evidence: PersonaEvidence[] };
@@ -49,12 +56,19 @@ export const demoWriter: PersonaWriter = {
   async write(i) {
     const rnd = seeded(`${i.tenantId}|${i.segment}|${i.index}|${i.brief.slice(0, 200)}`);
     const a = i.audience;
-    const role = cap(a.jobTitles.length && !a.jobTitles.some((t) => t.toLowerCase() === i.segment.toLowerCase()) ? at(a.jobTitles, i.index, "Decision maker") : i.segment, 120);
+    const uc = i.useCase ?? null;
+    // A group name a person typed is a hint about who they mean: its role comes from the business's buyers and users
+    // when the name mentions one ("Sarah the cautious office manager" → Office manager), and the name itself is kept.
+    const seg = i.segment.toLowerCase();
+    const known = [...(uc?.buyers ?? []), ...(uc?.users ?? []), ...a.jobTitles].filter((t) => t.length <= 80);
+    const matched = known.find((t) => seg.includes(t.toLowerCase()) || t.toLowerCase().includes(seg));
+    const role = cap(matched ?? (a.jobTitles.length && !a.jobTitles.some((t) => t.toLowerCase() === seg) ? at(a.jobTitles, i.index, "Decision maker") : i.segment), 120);
+    const typed = "segments" in i.inputs && Array.isArray(i.inputs.segments) && i.inputs.segments.some((x) => x.toLowerCase() === seg) && seg !== role.toLowerCase();
     const senior = SENIOR.test(role), manager = !senior && MANAGER.test(role);
     const topWonIndustry = i.facts?.wonBy.industry[0]?.label, topWonSize = i.facts?.wonBy.sizeBand[0]?.label;
     // Market focus groups are one group per market: those personas live in that market.
     const market = "markets" in i.inputs ? marketGroups(i.inputs).find((g) => g.name.toLowerCase() === i.segment.toLowerCase()) : undefined;
-    const location = cap(market ? market.market.name : at(a.locations, i.index, "Not specified"), 80);
+    const location = cap(market ? market.market.name : at(a.locations, i.index, uc?.country ?? "Not specified"), 80);
     const demographics = {
       ageBand: senior ? "45–60" : manager ? "35–50" : "25–40",
       location,
@@ -63,11 +77,15 @@ export const demoWriter: PersonaWriter = {
     };
     const income = senior ? "$120k–$200k a year" : manager ? "$70k–$110k a year" : "$45k–$70k a year";
     const kw = keywords(i.brief, 3);
+    const job = uc?.jobs[i.index % Math.max(1, uc.jobs.length)];
     const needs = [
-      kw[0] ? `Less time lost to ${kw[0]}` : "Less time lost to manual work",
+      job ? (uc!.basis === "basic" ? `Something that ${job.charAt(0).toLowerCase()}${job.slice(1)}` : job) : kw[0] ? `Less time lost to ${kw[0]}` : "Less time lost to manual work",
       senior ? "A clear return within one quarter" : "Something the team will actually use",
       `Proof it works for ${demographics.industry.toLowerCase()} businesses like theirs`,
     ];
+    // What this persona's voice praises becomes a need; what it criticises becomes an objection.
+    const vc = i.voice ?? null;
+    if (vc?.praises[0]) needs.splice(1, 0, `Wants ${vc.praises[0]}`);
     const habits = senior
       ? ["Asks peers and industry groups before buying", "Decides quickly when the numbers are clear"]
       : manager ? ["Compares options side by side before recommending one", "Reads reviews and watches short demos"]
@@ -76,6 +94,10 @@ export const demoWriter: PersonaWriter = {
     const evidence: PersonaEvidence[] = [];
     const objections: string[] = [];
     // Real customer words first (Learning), then the business's own outcome tags and lost reasons, then a default.
+    for (const c of vc?.criticises.slice(0, 2) ?? []) objections.push(cap(`Has seen people complain about ${c}`, 200));
+    for (const q of vc?.quotes.slice(0, 2) ?? []) {
+      evidence.push({ title: cap(`What people say in ${PLACE_LABELS[q.place]}`, 300), url: q.url, publishedAt: q.publishedAt, kind: "web", note: cap(`“${q.text}”`, 300) });
+    }
     const said = i.grounding.filter((g) => isObjection(g.category)).slice(0, 2);
     for (const g of said) objections.push(cap(g.text, 200));
     if (said.length) evidence.push({ title: "What real customers said", url: null, publishedAt: null, kind: "customer_words", note: cap(said.map((g) => `“${g.text}”`).join(" "), 300) });
@@ -87,6 +109,10 @@ export const demoWriter: PersonaWriter = {
     for (const r of reasons) objections.push(cap(`Lost-deal pattern: ${r.label}`, 200));
     const reasonsItem = i.evidence.find((e) => e.source === "business_data" && /lost/i.test(e.title));
     if (reasons.length && reasonsItem) evidence.push(ev(reasonsItem));
+    // What the business itself is up against: what it replaces, how risky the switch is, the price level.
+    if (uc?.replaces[0]) objections.push(cap(`Not sure it beats ${uc.replaces[0]}`, 200));
+    if (uc?.switchRisk === "high") objections.push("Worried switching will disrupt how things work today");
+    if (uc?.priceLevel === "high") objections.push(uc.market === "b2c" ? "Price feels high for something to try" : "Price feels high for a business this size");
     if (!objections.length) objections.push("Needs proof it works for a business like theirs");
     const history = i.evidence.find((e) => e.source === "business_data" && /who you win/i.test(e.title));
     if (history) evidence.push(ev(history, "Company size and industry follow the deals this business wins"));
@@ -96,7 +122,7 @@ export const demoWriter: PersonaWriter = {
 
     return {
       segment: cap(i.segment, 120),
-      label: cap(`${role}, ${location}`, 120),
+      label: cap(typed ? i.segment : `${role}, ${location}`, 120),
       role,
       demographics,
       income,

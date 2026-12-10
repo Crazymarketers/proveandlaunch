@@ -123,6 +123,9 @@ const RULES = {
   "research.outcome.run": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
   "research.outcome.approve_round": ["co_admin_research", "marketing_lead"],
   "research.chat": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
+  /** Rerun a finished experiment with an improvement. A member asks; the owner or a lead starts it (and approves a member's ask). */
+  "research.rerun.ask": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],
+  "research.rerun.start": ["owner", "co_admin_research", "marketing_lead"],
   "research.ad_copy.approve": ["marketing_lead"],
   /** Revenue influenced by research, credits spent and return. */
   "research.owner_summary": ["owner"],

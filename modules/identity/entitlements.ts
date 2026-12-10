@@ -84,7 +84,7 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "research.workspace": ["prove"], "marketing.workspace": ["prove"], "marketing.submit": ["prove"], "marketing.approve": ["prove"],
   "research.approve": ["prove"], "marketing.budget.read": ["prove"], "marketing.budget.set": ["prove"], "marketing.insight": ["prove"],
   "learning.record_signal": ["prove"], "ads.launch": ["prove"], "ads.report": ["prove"], "research.results.view": ["prove"],
-  "research.outcome.run": ["prove"], "research.outcome.approve_round": ["prove"], "research.chat": ["prove"],
+  "research.outcome.run": ["prove"], "research.outcome.approve_round": ["prove"], "research.chat": ["prove"], "research.rerun.ask": ["prove"], "research.rerun.start": ["prove"],
   "research.ad_copy.approve": ["prove"], "research.owner_summary": ["prove"],
   // Playbooks are written in Prove and read in Launch, so either product opens them.
   "playbooks.read": ["prove", "launch"],

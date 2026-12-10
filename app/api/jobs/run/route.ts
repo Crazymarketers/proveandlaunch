@@ -11,7 +11,7 @@ import "@/modules/billing/receipts"; // registers the receipt email consumer
 import "@/modules/marketing"; // registers the ad-copy approval consumer
 import * as AI from "@/modules/ai"; // registers the call-summary consumer
 import { runAutopilot } from "@/modules/ai/autopilot";
-import { purgeAdImages, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
+import { purgeAdImages, purgeDiscussions, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
 import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
 import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
@@ -67,13 +67,14 @@ export async function POST(req: Request) {
     const media = await runMediaJobs(5).catch(async (e: Error) => { await jobFailed("media analysis failed", e); return { started: 0, finished: 0, refused: 0, waiting: 0 }; });
     const briefs = await runBriefJobs(5).catch(async (e: Error) => { await jobFailed("smart brief jobs failed", e); return { turns: 0, briefs: 0, failed: 0 }; });
     const mediaPurged = await purgeMedia().catch(async (e: Error) => { await jobFailed("research media purge failed", e); return 0; });
+    const discussionsPurged = await purgeDiscussions().catch(async (e: Error) => { await jobFailed("discussion purge failed", e); return 0; });
     // Run (agents): planning and task steps on our own durable queue, then agent memory past its retention.
     const planned = await startDuePlanning().catch(async (e: Error) => { await jobFailed("agent planning failed", e); return 0; });
     const agents = await runAgentJobs(20).catch(async (e: Error) => { await jobFailed("agent jobs failed", e); return { done: 0, failed: 1 }; });
     const memoryPurged = await purgeExpiredMemory().catch(async (e: Error) => { await jobFailed("agent memory purge failed", e); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     await jobFailed("scheduled jobs failed", e);
     return new Response("Try again", { status: 500 });

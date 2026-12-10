@@ -45,7 +45,7 @@ export type InvokeOpts<T> = {
 /** Which routing choice serves each contract (and data operation). */
 export function capabilityFor(port: Port, op: string): string {
   if (port === "data") return op === "getSignals" ? "sig" : "con";
-  return port === "outreach" ? "out" : port === "calling" ? "voice" : port === "mailbox" ? "mbx" : port === "credentials" ? "cred" : "cal";
+  return port === "outreach" ? "out" : port === "calling" ? "voice" : port === "mailbox" ? "mbx" : port === "credentials" ? "cred" : port === "discussions" ? "dis" : "cal";
 }
 
 /** "Apollo → Lusha", "TheirStack + Trigify", "Apollo only", "Customer RingCentral" → registry keys in order. */

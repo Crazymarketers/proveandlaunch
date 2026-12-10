@@ -135,6 +135,9 @@ export type EventPayloads = {
   "research.outcome_round_completed": { goalId: string; round: number };
   /** Finished: reached the target, flattened out, hit the round limit, or stopped by the team. */
   "research.outcome_finished": { goalId: string; status: "reached" | "flattened" | "limit" | "stopped"; rounds: number };
+  // Reruns with an improvement from the results page (never the wording in a payload)
+  "research.rerun_requested": { experimentId: string; reruns: number; group: "same" | "new" | "saved" };
+  "research.rerun_started": { experimentId: string; reruns: number; group: "same" | "new" | "saved" };
   // Persona chat (never the question or answers in a payload)
   "research.persona_chat_asked": { experimentId: string; chatId: string; credits: number };
   "research.persona_chat_answered": { experimentId: string; chatId: string };

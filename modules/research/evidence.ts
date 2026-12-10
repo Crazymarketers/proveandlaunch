@@ -118,13 +118,28 @@ const safeUrl = (u: string | null) => { if (!u) return null; try { const x = new
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const day = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
 
-/** Runs every source, keeps what's usable, drops repeats (same link or title) and caps the total. */
-export async function gather(c: GatherCtx): Promise<{ items: EvidenceDraft[]; failed: string[] }> {
+/**
+ * What each source is called on the business's screens. A registered source not listed here is "other sources": a
+ * source key can name a provider, so it is never shown.
+ */
+export const SOURCE_LABELS: Record<string, string> = {
+  market: "market news and data", academic: "research papers", competitor: "competitor news", business_data: "your own sales history",
+  public_figures: "public figures", media: "your files",
+};
+/** The business-facing name of an evidence source. */
+export const sourceLabel = (key: string) => SOURCE_LABELS[key] ?? "other sources";
+
+/**
+ * Runs every source, keeps what's usable, drops repeats (same link or title) and caps the total. `onSource` hears how
+ * many items each source added (null when it failed), for the live preparation log.
+ */
+export async function gather(c: GatherCtx, onSource?: (key: string, kept: number | null) => Promise<void>): Promise<{ items: EvidenceDraft[]; failed: string[] }> {
   const items: EvidenceDraft[] = [], failed: string[] = [];
   const seen = new Set<string>();
   for (const s of evidenceSources()) {
     let got: EvidenceDraft[];
-    try { got = await s.gather(c); } catch { failed.push(s.key); continue; }
+    try { got = await s.gather(c); } catch { failed.push(s.key); await onSource?.(s.key, null); continue; }
+    const before = items.length;
     for (const x of got) {
       const title = cut(String(x.title ?? "").replace(CONTROL, ""), 300);
       const url = safeUrl(x.url);
@@ -133,8 +148,9 @@ export async function gather(c: GatherCtx): Promise<{ items: EvidenceDraft[]; fa
       if (seen.has(k)) continue;
       seen.add(k);
       items.push({ source: /^[a-z_]{2,30}$/.test(x.source) ? x.source : s.key, kind: x.kind, title, url, snippet: cut(String(x.snippet ?? "").replace(CONTROL, ""), 600), publishedAt: day(x.publishedAt) });
-      if (items.length >= MAX_EVIDENCE) return { items, failed };
+      if (items.length >= MAX_EVIDENCE) { await onSource?.(s.key, items.length - before); return { items, failed }; }
     }
+    await onSource?.(s.key, items.length - before);
   }
   return { items, failed };
 }

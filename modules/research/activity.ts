@@ -18,6 +18,8 @@ import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
 export type StepState = "done" | "now" | "waiting" | "failed" | "skipped";
 export type ActivityStep = { key: "files" | "saved" | "evidence" | "personas" | "approval" | "run" | "results"; label: string; state: StepState; detail: string | null };
 export type ActivityFile = { kind: "image" | "video" | "audio"; state: "uploading" | "waiting" | "checking" | "ready" | "refused" | "not_checked" | "missing"; detail: string | null };
+/** One line of the live preparation log, in the business's own words (never a provider, engine or source name). */
+export type ActivityLine = { at: string; step: L.PrepareStep; text: string; done: number | null; total: number | null };
 export type Activity = {
   /** final: nothing is happening in the background, so there's no need to look again. */
   status: Status; label: string; percent: number; updatedAt: string; final: boolean;
@@ -26,9 +28,16 @@ export type Activity = {
   next: string;
   /** Offer "Start again with this brief" (a new experiment filled in from this one): it can't go ahead as it is. */
   restart: boolean;
+  /** What building the focus group has done so far, oldest first: the screen shows it as a live feed. */
+  log: ActivityLine[];
+  /** Still building, but no new line for two minutes: the screen says so honestly instead of looking busy. */
+  quiet: boolean;
   /** The background worker's turn for this experiment, when one is waiting or working. */
   job: { state: "waiting" | "working" | "retrying" | "gave_up"; attempt: number; maxAttempts: number; nextAt: string | null } | null;
 };
+
+/** No new log line for this long while preparing counts as quiet. */
+export const QUIET_MS = 120_000;
 
 /** How often the scheduled worker runs (wrangler.jsonc triggers): the honest "it starts within" figure. */
 export const WORKER_EVERY_MINUTES = 5;
@@ -64,6 +73,8 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     });
 
     const g = await L.focusGroup(c.q, c.tenantId, x.id);
+    const lines = await L.prepareLog(c.q, c.tenantId, x.id);
+    const lastPeople = [...lines].reverse().find((l) => l.step === "personas" && l.total);
     const evidence = (await c.q.query<{ n: number }>("select count(*)::int n from research.evidence where tenant_id = $1 and experiment_id = $2", [c.tenantId, x.id])).rows[0].n;
     const job = (await c.q.query<{ status: string; attempts: number; max_attempts: number; run_after: Date; last_error: string | null }>(
       `select status, attempts, max_attempts, run_after, last_error from research.jobs where tenant_id = $1 and experiment_id = $2 and operation <> 'ask'
@@ -85,11 +96,12 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     steps.push({ key: "saved", label: "Save your brief", state: "done", detail: null });
     const prepDone = s !== "draft" && s !== "preparing" && !(failed && !ran && !g);
     steps.push({ key: "evidence", label: "Gather evidence about your audience",
-      state: s === "preparing" ? (evidence ? "done" : "now") : prepDone || evidence ? "done" : failed && !ran ? "failed" : "waiting",
-      detail: evidence ? `${evidence} ${evidence === 1 ? "source" : "sources"} found.` : s === "preparing" ? "Searching now." : null });
+      state: s === "preparing" ? (evidence || lastPeople ? "done" : "now") : prepDone || evidence ? "done" : failed && !ran ? "failed" : "waiting",
+      detail: evidence ? `${evidence} ${evidence === 1 ? "source" : "sources"} found.` : s === "preparing" ? (lastPeople ? "Done." : "Searching now.") : null });
     steps.push({ key: "personas", label: "Draft the focus group",
-      state: g ? "done" : s === "preparing" ? (evidence ? "now" : "waiting") : failed && !ran ? "failed" : "waiting",
-      detail: g ? `${g.members.length} simulated people in ${groups} ${groups === 1 ? "group" : "groups"}.` : null });
+      state: g ? "done" : s === "preparing" ? (evidence || lastPeople ? "now" : "waiting") : failed && !ran ? "failed" : "waiting",
+      detail: g ? `${g.members.length} simulated people in ${groups} ${groups === 1 ? "group" : "groups"}.`
+        : s === "preparing" && lastPeople ? `${lastPeople.done} of ${lastPeople.total} written.` : null });
     const approved = g?.status === "approved" || (!BEFORE_RUN.includes(s) && !(failed && !ran));
     steps.push({ key: "approval", label: "Approve the focus group", state: approved ? "done" : g && s === "awaiting_approval" ? "now" : "waiting",
       detail: approved ? null : g && s === "awaiting_approval" ? "Waiting for a marketing lead or the owner to approve it." : null });
@@ -118,6 +130,8 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
     return ok({
       status: s, label: STATUS_LABELS[s], percent: x.percent, updatedAt: x.updatedAt.toISOString(), final: s !== "preparing" && !isActive(s) && !files.some((f) => f.state === "waiting" || f.state === "checking"),
       steps, files, next, restart,
+      quiet: s === "preparing" && lines.length > 0 && Date.now() - lines[lines.length - 1].at.getTime() > QUIET_MS,
+      log: lines.map((l) => ({ at: l.at.toISOString(), step: l.step, text: l.text, done: l.done, total: l.total })),
       job: live ? {
         state: job.status === "running" ? "working" : job.status === "failed" ? "gave_up" : job.last_error ? "retrying" : "waiting",
         attempt: Math.max(1, job.attempts), maxAttempts: job.max_attempts, nextAt: job.status === "queued" ? job.run_after.toISOString() : null,

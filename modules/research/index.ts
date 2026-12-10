@@ -25,7 +25,11 @@ import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAs
 import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
 import { mediaConf } from "./media/client";
 import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
-import { gather } from "./evidence";
+import { gather, sourceLabel } from "./evidence";
+import { fitNote, understand, viewUseCase, type UseCaseView } from "./use-case";
+import { listen, placesText, THEME_LABELS, type DiscussionSummary } from "./discussions";
+import { MAX_EVIDENCE, type EvidenceDraft } from "./evidence";
+import { PLACE_LABELS } from "@/modules/integrations";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
@@ -64,9 +68,10 @@ export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
+export { type UseCase, type UseCaseView } from "./use-case";
 export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
-export { experimentActivity, type Activity, type ActivityStep, type ActivityFile } from "./activity";
+export { experimentActivity, type Activity, type ActivityStep, type ActivityFile, type ActivityLine } from "./activity";
 
 /**
  * Whether uploaded files can be looked at and listened to right now (the media service is set up). When it isn't,
@@ -201,6 +206,11 @@ export function uploadAdImage(actor: Actor, meta: Meta, file: { bytes: Uint8Arra
 }
 
 /** Scheduled: clears ad images past their 90-day keep-until date. */
+/** Scheduled job: deletes raw public posts gathered for experiments once they are 30 days old. Summaries and personas stay. */
+export function purgeDiscussions(): Promise<number> {
+  return asPlatform((q) => L.purgeExpiredDiscussion(q));
+}
+
 export function purgeAdImages(): Promise<number> {
   return asPlatform((q) => purgeExpiredAdImages(q));
 }
@@ -226,6 +236,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
       await L.setPrepareFee(c.q, c.tenantId, e.id, fee);
     }
     await L.setStatus(c.q, c.tenantId, e.id, "preparing", ["draft", "failed", "awaiting_approval"]);
+    await L.clearPrepareLog(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "prepare", maxAttempts: 3 });
     await audit(c.q, { action: "research.experiment_prepared", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { fee } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Gathering evidence and building personas");
@@ -413,9 +424,31 @@ export function evidenceFor(actor: Actor, experimentId: string): Promise<Result<
 export type FocusGroupView = {
   experimentId: string; status: "proposed" | "approved"; approvedAt: Date | null;
   groups: { name: string; count: number }[];
-  personas: (Persona & { groupName: string })[];
+  /** fitNote: set when the group may not be a buyer for this offer (use-case.ts fitNote). */
+  personas: (Persona & { groupName: string; fitNote: string | null; voice: VoiceView | null })[];
   limits: { min: number; max: number; step: number | null; planMax: number; maxRounds: number };
+  /** What we understood about the business, shown above the focus group. Null for experiments prepared before it existed. */
+  useCase: UseCaseView | null;
+  /** Where we listened and what we heard. Null for experiments prepared before listening existed. */
+  discussion: DiscussionView | null;
 };
+/** The real voice a persona was written from: who they are, what they praise and criticise, and a few of their words. */
+export type VoiceView = { label: string; share: number; praises: string[]; criticises: string[]; quotes: { text: string; url: string; place: string; publishedAt: string | null }[] };
+/** Where we listened, in business words (never a platform or provider name). */
+export type DiscussionView = {
+  country: string | null; total: number; placesText: string; thin: boolean; basisLabel: string; voices: number;
+  topThemes: string[]; failed: number;
+};
+
+/** The listening summary as the screens show it. */
+export function viewDiscussion(d: DiscussionSummary | null): DiscussionView | null {
+  if (!d) return null;
+  const counts = new Map<string, number>();
+  for (const v of d.voices) for (const t of v.themes) counts.set(t, (counts.get(t) ?? 0) + Math.max(1, Math.round(v.share * 100)));
+  const topThemes = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => THEME_LABELS[t as keyof typeof THEME_LABELS] ?? t);
+  return { country: d.country, total: d.total, placesText: placesText(d.places), thin: d.thin, voices: d.voices.length, topThemes, failed: d.failed,
+    basisLabel: d.basis === "ai" ? "Read by AI" : "Basic reading (keywords only)" };
+}
 
 async function planCap(c: { q: Queryable; tenantId: string }, s: ResearchSettings) {
   const t = await getTenant(c.q, c.tenantId);
@@ -433,14 +466,23 @@ export async function focusGroupFor(actor: Actor, experimentId: string): Promise
 }
 
 async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSettings): Promise<FocusGroupView> {
-  const personas: (Persona & { groupName: string })[] = [];
-  for (const m of g.members) { const p = await L.getPersona(c.q, c.tenantId, m.personaId); if (p) personas.push({ ...p, groupName: m.groupName }); }
+  const uc = await L.storedUseCase(c.q, c.tenantId, e.id);
+  const heard = await L.storedDiscussion(c.q, c.tenantId, e.id);
+  const quotes = heard && Object.keys(heard.personaVoices).length ? await L.voiceQuotes(c.q, c.tenantId, e.id) : new Map();
+  const voiceOf = (personaId: string): VoiceView | null => {
+    const k = heard?.personaVoices[personaId], v = k === undefined ? undefined : heard!.voices[k];
+    return v ? { label: v.label, share: v.share, praises: v.praises, criticises: v.criticises, quotes: quotes.get(k!) ?? [] } : null;
+  };
+  const personas: FocusGroupView["personas"] = [];
+  for (const m of g.members) { const p = await L.getPersona(c.q, c.tenantId, m.personaId); if (p) personas.push({ ...p, groupName: m.groupName, fitNote: fitNote(m.groupName, uc), voice: voiceOf(p.id) }); }
   const groups = new Map<string, number>();
   for (const p of personas) groups.set(p.groupName, (groups.get(p.groupName) ?? 0) + 1);
   const prof = profileFor(e.modelType), cap = await planCap(c, s);
   return {
     experimentId: e.id, status: g.status, approvedAt: g.approvedAt, groups: [...groups].map(([name, count]) => ({ name, count })), personas,
     limits: { min: prof.panel.min, max: Math.min(prof.panel.max, cap.maxPersonas), step: stepFor(e.modelType, e.inputs) > 1 ? stepFor(e.modelType, e.inputs) : null, planMax: cap.maxPersonas, maxRounds: Math.min(prof.maxRounds, cap.maxRounds) },
+    useCase: viewUseCase(uc),
+    discussion: viewDiscussion(heard),
   };
 }
 
@@ -705,10 +747,10 @@ async function mediaReady(c: Ctx, inputs: unknown): Promise<void> {
  * runs with the same approved focus group, rounds and evidence as the run it builds on. Null when that run has no
  * approved focus group (it can't be varied).
  */
-export async function variantRunCredits(q: Queryable, tenantId: string, baseId: string): Promise<number | null> {
+export async function variantRunCredits(q: Queryable, tenantId: string, baseId: string, groupFromId?: string): Promise<number | null> {
   const s = await settings();
   const base = await R.get(q, tenantId, baseId);
-  const g = base ? await L.focusGroup(q, tenantId, base.id) : null;
+  const g = base ? await L.focusGroup(q, tenantId, groupFromId ?? base.id) : null;
   if (!base || !g || g.status !== "approved" || !g.snapshot) return null;
   return (await computeEstimate({ q, tenantId }, base, g, s)).credits;
 }
@@ -719,10 +761,11 @@ export async function variantRunCredits(q: Queryable, tenantId: string, baseId: 
  * credits are held now like any run's; unused credits come back when it finishes, all of them if it fails. The caller
  * checks the round's total against the balance, the budget and the active-run limit first.
  */
-export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }): Promise<{ experimentId: string; credits: number }> {
+export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }, groupFromId?: string): Promise<{ experimentId: string; credits: number }> {
   const s = await settings();
   const tenantId = base.tenantId;
-  const g = (await L.focusGroup(q, tenantId, base.id)) ?? refuse("The run these changes build on has no approved focus group.");
+  // groupFromId: run with another experiment's approved focus group (a saved group) instead of the base run's own.
+  const g = (await L.focusGroup(q, tenantId, groupFromId ?? base.id)) ?? refuse("The run these changes build on has no approved focus group.");
   if (g.status !== "approved" || !g.snapshot) refuse("The run these changes build on has no approved focus group.");
   const id = await R.insert(q, tenantId, { createdBy: actor.userId, modelType: base.modelType, brief: change.brief, audience: change.audience, inputs: base.inputs,
     studyId: base.studyId, competitors: base.competitors, parentId: base.id });
@@ -982,16 +1025,80 @@ async function alertFailure(engineKey: string, modelType: ModelType, reason: str
   } catch (err) { log("research failure alert couldn't be raised", { engine: engineKey, error: clean(err) }); }
 }
 
-/** Gathers evidence, then refreshes and drafts personas and proposes the focus group. */
+/**
+ * Writes one line of the live preparation log in its own short transaction, so the screen sees it while the
+ * preparation is still going. A line that can't be written never stops the preparation.
+ */
+async function note(e: R.Experiment, l: Parameters<typeof L.addPrepareLine>[3]): Promise<void> {
+  try { await withSystem(e.tenantId, (q) => L.addPrepareLine(q, e.tenantId, e.id, l)); }
+  catch (err) { log("research prepare log line couldn't be written", { experimentId: e.id, error: clean(err) }); }
+}
+
+/**
+ * Listens to what people say about the business's subject (discussions.ts), logging each step. Never throws: with no
+ * platform switched on, or nothing found, it says so and the people are written from the other evidence.
+ */
+async function hear(e: R.Experiment, useCase: Parameters<typeof listen>[1]): Promise<Awaited<ReturnType<typeof listen>> | null> {
+  const where = useCase.country ?? e.audience.locations[0] ?? null;
+  await note(e, { step: "listen", text: `Listening to what people say about this${where ? ` in ${where}` : ""}` });
+  let heard: Awaited<ReturnType<typeof listen>>;
+  try { heard = await withSystem(e.tenantId, (q) => listen(q, useCase, e.competitors, e.audience.locations)); }
+  catch (err) { log("research listening failed", { experimentId: e.id, error: clean(err) }); await note(e, { step: "listen", text: "We couldn’t listen to public discussion this time, so the people are written from the other evidence" }); return null; }
+  const s = heard.summary;
+  if (!s.total) {
+    await note(e, { step: "listen", text: s.platforms ? `Very little public discussion found${s.country ? ` in ${s.country}` : ""}, so we didn’t fill the gap with other countries`
+      : "No discussion sources are switched on yet, so the people are written from the other evidence" });
+    return heard;
+  }
+  await note(e, { step: "listen", text: `Found ${s.total} ${s.total === 1 ? "conversation" : "conversations"} in ${placesText(s.places)}` });
+  await note(e, { step: "listen", text: "Read what people praise and criticise" });
+  await note(e, { step: "listen", text: s.voices.length ? `Found ${s.voices.length} distinct ${s.voices.length === 1 ? "voice" : "voices"}: ${s.voices.map((v) => v.label).join("; ")}` : "No clear groups of voices yet: too few posts say similar things" });
+  return heard;
+}
+
+/** Each voice as an evidence item the engines can cite: who they are, how many, what they praise and criticise. */
+function voiceEvidence(heard: Awaited<ReturnType<typeof listen>> | null): EvidenceDraft[] {
+  if (!heard) return [];
+  return heard.summary.voices.flatMap((v) => {
+    const first = heard.posts[v.sample[0]];
+    if (!first) return [];
+    const parts = [`${Math.round(v.share * 100)}% of ${heard.summary.total} public posts in ${v.places.map((p) => PLACE_LABELS[p]).join(", ")}${heard.summary.country ? ` (${heard.summary.country})` : ""}.`,
+      v.praises.length ? `They praise ${v.praises.join(", ")}.` : "", v.criticises.length ? `They criticise ${v.criticises.join(", ")}.` : "",
+      v.roles.length ? `Often: ${v.roles.join("; ")}.` : "", `For example: “${first.text.slice(0, 200)}”`];
+    return [{ source: "discussions", kind: "web" as const, title: `What people say: ${v.label}`.slice(0, 300), url: first.url, snippet: parts.filter(Boolean).join(" ").slice(0, 600), publishedAt: first.publishedAt }];
+  });
+}
+
+/** Gathers evidence, then refreshes and drafts personas and proposes the focus group, logging each step as it goes. */
 async function prep(e: R.Experiment): Promise<Again> {
   if (e.status !== "preparing") return;
   const s = await settings();
-  const found = await withSystem(e.tenantId, (q) => gather({ q, tenantId: e.tenantId, modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs, competitors: e.competitors }));
-  if (found.failed.length) log("research evidence source failed", { experimentId: e.id, sources: found.failed });
+  await withSystem(e.tenantId, (q) => L.clearPrepareLog(q, e.tenantId, e.id)); // a retry starts its log afresh
+  await note(e, { step: "start", text: "Starting to build your focus group" });
+  const found = await withSystem(e.tenantId, (q) => gather({ q, tenantId: e.tenantId, modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs, competitors: e.competitors },
+    async (key, kept) => { if (kept !== null) await note(e, { step: "evidence", text: `Looked through ${sourceLabel(key)}: ${kept} found` }); }));
+  if (found.failed.length) {
+    log("research evidence source failed", { experimentId: e.id, sources: found.failed });
+    const n = found.failed.length;
+    await note(e, { step: "evidence", text: n === 1 ? "One source didn’t answer, so we went ahead without it" : `${n} sources didn’t answer, so we went ahead without them` });
+  }
+  // Read the business before writing anyone (outside any transaction: the reader may call the research AI model).
+  await note(e, { step: "understand", text: "Understanding your business" });
+  const view = panelView(e.inputs);
+  const useCase = await understand({ brief: e.brief, audience: e.audience, options: view.options, evidence: found.items.map((x) => ({ title: x.title, snippet: x.snippet })) });
+  await note(e, { step: "understand", text: `Understood: ${useCase.offer.length > 150 ? useCase.offer.slice(0, 149).trimEnd() + "…" : useCase.offer}` });
+  // Listen to what real people say, in the business's own country (outside any transaction: platforms are called).
+  const heard = await hear(e, useCase);
+  const evidenceItems = [...voiceEvidence(heard), ...found.items].slice(0, MAX_EVIDENCE);
   await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
     if (!cur || cur.status !== "preparing") return;
-    await L.replaceEvidence(q, e.tenantId, e.id, found.items);
+    await L.replaceEvidence(q, e.tenantId, e.id, evidenceItems);
+    await L.setUseCase(q, e.tenantId, e.id, useCase);
+    await L.replaceDiscussion(q, e.tenantId, e.id, heard?.posts ?? [], (i) => heard?.memberOf[i] ?? null, heard?.summary.country ?? null);
+    const voices = heard?.summary.voices ?? [];
+    const personaVoices: Record<string, number> = {};
+    let written = 0;
     const evidence = await L.evidenceFor(q, e.tenantId, e.id);
     const facts = await audienceFacts(q).catch(() => null);
     const grounding = await L.groundingFor(q, e.tenantId, e.modelType);
@@ -1000,7 +1107,8 @@ async function prep(e: R.Experiment): Promise<Again> {
     const step = stepFor(e.modelType, e.inputs);
     if (step > 1) n = Math.max(step, n - (n % step));
     const members: { personaId: string; groupName: string }[] = [];
-    for (const grp of spread(n, segmentsFor(e.audience, panelView(e.inputs)))) {
+    const groups = spread(n, segmentsFor(e.audience, panelView(e.inputs)));
+    for (const grp of groups) {
       const said = grounding.find((x) => x.segment.toLowerCase() === grp.name.toLowerCase());
       const reuse = (await L.activePersonas(q, e.tenantId, grp.name)).slice(0, grp.count);
       const refreshed: string[] = [];
@@ -1009,19 +1117,27 @@ async function prep(e: R.Experiment): Promise<Again> {
           await L.updatePersona(q, e.tenantId, p.id, { ...withGrounding(p, said.phrases), groundingVersion: said.version });
           refreshed.push(p.id);
         }
+        await note(e, { step: "personas", text: `Bringing back person ${members.length + 1} of ${n} from your library: ${p.label}`, done: members.length, total: n });
         members.push({ personaId: p.id, groupName: grp.name });
       }
       if (refreshed.length) await publish(q, { type: "research.personas_refreshed", payload: { segment: grp.name, personaIds: refreshed, groundingVersion: said!.version } });
       for (let i = reuse.length; i < grp.count; i++) {
+        await note(e, { step: "personas", text: `Writing person ${members.length + 1} of ${n} for ${grp.name}`, done: members.length, total: n });
+        const v = voices.length ? written % voices.length : null;
         const d = await personaWriter().write({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: i, facts, evidence,
-          grounding: said?.phrases ?? [] });
+          grounding: said?.phrases ?? [], useCase, voice: v === null ? null : { ...voices[v], quotes: voices[v].sample.map((k) => heard!.posts[k]).filter(Boolean) } });
+        written++;
         const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
         const id = await L.insertPersona(q, e.tenantId, { ...fields, evidence: d.evidence, origin: "built", groundingVersion: said?.version ?? 0, createdBy: null });
+        if (v !== null) personaVoices[id] = v;
         members.push({ personaId: id, groupName: grp.name });
       }
     }
+    if (heard) await L.setDiscussion(q, e.tenantId, e.id, { ...heard.summary, personaVoices });
     await L.proposeFocusGroup(q, e.tenantId, e.id, members);
     await L.setStatus(q, e.tenantId, e.id, "awaiting_approval", ["preparing"]);
+    // Inside the transaction: the line shows only if the focus group really was saved.
+    await L.addPrepareLine(q, e.tenantId, e.id, { step: "ready", text: `Focus group ready: ${members.length} simulated ${members.length === 1 ? "person" : "people"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`, done: n, total: n });
     await publish(q, { type: "research.focus_group_proposed", payload: { experimentId: e.id, personas: members.length } });
   });
 }
@@ -1168,28 +1284,48 @@ export async function runResearchJobs(max = 10): Promise<{ done: number; failed:
   for (let i = 0; i < max; i++) {
     const job = await asPlatform((q) => R.claim(q, jobTenants));
     if (!job) break;
-    try {
-      if (job.operation === "ask") {
-        if (job.chatId) await answerChat(job.tenantId, job.chatId);
-        await asPlatform((q) => R.jobDone(q, job.id));
-        done++;
-        continue;
-      }
-      const e = await withSystem(job.tenantId, (q) => R.get(q, job.tenantId, job.experimentId));
-      const next = e ? await HANDLERS[job.operation](e) : undefined;
-      await asPlatform((q) => (next ? R.jobAgain(q, job.id, next.againMs) : R.jobDone(q, job.id)));
-      done++;
-    } catch (err) {
-      failed++;
-      const msg = clean(err);
-      log("research job failed", { jobId: job.id, operation: job.operation, attempt: job.attempts, error: msg });
-      const final = await asPlatform((q) => R.jobFailed(q, job.id, msg, timing.retryMs));
-      if (final && job.operation === "ask") { if (job.chatId) await failChat(job.tenantId, job.chatId); }
-      else if (final && job.operation !== "cancel") await failRun(job.tenantId, job.experimentId, FAILED);
-    }
+    if (await runJob(job)) done++; else failed++;
   }
   return { done, failed };
 }
+
+/** Runs one claimed job. True when it worked; a job that throws is retried with back-off, or failed on its last try. */
+async function runJob(job: R.Job): Promise<boolean> {
+  try {
+    if (job.operation === "ask") {
+      if (job.chatId) await answerChat(job.tenantId, job.chatId);
+      await asPlatform((q) => R.jobDone(q, job.id));
+      return true;
+    }
+    const e = await withSystem(job.tenantId, (q) => R.get(q, job.tenantId, job.experimentId));
+    const next = e ? await HANDLERS[job.operation](e) : undefined;
+    await asPlatform((q) => (next ? R.jobAgain(q, job.id, next.againMs) : R.jobDone(q, job.id)));
+    return true;
+  } catch (err) {
+    const msg = clean(err);
+    log("research job failed", { jobId: job.id, operation: job.operation, attempt: job.attempts, error: msg });
+    const final = await asPlatform((q) => R.jobFailed(q, job.id, msg, timing.retryMs));
+    if (final && job.operation === "ask") { if (job.chatId) await failChat(job.tenantId, job.chatId); }
+    else if (final && job.operation !== "cancel") await failRun(job.tenantId, job.experimentId, FAILED);
+    return false;
+  }
+}
+
+/**
+ * Starts an experiment's preparation now instead of at the scheduled worker's next turn. Called in the background after
+ * "Build focus group" has answered (Next's after(), the Worker's waitUntil), never while the person's request waits.
+ * Only takes the job if it is still waiting for that business's experiment; anything else (another business's id, a job
+ * the worker already has) does nothing. Never throws: a failure is left to the job's normal retries, and a Worker cut off
+ * mid-way leaves the job "running" for the scheduled worker to take again after R.STALE_RUNNING.
+ */
+export async function prepareNow(tenantId: string, experimentId: string): Promise<void> {
+  if (!UUID_RE.test(tenantId) || !UUID_RE.test(experimentId)) return;
+  try {
+    const job = await asPlatform((q) => R.claimFor(q, tenantId, experimentId, "prepare"));
+    if (job) await runJob(job);
+  } catch (err) { log("research prepare couldn't start straight away", { experimentId, error: clean(err) }); }
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A member's buyer profile reaches sales once a marketing lead (or the owner) approves it in the approvals inbox.
 // Runs inside the decision's transaction, as the person who decided.

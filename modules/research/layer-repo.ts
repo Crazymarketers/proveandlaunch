@@ -2,7 +2,10 @@ import type { Queryable } from "@/shared/db/client";
 import type { EvidenceDraft } from "./evidence";
 import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
-import type { Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
+import type { UseCase } from "./use-case";
+import type { DiscussionSummary, ReadPost } from "./discussions";
+import type { Lever, Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
+import type { Forecast } from "./insights";
 import type { Comparison, Prediction } from "./validation";
 
 /**
@@ -221,4 +224,120 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
        and o.id = case when v.experiment_id = $2 then v.other_experiment_id else v.experiment_id end
      where v.tenant_id = $1 and (v.experiment_id = $2 or v.other_experiment_id = $2) order by v.verdict desc, v.dimension, v.subject limit 200`, [tenantId, experimentId])).rows
     .map((r) => ({ otherExperimentId: r.other, otherModelType: r.model_type, dimension: r.dimension, subject: r.subject, value: Number(r.value), otherValue: Number(r.other_value), verdict: r.verdict }));
+}
+
+// ---------- Live activity while a focus group is built ----------
+
+/** One line of the live preparation log. */
+export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "personas" | "ready";
+export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
+/** Most lines kept per experiment: a long log is cut from the start. */
+export const PREPARE_LOG_MAX = 60;
+
+/** Adds a line to an experiment's preparation log (text already in the business's own words, cut to 200 characters). */
+export async function addPrepareLine(q: Queryable, tenantId: string, experimentId: string, l: { step: PrepareStep; text: string; done?: number; total?: number }): Promise<void> {
+  await q.query("insert into research.prepare_log(tenant_id, experiment_id, step, text, done, total) values ($1, $2, $3, $4, $5, $6)",
+    [tenantId, experimentId, l.step, l.text.slice(0, 200), l.done ?? null, l.total ?? null]);
+}
+/** Clears an experiment's preparation log (a new preparation starts afresh). */
+export async function clearPrepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<void> {
+  await q.query("delete from research.prepare_log where tenant_id = $1 and experiment_id = $2", [tenantId, experimentId]);
+}
+/** The latest lines of an experiment's preparation log, oldest first. */
+export async function prepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<PrepareLine[]> {
+  const r = await q.query<{ at: Date; step: PrepareStep; text: string; done: number | null; total: number | null }>(
+    `select at, step, text, done, total from (select id, at, step, text, done, total from research.prepare_log
+       where tenant_id = $1 and experiment_id = $2 order by id desc limit $3) x order by id`, [tenantId, experimentId, PREPARE_LOG_MAX]);
+  return r.rows;
+}
+
+// ---------- What we understood about the business ----------
+
+/** Stores what we understood about the business for an experiment (use-case.ts, checked before it gets here). */
+export async function setUseCase(q: Queryable, tenantId: string, id: string, u: UseCase): Promise<void> {
+  await q.query("update research.experiments set use_case = $3::jsonb, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, JSON.stringify(u)]);
+}
+/** What we understood about the business for an experiment, or null before it has been prepared. */
+export async function storedUseCase(q: Queryable, tenantId: string, id: string): Promise<UseCase | null> {
+  const r = await q.query<{ use_case: UseCase | null }>("select use_case from research.experiments where tenant_id = $1 and id = $2", [tenantId, id]);
+  return r.rows[0]?.use_case ?? null;
+}
+
+// ---------- What people are saying ----------
+
+/** Replaces an experiment's collected posts (each with its voice index, or null when it fits no voice). */
+export async function replaceDiscussion(q: Queryable, tenantId: string, experimentId: string, posts: ReadPost[], voiceOf: (i: number) => number | null, country: string | null): Promise<void> {
+  await q.query("delete from research.discussion_items where tenant_id = $1 and experiment_id = $2", [tenantId, experimentId]);
+  if (!posts.length) return;
+  await q.query(`insert into research.discussion_items(tenant_id, experiment_id, place, url, published_at, text, stance, themes, speaker, voice, country)
+    select $1, $2, x.place, x.url, x.published_at, x.text, x.stance, x.themes, x.speaker, x.voice, $4
+    from jsonb_to_recordset($3::jsonb) as x(n int, place text, url text, published_at date, text text, stance text, themes text[], speaker jsonb, voice smallint)
+    order by x.n`,
+  [tenantId, experimentId, JSON.stringify(posts.map((p, i) => ({ n: i, place: p.place, url: p.url, published_at: p.publishedAt, text: p.text, stance: p.stance, themes: p.themes, speaker: p.speaker, voice: voiceOf(i) }))), country]);
+}
+/** Stores the summary of what people are saying for an experiment. */
+export async function setDiscussion(q: Queryable, tenantId: string, id: string, d: DiscussionSummary): Promise<void> {
+  await q.query("update research.experiments set discussion = $3::jsonb, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, JSON.stringify(d)]);
+}
+/** The summary of what people are saying for an experiment, or null. */
+export async function storedDiscussion(q: Queryable, tenantId: string, id: string): Promise<DiscussionSummary | null> {
+  return (await q.query<{ discussion: DiscussionSummary | null }>("select discussion from research.experiments where tenant_id = $1 and id = $2", [tenantId, id])).rows[0]?.discussion ?? null;
+}
+/** Quotes for each voice of an experiment (the most telling first), while the posts last. */
+export async function voiceQuotes(q: Queryable, tenantId: string, experimentId: string, perVoice = 3): Promise<Map<number, { text: string; url: string; place: string; publishedAt: string | null }[]>> {
+  const r = await q.query<{ voice: number; text: string; url: string; place: string; published_at: string | null }>(`select voice, text, url, place, to_char(published_at, 'YYYY-MM-DD') published_at from (
+      select *, row_number() over (partition by voice order by (speaker->>'role') is null, char_length(text) desc) rn
+      from research.discussion_items where tenant_id = $1 and experiment_id = $2 and voice is not null and expires_at > now()) x
+    where rn <= $3 order by voice, rn`, [tenantId, experimentId, perVoice]);
+  const m = new Map<number, { text: string; url: string; place: string; publishedAt: string | null }[]>();
+  for (const x of r.rows) m.set(x.voice, [...(m.get(x.voice) ?? []), { text: x.text, url: x.url, place: x.place, publishedAt: x.published_at }]);
+  return m;
+}
+/** Platform only: deletes raw posts past their keep-until date. Returns how many. */
+export async function purgeExpiredDiscussion(q: Queryable): Promise<number> {
+  return (await q.query("delete from research.discussion_items where expires_at <= now()")).rowCount ?? 0;
+}
+
+// ---------- Reruns with an improvement (reruns.ts) ----------
+
+export type RerunRow = {
+  id: string; baseId: string; rank: number; lever: Lever | null; change: string; proposal: string | null; groupChoice: "same" | "new" | "saved"; groupFrom: string | null;
+  forecast: Forecast; credits: number; status: "requested" | "started" | "declined"; experimentId: string | null; requestedBy: string; decidedBy: string | null; createdAt: Date;
+};
+const toRerun = (x: Record<string, unknown>): RerunRow => ({ id: x.id as string, baseId: x.base_id as string, rank: x.rank as number, lever: (x.lever as Lever | null) ?? null,
+  change: x.change as string, proposal: (x.proposal as string | null) ?? null, groupChoice: x.group_choice as RerunRow["groupChoice"], groupFrom: (x.group_from as string | null) ?? null,
+  forecast: x.forecast as Forecast, credits: x.credits as number, status: x.status as RerunRow["status"], experimentId: (x.experiment_id as string | null) ?? null,
+  requestedBy: x.requested_by as string, decidedBy: (x.decided_by as string | null) ?? null, createdAt: x.created_at as Date });
+/** Records a rerun (requested, or started with its run). */
+export async function insertRerun(q: Queryable, tenantId: string, r: Omit<RerunRow, "id" | "createdAt" | "decidedBy"> & { decidedBy?: string | null }): Promise<string> {
+  return (await q.query<{ id: string }>(`insert into research.reruns(tenant_id, base_id, rank, lever, change, proposal, group_choice, group_from, forecast, credits, status, experiment_id, requested_by, decided_by, decided_at)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14, case when $14::uuid is null then null else now() end) returning id`,
+    [tenantId, r.baseId, r.rank, r.lever, r.change, r.proposal, r.groupChoice, r.groupFrom, JSON.stringify(r.forecast), r.credits, r.status, r.experimentId, r.requestedBy, r.decidedBy ?? null])).rows[0].id;
+}
+/** Reruns of one experiment, oldest first. */
+export async function rerunsOf(q: Queryable, tenantId: string, baseId: string): Promise<RerunRow[]> {
+  return (await q.query("select * from research.reruns where tenant_id = $1 and base_id = $2 order by created_at, rank", [tenantId, baseId])).rows.map(toRerun);
+}
+/** One rerun, optionally locked. */
+export async function getRerun(q: Queryable, tenantId: string, id: string, lock = false): Promise<RerunRow | null> {
+  const r = await q.query(`select * from research.reruns where tenant_id = $1 and id = $2${lock ? " for update" : ""}`, [tenantId, id]);
+  return r.rows[0] ? toRerun(r.rows[0]) : null;
+}
+/** Starts or declines a requested rerun. */
+export async function decideRerun(q: Queryable, tenantId: string, id: string, f: { status: "started" | "declined"; decidedBy: string; experimentId?: string; credits?: number }): Promise<void> {
+  await q.query(`update research.reruns set status = $3, decided_by = $4, decided_at = now(), experiment_id = coalesce($5, experiment_id), credits = coalesce($6, credits)
+    where tenant_id = $1 and id = $2 and status = 'requested'`, [tenantId, id, f.status, f.decidedBy, f.experimentId ?? null, f.credits ?? null]);
+}
+/** Every started rerun of the business whose run finished: its estimate and the run's result, for calibration. */
+export async function finishedReruns(q: Queryable, tenantId: string, limit = 50): Promise<{ forecast: Forecast; result: ResearchResult }[]> {
+  return (await q.query<{ forecast: Forecast; result: ResearchResult }>(`select r.forecast, e.result from research.reruns r
+    join research.experiments e on e.id = r.experiment_id and e.tenant_id = r.tenant_id
+    where r.tenant_id = $1 and r.status = 'started' and e.status = 'complete' and e.result is not null order by r.created_at desc limit $2`, [tenantId, limit])).rows;
+}
+/** Other experiments of this business with an approved focus group, for "another saved focus group". Newest first. */
+export async function savedGroups(q: Queryable, tenantId: string, modelType: string, exceptId: string, limit = 10): Promise<{ experimentId: string; brief: string; people: number; approvedAt: Date }[]> {
+  return (await q.query<{ experiment_id: string; brief: string; people: number; approved_at: Date }>(`select g.experiment_id, e.brief, jsonb_array_length(g.snapshot->'personas') people, g.approved_at
+    from research.focus_groups g join research.experiments e on e.id = g.experiment_id and e.tenant_id = g.tenant_id
+    where g.tenant_id = $1 and g.status = 'approved' and g.snapshot is not null and e.model_type = $2 and g.experiment_id <> $3 and e.parent_id is null
+    order by g.approved_at desc limit $4`, [tenantId, modelType, exceptId, limit])).rows.map((x) => ({ experimentId: x.experiment_id, brief: x.brief, people: x.people, approvedAt: x.approved_at }));
 }

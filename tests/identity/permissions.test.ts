@@ -51,6 +51,8 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "research.outcome.run": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
   "research.outcome.approve_round": ["co_admin_research", "marketing_lead"],
   "research.chat": ["co_admin_research", "marketing_lead", "marketing_member", "research"],
+  "research.rerun.ask": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],
+  "research.rerun.start": ["owner", "co_admin_research", "marketing_lead"],
   "research.ad_copy.approve": ["marketing_lead"],
   "research.owner_summary": ["owner"],
   "run.workspace": ["owner"],

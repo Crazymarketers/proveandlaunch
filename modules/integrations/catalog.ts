@@ -9,6 +9,7 @@ import { APOLLO_CREDIT_CENTS, apolloAdapter, type Http } from "./adapters/apollo
 import { LUSHA_CREDIT_CENTS, lushaAdapter } from "./adapters/lusha";
 import { TREG_CREDIT_CENTS, tregAdapter } from "./adapters/treg";
 import { THEIRSTACK_CREDIT_CENTS, theirstackAdapter } from "./adapters/theirstack";
+import { blueskyAdapter, hackerNewsAdapter, redditAdapter, xAdapter, youTubeAdapter } from "./adapters/discussions";
 import { mockData } from "./adapters/mock-data";
 import { mockOutreach, mockWebhook } from "./adapters/mock-outreach";
 import { mockCalling } from "./adapters/mock-calling";
@@ -248,7 +249,15 @@ export function supports(key: string, port: Port, op: string): boolean {
 }
 
 /** The demo implementation of each port. */
-const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox, credentials: mockCredentials };
+/**
+ * Discussions have no demo data on purpose: made-up posts presented as what real people said would mislead. With no
+ * platform switched on, research says so and builds personas from the rest of the evidence.
+ */
+const mockDiscussions: PortImpl<"discussions"> = {
+  async searchPosts() { return { value: [], units: 0 }; },
+  async sync() { return { balance: null, balanceLabel: "Demo: no posts", rateLimitPct: null }; },
+};
+const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox, credentials: mockCredentials, discussions: mockDiscussions };
 /** The demo implementation of a port. */
 export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 
@@ -456,4 +465,36 @@ registerAdapter({
   ports: { credentials: (d) => samAdapter({ apiKey: d.apiKey, http: d.http }) }, unsupported: ["lookupProvider"],
   limits: { perMinute: 30, timeoutMs: 10_000, maxAttempts: 3, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 20_000 }, creditCents: 0,
   checkKey: (secret, signal, h) => checkSamKey(secret, signal, h),
+});
+/**
+ * Public discussion for research (2026-12-10): what real people say about a subject, before simulated people are written.
+ * Only platforms whose official access allows it; research fans out to every one that is switched on and may serve the
+ * business (integrations/discussions.ts). Platform names stay on the console; businesses see "forums", "video comments"...
+ * Flags: <PLATFORM>_ADAPTER = live. Keys on the console: YouTube API key; Bluesky "handle:app-password"; Reddit
+ * "client-id:secret" (only after Reddit's commercial Data API agreement; REDDIT_TENANTS lists who it serves until the
+ * agreement covers every business); X bearer token of a paid plan. Hacker News needs no key.
+ */
+const DISCUSSION_LIMITS: Limits = { perMinute: 30, timeoutMs: 10_000, maxAttempts: 2, breakerAfter: 5, coolDownMs: 60_000, budgetMs: 20_000 };
+const discussionCheck = (make: (d: { apiKey: () => Promise<string>; http?: Http }) => { sync(o: { signal: AbortSignal }): Promise<{ balanceLabel: string }> }) =>
+  async (secret: string, signal: AbortSignal, h?: Http) => (await make({ apiKey: async () => secret, http: h }).sync({ signal })).balanceLabel;
+registerAdapter({
+  key: "hackernews", displayName: "Hacker News", version: "1.0.0", flag: "HACKERNEWS_ADAPTER", ownership: "platform",
+  ports: { discussions: (d) => hackerNewsAdapter(d) }, limits: DISCUSSION_LIMITS, creditCents: 0,
+  checkKey: async () => "No key needed",
+});
+registerAdapter({
+  key: "youtube", displayName: "YouTube", version: "1.0.0", flag: "YOUTUBE_ADAPTER", ownership: "platform",
+  ports: { discussions: (d) => youTubeAdapter(d) }, limits: DISCUSSION_LIMITS, creditCents: 0, checkKey: discussionCheck(youTubeAdapter),
+});
+registerAdapter({
+  key: "bluesky", displayName: "Bluesky", version: "1.0.0", flag: "BLUESKY_ADAPTER", ownership: "platform",
+  ports: { discussions: (d) => blueskyAdapter(d) }, limits: DISCUSSION_LIMITS, creditCents: 0, checkKey: discussionCheck(blueskyAdapter),
+});
+registerAdapter({
+  key: "reddit", displayName: "Reddit", version: "1.0.0", flag: "REDDIT_ADAPTER", ownership: "platform", tenantsEnv: "REDDIT_TENANTS",
+  ports: { discussions: (d) => redditAdapter(d) }, limits: DISCUSSION_LIMITS, creditCents: Number(process.env.REDDIT_CALL_CENTS ?? 0), checkKey: discussionCheck(redditAdapter),
+});
+registerAdapter({
+  key: "x_api", displayName: "X", version: "1.0.0", flag: "X_ADAPTER", ownership: "platform",
+  ports: { discussions: (d) => xAdapter(d) }, limits: DISCUSSION_LIMITS, creditCents: Number(process.env.X_POST_CENTS ?? 0), checkKey: discussionCheck(xAdapter),
 });
