@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
@@ -17,6 +18,8 @@ export type PhoneView = {
   registration: { status: RegStatus; note: string | null; summary: { legalName: string; displayName: string; useCase: string; einMasked: string; vertical: string } | null;
     details: Record<string, string> | null; updated: string | null };
   useCases: [string, string][]; verticals: string[];
+  /** Whether the business has the SMS add-on. Without it the registration form is replaced by a pointer to Billing. */
+  sms: boolean;
 } | null;
 
 const fmt = (e: string) => `(${e.slice(2, 5)}) ${e.slice(5, 8)}-${e.slice(8)}`;
@@ -163,14 +166,15 @@ function Texting({ phone }: { phone: NonNullable<PhoneView> }) {
         <span className={REG[r.status][1]}>{REG[r.status][0]}</span>
       </div>
       <div className="pad stack" style={{ gap: 12 }}>
-        {r.status === "rejected" && r.note && <p className="notice alert" role="note" style={{ margin: 0 }}>The carriers asked for changes: {r.note}</p>}
+        {!phone.sms && <p className="notice" role="note" style={{ margin: 0 }}>Texting is part of SMS, which your business doesn’t have yet. <Link href="/app/billing">Ask to add SMS in Billing</Link>. Calls work without it.</p>}
+        {phone.sms && r.status === "rejected" && r.note && <p className="notice alert" role="note" style={{ margin: 0 }}>The carriers asked for changes: {r.note}</p>}
         {r.summary && !open && (
           <p className="small" style={{ margin: 0 }}><b>{r.summary.legalName}</b> · texts as “{r.summary.displayName}” · {r.summary.useCase} · tax number {r.summary.einMasked}{r.updated ? ` · updated ${r.updated}` : ""}</p>
         )}
         {r.status === "approved" && <p className="small muted" style={{ margin: 0 }}>Texting is on for your numbers. Every text ends with how to opt out, and a STOP reply blocks texts and calls to that person everywhere.</p>}
         {locked && r.status !== "approved" && <p className="small muted" style={{ margin: 0 }}>Carriers usually decide within a few days. Your team can call meanwhile; texting starts when this is approved.</p>}
-        {!locked && !open && <button type="button" className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>Edit details</button>}
-        {!locked && open && (
+        {phone.sms && !locked && !open && <button type="button" className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>Edit details</button>}
+        {phone.sms && !locked && open && (
           <form className="stack" style={{ gap: 12 }} onSubmit={save} noValidate aria-label="Texting registration">
             <div className="grid2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
               {FIELDS.map(([k, label, hint]) => (

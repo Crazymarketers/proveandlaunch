@@ -3,16 +3,17 @@ import type { Queryable } from "@/shared/db/client";
 import type { Product, Products } from "@/modules/identity/entitlements";
 import type { RunIntake } from "@/modules/identity/run-intake";
 import { getAppBrand, type AppBrand, type DomainState } from "@/modules/business/white-label";
-import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
+import { effectiveRoute, overridesOf, platformDefault, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealthMany, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
-import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantNames, userNames } from "@/modules/identity/directory";
+import { badRange, type AuditFilter } from "./audit-filter";
+import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantIdsByName, tenantNames, userIdsByName, userNames } from "@/modules/identity/directory";
 import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing/ledger";
 import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
 import { standingOf } from "@/modules/billing/standing";
-import { dailyUsage, listProviders, routes, usageByOperation, usageByTenant } from "@/modules/integrations/registry";
+import { dailyUsage, defaultRoute, listProviders, routes, usageByOperation, usageByTenant } from "@/modules/integrations/registry";
 import { platformSignIns, signInClient, signInRedirectUri, signInSpec, type SignInSummary } from "@/modules/integrations";
 
 /**
@@ -26,7 +27,12 @@ export type Biz = {
   id: string; slug: string; name: string; city: string; country: string; planKey: string; plan: string; fee: number;
   users: number; seats: number; owner: string; ownerId: string | null; balance: number; used: number; cost: number;
   renews: string; status: BizStatus; suspended: boolean; deleting: boolean; deleteAfter: Date | null;
-  revenue: number; kept: number; margin: number; products: Products; route: RouteChoices; initials: string;
+  revenue: number; kept: number; margin: number; products: Products;
+  /** The route the business really uses: its own choices over the platform default. */
+  route: RouteChoices;
+  /** The kinds of data the business has its own choice for; the rest follow the platform default. */
+  overrides: Capability[];
+  initials: string;
 };
 
 /** A plan in the price book. */
@@ -104,6 +110,7 @@ export async function businesses(q: Queryable, opts: { from?: Date; to?: Date } 
   const bal = await balances(q);
   const use = await usageByTenant(q, from, to);
   const rt = await routes(q);
+  const platform = await defaultRoute(q);
   const rows = tenants.map((t) => ({ id: t.id, slug: t.slug, name: t.name, city: t.city, country: t.country, plan_key: t.planKey, seats: t.seats, status: t.status,
     products: t.products, renews_on: t.renewsOn, delete_after: t.deleteAfter, users: t.users, owner: t.owner?.name ?? null, owner_id: t.owner?.id ?? null,
     owner_status: t.owner?.status ?? null, balance: bal.get(t.id) ?? 0, used: use.get(t.id)?.credits ?? 0, cost_cents: use.get(t.id)?.costCents ?? 0, route: rt.get(t.id) ?? null }));
@@ -121,7 +128,7 @@ export async function businesses(q: Queryable, opts: { from?: Date; to?: Date } 
       users: x.users, seats: x.seats, owner: x.owner ?? "—", ownerId: x.owner_id, balance: x.balance, used: x.used, cost,
       renews: x.renews_on ? shortDate(x.renews_on) : suspended ? "Paused" : "—",
       status, suspended, deleting, deleteAfter: x.delete_after, revenue, kept: revenue - cost, margin: revenue ? Math.round(((revenue - cost) / revenue) * 100) : 0,
-      products: x.products, route: withDefaults(x.route),
+      products: x.products, route: effectiveRoute(platform, x.route), overrides: overridesOf(x.route),
       initials: x.name.split(/\s+/).slice(0, 2).map((p: string) => p[0]).join("").toUpperCase(),
     };
   });
@@ -254,6 +261,10 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
   });
 }
 
+/** The platform default route: what every business uses unless it has its own choice (migration 0076). */
+export async function platformRoute(q: Queryable): Promise<RouteChoices> {
+  return platformDefault(await defaultRoute(q));
+}
 /** Platform routing switches (failover, weekly rebalance). */
 export async function routingRules(q: Queryable): Promise<{ failover?: boolean; weekly?: boolean }> {
   return (await q.query("select value from admin.platform_settings where key = 'routing_rules'")).rows[0]?.value ?? {};
@@ -325,7 +336,7 @@ const ACTION_LABEL: Record<string, string> = {
   "price.changed": "Price changed", "provider.paused": "Provider paused", "provider.resumed": "Provider resumed", "key.rotated": "Key rotated",
   "key.revoked": "Key revoked", "key.restored": "Key restored", "cap.set": "Spending cap set", "delivery.resent": "Delivery sent again",
   "deliveries.resent": "Deliveries sent again", "job.retried": "Job retried", "jobs.retried": "Jobs retried", "queue.paused": "Queue paused", "queue.resumed": "Queue resumed",
-  "routing.default_applied": "Default routing applied", "routing.rule_changed": "Routing rule changed", "support_access.cancelled": "Access request cancelled",
+  "routing.default_applied": "Default routing applied", "routing.default_changed": "Platform default routing changed", "routing.rule_changed": "Routing rule changed", "support_access.cancelled": "Access request cancelled",
   "support_access.approved": "Access approved by owner", "support_access.refused": "Access refused by owner", "support_access.opened": "Support session opened", "support_access.ended": "Support session ended",
   "security.alert_taken": "Security alert taken", "security.alert_closed": "Security alert closed", "security.alert_reopened": "Security alert reopened",
   "security.signed_out": "Person signed out", "incident.update": "Incident update", "incident.status": "Incident status changed", "incident.notify": "Incident notices changed",
@@ -341,14 +352,102 @@ export async function auditRows(q: Queryable, limit = 500, opts: { tenantId?: st
     select a.id, a.at, a.actor_role, a.actor_user_id, a.action, a.reason, a.ip, a.metadata, a.tenant_id from platform.audit_log a
     where ($2::uuid is null or a.tenant_id = $2) and ($3::bigint is null or a.id = $3)
     order by a.at desc, a.id desc limit $1`, [limit, opts.tenantId ?? null, opts.id ?? null]);
-  const users = await userNames(q, r.rows.map((a) => a.actor_user_id));
-  const orgs = await tenantNames(q, r.rows.map((a) => a.tenant_id));
-  return r.rows.map((a) => ({
+  return toAuditRows(q, r.rows);
+}
+
+/** Turns raw audit_log rows into console rows: names for people and businesses, readable actions and changes. */
+async function toAuditRows(q: Queryable, raw: Record<string, any>[]): Promise<AuditRow[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const users = await userNames(q, raw.map((a) => a.actor_user_id));
+  const orgs = await tenantNames(q, raw.map((a) => a.tenant_id));
+  return raw.map((a) => ({
     id: String(a.id), at: a.at, who: users.get(a.actor_user_id) ?? (a.actor_role === "system" ? "System" : a.metadata?.actorName ?? "Unknown"),
     kind: a.actor_role === "super_admin" ? "Staff" : a.actor_role === "system" || !a.actor_role ? "System" : "Business",
     action: a.metadata?.label ?? actionLabel(a.action), business: orgs.get(a.tenant_id) ?? "All businesses", tenantId: a.tenant_id, reason: a.reason ?? "—",
     field: a.metadata?.field ?? "—", before: a.metadata?.before ?? "—", after: a.metadata?.after ?? "—", ip: a.ip ?? "—",
   }));
+}
+
+/** How many audit entries one page of the console shows. */
+export const AUDIT_PAGE_SIZE = 10;
+/** One page of the audit log: its rows, how many entries match the filters, and which page of how many this is. */
+export type AuditPage = { rows: AuditRow[]; total: number; page: number; pages: number };
+
+const DAY_MS = 86_400_000;
+/**
+ * Midnight of a calendar day in the viewer's time zone, as a UTC instant. `tz` is the browser's getTimezoneOffset()
+ * (minutes behind UTC); without it the server's own zone is used.
+ */
+function viewerMidnight(y: number, m: number, d: number, tz: number): Date {
+  return new Date(Date.UTC(y, m, d) + tz * 60_000);
+}
+/** Today's date in the viewer's time zone. */
+function viewerToday(now: Date, tz: number): [number, number, number] {
+  const local = new Date(now.getTime() - tz * 60_000);
+  return [local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()];
+}
+
+/**
+ * Builds the SQL filter for the audit log from the console's filters. Every value is a bound parameter. Free text
+ * matches the reason, network address, action (its key and its readable label), the person's name and the business's
+ * name; LIKE wildcards in it are matched as plain characters. A custom range whose first day is after its last matches
+ * nothing.
+ */
+async function auditWhere(q: Queryable, f: AuditFilter, now: Date): Promise<{ sql: string; args: unknown[] } | null> {
+  if (badRange(f)) return null;
+  const tz = Number.isFinite(f.tz) ? Math.max(-840, Math.min(840, Math.trunc(f.tz!))) : now.getTimezoneOffset();
+  const args: unknown[] = [];
+  const where: string[] = [];
+  const arg = (v: unknown) => { args.push(v); return `$${args.length}`; };
+  if (f.kind === "Staff") where.push("a.actor_role = 'super_admin'");
+  else if (f.kind === "System") where.push("(a.actor_role is null or a.actor_role = 'system')");
+  else if (f.kind === "Business") where.push("a.actor_role not in ('super_admin','system')");
+  if (f.tenantId) where.push(`a.tenant_id = ${arg(f.tenantId)}::uuid`);
+  const [y, m, d] = viewerToday(now, tz);
+  if (f.period === "Today") where.push(`a.at >= ${arg(viewerMidnight(y, m, d, tz))}`);
+  if (f.period === "Last 7 days") where.push(`a.at >= ${arg(viewerMidnight(y, m, d - 6, tz))}`);
+  if (f.period === "Custom") {
+    const day = (s?: string) => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? ""); return x ? viewerMidnight(+x[1], +x[2] - 1, +x[3], tz) : null; };
+    const a = day(f.from), b = day(f.to);
+    if (a) where.push(`a.at >= ${arg(a)}`);
+    if (b) where.push(`a.at < ${arg(new Date(b.getTime() + DAY_MS))}`);
+  }
+  const text = f.q?.trim().toLowerCase();
+  if (text) {
+    const like = arg(`%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+    const actions = Object.entries(ACTION_LABEL).filter(([, l]) => l.toLowerCase().includes(text)).map(([k]) => k);
+    const people = await userIdsByName(q, text);
+    const orgs = await tenantIdsByName(q, text);
+    where.push(`(lower(coalesce(a.reason,'')) like ${like} escape '\\' or lower(coalesce(a.ip,'')) like ${like} escape '\\'
+      or lower(a.action) like ${like} escape '\\' or lower(coalesce(a.metadata->>'label','')) like ${like} escape '\\'
+      or lower(coalesce(a.metadata->>'actorName','')) like ${like} escape '\\'
+      or a.action = any(${arg(actions)}::text[]) or a.actor_user_id = any(${arg(people)}::uuid[]) or a.tenant_id = any(${arg(orgs)}::uuid[]))`);
+  }
+  return { sql: where.length ? `where ${where.join(" and ")}` : "", args };
+}
+
+/** Audit rows matching the console's filters, newest first: `limit` rows starting at `offset`, plus the total that match. */
+export async function auditQuery(q: Queryable, f: AuditFilter, opts: { limit: number; offset?: number; now?: Date }): Promise<{ rows: AuditRow[]; total: number }> {
+  const w = await auditWhere(q, f, opts.now ?? new Date());
+  if (!w) return { rows: [], total: 0 };
+  const total = (await q.query<{ n: number }>(`select count(*)::int n from platform.audit_log a ${w.sql}`, w.args)).rows[0].n;
+  if (!total || opts.limit <= 0) return { rows: [], total };
+  const r = await q.query(`select a.id, a.at, a.actor_role, a.actor_user_id, a.action, a.reason, a.ip, a.metadata, a.tenant_id from platform.audit_log a ${w.sql}
+    order by a.at desc, a.id desc limit $${w.args.length + 1} offset $${w.args.length + 2}`, [...w.args, opts.limit, Math.max(0, opts.offset ?? 0)]);
+  return { rows: await toAuditRows(q, r.rows), total };
+}
+
+/**
+ * One page of the audit log for the console ({@link AUDIT_PAGE_SIZE} entries), filtered and counted in the database.
+ * A page number out of range is moved to the nearest page that exists (read again only in that case).
+ */
+export async function auditPage(q: Queryable, p: { filter: AuditFilter; page: number; now?: Date }): Promise<AuditPage> {
+  const now = p.now ?? new Date();
+  const asked = Math.max(1, Math.trunc(Number.isFinite(p.page) ? p.page : 1));
+  let r = await auditQuery(q, p.filter, { limit: AUDIT_PAGE_SIZE, offset: (asked - 1) * AUDIT_PAGE_SIZE, now });
+  const pages = Math.max(1, Math.ceil(r.total / AUDIT_PAGE_SIZE));
+  const page = Math.min(pages, asked);
+  if (page !== asked) r = await auditQuery(q, p.filter, { limit: AUDIT_PAGE_SIZE, offset: (page - 1) * AUDIT_PAGE_SIZE, now });
+  return { rows: r.rows, total: r.total, page, pages };
 }
 
 /** One audit entry with the entries either side of it and up to six others for the same business. Null for an unknown or malformed id. */

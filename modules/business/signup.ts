@@ -39,7 +39,8 @@ export type CompleteResult =
 export function hereFor(i: Pick<OnboardInput, "hereFor">): Products | null {
   if (i.hereFor === undefined) return { ...DEFAULT_PRODUCTS };
   if (!Array.isArray(i.hereFor)) return null;
-  const p: Products = { prove: i.hereFor.includes("prove"), launch: i.hereFor.includes("launch"), run: i.hereFor.includes("run") };
+  // SMS isn't offered at sign-up: it's added to Launch or Run later, from Billing.
+  const p: Products = { prove: i.hereFor.includes("prove"), launch: i.hereFor.includes("launch"), run: i.hereFor.includes("run"), sms: false };
   return hasAnyProduct(p) ? p : null;
 }
 

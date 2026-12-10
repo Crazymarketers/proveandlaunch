@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { can, notEntitled, PERMISSIONS, type Actor } from "@/modules/identity/permissions";
 import {
-  DEFAULT_PRODUCTS, NO_PRODUCTS, PERMISSION_PRODUCTS, PRODUCTS, assertEntitled, entitled, hasAnyProduct, isOnly, navFor, ownerHome, pathAllowed,
-  pathProducts, productList, readProducts, type Products,
+  APPS, DEFAULT_PRODUCTS, NO_PRODUCTS, PERMISSION_PRODUCTS, PRODUCT_INFO, PRODUCTS, assertEntitled, entitled, hasAnyProduct, isOnly, navFor, ownerHome, pathAllowed,
+  pathProducts, productList, readProducts, smsHome, type Products,
 } from "@/modules/identity/entitlements";
 import { ForbiddenError } from "@/modules/identity/errors";
 import { checkRunIntake, resultsFor, RUN_INDUSTRIES } from "@/modules/identity/run-intake";
@@ -12,7 +12,7 @@ import { checkRunIntake, resultsFor, RUN_INDUSTRIES } from "@/modules/identity/r
  * any combination, and the server refuses everything that belongs to a product that is off.
  */
 const T = "11111111-1111-1111-1111-111111111111";
-const P = (prove: boolean, launch: boolean, run: boolean): Products => ({ prove, launch, run });
+const P = (prove: boolean, launch: boolean, run: boolean): Products => ({ prove, launch, run, sms: false });
 const RUN_ONLY = P(false, false, true), LAUNCH_ONLY = P(false, true, false), PROVE_ONLY = P(true, false, false), ALL = P(true, true, true);
 const owner = (products?: Products): Actor => ({ userId: "o", tenantId: T, role: "owner", products });
 
@@ -143,5 +143,44 @@ describe("every product is covered", () => {
     for (const k of PRODUCTS) {
       expect(Object.values(PERMISSION_PRODUCTS).some((v) => v?.includes(k)), k).toBe(true);
     }
+  });
+});
+
+/**
+ * SMS (2026-12-08): an add-on switch, not a fourth app. It turns texting on (the carrier registration and texts to
+ * people) inside Launch now and Run later. It never counts as "a product on" by itself, and older rows without the key
+ * read as off.
+ */
+describe("the SMS add-on", () => {
+  it("reads sms as off when the key is missing or not a boolean", () => {
+    expect(readProducts({ prove: false, launch: true, run: false }).sms).toBe(false);
+    expect(readProducts({ prove: false, launch: true, run: false, sms: true }).sms).toBe(true);
+    expect(readProducts({ prove: false, launch: true, run: false, sms: "yes" }).sms).toBe(false);
+    expect(DEFAULT_PRODUCTS.sms).toBe(false);
+  });
+  it("never counts as the one product a business needs, but shows in the list", () => {
+    expect(hasAnyProduct({ prove: false, launch: false, run: false, sms: true })).toBe(false);
+    expect(productList({ prove: false, launch: true, run: false, sms: true })).toBe("Launch, SMS");
+    expect(PRODUCTS).toContain("sms");
+    expect(APPS).toEqual(["prove", "launch", "run"]);
+  });
+  it("needs a home: SMS can be on only with Launch or Run", () => {
+    expect(smsHome({ prove: true, launch: false, run: false, sms: true })).toBe(false);
+    expect(smsHome({ prove: false, launch: true, run: false, sms: true })).toBe(true);
+    expect(smsHome({ prove: false, launch: false, run: true, sms: true })).toBe(true);
+  });
+  it("gates sending texts and the carrier registration on the switch", () => {
+    const launch = { prove: false, launch: true, run: false };
+    expect(can(owner({ ...launch, sms: false }), "texting.manage", { tenantId: T })).toBe(false);
+    expect(can(owner({ ...launch, sms: true }), "texting.manage", { tenantId: T })).toBe(true);
+    expect(can({ userId: "s", tenantId: T, role: "sales", products: launch }, "texting.send", { tenantId: T })).toBe(false);
+    expect(can({ userId: "s", tenantId: T, role: "sales", products: { ...launch, sms: true } }, "texting.send", { tenantId: T })).toBe(true);
+    // A rep never fills in the carrier registration; marketing never texts.
+    expect(can({ userId: "s", tenantId: T, role: "sales", products: { ...launch, sms: true } }, "texting.manage", { tenantId: T })).toBe(false);
+    expect(can({ userId: "m", tenantId: T, role: "marketing_lead", products: { ...launch, prove: true, sms: true } }, "texting.send", { tenantId: T })).toBe(false);
+  });
+  it("names Run in the person's words", () => {
+    expect(PRODUCT_INFO.run.plain).toBe("AI agents");
+    expect(PRODUCT_INFO.sms.name).toBe("SMS");
   });
 });

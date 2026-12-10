@@ -65,7 +65,7 @@ describe("console commands", () => {
   it("changes routing only to listed sources and records each change", async () => {
     const r = await C.changeRouting(admin, meta, { tenantId: tenant, patch: { ver: "ZeroBounce" }, reason: "Costs" });
     expect(r).toMatchObject({ ok: true });
-    expect((await lastAudit("routing.changed")).metadata).toMatchObject({ field: "Verification", before: "treg", after: "ZeroBounce" });
+    expect((await lastAudit("routing.changed")).metadata).toMatchObject({ field: "Verification", before: "Platform default (treg)", after: "ZeroBounce" });
   });
 
   it("won't make someone from another business the owner", async () => {

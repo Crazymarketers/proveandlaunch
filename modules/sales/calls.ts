@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import { can, type Actor } from "@/modules/identity/permissions";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
@@ -71,7 +71,8 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
       else if (!ownLine && !(await calling.activeNumber(c.q))) blocked = "Your business has no active phone number yet. Your owner can add one in Company settings.";
     }
     const status = await calling.textingStatus(c.q);
-    const textBlocked = blocked && !/outside 8am/.test(blocked) ? blocked
+    const textBlocked = !can(actor, "texting.send", { tenantId: actor.tenantId }) ? NO_SMS
+      : blocked && !/outside 8am/.test(blocked) ? blocked
       : status.registration !== "approved" ? "Texting starts once your business’s carrier registration is approved."
       : !status.numberReady ? "None of your business’s numbers is registered for texting yet." : null;
     const settings = await calling.settings(c.q);
@@ -142,12 +143,17 @@ export function callTranscript(actor: Actor, meta: Meta, input: { callId: string
   });
 }
 
+/** What a rep sees when the business doesn't have the SMS add-on. */
+const NO_SMS = "Texting isn’t switched on for your business. Your owner can ask for SMS in Billing.";
+
 const Text = z.object({ leadId: z.string(), body: z.string().trim().min(1, "Write a message first.").max(900, "Keep texts under 900 characters.") });
 
 /** Sends a text to the lead. The opt-out line is added to every message. Logged on the timeline and audited. */
 export function sendText(actor: Actor, meta: Meta, input: z.input<typeof Text>): Promise<Result<{ segments: number }>> {
   return run(actor, "sales.workspace", async (c) => {
     await writable(c);
+    // Texting is the SMS add-on: refused on the server when the business doesn't have it.
+    if (!can(actor, "texting.send", { tenantId: actor.tenantId })) refuse(NO_SMS);
     const p = Text.parse(input);
     const l = (await ownLead(c, p.leadId, { forWrite: true }))!;
     const phone = toE164(l.phone);

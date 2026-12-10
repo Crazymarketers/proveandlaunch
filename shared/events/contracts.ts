@@ -18,7 +18,7 @@ export type EventPayloads = {
   "business.signed_up": { businessId: string; name: string; plan: string };
   "business.closing_requested": { businessId: string };
   /** An owner asked for another product from Billing (Run Stage 1); the platform decides in the console. */
-  "product.requested": { requestId: string; product: "prove" | "launch" | "run" };
+  "product.requested": { requestId: string; product: "prove" | "launch" | "run" | "sms" };
   // Hiring pack (modules/hiring). Ids and small facts only: never a name, contact detail, answer or self-identification.
   "hiring.template_approved": { templateId: string; version: number };
   /** The rules engine's answer for an application. It never rejects: recommend_reject still waits for a person. */

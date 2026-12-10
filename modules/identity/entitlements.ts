@@ -1,12 +1,15 @@
 /**
- * Product entitlements: which of the three products a business has switched on, and what each one unlocks.
+ * Product entitlements: which products a business has switched on, and what each one unlocks.
  *
- * - Prove is research (the marketing workspace, experiments, ads, learning).
+ * - Prove is research (the marketing workspace, experiments, ads, learning). People call it "test ideas".
  * - Launch is sales (the sales app, sales setup, invoicing from the selling screens).
- * - Run is agents (Today, Results, Agents, Approvals, Specialist).
+ * - Run is AI agents (Today, Results, Agents, Approvals, Specialist).
+ * - SMS is an add-on, not an app of its own (decided 2026-12-08): it turns texting on (the carrier registration and
+ *   texts to people) inside Launch now and inside Run's agents later. It has no pages, so it never counts as "the one
+ *   product a business needs", and it can only be on while Launch or Run is ({@link smsHome}).
  *
- * The switches live on identity.tenants.products (migration 0068) and only the platform changes them. Every check is on
- * the server: `can()` in ./permissions refuses a permission whose product is off, and the request guard
+ * The switches live on identity.tenants.products (migrations 0068 and 0076) and only the platform changes them. Every
+ * check is on the server: `can()` in ./permissions refuses a permission whose product is off, and the request guard
  * (shared/security/guard.ts) refuses a page, action or API route whose section belongs to a product that is off. Screens
  * use `navFor()` only to leave out links that would be refused anyway. Later stages (agents, marketplace, results,
  * cross-product events) reuse `entitled()`, `assertEntitled()` and `pathProducts()` rather than reading the switches.
@@ -15,24 +18,32 @@
 import { ForbiddenError } from "./errors";
 import type { Permission } from "./permissions";
 
-/** The three products, in the order screens list them. */
-export const PRODUCTS = ["prove", "launch", "run"] as const;
+/** The three apps: each has its own screens, and a business always has at least one on. */
+export const APPS = ["prove", "launch", "run"] as const;
+/** One app. */
+export type App = (typeof APPS)[number];
+/** Every product the platform switches, in the order screens list them: the three apps, then the SMS add-on. */
+export const PRODUCTS = [...APPS, "sms"] as const;
 /** One product. */
 export type Product = (typeof PRODUCTS)[number];
-/** A business's switches: every product, on or off. */
-export type Products = Record<Product, boolean>;
+/**
+ * A business's switches. `sms` is optional in the type so rows and fixtures written before SMS existed still read; a
+ * missing value means off (`readProducts` always fills it in).
+ */
+export type Products = Record<App, boolean> & { sms?: boolean };
 
-/** How screens name each product: its brand name, the plain word sign-up uses, and one line about it. */
+/** How screens name each product: its brand name, the plain words people use, and one line about it. */
 export const PRODUCT_INFO: Record<Product, { name: string; plain: string; blurb: string }> = {
-  prove: { name: "Prove", plain: "Research", blurb: "Test ideas, ads and markets on simulated buyers before you spend" },
+  prove: { name: "Prove", plain: "Test ideas", blurb: "Test ideas, ads and markets on simulated buyers before you spend" },
   launch: { name: "Launch", plain: "Sales", blurb: "Find prospects, call, email and run the pipeline" },
-  run: { name: "Run", plain: "Agents", blurb: "Industry agents answer, book, follow up and report, with a named specialist" },
+  run: { name: "Run", plain: "AI agents", blurb: "Industry agents answer, book, follow up and report, with a named specialist" },
+  sms: { name: "SMS", plain: "Texting", blurb: "Text prospects and customers from a registered business number" },
 };
 
 /** What a new business gets when nothing else is said (the database default too). */
-export const DEFAULT_PRODUCTS: Products = { prove: false, launch: true, run: false };
+export const DEFAULT_PRODUCTS: Products = { prove: false, launch: true, run: false, sms: false };
 /** Nothing switched on: what an actor carries when its business row has no valid switches (refuses every product). */
-export const NO_PRODUCTS: Products = { prove: false, launch: false, run: false };
+export const NO_PRODUCTS: Products = { prove: false, launch: false, run: false, sms: false };
 
 /**
  * Reads the switches from the database value. Anything that isn't a boolean counts as off, so a damaged row refuses
@@ -42,15 +53,17 @@ export function readProducts(raw: unknown): Products {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...NO_PRODUCTS };
   const r = raw as Record<string, unknown>;
   const pick = (k: string, legacy?: string) => (typeof r[k] === "boolean" ? (r[k] as boolean) : legacy && typeof r[legacy] === "boolean" ? (r[legacy] as boolean) : false);
-  return { prove: pick("prove", "ideas"), launch: pick("launch", "sales"), run: pick("run") };
+  return { prove: pick("prove", "ideas"), launch: pick("launch", "sales"), run: pick("run"), sms: pick("sms") };
 }
 
-/** Whether at least one product is on. */
-export const hasAnyProduct = (p: Products): boolean => PRODUCTS.some((k) => p[k]);
+/** Whether at least one app is on. SMS alone doesn't count: it has no screens of its own. */
+export const hasAnyProduct = (p: Products): boolean => APPS.some((k) => p[k]);
+/** Whether SMS has somewhere to text from: Launch (texts to leads) or Run (agents' texts). */
+export const smsHome = (p: Products): boolean => p.launch || p.run;
 /** The products that are on, in screen order. */
-export const productsOn = (p: Products): Product[] => PRODUCTS.filter((k) => p[k]);
-/** Whether `only` is the single product switched on (a Run-only business, for example). */
-export const isOnly = (p: Products, only: Product): boolean => productsOn(p).join() === only;
+export const productsOn = (p: Products): Product[] => PRODUCTS.filter((k) => p[k] === true);
+/** Whether `only` is the single app switched on (a Run-only business, for example). The SMS add-on doesn't count. */
+export const isOnly = (p: Products, only: App): boolean => APPS.filter((k) => p[k]).join() === only;
 /** "Prove, Run" for screens and the audit log. */
 export const productList = (p: Products): string => productsOn(p).map((k) => PRODUCT_INFO[k].name).join(", ") || "None";
 
@@ -77,6 +90,8 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "playbooks.read": ["prove", "launch"],
   // Run (agents)
   "run.workspace": ["run"], "run.manage": ["run"], "run.approve": ["run"],
+  // SMS (the texting add-on): texts to people and the carrier registration texting needs.
+  "texting.send": ["sms"], "texting.manage": ["sms"],
 };
 
 /** Whether the switches allow a permission. Undefined switches belong to trusted internal callers (see Actor). */

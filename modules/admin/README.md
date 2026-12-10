@@ -9,7 +9,7 @@ incidents, support access, platform settings and alerts sent outside the console
 | --- | --- |
 | `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Also `priceBook()`, which business, billing and sales read. |
 | `commands.ts` | Every console command: permission check, one platform transaction, audit entry |
-| `audit-filter.ts` | Audit log filters shared by the page and the CSV export |
+| `audit-filter.ts` | Audit log filters: reading and writing them in the page address; `console.ts` `auditQuery`/`auditPage` apply them in the database (10 entries a page) for the screen and the CSV export |
 | `research-settings.ts` | Platform-wide research settings (prepare fee, focus group caps per plan) |
 | `notify.ts` | Sends new alerts and incidents to Slack and/or email once, without personal detail |
 | `alerts.ts` | Opens an incident when a system part fails on its own (for example a provider breaker opening) |

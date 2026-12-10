@@ -178,7 +178,7 @@ describe("What are you here for? (Run Stage 1)", () => {
     const { token } = await verified();
     const r = await completeSignup(token, { ...base(), hereFor: ["run"], run: { industry: "Dental", result: "Fill empty chairs (fewer no-shows and late cancellations)" } }, meta);
     if (r.status !== "ok") throw new Error(JSON.stringify(r));
-    expect(await products(r.tenantId)).toEqual({ products: { prove: false, launch: false, run: true },
+    expect(await products(r.tenantId)).toEqual({ products: { prove: false, launch: false, run: true, sms: false },
       run_intake: { industry: "Dental", result: "Fill empty chairs (fewer no-shows and late cancellations)" } });
   });
 
@@ -186,14 +186,14 @@ describe("What are you here for? (Run Stage 1)", () => {
     const { token } = await verified();
     const r = await completeSignup(token, { ...base(), hereFor: ["prove", "launch"], run: { industry: "Dental", result: "Bring back overdue patients for recall" } }, meta);
     if (r.status !== "ok") throw new Error(JSON.stringify(r));
-    expect(await products(r.tenantId)).toEqual({ products: { prove: true, launch: true, run: false }, run_intake: null });
+    expect(await products(r.tenantId)).toEqual({ products: { prove: true, launch: true, run: false, sms: false }, run_intake: null });
   });
 
   it("gives an older form that doesn't ask the question Sales, as before", async () => {
     const { token } = await verified();
     const r = await completeSignup(token, base(), meta);
     if (r.status !== "ok") throw new Error(JSON.stringify(r));
-    expect((await products(r.tenantId)).products).toEqual({ prove: false, launch: true, run: false });
+    expect((await products(r.tenantId)).products).toEqual({ prove: false, launch: true, run: false, sms: false });
   });
 
   it("refuses an empty set of products in the database too", async () => {

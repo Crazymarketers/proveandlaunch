@@ -97,6 +97,10 @@ const RULES = {
   "run.approve": ["owner"],
   /** Agent first names per industry and which outside providers have a signed BAA (modules/agents). */
   "platform.agents": ["super_admin"],
+  /** Text a person from the business's registered number (SMS add-on). Sales still owns the lead (sales.workspace). */
+  "texting.send": ["owner", "sales"],
+  /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
+  "texting.manage": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */

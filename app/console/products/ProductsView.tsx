@@ -2,6 +2,10 @@
 /**
  * Console products and partners view: which businesses use which products, and each partner's health. Partner names
  * appear here because this is the platform console only.
+ *
+ * Products (2026-12-08): Prove (test ideas), Launch (sales), Run (AI agents) and the SMS add-on (texting inside Launch
+ * or Run). Each column shows the brand name with the plain words people use for it. The server refuses SMS without
+ * Launch or Run, and the message shows as a toast.
  */
 
 import Link from "next/link";
@@ -12,11 +16,11 @@ import type { BizStatus } from "@/modules/admin/console";
 import { money } from "@/shared/format";
 import { setProduct } from "../actions";
 import { statusCls } from "../businesses/BusinessesView";
-import { PRODUCTS, PRODUCT_INFO, type Product } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/modules/identity/entitlements";
 
 /** What the products page passes in. */
 export type ProductsProps = {
-  businesses: { id: string; name: string; owner: string; plan: string; status: BizStatus; products: Record<Product, boolean> }[];
+  businesses: { id: string; name: string; owner: string; plan: string; status: BizStatus; products: Products }[];
   partners: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; keyType: string; calls: string; cost: number; status: string }[];
 };
 const PILLARS = ["All", "Sales data", "Voice", "AI", "Marketing", "Research engine", "Assistant"];
@@ -35,6 +39,7 @@ export function ProductsView({ businesses, partners }: ProductsProps) {
 
   const toggle = (b: ProductsProps["businesses"][number], key: Product, name: string) => {
     if (!b.products[key]) return fire(setProduct({ tenantId: b.id, product: key, on: true }));
+    // Turning SMS off stops texts; the business keeps its registration and numbers.
     ask({ title: `Turn off ${name} for ${b.name}?`, description: "Their people lose those pages straight away. Their data is kept.", verb: "Turn off", danger: true, needReason: true },
       (reason) => run(setProduct({ tenantId: b.id, product: key, on: false, reason })));
   };
@@ -50,11 +55,11 @@ export function ProductsView({ businesses, partners }: ProductsProps) {
       </div>
 
       {tab === "co" && (businesses.length ? (
-        <div className="tbl-wrap" role="region" aria-label="Products by business" tabIndex={0}><table className="tbl"><thead><tr><th>Business</th><th>Plan</th>{PRODUCTS.map((k) => <th key={k}>{PRODUCT_INFO[k].name}</th>)}<th>Departments switched on</th><th>Status</th></tr></thead><tbody>
+        <div className="tbl-wrap" role="region" aria-label="Products by business" tabIndex={0}><table className="tbl"><thead><tr><th>Business</th><th>Plan</th>{PRODUCTS.map((k) => <th key={k}>{PRODUCT_INFO[k].name} · {PRODUCT_INFO[k].plain}</th>)}<th>Departments switched on</th><th>Status</th></tr></thead><tbody>
           {businesses.map((b) => (
             <tr key={b.id}><td><Link href={`/console/businesses/${b.id}`}>{b.name}</Link><small>{b.owner}</small></td><td>{b.plan}</td>
-              {PRODUCTS.map((k) => <td key={k}><button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={b.products[k]} aria-label={`${PRODUCT_INFO[k].name} for ${b.name}`} onClick={() => toggle(b, k, PRODUCT_INFO[k].name)}></button></td>)}
-              <td>{[b.products.prove && "Research, Marketing", b.products.launch && "Sales", b.products.run && "Agents"].filter(Boolean).join(", ") || "None"}</td><td><span className={statusCls(b.status)}>{b.status}</span></td></tr>))}
+              {PRODUCTS.map((k) => <td key={k}><button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={!!b.products[k]} aria-label={`${PRODUCT_INFO[k].name} (${PRODUCT_INFO[k].plain}) for ${b.name}`} onClick={() => toggle(b, k, PRODUCT_INFO[k].name)}></button></td>)}
+              <td>{[b.products.prove && "Research, Marketing", b.products.launch && "Sales", b.products.run && "AI agents", b.products.sms && "Texting"].filter(Boolean).join(", ") || "None"}</td><td><span className={statusCls(b.status)}>{b.status}</span></td></tr>))}
         </tbody></table></div>
       ) : (
         <section className="panel empty"><h2 className="h2">No businesses yet</h2><span className="small">Create the first one to choose its products.</span><Link className="btn lime" href="/console/businesses/new">Create a business</Link></section>

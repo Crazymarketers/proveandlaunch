@@ -181,7 +181,8 @@ export async function registrationFor(q: Queryable): Promise<Registration> {
 
 /** Owner: fills in or corrects the business details. Stored encrypted; staff submit it to the carriers. Audited. */
 export async function saveRegistration(q: Queryable, actor: Actor, input: unknown): Promise<Registration> {
-  assertCan(actor, "business.settings", { tenantId: actor.tenantId });
+  // Owner only, and only when the business has the SMS add-on switched on.
+  assertCan(actor, "texting.manage", { tenantId: actor.tenantId });
   const d = RegistrationInput.parse(input);
   const cur = (await q.query<{ status: string }>("select status from integrations.texting_registrations")).rows[0];
   if (cur && ["submitted", "pending", "approved"].includes(cur.status)) throw new TelephonyRefused("This registration is with the carriers already. Ask platform support to change it.");

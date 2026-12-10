@@ -3,6 +3,7 @@ import { billing, settings } from "@/modules/business/overview";
 import * as I from "@/modules/integrations";
 import * as P from "@/modules/payments";
 import { userNames } from "@/modules/identity/directory";
+import { can } from "@/modules/identity/permissions";
 import { whenWithTime } from "@/shared/format";
 import { INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "@/modules/business/options";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
@@ -37,6 +38,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     recordCalls: ph.cfg.recordCalls, price: ph.price, credits: ph.credits, consentMessage: I.CONSENT_MESSAGE,
     registration: { status: ph.reg.status, note: ph.reg.note, summary: ph.reg.summary, details: ph.reg.details, updated: ph.reg.updatedAt ? dayMonth(ph.reg.updatedAt) : null },
     useCases: Object.entries(I.USE_CASES), verticals: [...I.VERTICALS],
+    sms: can(actor, "texting.manage", { tenantId: actor.tenantId }),
   };
   // Payments fail on their own tab. Coming back from Stripe asks Stripe for the account's state straight away.
   const payments: PaymentsView = await asOwner(actor, async (q, t) => {
