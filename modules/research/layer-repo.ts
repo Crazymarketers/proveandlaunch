@@ -222,3 +222,28 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
      where v.tenant_id = $1 and (v.experiment_id = $2 or v.other_experiment_id = $2) order by v.verdict desc, v.dimension, v.subject limit 200`, [tenantId, experimentId])).rows
     .map((r) => ({ otherExperimentId: r.other, otherModelType: r.model_type, dimension: r.dimension, subject: r.subject, value: Number(r.value), otherValue: Number(r.other_value), verdict: r.verdict }));
 }
+
+// ---------- Live activity while a focus group is built ----------
+
+/** One line of the live preparation log. */
+export type PrepareStep = "start" | "evidence" | "personas" | "ready";
+export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
+/** Most lines kept per experiment: a long log is cut from the start. */
+export const PREPARE_LOG_MAX = 60;
+
+/** Adds a line to an experiment's preparation log (text already in the business's own words, cut to 200 characters). */
+export async function addPrepareLine(q: Queryable, tenantId: string, experimentId: string, l: { step: PrepareStep; text: string; done?: number; total?: number }): Promise<void> {
+  await q.query("insert into research.prepare_log(tenant_id, experiment_id, step, text, done, total) values ($1, $2, $3, $4, $5, $6)",
+    [tenantId, experimentId, l.step, l.text.slice(0, 200), l.done ?? null, l.total ?? null]);
+}
+/** Clears an experiment's preparation log (a new preparation starts afresh). */
+export async function clearPrepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<void> {
+  await q.query("delete from research.prepare_log where tenant_id = $1 and experiment_id = $2", [tenantId, experimentId]);
+}
+/** The latest lines of an experiment's preparation log, oldest first. */
+export async function prepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<PrepareLine[]> {
+  const r = await q.query<{ at: Date; step: PrepareStep; text: string; done: number | null; total: number | null }>(
+    `select at, step, text, done, total from (select id, at, step, text, done, total from research.prepare_log
+       where tenant_id = $1 and experiment_id = $2 order by id desc limit $3) x order by id`, [tenantId, experimentId, PREPARE_LOG_MAX]);
+  return r.rows;
+}

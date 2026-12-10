@@ -25,7 +25,7 @@ import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAs
 import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
 import { mediaConf } from "./media/client";
 import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
-import { gather } from "./evidence";
+import { gather, sourceLabel } from "./evidence";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
@@ -66,7 +66,7 @@ export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from 
 export { type Result } from "./tx";
 export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
-export { experimentActivity, type Activity, type ActivityStep, type ActivityFile } from "./activity";
+export { experimentActivity, type Activity, type ActivityStep, type ActivityFile, type ActivityLine } from "./activity";
 
 /**
  * Whether uploaded files can be looked at and listened to right now (the media service is set up). When it isn't,
@@ -226,6 +226,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
       await L.setPrepareFee(c.q, c.tenantId, e.id, fee);
     }
     await L.setStatus(c.q, c.tenantId, e.id, "preparing", ["draft", "failed", "awaiting_approval"]);
+    await L.clearPrepareLog(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "prepare", maxAttempts: 3 });
     await audit(c.q, { action: "research.experiment_prepared", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { fee } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Gathering evidence and building personas");
@@ -982,12 +983,28 @@ async function alertFailure(engineKey: string, modelType: ModelType, reason: str
   } catch (err) { log("research failure alert couldn't be raised", { engine: engineKey, error: clean(err) }); }
 }
 
-/** Gathers evidence, then refreshes and drafts personas and proposes the focus group. */
+/**
+ * Writes one line of the live preparation log in its own short transaction, so the screen sees it while the
+ * preparation is still going. A line that can't be written never stops the preparation.
+ */
+async function note(e: R.Experiment, l: Parameters<typeof L.addPrepareLine>[3]): Promise<void> {
+  try { await withSystem(e.tenantId, (q) => L.addPrepareLine(q, e.tenantId, e.id, l)); }
+  catch (err) { log("research prepare log line couldn't be written", { experimentId: e.id, error: clean(err) }); }
+}
+
+/** Gathers evidence, then refreshes and drafts personas and proposes the focus group, logging each step as it goes. */
 async function prep(e: R.Experiment): Promise<Again> {
   if (e.status !== "preparing") return;
   const s = await settings();
-  const found = await withSystem(e.tenantId, (q) => gather({ q, tenantId: e.tenantId, modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs, competitors: e.competitors }));
-  if (found.failed.length) log("research evidence source failed", { experimentId: e.id, sources: found.failed });
+  await withSystem(e.tenantId, (q) => L.clearPrepareLog(q, e.tenantId, e.id)); // a retry starts its log afresh
+  await note(e, { step: "start", text: "Starting to build your focus group" });
+  const found = await withSystem(e.tenantId, (q) => gather({ q, tenantId: e.tenantId, modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs, competitors: e.competitors },
+    async (key, kept) => { if (kept !== null) await note(e, { step: "evidence", text: `Looked through ${sourceLabel(key)}: ${kept} found` }); }));
+  if (found.failed.length) {
+    log("research evidence source failed", { experimentId: e.id, sources: found.failed });
+    const n = found.failed.length;
+    await note(e, { step: "evidence", text: n === 1 ? "One source didn’t answer, so we went ahead without it" : `${n} sources didn’t answer, so we went ahead without them` });
+  }
   await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
     if (!cur || cur.status !== "preparing") return;
@@ -1000,7 +1017,8 @@ async function prep(e: R.Experiment): Promise<Again> {
     const step = stepFor(e.modelType, e.inputs);
     if (step > 1) n = Math.max(step, n - (n % step));
     const members: { personaId: string; groupName: string }[] = [];
-    for (const grp of spread(n, segmentsFor(e.audience, panelView(e.inputs)))) {
+    const groups = spread(n, segmentsFor(e.audience, panelView(e.inputs)));
+    for (const grp of groups) {
       const said = grounding.find((x) => x.segment.toLowerCase() === grp.name.toLowerCase());
       const reuse = (await L.activePersonas(q, e.tenantId, grp.name)).slice(0, grp.count);
       const refreshed: string[] = [];
@@ -1009,10 +1027,12 @@ async function prep(e: R.Experiment): Promise<Again> {
           await L.updatePersona(q, e.tenantId, p.id, { ...withGrounding(p, said.phrases), groundingVersion: said.version });
           refreshed.push(p.id);
         }
+        await note(e, { step: "personas", text: `Bringing back person ${members.length + 1} of ${n} from your library: ${p.label}`, done: members.length, total: n });
         members.push({ personaId: p.id, groupName: grp.name });
       }
       if (refreshed.length) await publish(q, { type: "research.personas_refreshed", payload: { segment: grp.name, personaIds: refreshed, groundingVersion: said!.version } });
       for (let i = reuse.length; i < grp.count; i++) {
+        await note(e, { step: "personas", text: `Writing person ${members.length + 1} of ${n} for ${grp.name}`, done: members.length, total: n });
         const d = await personaWriter().write({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: i, facts, evidence,
           grounding: said?.phrases ?? [] });
         const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
@@ -1022,6 +1042,8 @@ async function prep(e: R.Experiment): Promise<Again> {
     }
     await L.proposeFocusGroup(q, e.tenantId, e.id, members);
     await L.setStatus(q, e.tenantId, e.id, "awaiting_approval", ["preparing"]);
+    // Inside the transaction: the line shows only if the focus group really was saved.
+    await L.addPrepareLine(q, e.tenantId, e.id, { step: "ready", text: `Focus group ready: ${members.length} simulated ${members.length === 1 ? "person" : "people"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`, done: n, total: n });
     await publish(q, { type: "research.focus_group_proposed", payload: { experimentId: e.id, personas: members.length } });
   });
 }
@@ -1168,28 +1190,48 @@ export async function runResearchJobs(max = 10): Promise<{ done: number; failed:
   for (let i = 0; i < max; i++) {
     const job = await asPlatform((q) => R.claim(q, jobTenants));
     if (!job) break;
-    try {
-      if (job.operation === "ask") {
-        if (job.chatId) await answerChat(job.tenantId, job.chatId);
-        await asPlatform((q) => R.jobDone(q, job.id));
-        done++;
-        continue;
-      }
-      const e = await withSystem(job.tenantId, (q) => R.get(q, job.tenantId, job.experimentId));
-      const next = e ? await HANDLERS[job.operation](e) : undefined;
-      await asPlatform((q) => (next ? R.jobAgain(q, job.id, next.againMs) : R.jobDone(q, job.id)));
-      done++;
-    } catch (err) {
-      failed++;
-      const msg = clean(err);
-      log("research job failed", { jobId: job.id, operation: job.operation, attempt: job.attempts, error: msg });
-      const final = await asPlatform((q) => R.jobFailed(q, job.id, msg, timing.retryMs));
-      if (final && job.operation === "ask") { if (job.chatId) await failChat(job.tenantId, job.chatId); }
-      else if (final && job.operation !== "cancel") await failRun(job.tenantId, job.experimentId, FAILED);
-    }
+    if (await runJob(job)) done++; else failed++;
   }
   return { done, failed };
 }
+
+/** Runs one claimed job. True when it worked; a job that throws is retried with back-off, or failed on its last try. */
+async function runJob(job: R.Job): Promise<boolean> {
+  try {
+    if (job.operation === "ask") {
+      if (job.chatId) await answerChat(job.tenantId, job.chatId);
+      await asPlatform((q) => R.jobDone(q, job.id));
+      return true;
+    }
+    const e = await withSystem(job.tenantId, (q) => R.get(q, job.tenantId, job.experimentId));
+    const next = e ? await HANDLERS[job.operation](e) : undefined;
+    await asPlatform((q) => (next ? R.jobAgain(q, job.id, next.againMs) : R.jobDone(q, job.id)));
+    return true;
+  } catch (err) {
+    const msg = clean(err);
+    log("research job failed", { jobId: job.id, operation: job.operation, attempt: job.attempts, error: msg });
+    const final = await asPlatform((q) => R.jobFailed(q, job.id, msg, timing.retryMs));
+    if (final && job.operation === "ask") { if (job.chatId) await failChat(job.tenantId, job.chatId); }
+    else if (final && job.operation !== "cancel") await failRun(job.tenantId, job.experimentId, FAILED);
+    return false;
+  }
+}
+
+/**
+ * Starts an experiment's preparation now instead of at the scheduled worker's next turn. Called in the background after
+ * "Build focus group" has answered (Next's after(), the Worker's waitUntil), never while the person's request waits.
+ * Only takes the job if it is still waiting for that business's experiment; anything else (another business's id, a job
+ * the worker already has) does nothing. Never throws: a failure is left to the job's normal retries, and a Worker cut off
+ * mid-way leaves the job "running" for the scheduled worker to take again after R.STALE_RUNNING.
+ */
+export async function prepareNow(tenantId: string, experimentId: string): Promise<void> {
+  if (!UUID_RE.test(tenantId) || !UUID_RE.test(experimentId)) return;
+  try {
+    const job = await asPlatform((q) => R.claimFor(q, tenantId, experimentId, "prepare"));
+    if (job) await runJob(job);
+  } catch (err) { log("research prepare couldn't start straight away", { experimentId, error: clean(err) }); }
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A member's buyer profile reaches sales once a marketing lead (or the owner) approves it in the approvals inbox.
 // Runs inside the decision's transaction, as the person who decided.

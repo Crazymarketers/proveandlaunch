@@ -129,15 +129,38 @@ export async function enqueue(q: Queryable, tenantId: string, j: { experimentId:
     values ($1,$2,$3, now() + make_interval(secs => $4::double precision / 1000), $5)`, [tenantId, j.experimentId, j.operation, j.afterMs ?? 0, j.maxAttempts]);
 }
 
-/** Platform only. Takes the next due job; skip locked, so two schedulers never run the same one. */
+/**
+ * A job still "running" after this long was cut off (a Worker stopped mid-way, say after the response it ran behind
+ * ended): it is taken again, and that counts as a try.
+ */
+export const STALE_RUNNING = "5 minutes";
+type JobRow = { id: string; tenant_id: string; experiment_id: string; operation: Operation; attempts: number; max_attempts: number; chat_id: string | null };
+const toJob = (j: JobRow | undefined): Job | null =>
+  j ? { id: Number(j.id), tenantId: j.tenant_id, experimentId: j.experiment_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts, chatId: j.chat_id } : null;
+
+/** Platform only. Takes the next due job (or one left running too long); skip locked, so two schedulers never run the same one. */
 export async function claim(q: Queryable, onlyTenants: string[] | null = null): Promise<Job | null> {
-  const r = await q.query<{ id: string; tenant_id: string; experiment_id: string; operation: Operation; attempts: number; max_attempts: number; chat_id: string | null }>(
+  const r = await q.query<JobRow>(
     `update research.jobs set status = 'running', attempts = attempts + 1, started_at = now() where id = (
-       select id from research.jobs where status = 'queued' and run_after <= now() and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
+       select id from research.jobs
+       where ((status = 'queued' and run_after <= now()) or (status = 'running' and started_at < now() - interval '${STALE_RUNNING}'))
+         and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
        order by run_after, id limit 1 for update skip locked)
      returning id, tenant_id, experiment_id, operation, attempts, max_attempts, chat_id`, [onlyTenants]);
-  const j = r.rows[0];
-  return j ? { id: Number(j.id), tenantId: j.tenant_id, experimentId: j.experiment_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts, chatId: j.chat_id } : null;
+  return toJob(r.rows[0]);
+}
+
+/**
+ * Platform only. Takes one experiment's waiting job of one kind, if it is still waiting (nobody else has it). Used to
+ * start a preparation straight after the press rather than at the scheduled worker's next turn.
+ */
+export async function claimFor(q: Queryable, tenantId: string, experimentId: string, operation: Operation): Promise<Job | null> {
+  const r = await q.query<JobRow>(
+    `update research.jobs set status = 'running', attempts = attempts + 1, started_at = now() where id = (
+       select id from research.jobs where tenant_id = $1 and experiment_id = $2 and operation = $3 and status = 'queued'
+       order by id limit 1 for update skip locked)
+     returning id, tenant_id, experiment_id, operation, attempts, max_attempts, chat_id`, [tenantId, experimentId, operation]);
+  return toJob(r.rows[0]);
 }
 
 /** Marks a job done. */

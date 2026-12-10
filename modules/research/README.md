@@ -86,6 +86,16 @@ Publishes `research.experiment_*`, `research.focus_group_*`, `research.buyer_pro
 `research.outcome_*`, `research.persona_chat_*`, `research.followup_created`.
 Consumes `learning.grounding_updated` (`research.grounding`) to refresh personas with real customer language.
 
+## Live activity while a focus group is built
+
+"Build focus group" queues the `prepare` job and, once the answer has gone back, starts it straight away
+(`prepareNow`, run through Next's `after()`, the Worker's `waitUntil`); the scheduled worker stays as the backup. Each
+step writes a line to `research.prepare_log` from its own short transaction, so the screen (`experimentActivity().log`,
+shown by `WhatsHappening`) sees it while preparing is still going: sources looked through, each person written or brought
+back from the library, then "Focus group ready". Lines are in the business's own words (`sourceLabel` hides source keys,
+which can name a provider) and never carry a raw error. A job left `running` for more than five minutes (a Worker cut
+off mid-way) is taken again by the scheduled worker (`repo.claim`, `STALE_RUNNING`).
+
 ## Access
 
 `research.workspace` (owner, marketing lead and member) to view, prepare and run within budget; `research.approve` to
