@@ -4,6 +4,7 @@
  * review, then accept the cost and run.
  */
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
@@ -89,17 +90,19 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
 
       {phase === "preparing" && <>
         <h2 className="h2">Building the focus group</h2>
-        <p role="status" style={{ margin: 0 }}>Gathering evidence and drafting personas. You can leave this page; the group waits for approval in Experiments.</p>
+        <p role="status" style={{ margin: 0 }}>Reading your business, gathering evidence and writing each simulated person. Every step shows in What’s happening as it happens. You can leave this page; the group waits for approval in Experiments.</p>
       </>}
 
       {phase === "review" && <>
         <h2 className="h2">Review the focus group</h2>
         {!group ? <p role="status" className="small muted" style={{ margin: 0 }}>Loading the focus group…</p> : <>
           <p style={{ margin: 0 }}><b>{group.personas.length}</b> simulated people in {group.groups.length} {group.groups.length === 1 ? "group" : "groups"}: {group.groups.map((g) => `${g.name} (${g.count})`).join(", ")}.</p>
+          {group.useCase && <UnderstoodBox u={group.useCase} id={id} />}
           <div className="panel">{group.personas.map((p, i) => (
             <details key={p.id} style={{ borderTop: i ? "1px solid #E4E2DB" : undefined }}>
-              <summary style={{ padding: "12px 16px", cursor: "pointer", minHeight: 44 }}><b>{p.label}</b> <span className="small muted">· {[p.role, p.groupName].filter((x, k, a) => x && a.indexOf(x) === k && !p.label.startsWith(x)).join(" · ")}</span> <SimulatedLabel kind="persona" /></summary>
+              <summary style={{ padding: "12px 16px", cursor: "pointer", minHeight: 44 }}><b>{p.label}</b> <span className="small muted">· {[p.role, p.groupName].filter((x, k, a) => x && a.indexOf(x) === k && !p.label.startsWith(x)).join(" · ")}</span> <SimulatedLabel kind="persona" />{p.fitNote && <span className="tag alert" style={{ marginLeft: 6 }}>Check fit</span>}</summary>
               <div className="stack s8 small" style={{ padding: "0 16px 14px" }}>
+                {p.fitNote && <span role="note"><b>Check this group:</b> {p.fitNote}</span>}
                 <span className="muted">{[p.demographics.ageBand, p.demographics.location, p.demographics.companySize, p.demographics.industry].filter(Boolean).join(" · ")}</span>
                 {p.needs.length > 0 && <span><b>Needs:</b> {p.needs.join("; ")}</span>}
                 {p.habits.length > 0 && <span><b>Habits:</b> {p.habits.join("; ")}</span>}
@@ -130,5 +133,31 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
       {/* Behind the scenes, live: files, each step, the background worker's turn. Looks again when the screen moves on or an action fails. */}
       <WhatsHappening id={id} refreshKey={`${status}:${group?.status ?? ""}:${err}`} />
     </div>
+  );
+}
+
+const RISK = { low: "Low", medium: "Medium", high: "High" } as const;
+const PRICE = { low: "Low", mid: "Mid", high: "High", unknown: "Not stated" } as const;
+const MARKET = { b2b: "Sold to businesses", b2c: "Sold to people for themselves", unknown: "Not clear yet" } as const;
+
+/** "What we understood about your business": read before any persona was written, so mistakes are caught before approval. */
+function UnderstoodBox({ u, id }: { u: NonNullable<FocusGroupView["useCase"]>; id: string }) {
+  const row = (label: string, v: string | string[]) => {
+    const text = Array.isArray(v) ? v.join("; ") : v;
+    return text ? <div className="row" style={{ gap: 8, alignItems: "baseline", flexWrap: "wrap" }}><span className="eyebrow" style={{ minWidth: 150 }}>{label}</span><span className="grow" style={{ minWidth: 0 }}>{text}</span></div> : null;
+  };
+  return (
+    <section className="panel pad stack s8 small" aria-labelledby="uc-h">
+      <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><h3 className="h3" id="uc-h" style={{ margin: 0 }}>What we understood about your business</h3><span className="muted">{u.basisLabel}</span></div>
+      {row("What you sell", u.offer)}
+      {row("What it replaces", u.replaces)}
+      {row("Who pays", u.buyers)}
+      {row("Who uses it", u.users)}
+      {row("What starts a search", u.triggers)}
+      {row("What they want done", u.jobs)}
+      {row("Market", `${MARKET[u.market]}${u.country ? ` · ${u.country}` : ""}`)}
+      {row("Switching risk · price", `${RISK[u.switchRisk]} · ${PRICE[u.priceLevel]}`)}
+      <span className="muted">Something wrong? <Link href={`/marketing/research/new?from=${encodeURIComponent(id)}`}>Start again with this brief</Link> and say it in your brief.</span>
+    </section>
   );
 }

@@ -2,6 +2,7 @@ import type { Queryable } from "@/shared/db/client";
 import type { EvidenceDraft } from "./evidence";
 import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
+import type { UseCase } from "./use-case";
 import type { Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
 import type { Comparison, Prediction } from "./validation";
 
@@ -226,7 +227,7 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
 // ---------- Live activity while a focus group is built ----------
 
 /** One line of the live preparation log. */
-export type PrepareStep = "start" | "evidence" | "personas" | "ready";
+export type PrepareStep = "start" | "evidence" | "understand" | "personas" | "ready";
 export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;
@@ -246,4 +247,16 @@ export async function prepareLog(q: Queryable, tenantId: string, experimentId: s
     `select at, step, text, done, total from (select id, at, step, text, done, total from research.prepare_log
        where tenant_id = $1 and experiment_id = $2 order by id desc limit $3) x order by id`, [tenantId, experimentId, PREPARE_LOG_MAX]);
   return r.rows;
+}
+
+// ---------- What we understood about the business ----------
+
+/** Stores what we understood about the business for an experiment (use-case.ts, checked before it gets here). */
+export async function setUseCase(q: Queryable, tenantId: string, id: string, u: UseCase): Promise<void> {
+  await q.query("update research.experiments set use_case = $3::jsonb, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, JSON.stringify(u)]);
+}
+/** What we understood about the business for an experiment, or null before it has been prepared. */
+export async function storedUseCase(q: Queryable, tenantId: string, id: string): Promise<UseCase | null> {
+  const r = await q.query<{ use_case: UseCase | null }>("select use_case from research.experiments where tenant_id = $1 and id = $2", [tenantId, id]);
+  return r.rows[0]?.use_case ?? null;
 }

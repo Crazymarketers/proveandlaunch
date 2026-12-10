@@ -14,7 +14,7 @@ create table research.prepare_log (
   tenant_id uuid not null references identity.tenants(id),
   experiment_id uuid not null,
   at timestamptz not null default clock_timestamp(),
-  step text not null check (step in ('start','evidence','personas','ready')),
+  step text not null check (step in ('start','evidence','understand','personas','ready')),
   text text not null check (char_length(text) between 1 and 200),
   done int check (done >= 0),
   total int check (total >= 0)
@@ -33,3 +33,10 @@ create policy support_gate on research.prepare_log as restrictive for all to pub
   using (not app.is_staff() or app.support_open(tenant_id)) with check (not app.is_staff());
 
 grant select, insert, delete on research.prepare_log to proveandlaunch_app;
+
+-- What we understood about the business (step 2 of the 2026-12-10 design): what is sold and what it replaces, who uses
+-- it and who pays, what starts a search, how risky switching is, the price level, the jobs people are getting done, and
+-- the market and country. Written while preparing, shown above the focus group so mistakes are caught before approval,
+-- and used to write every persona. Business content: read under the same RLS and support gate as the experiment.
+alter table research.experiments add column use_case jsonb check (use_case is null or jsonb_typeof(use_case) = 'object');
+grant update (use_case) on research.experiments to proveandlaunch_app;

@@ -26,6 +26,7 @@ import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
 import { mediaConf } from "./media/client";
 import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
 import { gather, sourceLabel } from "./evidence";
+import { fitNote, understand, viewUseCase, type UseCaseView } from "./use-case";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
@@ -64,6 +65,7 @@ export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
+export { type UseCase, type UseCaseView } from "./use-case";
 export { startMediaUpload, putMediaPart, completeMediaUpload, deleteMediaAsset, listMediaAssets, purgeMedia } from "./media/actions";
 export { runMediaJobs, mediaEvidenceFor, type BusinessEvidence } from "./media/analysis";
 export { experimentActivity, type Activity, type ActivityStep, type ActivityFile, type ActivityLine } from "./activity";
@@ -414,8 +416,11 @@ export function evidenceFor(actor: Actor, experimentId: string): Promise<Result<
 export type FocusGroupView = {
   experimentId: string; status: "proposed" | "approved"; approvedAt: Date | null;
   groups: { name: string; count: number }[];
-  personas: (Persona & { groupName: string })[];
+  /** fitNote: set when the group may not be a buyer for this offer (use-case.ts fitNote). */
+  personas: (Persona & { groupName: string; fitNote: string | null })[];
   limits: { min: number; max: number; step: number | null; planMax: number; maxRounds: number };
+  /** What we understood about the business, shown above the focus group. Null for experiments prepared before it existed. */
+  useCase: UseCaseView | null;
 };
 
 async function planCap(c: { q: Queryable; tenantId: string }, s: ResearchSettings) {
@@ -434,14 +439,16 @@ export async function focusGroupFor(actor: Actor, experimentId: string): Promise
 }
 
 async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSettings): Promise<FocusGroupView> {
-  const personas: (Persona & { groupName: string })[] = [];
-  for (const m of g.members) { const p = await L.getPersona(c.q, c.tenantId, m.personaId); if (p) personas.push({ ...p, groupName: m.groupName }); }
+  const uc = await L.storedUseCase(c.q, c.tenantId, e.id);
+  const personas: FocusGroupView["personas"] = [];
+  for (const m of g.members) { const p = await L.getPersona(c.q, c.tenantId, m.personaId); if (p) personas.push({ ...p, groupName: m.groupName, fitNote: fitNote(m.groupName, uc) }); }
   const groups = new Map<string, number>();
   for (const p of personas) groups.set(p.groupName, (groups.get(p.groupName) ?? 0) + 1);
   const prof = profileFor(e.modelType), cap = await planCap(c, s);
   return {
     experimentId: e.id, status: g.status, approvedAt: g.approvedAt, groups: [...groups].map(([name, count]) => ({ name, count })), personas,
     limits: { min: prof.panel.min, max: Math.min(prof.panel.max, cap.maxPersonas), step: stepFor(e.modelType, e.inputs) > 1 ? stepFor(e.modelType, e.inputs) : null, planMax: cap.maxPersonas, maxRounds: Math.min(prof.maxRounds, cap.maxRounds) },
+    useCase: viewUseCase(uc),
   };
 }
 
@@ -1005,10 +1012,16 @@ async function prep(e: R.Experiment): Promise<Again> {
     const n = found.failed.length;
     await note(e, { step: "evidence", text: n === 1 ? "One source didn’t answer, so we went ahead without it" : `${n} sources didn’t answer, so we went ahead without them` });
   }
+  // Read the business before writing anyone (outside any transaction: the reader may call the research AI model).
+  await note(e, { step: "understand", text: "Understanding your business" });
+  const view = panelView(e.inputs);
+  const useCase = await understand({ brief: e.brief, audience: e.audience, options: view.options, evidence: found.items.map((x) => ({ title: x.title, snippet: x.snippet })) });
+  await note(e, { step: "understand", text: `Understood: ${useCase.offer.length > 150 ? useCase.offer.slice(0, 149).trimEnd() + "…" : useCase.offer}` });
   await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
     if (!cur || cur.status !== "preparing") return;
     await L.replaceEvidence(q, e.tenantId, e.id, found.items);
+    await L.setUseCase(q, e.tenantId, e.id, useCase);
     const evidence = await L.evidenceFor(q, e.tenantId, e.id);
     const facts = await audienceFacts(q).catch(() => null);
     const grounding = await L.groundingFor(q, e.tenantId, e.modelType);
@@ -1034,7 +1047,7 @@ async function prep(e: R.Experiment): Promise<Again> {
       for (let i = reuse.length; i < grp.count; i++) {
         await note(e, { step: "personas", text: `Writing person ${members.length + 1} of ${n} for ${grp.name}`, done: members.length, total: n });
         const d = await personaWriter().write({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: i, facts, evidence,
-          grounding: said?.phrases ?? [] });
+          grounding: said?.phrases ?? [], useCase });
         const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
         const id = await L.insertPersona(q, e.tenantId, { ...fields, evidence: d.evidence, origin: "built", groundingVersion: said?.version ?? 0, createdBy: null });
         members.push({ personaId: id, groupName: grp.name });
