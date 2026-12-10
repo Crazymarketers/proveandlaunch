@@ -4,13 +4,12 @@
  *  1. Hands the precompiled Argon2id WebAssembly to modules/identity/passwords.ts (Workers can't
  *     compile WebAssembly at run time; wrangler bundles these imports as compiled modules).
  *  2. Points DATABASE_URL at Hyperdrive when that binding exists (Supabase Postgres behind it).
- *  3. Runs each request in its own database scope, so connections are never shared across requests.
+ *  3. Gives every database transaction its own connection, so none is ever shared across requests
+ *     (shared/db/client.ts explains why).
  *  4. On the Cron Trigger, calls /api/jobs/run (provider sync, job retries, cache retention) with JOBS_SECRET.
  *  5. Caps requests per client address before Next.js runs (shared/security/edge-limit.ts, "ratelimits" bindings).
  *  6. Reports anything that escapes Next.js, and failed cron runs, to Sentry when SENTRY_DSN is set.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
-import type { Pool } from "pg";
 import simd from "argon2id/dist/simd.wasm";
 import noSimd from "argon2id/dist/no-simd.wasm";
 import { edgeLimit, type LimitEnv } from "./shared/security/edge-limit";
@@ -22,54 +21,40 @@ import handler from "./.open-next/worker.js";
 
 type Env = { HYPERDRIVE?: { connectionString: string } } & LimitEnv & Record<string, unknown>;
 type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException(): void };
-type Store = { pool?: Pool };
 
 globalThis.__argon2Wasm = { simd, noSimd };
-const scope = new AsyncLocalStorage<Store>();
-globalThis.__dbScope = scope;
+globalThis.__dbOneConnectionPerTransaction = true;
 
-/** Runs one request in its own database scope. `linger` keeps its connections open that long after the answer. */
-async function serve(request: Request, env: Env, ctx: Ctx, linger: number): Promise<Response> {
+/** Runs one request through Next.js and reports anything that escapes it. */
+async function serve(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   if (env.HYPERDRIVE) process.env.DATABASE_URL = env.HYPERDRIVE.connectionString;
   // Call recordings go to R2 when the bucket is bound (encrypted per business before upload); otherwise to Postgres.
   if (env.RECORDINGS) (globalThis as { __recordingsBucket?: unknown }).__recordingsBucket = env.RECORDINGS;
   // Ad test images go to their own private R2 bucket (encrypted per business before upload); otherwise to Postgres.
   if (env.AD_IMAGES) (globalThis as { __adImagesBucket?: unknown }).__adImagesBucket = env.AD_IMAGES;
-  const store: Store = {};
-  let res: Response;
   try {
-    res = await scope.run(store, () => handler.fetch(request, env, ctx));
+    return await handler.fetch(request, env, ctx);
   } catch (e) {
     // Next.js handles page and action errors itself (instrumentation.ts); this catches what escapes it.
     ctx.waitUntil(captureException(e, { kind: "worker", method: request.method, path: new URL(request.url).pathname }));
-    ctx.waitUntil(Promise.resolve(store.pool?.end()).catch(() => {}));
     throw e;
   }
-  if (!linger) {
-    // Read the whole answer first, then close: nothing can still be querying.
-    const body = await res.arrayBuffer().catch(() => new ArrayBuffer(0));
-    await store.pool?.end().catch(() => {});
-    return new Response(body, { status: res.status, headers: res.headers });
-  }
-  // A streamed page may still be querying, so close the request's connections a little later.
-  ctx.waitUntil(new Promise((r) => setTimeout(r, linger)).then(() => store.pool?.end()).catch(() => {}));
-  return res;
 }
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     const limited = await edgeLimit(request, env);
     if (limited) return limited;
-    return serve(request, env, ctx, 25_000);
+    return serve(request, env, ctx);
   },
   async scheduled(_event: unknown, env: Env, ctx: Ctx): Promise<void> {
     const secret = typeof env.JOBS_SECRET === "string" ? env.JOBS_SECRET : "";
     if (!secret) return;
     const base = typeof env.APP_URL === "string" ? env.APP_URL : "https://localhost";
     const req = new Request(new URL("/api/jobs/run", base), { method: "POST", headers: { authorization: `Bearer ${secret}` } });
-    // The jobs answer is plain JSON, read in full, so its connections are closed before the run ends instead of being
-    // left to a timer that outlives the scheduled event. serve() reports a thrown error to Sentry.
-    const res = await serve(req, env, ctx, 0);
+    // Each transaction closes its own connection, so nothing outlives the scheduled event. serve() reports a thrown
+    // error to Sentry.
+    const res = await serve(req, env, ctx);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "cron run failed", status: res.status }));
       ctx.waitUntil(captureException(new Error(`Scheduled jobs answered ${res.status}`), { kind: "scheduled", path: "/api/jobs/run" }));

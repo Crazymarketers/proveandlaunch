@@ -1,39 +1,65 @@
 /**
- * The Postgres connection pool and the `Queryable` type every module function takes. One pool per process on Node;
- * one small pool per request on Cloudflare Workers (see worker.ts). Never import this to run queries directly: go
+ * Database connections and the `Queryable` type every module function takes. One pool per process on Node; one
+ * connection per transaction on Cloudflare Workers (see worker.ts). Never import this to run queries directly: go
  * through `withTenant()`/`withPlatform()` in ./tenant.ts so row-level security applies.
  */
 
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
+import { Client, Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 
 let pool: Pool | null = null;
 
 /**
- * On Cloudflare Workers a connection can't be shared between requests, so worker.ts runs each
- * request inside `globalThis.__dbScope` (an AsyncLocalStorage) and every request gets its own small
- * pool. Hyperdrive does the real pooling in front of Postgres. On Node there is one pool per process.
+ * On Cloudflare Workers a connection belongs to the request that opened it: using it from another request fails on
+ * its first query, and its socket is closed under it when that request ends. Keeping connections in a pool, even one
+ * per request, let a later request pick up such a connection and showed up live as random 500s. So worker.ts sets
+ * `__dbOneConnectionPerTransaction` and every transaction opens its own connection and closes it at the end.
+ * Hyperdrive does the real pooling in front of Postgres, so opening one is cheap.
  */
-type Scope = { getStore(): { pool?: Pool } | undefined };
 declare global {
-  var __dbScope: Scope | undefined;
+  var __dbOneConnectionPerTransaction: boolean | undefined;
 }
 
-function newPool(max: number): Pool {
+function databaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const p = new Pool({ connectionString: url, max });
-  // An idle connection the server or the Workers runtime closes makes the pool emit "error". With no listener that
-  // throws inside the socket's read loop and surfaces as an unhandled rejection (seen on every scheduled run). The
-  // pool drops the broken client by itself, so a warning is enough. Never log connection strings or query text.
-  p.on("error", (e: Error) => console.warn(JSON.stringify({ level: "warn", msg: "idle database connection closed", error: e.message.slice(0, 120) })));
+  return url;
+}
+
+// A connection the server or the Workers runtime closes emits "error". With no listener that throws inside the
+// socket's read loop and surfaces as an unhandled rejection. The pool drops the broken client by itself, so a warning
+// is enough. Never log connection strings or query text.
+const warnClosed = (e: Error) =>
+  console.warn(JSON.stringify({ level: "warn", msg: "idle database connection closed", error: e.message.slice(0, 120) }));
+
+function newPool(max: number): Pool {
+  const p = new Pool({ connectionString: databaseUrl(), max });
+  p.on("error", warnClosed);
   return p;
 }
 
-/** The app's pool. It connects as proveandlaunch_app, so RLS applies to every query. */
+/** The app's pool on Node. It connects as proveandlaunch_app, so RLS applies to every query. */
 export function getPool(): Pool {
-  const store = globalThis.__dbScope?.getStore();
-  if (store) return (store.pool ??= newPool(Number(process.env.DB_POOL_MAX_PER_REQUEST ?? 3)));
   return (pool ??= newPool(Number(process.env.DB_POOL_MAX ?? 10)));
+}
+
+/** A connection for one transaction, and how to give it back. Only ./tenant.ts calls this. */
+export type Lease = { client: Queryable; done(): void };
+
+/** Workers: a new connection that closes when done. Node: a client from the shared pool. */
+export async function acquire(): Promise<Lease> {
+  if (!globalThis.__dbOneConnectionPerTransaction) {
+    const client = await getPool().connect();
+    return { client, done: () => client.release() };
+  }
+  const client = new Client({ connectionString: databaseUrl() });
+  client.on("error", warnClosed);
+  try {
+    await client.connect();
+  } catch (e) {
+    client.end().catch(() => {});
+    throw e;
+  }
+  return { client, done: () => void client.end().catch(() => {}) };
 }
 
 /**
