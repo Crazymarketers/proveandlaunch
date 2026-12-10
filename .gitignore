@@ -57,3 +57,8 @@ engines/**/tinytroupe.*.log
 .pytest_cache/
 engines/shared/*.egg-info/
 services/**/.venv/
+
+# Playwright
+/test-results/
+/playwright-report/
+/e2e/.auth/

@@ -11,8 +11,10 @@ Start with `CLAUDE.md` (the rules that block a merge), then [docs/architecture.m
 
 ```bash
 cp .env.example .env.local   # fill in the keys; SEED_ADMIN_PASSWORD is the demo super admin's password
+npm run db:start             # optional: local Postgres 16 in Docker on 127.0.0.1:54329
 npm run db:up && npm run db:migrate && npm run db:seed
 npm test                     # needs a local Postgres superuser at TEST_SUPERUSER_URL (default localhost:54329)
+npm run test:e2e             # Playwright smoke tests (desktop and phone); E2E_BASE_URL=… to run against staging
 npm run dev
 ```
 
@@ -26,7 +28,8 @@ Next.js runs on Cloudflare Workers through OpenNext, with Supabase Postgres behi
 
 ```bash
 npm run cf:preview   # build and run locally in workerd
-npm run cf:deploy    # build and deploy
+npm run cf:deploy    # build and deploy production (main auto-deploys through Workers Builds)
+npm run cf:deploy:staging   # build and deploy the separate staging Worker (proveandlaunch-staging)
 ```
 
 Setup (Hyperdrive, secrets, the Stripe webhook) is in `docs/build-plan.md` under "Hosting on Cloudflare".
