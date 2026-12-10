@@ -5,17 +5,25 @@ import { requestMeta } from "@/shared/security/request-context";
 import { setPending } from "../../flow";
 import { SIGNUP_COOKIE } from "../cookie";
 
+/** The step a field error belongs to, so the form goes back to it. */
+type Step = "here" | "biz" | "agents" | "size" | "invite";
 export type OnboardResult =
   | { ok: true; name: string; invited: boolean }
-  | { ok: false; step: 1 | 2 | 3; en?: string; ei?: string; es?: string; ee?: string; gone?: boolean };
+  | { ok: false; step: Step; eh?: string; en?: string; ei?: string; eri?: string; err?: string; es?: string; ee?: string; gone?: boolean };
 
-export async function finishOnboarding(input: { business: string; industry: string; teamSize: string; inviteEmail: string | null }): Promise<OnboardResult> {
+const PRODUCT = new Set(["prove", "launch", "run"]);
+
+/** The last onboarding step: the server checks every answer (products, Run industry and result) again and creates the business. */
+export async function finishOnboarding(input: { business: string; industry: string; teamSize: string; inviteEmail: string | null;
+  hereFor?: string[]; run?: { industry: string; result: string } | null }): Promise<OnboardResult> {
   const jar = await cookies();
   const token = jar.get(SIGNUP_COOKIE)?.value;
-  if (!token) return { ok: false, step: 1, gone: true };
+  if (!token) return { ok: false, step: "here", gone: true };
   const r = await completeSignup(token, {
     business: String(input.business ?? ""), industry: String(input.industry ?? ""), teamSize: String(input.teamSize ?? ""),
     inviteEmail: input.inviteEmail === null ? null : String(input.inviteEmail),
+    hereFor: Array.isArray(input.hereFor) ? input.hereFor.filter((x): x is "prove" | "launch" | "run" => PRODUCT.has(String(x))).slice(0, 3) : [],
+    run: input.run ? { industry: String(input.run.industry ?? "").slice(0, 60), result: String(input.run.result ?? "").slice(0, 80) } : null,
   }, await requestMeta());
   switch (r.status) {
     case "ok":
@@ -24,10 +32,11 @@ export async function finishOnboarding(input: { business: string; industry: stri
       return { ok: true, name: r.business, invited: r.invited };
     case "invalid": {
       const e = r.errors;
-      return { ok: false, step: e.business || e.industry ? 1 : e.teamSize ? 2 : 3, en: e.business, ei: e.industry, es: e.teamSize, ee: e.inviteEmail };
+      const step: Step = e.hereFor ? "here" : e.business || e.industry ? "biz" : e.runIndustry || e.runResult ? "agents" : e.teamSize ? "size" : "invite";
+      return { ok: false, step, eh: e.hereFor, en: e.business, ei: e.industry, eri: e.runIndustry, err: e.runResult, es: e.teamSize, ee: e.inviteEmail };
     }
     default:
       jar.delete(SIGNUP_COOKIE);
-      return { ok: false, step: 1, gone: true };
+      return { ok: false, step: "here", gone: true };
   }
 }

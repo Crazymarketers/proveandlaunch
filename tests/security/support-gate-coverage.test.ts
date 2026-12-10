@@ -10,12 +10,14 @@ import { asOwner, makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtur
  * session the owner approved, and never write it) or is on the short list below of operational tables the console needs
  * (sign-in, billing, partner usage, queues, audit). A new table that is on neither fails here, so it can't be missed again.
  * Add a table to OPERATIONAL only if it holds no text, files or personal details a business wrote or collected.
+ * business.branding (app name, logo, colours, domain) is the business's public look, which staff set up and check from
+ * the console; identity.product_requests holds only which product was asked for and by whom.
  */
 const OPERATIONAL = new Set([
   "admin.security_alerts", "admin.support_access", "ads.receipts",
   "billing.accounts", "billing.checkout_sessions", "billing.credit_ledger", "billing.invoices", "billing.stripe_events",
-  "business.settings", "disclaimer.acceptances",
-  "identity.invitations", "identity.login_attempts", "identity.recovery_codes", "identity.sessions", "identity.users",
+  "business.branding", "business.settings", "disclaimer.acceptances",
+  "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",
   "integrations.lookup_ledger", "integrations.mail_events", "integrations.mail_messages", "integrations.mailbox_state",
   "integrations.outreach_enrolments", "integrations.outreach_platform_access", "integrations.outreach_usage", "integrations.phone_numbers",

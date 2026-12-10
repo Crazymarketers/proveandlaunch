@@ -7,6 +7,8 @@ import Link from "next/link";
 import { dashboard } from "@/modules/business/overview";
 import { dayLong, dayMonth, num, when } from "@/shared/format";
 import { asOwner, ownerPage } from "./owner";
+import { redirect } from "next/navigation";
+import { isOnly, ownerHome } from "@/modules/identity/entitlements";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { OwnerLearningCard } from "@/components/learning/OwnerLearningCard";
 import { ownerCard } from "@/modules/learning/view";
@@ -18,6 +20,8 @@ const STAGES = ["New", "Contacted", "Meeting", "Proposal", "Won"];
 export default async function Dashboard() {
   const actor = await ownerPage("business.settings");
   if (!actor) return <OwnerOnly />;
+  // A Run-only business has no dashboard: its home is Today.
+  if (actor.products && isOnly(actor.products, "run")) redirect(ownerHome(actor.products));
   const d = await asOwner(actor, (q, t) => dashboard(q, t, actor.userId));
   const first = d.me.split(" ")[0] || "there";
   const chk: [string, string, boolean, string, string][] = [

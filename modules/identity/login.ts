@@ -55,8 +55,10 @@ type LoginRow = {
 /**
  * `audience` is the page the person used: platform staff sign in only on the staff page and everyone else
  * only on the business page. The wrong page gets the same answer as a wrong password.
+ * `onlyTenant` is set on a business's own address (white-label): only that business's people get in there, and
+ * anyone else (another business, platform staff) gets the same answer as a wrong password.
  */
-export async function signIn(input: { email: string; password: string; ip: string; ua: string; audience?: "staff" | "business" }): Promise<SignInResult> {
+export async function signIn(input: { email: string; password: string; ip: string; ua: string; audience?: "staff" | "business"; onlyTenant?: string }): Promise<SignInResult> {
   const email = input.email.trim().toLowerCase().slice(0, 320);
   const lock = await checkLock(email, input.ip);
   if (lock.locked) return { status: "locked", until: lock.until! };
@@ -64,7 +66,7 @@ export async function signIn(input: { email: string; password: string; ip: strin
   const r = await withAnonymous((q) => q.query<LoginRow>("select * from identity.login_lookup($1)", [email]));
   const u = r.rows[0];
   const ok = u ? await verifyPassword(u.password_hash, input.password) : (await verifyPassword(await dummy(), input.password), false);
-  const wrongPage = u && input.audience && (input.audience === "staff") !== (u.role === "super_admin");
+  const wrongPage = u && ((input.audience && (input.audience === "staff") !== (u.role === "super_admin")) || (input.onlyTenant && u.tenant_id !== input.onlyTenant));
   if (!u || !ok || u.status !== "active" || wrongPage) {
     await recordAttempt(email, input.ip, false);
     return { status: "invalid" };

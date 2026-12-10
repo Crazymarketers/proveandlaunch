@@ -12,6 +12,8 @@ import * as I from "@/modules/integrations";
 import { ago, money, monthLong, num, when } from "@/shared/format";
 import { BusinessView, type DetailProps } from "./BusinessView";
 
+import { RUN_INDUSTRIES } from "@/modules/identity/run-intake";
+
 export const metadata: Metadata = { title: "Business" };
 
 /** Design: flow-sa-05-customer */
@@ -56,6 +58,11 @@ export default async function Business({ params }: PageProps<"/console/businesse
       activity: d.activity.map((a) => ({ id: a.id, when: when(a.at), who: a.who, what: a.action, why: a.reason })),
       options: all.map((x) => ({ id: x.id, name: x.name })),
       sequencers: await I.outreach.sequencersForBusiness(q, b.id),
+      requests: d.productRequests.map((r) => ({ id: r.id, product: r.product, when: ago(r.requestedAt) })),
+      runIntake: d.runIntake,
+      brand: { appName: d.brand.appName, logo: d.brand.logo, brandColour: d.brand.brandColour, accentColour: d.brand.accentColour,
+        customDomain: d.brand.customDomain, domainStatus: d.brand.domainStatus, poweredBy: d.brand.poweredByOverride === null ? "default" : d.brand.poweredByOverride ? "show" : "hide" },
+      industries: RUN_INDUSTRIES.map((x) => ({ industry: x.industry, results: [...x.results] })),
     };
   });
   if (!props) notFound();

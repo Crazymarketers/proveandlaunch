@@ -7,13 +7,18 @@ import "server-only";
 import { cache } from "react";
 import { getSession } from "@/modules/identity/sessions";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { NO_PRODUCTS, pathAllowed } from "@/modules/identity/entitlements";
+import { brandForHost } from "@/modules/business/white-label";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "./audit";
 
-/** The caller's IP and user agent, kept for the audit log and login throttling. */
-export type RequestMeta = { ip: string; userAgent: string };
+/**
+ * The caller's IP and user agent, kept for the audit log and login throttling. Pages, actions and API routes also pass
+ * the request's path (set by proxy.ts, never by the browser) and host, for the product and company-domain checks.
+ */
+export type RequestMeta = { ip: string; userAgent: string; path?: string; host?: string };
 
 /**
  * A page's layout and the page itself both check the session. Within one server render React's cache() answers the
@@ -21,6 +26,8 @@ export type RequestMeta = { ip: string; userAgent: string };
  * (server actions, route handlers, tests) cache() just calls through, so every action still checks afresh.
  */
 const sessionFor = cache((token: string | undefined) => getSession(token));
+/** Which business owns a company's own address (null on the platform's address). Once per render, like the session. */
+const hostFor = cache((host: string | undefined) => brandForHost(host));
 
 /** Runs fn as the actor: platform context for staff, tenant context for everyone else. */
 export function asActor<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
@@ -40,14 +47,26 @@ export async function authorize(
 ): Promise<Actor> {
   const s = await sessionFor(token);
   if (!s) throw new UnauthenticatedError();
-  const actor: Actor = { userId: s.userId, tenantId: s.tenantId, role: s.role };
+  // On a company's own address (app.brightsmile.com) only that company's people are signed in. Anyone else, platform
+  // staff included, is treated as signed out there, so a branded app never shows another business or the console.
+  if (meta.host) {
+    const owner = await hostFor(meta.host);
+    if (owner && owner.tenantId !== s.tenantId) throw new UnauthenticatedError();
+  }
+  // Products travel with the actor, so can() and every module's assertCan() refuse what the business hasn't switched on.
+  const actor: Actor = s.tenantId ? { userId: s.userId, tenantId: s.tenantId, role: s.role, products: s.products ?? NO_PRODUCTS }
+    : { userId: s.userId, tenantId: s.tenantId, role: s.role };
   // With no explicit target, a tenant permission applies to the actor's own business (RLS pins that too).
-  if (can(actor, perm, target ?? { tenantId: actor.tenantId })) return actor;
+  const allowed = can(actor, perm, target ?? { tenantId: actor.tenantId });
+  // The section being opened must belong to a product the business has (a Run-only business gets 403 on /sales, for example).
+  const sectionOk = !actor.products || !meta.path || pathAllowed(actor.products, meta.path);
+  if (allowed && sectionOk) return actor;
 
   await asActor(actor, async (q) => {
     await audit(q, {
       action: "security.permission_denied", targetType: "permission", targetId: perm,
-      ip: meta.ip, userAgent: meta.userAgent, metadata: { targetTenantId: target?.tenantId ?? null },
+      ip: meta.ip, userAgent: meta.userAgent,
+      metadata: { targetTenantId: target?.tenantId ?? null, ...(allowed ? { path: meta.path?.slice(0, 200), reason: "product_off" } : {}) },
     });
     await q.query("select admin.record_security_signal('failed_permission_check', 'medium', $1, $2::jsonb)", [
       `${s.role} tried ${perm}`, JSON.stringify({ permission: perm, ip: meta.ip }),

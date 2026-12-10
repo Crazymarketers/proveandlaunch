@@ -4,6 +4,8 @@ import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth, fullDate, money, num } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { BillingView } from "./BillingView";
+import { getTenant, pendingProductRequests } from "@/modules/identity/directory";
+import { PRODUCTS, PRODUCT_INFO } from "@/modules/identity/entitlements";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -13,6 +15,12 @@ export default async function Billing({ searchParams }: PageProps<"/app/billing"
   if (!actor) return <OwnerOnly />;
   const b = await asOwner(actor, (q, t) => billing(q, t));
   const sp = await searchParams;
+  // Products fail on their own card: without them the card just doesn't show.
+  const products = await asOwner(actor, async (q, t) => {
+    const on = (await getTenant(q, t))?.products;
+    const asked = new Set((await pendingProductRequests(q, t)).map((r) => r.product));
+    return on ? PRODUCTS.map((k) => ({ key: k, ...PRODUCT_INFO[k], state: on[k] ? "on" as const : asked.has(k) ? "asked" as const : "off" as const })) : undefined;
+  }).catch(() => undefined);
   const fee = b.plan ? money(b.plan.fee) : "$0";
   const st = b.standing;
   const declined = st.failedAt ? `The bank declined ${st.amountCents ? money(st.amountCents / 100) : "the payment"} on ${dayMonth(st.failedAt)}.` : "The last payment wasn’t collected.";
@@ -36,6 +44,7 @@ export default async function Billing({ searchParams }: PageProps<"/app/billing"
       days={b.daysLeft !== null ? `About ${num(b.daysLeft)} days at today’s pace` : "Not used yet"}
       card={b.card ? `${b.card.brand} ending ${b.card.last4}` : "None yet"}
       portal={b.hasCustomer}
+      products={products}
       usage={b.usage.map((u) => ({ op: u.op, label: u.label, count: `${num(u.count)} ${u.count === 1 ? u.unit : u.units}`, credits: num(u.credits), money: money(u.credits * b.unit) }))}
     />
   );

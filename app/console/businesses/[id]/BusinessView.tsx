@@ -15,14 +15,22 @@ import type { BizStatus } from "@/modules/admin/console";
 import { money, num } from "@/shared/format";
 import * as A from "../../actions";
 import { statusCls } from "../BusinessesView";
+import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/modules/identity/entitlements";
 
 type KV = readonly [string, string];
 /** What the business detail page passes in. */
 export type DetailProps = {
   b: {
     id: string; name: string; city: string; plan: string; planKey: string; owner: string; ownerId: string | null; initials: string; status: BizStatus;
-    suspended: boolean; deleting: boolean; users: number; seats: number; balance: number; products: { ideas: boolean; sales: boolean }; fee: number;
+    suspended: boolean; deleting: boolean; users: number; seats: number; balance: number; products: Products; fee: number;
   };
+  /** Products the business has asked for from Billing, waiting for a decision. */
+  requests: { id: string; product: Product; when: string }[];
+  /** The industry and result the business works towards with Run. */
+  runIntake: { industry: string; result: string } | null;
+  /** The branded app: the owner's look (read-only here) and the platform-only domain and Powered by line. */
+  brand: { appName: string | null; logo: string | null; brandColour: string; accentColour: string; customDomain: string | null; domainStatus: "none" | "pending" | "live"; poweredBy: "default" | "show" | "hide" };
+  industries: { industry: string; results: string[] }[];
   month: string;
   kpis: (readonly [string, string, string])[];
   health: (readonly [string, string, string])[];
@@ -58,7 +66,20 @@ export function BusinessView(p: DetailProps) {
   const people = p.people.filter((x) => x.name.toLowerCase().includes(uq.trim().toLowerCase()));
   const eligible = p.people.filter((x) => x.role !== "Owner" && x.status === "Active");
 
-  const toggleProduct = (key: "ideas" | "sales", name: string) => {
+  const [ri, setRi] = useState(p.runIntake ?? { industry: "", result: "" });
+  const [dom, setDom] = useState(p.brand.customDomain ?? "");
+  const decide = (r: DetailProps["requests"][number], approve: boolean) => {
+    const name = PRODUCT_INFO[r.product].name;
+    if (approve) return fire(A.decideProductRequest({ id: r.id, approve: true }));
+    ask({ title: `Decline ${name} for ${b.name}?`, description: "The owner sees the request as declined and can ask again.", verb: `Decline ${name}`, danger: true, needReason: true },
+      (reason) => run(A.decideProductRequest({ id: r.id, approve: false, reason })));
+  };
+  const domainLive = (live: boolean) => {
+    if (live) return fire(A.setCustomDomainLive({ tenantId: b.id, live: true }));
+    ask({ title: `Pause ${p.brand.customDomain}?`, description: "The address stops opening the branded app until you mark it live again.", verb: "Pause the address", danger: true, needReason: true },
+      (reason) => run(A.setCustomDomainLive({ tenantId: b.id, live: false, reason })));
+  };
+  const toggleProduct = (key: Product, name: string) => {
     const on = b.products[key];
     if (!on) return fire(A.setProduct({ tenantId: b.id, product: key, on: true }));
     ask({ title: `Turn off ${name} for ${b.name}?`, description: "Their people lose those pages straight away. Their data is kept.", verb: `Turn off ${name}`, danger: true, needReason: true },
@@ -164,10 +185,42 @@ export function BusinessView(p: DetailProps) {
             </div></section>
           </div>
           <section className="panel"><div className="panel-h"><h2 className="h2">Products</h2></div><div className="list">
-            {([["ideas", "Research", "Research and marketing · comes later"], ["sales", "Sales", "Leads, calls, email, texts and pipeline"]] as const).map(([k, n, d]) => (
-              <div className="li" key={k}><span className="grow"><b>{n}</b><small>{d}</small></span>
-                <button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={b.products[k]} aria-label={n} onClick={() => toggleProduct(k, n)}></button></div>
-            ))}</div></section>
+            {PRODUCTS.map((k) => {
+              const n = PRODUCT_INFO[k].name, asked = p.requests.find((r) => r.product === k);
+              return (
+                <div className="li" key={k}><span className="grow"><b>{n}</b><small>{PRODUCT_INFO[k].plain} · {PRODUCT_INFO[k].blurb}{asked ? ` · Requested ${asked.when}` : ""}</small></span>
+                  {asked && !b.products[k] && <><button type="button" className="btn ghost sm" onClick={() => decide(asked, false)}>Decline</button>
+                    <button type="button" className="btn lime sm" onClick={() => decide(asked, true)}>Approve</button></>}
+                  <button type="button" className={"toggle" + (b.products[k] ? " on" : "")} role="switch" aria-checked={b.products[k]} aria-label={n} onClick={() => toggleProduct(k, n)}></button></div>
+              );
+            })}</div>
+            {b.products.run && (<div className="pad stack">
+              <span className="flabel">Agents: industry and result</span>
+              <div className="field"><label htmlFor="ri1">Industry</label>
+                <select id="ri1" className="select" value={ri.industry} onChange={(e) => setRi({ industry: e.target.value, result: "" })}>
+                  <option value="">Choose one</option>{p.industries.map((x) => <option key={x.industry}>{x.industry}</option>)}</select></div>
+              <div className="field"><label htmlFor="ri2">Result</label>
+                <select id="ri2" className="select" value={ri.result} disabled={!ri.industry} onChange={(e) => setRi({ ...ri, result: e.target.value })}>
+                  <option value="">Choose one</option>{(p.industries.find((x) => x.industry === ri.industry)?.results ?? []).map((r) => <option key={r}>{r}</option>)}</select></div>
+              <button type="button" className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => fire(A.setRunIntake({ tenantId: b.id, ...ri }))}>Save industry and result</button>
+            </div>)}
+          </section>
+          <section className="panel"><div className="panel-h"><h2 className="h2">Branded app</h2></div><div className="pad stack">
+            <div className="kv"><span>App name</span><b>{p.brand.appName ?? "Not branded (the owner sets it in Settings)"}</b></div>
+            <div className="kv"><span>Logo</span>{/* eslint-disable-next-line @next/next/no-img-element -- a checked data: URL from our own server */}
+              {p.brand.logo ? <img src={p.brand.logo} alt={`${p.brand.appName ?? b.name} logo`} style={{ maxHeight: 32, maxWidth: 160 }} /> : <b>None</b>}</div>
+            <div className="kv"><span>Colours</span><b><span className="num">{p.brand.brandColour} · {p.brand.accentColour}</span></b></div>
+            <div className="field"><label htmlFor="cd1">Own address</label>
+              <div className="row"><input id="cd1" className="input" autoComplete="off" spellCheck={false} maxLength={253} placeholder="app.company.com" value={dom} onChange={(e) => setDom(e.target.value)} />
+                <button type="button" className="btn ghost" onClick={() => fire(A.setCustomDomain({ tenantId: b.id, domain: dom }))}>Save address</button></div>
+              <p className="tiny muted">Point the address’s DNS at the platform, add it as a custom hostname, then mark it live. Until then the company uses the shared address with its own look.</p></div>
+            {p.brand.customDomain && <div className="kv"><span>{p.brand.customDomain}</span>
+              <span className="row"><span className={"st " + (p.brand.domainStatus === "live" ? "ok" : "warn")}>{p.brand.domainStatus === "live" ? "Live" : "Waiting for DNS"}</span>
+                <button type="button" className="btn ghost sm" onClick={() => domainLive(p.brand.domainStatus !== "live")}>{p.brand.domainStatus === "live" ? "Pause" : "Mark live"}</button></span></div>}
+            <div className="field"><label htmlFor="pb1">“Powered by” line</label>
+              <select id="pb1" className="select" value={p.brand.poweredBy} onChange={(e) => fire(A.setPoweredBy({ tenantId: b.id, value: e.target.value as "default" | "show" | "hide" }))}>
+                <option value="default">Platform default (shown)</option><option value="show">Show</option><option value="hide">Hide</option></select></div>
+          </div></section>
         </>)}
 
         {tab === "use" && (

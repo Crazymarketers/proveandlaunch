@@ -8,6 +8,8 @@
 import "server-only";
 import type { BusinessRole } from "./permissions";
 import type { Queryable } from "@/shared/db/client";
+import { readProducts, type Product, type Products } from "./entitlements";
+import type { RunIntake } from "./run-intake";
 
 /**
  * The identity module's tables (tenants, users, invitations) as functions other modules may call.
@@ -19,16 +21,16 @@ export type TenantStatus = "active" | "suspended" | "deleting" | "deleted";
 /** A business as the platform sees it: plan, seats, status, product switches and lifecycle dates. */
 export type TenantRecord = {
   id: string; slug: string; name: string; city: string; country: string; planKey: string | null; seats: number; status: TenantStatus;
-  products: { ideas?: boolean; sales?: boolean } | null; renewsOn: Date | null; deleteAfter: Date | null; createdAt: Date;
+  products: Products; renewsOn: Date | null; deleteAfter: Date | null; createdAt: Date;
 };
 /** A business plus its active user count and its owner, for console lists. */
 export type TenantSummary = TenantRecord & { users: number; owner: { id: string; name: string; status: string } | null };
 
 const TENANT_COLS = "id, slug, name, coalesce(city,'') city, coalesce(country,'') country, plan_key, seats, status, products, renews_on, delete_after, created_at";
 type TenantRow = { id: string; slug: string; name: string; city: string; country: string; plan_key: string | null; seats: number; status: TenantStatus;
-  products: TenantRecord["products"]; renews_on: Date | null; delete_after: Date | null; created_at: Date };
+  products: unknown; renews_on: Date | null; delete_after: Date | null; created_at: Date };
 const toTenant = (r: TenantRow): TenantRecord => ({ id: r.id, slug: r.slug, name: r.name, city: r.city, country: r.country, planKey: r.plan_key, seats: r.seats,
-  status: r.status, products: r.products, renewsOn: r.renews_on, deleteAfter: r.delete_after, createdAt: r.created_at });
+  status: r.status, products: readProducts(r.products), renewsOn: r.renews_on, deleteAfter: r.delete_after, createdAt: r.created_at });
 
 /** Every business that isn't deleted, oldest first, with its seat count in use and its first owner. */
 export async function listTenants(q: Queryable): Promise<TenantSummary[]> {
@@ -57,7 +59,7 @@ export async function tenantNames(q: Queryable, ids: (string | null | undefined)
 }
 
 /** The business fields admin and billing may change. Column names come from a fixed map, never from input. */
-export type TenantPatch = Partial<{ products: { ideas: boolean; sales: boolean }; status: TenantStatus; suspendedAt: Date | null; deleteAfter: Date | null; planKey: string; planId: string; seats: number }>;
+export type TenantPatch = Partial<{ products: Products; status: TenantStatus; suspendedAt: Date | null; deleteAfter: Date | null; planKey: string; planId: string; seats: number }>;
 const PATCH_COLS: Record<keyof TenantPatch, string> = { products: "products", status: "status", suspendedAt: "suspended_at", deleteAfter: "delete_after", planKey: "plan_key", planId: "plan_id", seats: "seats" };
 /** Updates the given business fields; undefined fields are left alone. */
 export async function updateTenant(q: Queryable, id: string, patch: TenantPatch): Promise<void> {
@@ -82,9 +84,10 @@ export async function emailTaken(q: Queryable, email: string): Promise<boolean> 
 
 /** A new business with its owner invited (they set their own password and MFA when they accept). Returns the business id. */
 export async function createTenantWithOwner(q: Queryable, t: { name: string; slug: string; website: string | null; country: string; industry: string | null;
-  planKey: string; planId: string; seats: number; products: { ideas: boolean; sales: boolean }; owner: { name: string; email: string }; inviteTokenHash: string; invitedBy: string }): Promise<string> {
-  const id = (await q.query<{ id: string }>(`insert into identity.tenants(name, slug, website, country, industry, plan_key, plan_id, seats, products)
-    values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`, [t.name, t.slug, t.website, t.country, t.industry, t.planKey, t.planId, t.seats, t.products])).rows[0].id;
+  planKey: string; planId: string; seats: number; products: Products; runIntake?: RunIntake | null; owner: { name: string; email: string }; inviteTokenHash: string; invitedBy: string }): Promise<string> {
+  const id = (await q.query<{ id: string }>(`insert into identity.tenants(name, slug, website, country, industry, plan_key, plan_id, seats, products, run_intake)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, [t.name, t.slug, t.website, t.country, t.industry, t.planKey, t.planId, t.seats, t.products,
+      t.products.run && t.runIntake ? t.runIntake : null])).rows[0].id;
   await q.query("insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1,$2,$3,'owner','!invited','invited')", [id, t.owner.email, t.owner.name]);
   await q.query("insert into identity.invitations(tenant_id, email, role, token_hash, invited_by, expires_at) values ($1,$2,'owner',$3,$4, now() + interval '7 days')",
     [id, t.owner.email, t.inviteTokenHash, t.invitedBy]);
@@ -229,4 +232,51 @@ export async function updateProfile(q: Queryable, tenantId: string, patch: Profi
 /** Name check across all businesses, ignoring this one. RLS hides other businesses from a member, so the database answers it. */
 export async function nameTakenByOther(q: Queryable, tenantId: string, name: string): Promise<boolean> {
   return (await q.query<{ t: boolean }>("select identity.tenant_name_taken($1, $2) t", [name, tenantId])).rows[0].t;
+}
+
+// ---------- Products: Run intake and asking for another product (migration 0068) ----------
+
+/** The industry and result a business chose for Run, if any. */
+export async function getRunIntake(q: Queryable, tenantId: string): Promise<RunIntake | null> {
+  const r = await q.query<{ run_intake: RunIntake | null }>("select run_intake from identity.tenants where id = $1", [tenantId]);
+  return r.rows[0]?.run_intake ?? null;
+}
+/** Saves (or clears) the business's Run industry and result. Values are checked by the caller against the catalogue. */
+export async function setRunIntake(q: Queryable, tenantId: string, intake: RunIntake | null): Promise<void> {
+  await q.query("update identity.tenants set run_intake = $2 where id = $1", [tenantId, intake]);
+}
+
+/** A business asking for another product. */
+export type ProductRequest = { id: string; tenantId: string; product: Product; status: "pending" | "approved" | "declined"; requestedBy: string; requestedAt: Date; decidedAt: Date | null };
+type PRRow = { id: string; tenant_id: string; product: Product; status: ProductRequest["status"]; requested_by: string; requested_at: Date; decided_at: Date | null };
+const toPR = (r: PRRow): ProductRequest => ({ id: r.id, tenantId: r.tenant_id, product: r.product, status: r.status, requestedBy: r.requested_by, requestedAt: r.requested_at, decidedAt: r.decided_at });
+
+/** Records a pending request (one per product at a time). Returns null when one is already waiting. */
+export async function createProductRequest(q: Queryable, tenantId: string, product: Product, requestedBy: string): Promise<string | null> {
+  const r = await q.query<{ id: string }>(`insert into identity.product_requests(tenant_id, product, requested_by) values ($1,$2,$3)
+    on conflict (tenant_id, product) where status = 'pending' do nothing returning id`, [tenantId, product, requestedBy]);
+  return r.rows[0]?.id ?? null;
+}
+/** Pending requests: one business's (in its own context), or every business's (platform context, when tenantId is omitted). */
+export async function pendingProductRequests(q: Queryable, tenantId?: string): Promise<ProductRequest[]> {
+  const r = tenantId
+    ? await q.query<PRRow>("select * from identity.product_requests where status = 'pending' and tenant_id = $1 order by requested_at", [tenantId])
+    : await q.query<PRRow>("select * from identity.product_requests where status = 'pending' order by requested_at");
+  return r.rows.map(toPR);
+}
+/** One request, by id. */
+export async function getProductRequest(q: Queryable, id: string): Promise<ProductRequest | null> {
+  const r = await q.query<PRRow>("select * from identity.product_requests where id = $1", [id]);
+  return r.rows[0] ? toPR(r.rows[0]) : null;
+}
+/** Approves or declines a pending request (platform only; RLS refuses anyone else). False when it was no longer pending. */
+export async function decideProductRequest(q: Queryable, id: string, approve: boolean, decidedBy: string): Promise<boolean> {
+  const r = await q.query("update identity.product_requests set status = $2, decided_by = $3, decided_at = now() where id = $1 and status = 'pending'",
+    [id, approve ? "approved" : "declined", decidedBy]);
+  return (r.rowCount ?? 0) > 0;
+}
+/** Marks any pending request for a product as approved once the platform turns that product on another way. */
+export async function settleProductRequests(q: Queryable, tenantId: string, product: Product, decidedBy: string): Promise<void> {
+  await q.query("update identity.product_requests set status = 'approved', decided_by = $3, decided_at = now() where tenant_id = $1 and product = $2 and status = 'pending'",
+    [tenantId, product, decidedBy]);
 }

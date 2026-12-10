@@ -34,7 +34,7 @@ export default async function SalesLayout({ children }: { children: ReactNode })
   const unread = await S.unreadNotifications(actor);
   const newMatches = unread.ok ? unread.data.reduce((n, x) => n + x.count, 0) : 0;
   return (
-    <SalesShell business={s.business} me={s.me} initials={initials(s.me || s.business)} role={actor.role === "owner" ? "owner" : "sales"} showSearch={SHOW_SEARCH} newMatches={newMatches} readOnly={s.readOnly}>
+    <SalesShell business={s.business} me={s.me} initials={initials(s.me || s.business)} role={actor.role === "owner" ? "owner" : "sales"} showSearch={SHOW_SEARCH} newMatches={newMatches} readOnly={s.readOnly} brand={s.brand}>
       {children}
     </SalesShell>
   );

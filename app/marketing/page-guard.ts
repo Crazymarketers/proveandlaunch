@@ -1,15 +1,18 @@
 import "server-only";
-import { can, type Actor } from "@/modules/identity/permissions";
+import { can, notEntitled, type Actor } from "@/modules/identity/permissions";
 import { forbidden } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 
 /**
  * Every marketing page starts here: a signed-in member of a business, then the marketing workspace permission
  * (owner, marketing lead or marketing member). Salespeople get null and the page shows the restricted state.
- * Pages still check their own permission on the server (for example marketing.approve or marketing.insight).
+ * Pages still check their own permission on the server (for example marketing.approve or marketing.insight). A business
+ * without Prove gets a 403.
  */
 export async function marketingPage(): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  // A business without Prove gets a 403 whatever the role (no one there can open marketing).
+  if (notEntitled(actor, "marketing.workspace")) forbidden();
   return can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? actor : null;
 }
 

@@ -19,6 +19,8 @@ import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
+import * as WL from "./white-label";
+import { PRODUCTS, PRODUCT_INFO, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
@@ -428,5 +430,78 @@ export function confirmCheckout(actor: Actor, meta: Meta, input: { sessionId: st
     if (!r) refuse(local!.kind === "credits" ? "The payment hasn’t gone through yet. Nothing was charged." : "The card wasn’t saved. Try again.");
     void meta;
     return r!.kind === "credits" ? ok(`${num(r!.credits)} credits added`) : ok("Card updated");
+  });
+}
+
+// ---------- The branded app (white-label) ----------
+
+const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a colour.").transform((c) => c.toUpperCase());
+const Look = z.object({
+  appName: z.string().max(200).transform((x) => x.trim()),
+  brandColour: Colour, accentColour: Colour,
+});
+
+/**
+ * Saves the branded app's name and colours (business.settings). An empty name turns branding off and the platform's own
+ * look comes back. Text colours are chosen for contrast automatically, so any colour keeps the app readable.
+ */
+export function saveAppLook(actor: Actor, meta: Meta, input: { appName: string; brandColour: string; accentColour: string }) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    const v = Look.parse(input);
+    if (v.appName.length > WL.MAX_APP_NAME) refuse(`Use ${WL.MAX_APP_NAME} characters or fewer.`, "appName");
+    if (/[\u0000-\u001f\u007f<>]/.test(v.appName)) refuse("Use letters, numbers and simple punctuation.", "appName");
+    const before = await WL.getAppBrand(q, tenantId);
+    await WL.saveLook(q, tenantId, { appName: v.appName || null, brandColour: v.brandColour, accentColour: v.accentColour }, actor.userId);
+    await log(q, meta, { action: "branding.look_changed", field: "App name, colours",
+      before: `${before.appName ?? "—"} · ${before.brandColour} · ${before.accentColour}`, after: `${v.appName || "—"} · ${v.brandColour} · ${v.accentColour}`,
+      label: v.appName ? `Branded app saved as ${v.appName}` : "Branded app turned off" });
+    await publish(q, { type: "settings.changed", tenantId, payload: { fields: ["branding"] } });
+    return ok(v.appName ? "Branded app saved" : "Branding off. Your app uses the standard look.");
+  });
+}
+
+/**
+ * Uploads the branded app's logo: PNG, JPEG or WebP, 100 KB at most, checked from the file's own bytes (the name and the
+ * browser's type are ignored). SVG is refused because it can carry script.
+ */
+export function uploadAppLogo(actor: Actor, meta: Meta, file: { bytes: Uint8Array; size: number }) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    if (!file.size) refuse("Choose an image file.", "appLogo");
+    if (file.size > WL.MAX_LOGO_BYTES) refuse("Use an image of 100 KB or less.", "appLogo");
+    const mime = WL.sniffImage(file.bytes) ?? refuse("Use a PNG, JPEG or WebP image.", "appLogo");
+    await WL.saveLogo(q, tenantId, { mime, bytes: Buffer.from(file.bytes) }, actor.userId);
+    await log(q, meta, { action: "branding.logo_changed", field: "Logo", after: `${mime.replace("image/", "").toUpperCase()}, ${Math.ceil(file.size / 1024)} KB`, label: "Logo uploaded" });
+    return ok("Logo saved");
+  });
+}
+
+/** Removes the branded app's logo (the app name shows instead). */
+export function removeAppLogo(actor: Actor, meta: Meta) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    await WL.saveLogo(q, tenantId, null, actor.userId);
+    await log(q, meta, { action: "branding.logo_changed", field: "Logo", before: "Logo", after: "—", label: "Logo removed" });
+    return ok("Logo removed");
+  });
+}
+
+// ---------- Asking for another product ----------
+
+/**
+ * Asks the platform to switch on another product (Billing). Only the platform switches products on; the request waits in
+ * the console. One request per product at a time; a product already on can't be asked for.
+ */
+export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
+  return run(actor, "billing.manage", async (q, tenantId) => {
+    const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch or Run." }).parse(input?.product);
+    const name = PRODUCT_INFO[product].name;
+    if (actor.products?.[product] || (await Dir.getTenant(q, tenantId))?.products[product]) refuse(`${name} is already part of your plan.`);
+    const id = await Dir.createProductRequest(q, tenantId, product, actor.userId);
+    if (!id) return ok(`You’ve already asked for ${name}. We’ll let you know.`);
+    await log(q, meta, { action: "product.requested", field: name, before: "Off", after: "Requested", label: `Asked for ${name}`, targetType: "product_request", targetId: id });
+    await publish(q, { type: "product.requested", tenantId, payload: { requestId: id, product } });
+    return ok(`Request sent. We’ll switch ${name} on and let you know.`);
   });
 }

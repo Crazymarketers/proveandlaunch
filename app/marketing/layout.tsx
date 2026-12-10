@@ -33,7 +33,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
   const items = MARKETING_NAV.filter((n) => can(actor, n.perm, { tenantId: actor.tenantId })).map(({ key, label, href, icon }) => ({ key, label, href, icon }));
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
-      items={items} waiting={waiting.ok ? waiting.data : 0} budget={budget.ok ? { limit: budget.data.limit, left: budget.data.left } : { limit: null, left: null }} readOnly={s.readOnly}>
+      items={items} waiting={waiting.ok ? waiting.data : 0} budget={budget.ok ? { limit: budget.data.limit, left: budget.data.left } : { limit: null, left: null }} readOnly={s.readOnly} brand={s.brand}>
       {children}
     </MarketingShell>
   );

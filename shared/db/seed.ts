@@ -24,9 +24,10 @@ const BUSINESSES: [string, string, string, string, string, number, string, numbe
   ["lumen", "Lumen Clinics", "Accra", "Ghana", "starter", 11, "Kwame Asante", 640, 2100, 95, 11],
   ["tamu", "Tamu Snacks", "Kampala", "Uganda", "growth", 18, "Grace Namu", 0, 0, 0, null],
 ];
-const PRODUCTS: Record<string, { ideas: boolean; sales: boolean }> = {
-  northlake: { ideas: true, sales: true }, kora: { ideas: true, sales: true }, harbor: { ideas: true, sales: true },
-  lumen: { ideas: false, sales: true }, tamu: { ideas: true, sales: true },
+/** Product switches per demo business (migration 0068): Prove is research, Launch is sales, Run is agents. Harbor tries Run. */
+const PRODUCTS: Record<string, { prove: boolean; launch: boolean; run: boolean }> = {
+  northlake: { prove: true, launch: true, run: false }, kora: { prove: true, launch: true, run: false }, harbor: { prove: true, launch: true, run: true },
+  lumen: { prove: false, launch: true, run: false }, tamu: { prove: true, launch: true, run: false },
 };
 const ROUTES: Record<string, Partial<RouteChoices>> = {
   northlake: { voice: "Customer RingCentral" },
