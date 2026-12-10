@@ -3,6 +3,8 @@ import type { AudienceFacts } from "@/modules/sales";
 import { keywords } from "./evidence";
 import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence, PersonaFields } from "./types";
 import type { UseCase } from "./use-case";
+import type { ReadPost, Voice } from "./discussions";
+import { PLACE_LABELS } from "@/modules/integrations";
 
 /**
  * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
@@ -22,6 +24,8 @@ export type WriterInput = {
   facts: AudienceFacts | null; evidence: StoredEvidence[]; grounding: GroundingPhrase[];
   /** What we understood about the business (use-case.ts). Every persona is written from it when there is one. */
   useCase?: UseCase | null;
+  /** The group of real speakers online this persona is written from (discussions.ts), with a few of their posts. */
+  voice?: (Voice & { quotes: ReadPost[] }) | null;
 };
 /** A drafted persona with the evidence it rests on. */
 export type DraftPersona = PersonaFields & { evidence: PersonaEvidence[] };
@@ -79,6 +83,9 @@ export const demoWriter: PersonaWriter = {
       senior ? "A clear return within one quarter" : "Something the team will actually use",
       `Proof it works for ${demographics.industry.toLowerCase()} businesses like theirs`,
     ];
+    // What this persona's voice praises becomes a need; what it criticises becomes an objection.
+    const vc = i.voice ?? null;
+    if (vc?.praises[0]) needs.splice(1, 0, `Wants ${vc.praises[0]}`);
     const habits = senior
       ? ["Asks peers and industry groups before buying", "Decides quickly when the numbers are clear"]
       : manager ? ["Compares options side by side before recommending one", "Reads reviews and watches short demos"]
@@ -87,6 +94,10 @@ export const demoWriter: PersonaWriter = {
     const evidence: PersonaEvidence[] = [];
     const objections: string[] = [];
     // Real customer words first (Learning), then the business's own outcome tags and lost reasons, then a default.
+    for (const c of vc?.criticises.slice(0, 2) ?? []) objections.push(cap(`Has seen people complain about ${c}`, 200));
+    for (const q of vc?.quotes.slice(0, 2) ?? []) {
+      evidence.push({ title: cap(`What people say in ${PLACE_LABELS[q.place]}`, 300), url: q.url, publishedAt: q.publishedAt, kind: "web", note: cap(`“${q.text}”`, 300) });
+    }
     const said = i.grounding.filter((g) => isObjection(g.category)).slice(0, 2);
     for (const g of said) objections.push(cap(g.text, 200));
     if (said.length) evidence.push({ title: "What real customers said", url: null, publishedAt: null, kind: "customer_words", note: cap(said.map((g) => `“${g.text}”`).join(" "), 300) });

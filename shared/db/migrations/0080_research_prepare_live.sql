@@ -14,7 +14,7 @@ create table research.prepare_log (
   tenant_id uuid not null references identity.tenants(id),
   experiment_id uuid not null,
   at timestamptz not null default clock_timestamp(),
-  step text not null check (step in ('start','evidence','understand','personas','ready')),
+  step text not null check (step in ('start','evidence','understand','listen','personas','ready')),
   text text not null check (char_length(text) between 1 and 200),
   done int check (done >= 0),
   total int check (total >= 0)
@@ -40,3 +40,53 @@ grant select, insert, delete on research.prepare_log to proveandlaunch_app;
 -- and used to write every persona. Business content: read under the same RLS and support gate as the experiment.
 alter table research.experiments add column use_case jsonb check (use_case is null or jsonb_typeof(use_case) = 'object');
 grant update (use_case) on research.experiments to proveandlaunch_app;
+
+-- What people are saying (step 3): public discussion platforms on Console → Integrations, official access only. Each
+-- starts disconnected; its adapter is switched on by <PLATFORM>_ADAPTER=live and (except Hacker News) a key on the console.
+-- Display names are platform names: console only. Businesses see business_label and kinds of place ("forums").
+insert into integrations.providers(key, display_name, category, status, pillar, business_label, key_type, used_for, backup, sort)
+values
+  ('hackernews', 'Hacker News', 'research', 'disconnected', 'Research', 'Forums', 'Platform key', 'Public forum stories and comments (open API, no key needed: leave the key empty)', 'None', 300),
+  ('youtube', 'YouTube', 'research', 'disconnected', 'Research', 'Video comments', 'Platform key', 'Top comments on videos about the subject, by country and language (YouTube Data API)', 'None', 301),
+  ('bluesky', 'Bluesky', 'research', 'disconnected', 'Research', 'Social posts', 'Platform key', 'Public posts by language (handle:app-password)', 'None', 302),
+  ('reddit', 'Reddit', 'research', 'disconnected', 'Research', 'Communities', 'Platform key', 'Community posts (needs Reddit''s commercial Data API agreement; client-id:secret)', 'None', 303),
+  ('x_api', 'X', 'research', 'disconnected', 'Research', 'Social posts', 'Platform key', 'Recent public posts by language (paid X API plan, bearer token)', 'None', 304)
+on conflict (key) do nothing;
+
+-- The posts themselves, one row each: what was said (plain text, no author), its link, date and kind of place, and how
+-- we read it (praise / complaint / question / neutral, themes, the speaker's inferred role and context: never an
+-- identity). Raw posts expire after 30 days (YouTube's limit, applied to all); the voices built from them stay on the
+-- experiment as counts and labels. No foreign key to the experiment, for the same lock reason as prepare_log.
+create table research.discussion_items (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  experiment_id uuid not null,
+  place text not null check (place in ('forum','q_and_a','video_comments','social','community')),
+  url text not null check (url ~ '^https://' and char_length(url) <= 500),
+  published_at date,
+  text text not null check (char_length(text) between 1 and 600),
+  stance text not null check (stance in ('praise','complaint','question','neutral')),
+  themes text[] not null default '{}' check (cardinality(themes) <= 6),
+  speaker jsonb not null default '{}' check (jsonb_typeof(speaker) = 'object'),
+  voice smallint check (voice between 0 and 9),
+  country text check (char_length(country) <= 80),
+  retrieved_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '30 days'
+);
+create index on research.discussion_items(tenant_id, experiment_id);
+create index on research.discussion_items(expires_at);
+alter table research.discussion_items enable row level security;
+alter table research.discussion_items force row level security;
+create policy tenant_isolation on research.discussion_items
+  using (app.is_platform() or tenant_id = app.current_tenant())
+  with check (app.is_platform() or tenant_id = app.current_tenant());
+create policy no_sales on research.discussion_items as restrictive for all
+  using (not app.is_sales()) with check (not app.is_sales());
+create policy support_gate on research.discussion_items as restrictive for all to public
+  using (not app.is_staff() or app.support_open(tenant_id)) with check (not app.is_staff());
+grant select, insert, delete on research.discussion_items to proveandlaunch_app;
+
+-- The summary of what people are saying for an experiment: country, places, counts and the distinct voices (label,
+-- share, what they praise and criticise). Kept with the experiment; quotes are read from discussion_items while they last.
+alter table research.experiments add column discussion jsonb check (discussion is null or jsonb_typeof(discussion) = 'object');
+grant update (discussion) on research.experiments to proveandlaunch_app;

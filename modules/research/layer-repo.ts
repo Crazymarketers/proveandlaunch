@@ -3,6 +3,7 @@ import type { EvidenceDraft } from "./evidence";
 import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
 import type { UseCase } from "./use-case";
+import type { DiscussionSummary, ReadPost } from "./discussions";
 import type { Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
 import type { Comparison, Prediction } from "./validation";
 
@@ -227,7 +228,7 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
 // ---------- Live activity while a focus group is built ----------
 
 /** One line of the live preparation log. */
-export type PrepareStep = "start" | "evidence" | "understand" | "personas" | "ready";
+export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "personas" | "ready";
 export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;
@@ -259,4 +260,39 @@ export async function setUseCase(q: Queryable, tenantId: string, id: string, u: 
 export async function storedUseCase(q: Queryable, tenantId: string, id: string): Promise<UseCase | null> {
   const r = await q.query<{ use_case: UseCase | null }>("select use_case from research.experiments where tenant_id = $1 and id = $2", [tenantId, id]);
   return r.rows[0]?.use_case ?? null;
+}
+
+// ---------- What people are saying ----------
+
+/** Replaces an experiment's collected posts (each with its voice index, or null when it fits no voice). */
+export async function replaceDiscussion(q: Queryable, tenantId: string, experimentId: string, posts: ReadPost[], voiceOf: (i: number) => number | null, country: string | null): Promise<void> {
+  await q.query("delete from research.discussion_items where tenant_id = $1 and experiment_id = $2", [tenantId, experimentId]);
+  if (!posts.length) return;
+  await q.query(`insert into research.discussion_items(tenant_id, experiment_id, place, url, published_at, text, stance, themes, speaker, voice, country)
+    select $1, $2, x.place, x.url, x.published_at, x.text, x.stance, x.themes, x.speaker, x.voice, $4
+    from jsonb_to_recordset($3::jsonb) as x(n int, place text, url text, published_at date, text text, stance text, themes text[], speaker jsonb, voice smallint)
+    order by x.n`,
+  [tenantId, experimentId, JSON.stringify(posts.map((p, i) => ({ n: i, place: p.place, url: p.url, published_at: p.publishedAt, text: p.text, stance: p.stance, themes: p.themes, speaker: p.speaker, voice: voiceOf(i) }))), country]);
+}
+/** Stores the summary of what people are saying for an experiment. */
+export async function setDiscussion(q: Queryable, tenantId: string, id: string, d: DiscussionSummary): Promise<void> {
+  await q.query("update research.experiments set discussion = $3::jsonb, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, JSON.stringify(d)]);
+}
+/** The summary of what people are saying for an experiment, or null. */
+export async function storedDiscussion(q: Queryable, tenantId: string, id: string): Promise<DiscussionSummary | null> {
+  return (await q.query<{ discussion: DiscussionSummary | null }>("select discussion from research.experiments where tenant_id = $1 and id = $2", [tenantId, id])).rows[0]?.discussion ?? null;
+}
+/** Quotes for each voice of an experiment (the most telling first), while the posts last. */
+export async function voiceQuotes(q: Queryable, tenantId: string, experimentId: string, perVoice = 3): Promise<Map<number, { text: string; url: string; place: string; publishedAt: string | null }[]>> {
+  const r = await q.query<{ voice: number; text: string; url: string; place: string; published_at: string | null }>(`select voice, text, url, place, to_char(published_at, 'YYYY-MM-DD') published_at from (
+      select *, row_number() over (partition by voice order by (speaker->>'role') is null, char_length(text) desc) rn
+      from research.discussion_items where tenant_id = $1 and experiment_id = $2 and voice is not null and expires_at > now()) x
+    where rn <= $3 order by voice, rn`, [tenantId, experimentId, perVoice]);
+  const m = new Map<number, { text: string; url: string; place: string; publishedAt: string | null }[]>();
+  for (const x of r.rows) m.set(x.voice, [...(m.get(x.voice) ?? []), { text: x.text, url: x.url, place: x.place, publishedAt: x.published_at }]);
+  return m;
+}
+/** Platform only: deletes raw posts past their keep-until date. Returns how many. */
+export async function purgeExpiredDiscussion(q: Queryable): Promise<number> {
+  return (await q.query("delete from research.discussion_items where expires_at <= now()")).rowCount ?? 0;
 }

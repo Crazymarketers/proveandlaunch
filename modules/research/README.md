@@ -96,6 +96,24 @@ back from the library, then "Focus group ready". Lines are in the business's own
 which can name a provider) and never carry a raw error. A job left `running` for more than five minutes (a Worker cut
 off mid-way) is taken again by the scheduled worker (`repo.claim`, `STALE_RUNNING`).
 
+## What people are saying (discussions.ts)
+
+While a focus group is built, research listens to public discussion before any person is written:
+
+1. `use-case.ts` says what the business sells and where; `localeFor` turns its places into a country and language.
+2. `queriesFor` asks up to 6 short questions (offer, what it replaces, competitors, the main job), never the brief.
+3. `Data.discussions` (integrations facade) asks every switched-on platform through its official access only, in that
+   country and language where the platform can filter; forum threads come from web search with the country name.
+   With too little found we say so; we never fill the gap with another country's posts.
+4. Each post is read (stance, themes, the kind of person speaking, never who) by the research AI model with posts fenced,
+   or by `readBasic` word rules. `groupVoices` makes up to 4 voices; each voice becomes evidence and a persona's needs,
+   objections and quotes.
+5. Raw posts live in `research.discussion_items` for 30 days (`purgeDiscussions`, scheduled); the summary and voices stay
+   on `experiments.discussion`. Screens show kinds of place ("forums", "communities"), never platform names.
+
+Platforms that can't be used this way (terms): LinkedIn, Facebook and Instagram profiles or groups, review sites, and any
+scraping service. Reddit needs its commercial agreement; Instagram hashtag search needs Meta App Review.
+
 ## Access
 
 `research.workspace` (owner, marketing lead and member) to view, prepare and run within budget; `research.approve` to
