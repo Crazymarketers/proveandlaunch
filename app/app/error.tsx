@@ -12,5 +12,5 @@ const NAMES: [RegExp, string][] = [[/^\/app$/, "dashboard"], [/team\/./, "this p
 export default function BusinessError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const path = usePathname();
   const what = NAMES.find(([r]) => r.test(path))?.[1] ?? "this page";
-  return <ErrorState what={what} reference={error.digest ? `BZ-${error.digest}` : undefined} onRetry={reset} />;
+  return <ErrorState error={error} what={what} reference={error.digest ? `BZ-${error.digest}` : undefined} onRetry={reset} />;
 }

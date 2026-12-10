@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
 import * as I from "@/modules/integrations";
+import * as Ops from "@/modules/ops";
 
 /**
  * Server actions for the console. Each one checks the permission on the server (requireActor) before
@@ -95,6 +96,8 @@ export async function signOutPerson(i: Parameters<typeof C.signOutPerson>[2]) { 
 export async function postIncidentUpdate(i: Parameters<typeof C.postIncidentUpdate>[2]) { return action("platform.console", C.postIncidentUpdate)(i); }
 export async function setIncidentNotify(i: Parameters<typeof C.setIncidentNotify>[2]) { return action("platform.console", C.setIncidentNotify)(i); }
 export async function advanceIncident(i: Parameters<typeof C.advanceIncident>[2]) { return action("platform.console", C.advanceIncident)(i); }
+/** Stops automatic fixing for one problem (with a reason) or hands it back to the fixer. Audited. */
+export async function setProblemStatus(i: Parameters<typeof Ops.setProblemStatus>[2]) { return action("platform.console", Ops.setProblemStatus)(i); }
 export async function exportAudit(i: Parameters<typeof C.exportAudit>[2]) { return action("audit.read_all", C.exportAudit)(i); }
 
 /** Lends (or withdraws) the platform's email sequence account to one business, optionally limited to one of its clients. Audited. */

@@ -227,7 +227,7 @@ describe("database roles and RLS coverage", () => {
       const r = await c.query(`
         select n.nspname || '.' || c.relname as t, c.relrowsecurity as on, c.relforcerowsecurity as forced
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning')`);
+        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops')`);
       expect(r.rowCount).toBeGreaterThan(10);
       const bad = r.rows.filter((x) => !x.on || !x.forced).map((x) => x.t);
       expect(bad).toEqual([]);

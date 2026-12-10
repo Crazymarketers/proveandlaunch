@@ -26,6 +26,7 @@ is the only code that runs SQL on it. Modules talk to each other in two ways onl
 | [ads](ads/README.md) | `ads` | Ad drafts from winning research options, launches with tracked links and real results (direct publishing comes with the ads connection) |
 | [disclaimer](disclaimer/README.md) | `disclaimer` | Per-person acceptance of the AI simulation disclaimer |
 | [agents](agents/README.md) | `agents` | Run: hired agents, skills registry, autonomy, policy checks, masking, memory, evidence log, hand-offs |
+| [ops](ops/README.md) | `ops` | The problem list behind the automatic bug fixer: errors caught in the app, cleaned and grouped, and the fixer's feed |
 
 ## Conventions every module follows
 

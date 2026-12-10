@@ -11,7 +11,7 @@ const redirected = (r: Response) => r.status >= 300 && r.status < 400;
 
 describe("proxy", () => {
   it("lets signed webhooks and the scheduler through without a session (security review 2026-12-06)", () => {
-    for (const p of ["/api/stripe/webhook", "/api/stripe/connect", "/api/jobs/run", "/api/webhooks/Saleshandy", "/api/health"])
+    for (const p of ["/api/stripe/webhook", "/api/stripe/connect", "/api/jobs/run", "/api/ops/feed", "/api/ops/report", "/api/webhooks/Saleshandy", "/api/health"])
       expect(redirected(hit(p)), p).toBe(false);
   });
 
