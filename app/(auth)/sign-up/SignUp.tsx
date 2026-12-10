@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { sendNewCode, submitCode, submitSignup, type SignupStep } from "./actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { CodeInput } from "@/components/ui/CodeInput";
 
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
@@ -63,7 +64,7 @@ export function SignUp({ start }: { start: SignupStep }) {
           <h2 className="h1">Check your email</h2>
           <p>We sent a 6-digit code to {s.email}.</p>
           <div className="field"><label htmlFor="c">Code</label>
-            <input id="c" className="input" value={c} onChange={(x) => { setC(x.target.value.replace(/[^0-9]/g, "")); if (ec) setS({ ...s, ec: undefined }); }} aria-invalid={!!ec} aria-describedby={ec ? "cx" : undefined} inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+            <CodeInput id="c" value={c} onChange={(d) => { setC(d); if (ec) setS({ ...s, ec: undefined }); }} aria-invalid={!!ec} aria-describedby={ec ? "cx" : undefined} />
             {ec && <p className="ferr" id="cx" role="alert">{ec}</p>}</div>
           <button className="btn lime wide" type="submit" disabled={busy}>Verify email</button>
           <div className="row">

@@ -5,6 +5,7 @@ import { AuthFrame } from "@/components/business/AuthFrame";
 import { ChooseOwnPassword } from "../ChooseOwnPassword";
 import { forgotPassword, submitCode, submitNewPassword, submitPassword, submitRecovery, type Step } from "./actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { CodeInput } from "@/components/ui/CodeInput";
 
 const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 /** A username someone made for you: 3 to 40 letters, numbers, dots, dashes or underscores. */
@@ -12,7 +13,7 @@ const okLogin = (e: string) => okMail(e) || /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
 type View = Step | { step: "sent"; email: string };
 
-/** Design: flow-biz-03-signin, with the setup and recovery-code steps in the same style as the staff sign-in. */
+/** Design: flow-biz-03-signin, with the setup and recovery-code steps in the same style as the staff sign-in (the code box is the shared CodeInput). */
 /** `sales` is the salespeople's version (3.1, flow-sales-signin): same sign-in, their own headline, and it opens the sales app. */
 export function BizSignIn({ start, reset, sales = false }: { start: Step; reset: boolean; sales?: boolean }) {
   const [s, setS] = useState<View>(start);
@@ -52,7 +53,7 @@ export function BizSignIn({ start, reset, sales = false }: { start: Step; reset:
   };
   const codeField = (label = "Code") => (
     <div className="field"><label htmlFor="c">{label}</label>
-      <input id="c" className="input" value={c} onChange={(x) => { setC(x.target.value.replace(/[^0-9]/g, "")); setLocal({}); }} aria-invalid={!!e3} aria-describedby={e3 ? "cx" : undefined} inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+      <CodeInput id="c" value={c} onChange={(d) => { setC(d); setLocal({}); }} aria-invalid={!!e3} aria-describedby={e3 ? "cx" : undefined} />
       {e3 && <p className="ferr" id="cx" role="alert">{e3}</p>}</div>
   );
 

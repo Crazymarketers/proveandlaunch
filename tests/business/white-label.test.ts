@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import * as B from "@/modules/business/commands";
 import * as Admin from "@/modules/admin/commands";
 import * as WL from "@/modules/business/white-label";
+import { dashboard } from "@/modules/business/overview";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { authorize } from "@/shared/security/guard";
@@ -172,5 +173,27 @@ describe("asking for another product from Billing", () => {
       q.query("insert into identity.product_requests(tenant_id, product, requested_by) values ($1, 'prove', $2)", [tenant, sales.userId]))).rejects.toThrow();
     expect((await Admin.decideProductRequest(admin, meta, { id: r.id, approve: false })).ok).toBe(false);
     expect(await Admin.decideProductRequest(admin, meta, { id: r.id, approve: false, reason: "Not in this region yet" })).toMatchObject({ ok: true, message: "Prove request declined" });
+  });
+});
+
+describe("the dashboard's logo step", () => {
+  it("counts an uploaded logo as done, and goes back to not done when it's removed", async () => {
+    const t = await makeTenant("Logo Co " + randomUUID().slice(0, 4));
+    const o: Actor = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner" };
+    const step = () => withTenant({ tenantId: t, userId: o.userId, role: "owner" }, async (q) => (await dashboard(q, t, o.userId)).hasLogo);
+    expect(await step()).toBe(false);
+    expect(await B.uploadAppLogo(o, meta, { bytes: PNG, size: PNG.length })).toMatchObject({ ok: true });
+    expect(await step()).toBe(true);
+    expect(await B.removeAppLogo(o, meta)).toMatchObject({ ok: true });
+    expect(await step()).toBe(false);
+  });
+
+  it("only sees its own business's logo (RLS)", async () => {
+    const t = await makeTenant("No Logo " + randomUUID().slice(0, 4));
+    const u = await makeUser(t, "owner");
+    expect(await B.uploadAppLogo(owner, meta, { bytes: PNG, size: PNG.length })).toMatchObject({ ok: true });
+    expect(await withTenant({ tenantId: tenant, userId: owner.userId, role: "owner" }, (q) => WL.hasUploadedLogo(q, tenant))).toBe(true);
+    // This business has no logo and must not see the other business's.
+    expect(await withTenant({ tenantId: t, userId: u, role: "owner" }, (q) => WL.hasUploadedLogo(q, tenant))).toBe(false);
   });
 });
