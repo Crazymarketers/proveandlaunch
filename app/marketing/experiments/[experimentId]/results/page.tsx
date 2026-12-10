@@ -14,7 +14,7 @@ import { SimulationFooter, SimulationNotice } from "@/components/research/Discla
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { AutoRefresh } from "@/components/research/AutoRefresh";
 import { experimentPage } from "../guard";
-import { AdBreakdown, Evidence, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
+import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
 import { NextSteps } from "./NextSteps";
 import { PersonaChat } from "./PersonaChat";
 import { PersonaDrawer } from "./PersonaDrawer";
@@ -111,6 +111,8 @@ export default async function ResultsPage({ params, searchParams }: Props) {
       <Reactions r={r} filters={filters} base={base} interactive />
       <OpinionShift r={r} />
       <Objections r={r} />
+      {page.data.insights && <Biases i={page.data.insights} />}
+      {page.data.insights && <Improvements i={page.data.insights} />}
       <Recommendations r={r} />
       <Evidence r={r} />
       {goals.length > 0 && (

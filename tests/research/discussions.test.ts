@@ -14,6 +14,8 @@ import { setRuntimeClock } from "@/modules/integrations/runtime";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, acceptDisclaimer, makeTenant, makeUser } from "../helpers/fixtures";
+import { runToComplete } from "../helpers/research";
+import { resultsPage } from "@/modules/research/results-page";
 
 /**
  * What people are saying (2026-12-10): research listens to public discussion in the business's own country and
@@ -192,5 +194,20 @@ describe("listening while the focus group is built", () => {
     const g = ok(await Research.focusGroupFor(owner, id));
     expect(g.discussion!.total).toBe(6);
     expect(g.personas.filter((p) => p.voice).every((p) => p.voice!.quotes.length === 0)).toBe(true);
+  });
+
+  it("after the run, the results page names biases and the limits of what we heard", async () => {
+    process.env.HACKERNEWS_ADAPTER = "live";
+    const clock = { t: Date.now() };
+    setEngineForTests(mockEngine({ now: () => clock.t }));
+    const id = ok(await Research.createExperiment(owner, meta, INPUT as never)).experimentId;
+    await runToComplete(owner, meta, id, clock);
+    const page = ok(await resultsPage(owner, id));
+    expect(page.experiment.status).toBe("complete");
+    const kinds = page.insights!.limits.map((l) => l.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["thin", "basic_reading", "one_country", "agreeable"]));
+    expect(page.insights!.improvements.length).toBeGreaterThan(0);
+    expect(page.insights!.improvements.length).toBeLessThanOrEqual(3);
+    for (const x of page.insights!.improvements) expect(x.forecast.low).toBeLessThanOrEqual(x.forecast.high);
   });
 });

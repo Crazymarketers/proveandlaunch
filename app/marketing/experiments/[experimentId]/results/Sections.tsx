@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { BusinessResult } from "@/modules/research/types";
+import type { Insights } from "@/modules/research/insights";
 import * as V from "@/modules/research/results-view";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 
@@ -147,6 +148,54 @@ export function Objections({ r }: { r: BusinessResult }) {
     </section>
   );
   return <div className="stack s20">{list("Objections", "obj-h", r.objections)}{list("Themes", "theme-h", r.themes)}</div>;
+}
+
+/** 5b. Biases to know about: how the simulated group leans, and where the research itself could be off. */
+export function Biases({ i }: { i: Insights }) {
+  return (
+    <section className="panel" aria-labelledby="bias-h">
+      <div className="panel-h"><h2 className="h2" id="bias-h">Biases to know about</h2></div>
+      <div className="pad stack s8"><h3 className="h3" style={{ margin: 0 }}>How your focus group leans</h3></div>
+      {i.leanings.length === 0 ? <div className="pad small muted" style={{ paddingTop: 0 }}>No clear buyer biases showed up in what these people said.</div> : (
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {i.leanings.map((l) => (
+            <li key={l.kind} className="li"><span className="grow"><b>{l.label}</b><small>{l.means}</small><small className="muted">“{l.example.text}” ({l.example.personaId})</small></span>
+              <span className="small num">{l.n} of {l.of}</span></li>
+          ))}
+        </ul>
+      )}
+      <div className="pad stack s8"><h3 className="h3" style={{ margin: 0 }}>Where this research could be off</h3></div>
+      <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+        {i.limits.map((l) => <li key={l.kind} className="li"><span className="grow"><b>{l.text}</b><small>{l.didWhat}</small></span></li>)}
+      </ul>
+    </section>
+  );
+}
+
+/** 5c. Up to three improvements to try, each with an estimate made before running. */
+export function Improvements({ i }: { i: Insights }) {
+  if (!i.improvements.length) return null;
+  return (
+    <section className="panel" aria-labelledby="imp-h">
+      <div className="panel-h"><h2 className="h2" id="imp-h">Improvements to try</h2><span className="tag">Estimated before running</span></div>
+      <ol style={{ margin: 0, padding: 0, listStyle: "none" }}>
+        {i.improvements.map((x, k) => { const f = x.forecast; const moved = f.expected > f.now; return (
+          <li key={x.rank} className="li" style={{ alignItems: "flex-start" }}><span className="num">{k + 1}</span>
+            <span className="grow"><b>{x.change}</b>
+              {x.proposal && <small>Try: {x.proposal}</small>}
+              <small>{x.answers ? `Answers: ${x.answers}. ` : ""}{f.moves.length ? `Should move ${f.moves.length} ${f.moves.length === 1 ? "person" : "people"} (${f.moves.join(", ")}).` : "Nobody in this group raised what it answers."}</small>
+            </span>
+            <span className="stack s4" style={{ alignItems: "flex-end", textAlign: "right" }}>
+              <span className="small">Positive now <b className="num">{f.now}%</b></span>
+              {moved ? <><span className="small">About <b className="num">{f.expected}%</b> after</span><span className="small muted num">Likely {f.low}–{f.high}%</span></> : <span className="small muted">Unlikely to change this group</span>}
+              <span className="small muted">{f.basis === "calibrated" ? "Adjusted from past reruns" : "Estimate"}</span>
+            </span>
+          </li>
+        ); })}
+      </ol>
+      <div className="pad small muted" style={{ paddingTop: 0 }}>Each estimate counts who in this group the change answers and how firmly they said no. It’s a guide, not a promise.</div>
+    </section>
+  );
 }
 
 /** 6. Recommendations, ranked by expected impact. */
