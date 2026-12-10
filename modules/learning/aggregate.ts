@@ -69,6 +69,38 @@ export async function statsFor(q: Queryable, tenantId: string, experimentId: str
   };
 }
 
+/** The headline counts of statsFor, for many experiments at once. */
+export type StatsSummary = Pick<Stats, "leads" | "contacted" | "positive" | "meetings" | "dealsWon" | "revenueCents" | "tagged" | "lastSignalAt">;
+const NO_STATS: StatsSummary = { leads: 0, contacted: 0, positive: 0, meetings: 0, dealsWon: 0, revenueCents: 0, tagged: 0, lastSignalAt: null };
+
+/**
+ * statsFor's headline counts (no phrases, objections or segments) for many experiments in two queries, for the funnel and
+ * the loop map, which used to run statsFor's five queries for each of up to 100 experiments one after another.
+ * Same numbers as statsFor with segment ''.
+ */
+export async function statsSummaryMany(q: Queryable, tenantId: string, experimentIds: string[]): Promise<Map<string, StatsSummary>> {
+  const out = new Map<string, StatsSummary>();
+  if (!experimentIds.length) return out;
+  const rows = (await q.query<{ experiment_id: string; leads: number; contacted: number; positive: number; meetings: number; won: number; revenue: string; last: Date | null }>(`
+    with won as (select distinct on (experiment_id, lead_id) experiment_id, lead_id, value_cents from learning.signals
+        where tenant_id = $1 and experiment_id = any($2::uuid[]) and kind = 'deal_won' order by experiment_id, lead_id, at desc),
+      w as (select experiment_id, count(*)::int won, coalesce(sum(value_cents), 0)::text revenue from won group by experiment_id)
+    select s.experiment_id, count(distinct lead_id)::int leads,
+      count(distinct lead_id) filter (where kind = any($3))::int contacted,
+      count(distinct lead_id) filter (where outcome = 'interested' or kind = 'email_replied')::int positive,
+      count(distinct lead_id) filter (where kind in ('meeting_booked','meeting_held'))::int meetings,
+      coalesce(max(w.won), 0)::int won, coalesce(max(w.revenue), '0') revenue, max(at) last
+    from learning.signals s left join w on w.experiment_id = s.experiment_id
+    where s.tenant_id = $1 and s.experiment_id = any($2::uuid[]) group by s.experiment_id`, [tenantId, experimentIds, CONTACT_KINDS])).rows;
+  const tagged = new Map((await q.query<{ experiment_id: string; n: number }>(`select experiment_id, count(distinct lead_id)::int n from learning.signals
+    where tenant_id = $1 and experiment_id = any($2::uuid[]) and kind = 'outcome_tagged' and outcome is not null group by experiment_id`, [tenantId, experimentIds])).rows
+    .map((r) => [r.experiment_id, r.n]));
+  for (const id of experimentIds) out.set(id, { ...NO_STATS, tagged: tagged.get(id) ?? 0 });
+  for (const r of rows) out.set(r.experiment_id, { leads: r.leads, contacted: r.contacted, positive: r.positive, meetings: r.meetings, dealsWon: r.won,
+    revenueCents: Number(r.revenue), tagged: tagged.get(r.experiment_id) ?? 0, lastSignalAt: r.last });
+  return out;
+}
+
 /** One ad option's results. */
 export type AdStat = { optionLabel: string; impressions: number; clicks: number; conversions: number; ctr: number };
 /** Campaigns and per-option ad results for an experiment. */

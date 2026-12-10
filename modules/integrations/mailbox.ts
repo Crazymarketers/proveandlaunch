@@ -59,7 +59,7 @@ const isMailboxKey = (k: string): k is MailboxKey => (MAILBOX_KEYS as readonly s
 export type MailboxChoice = { key: MailboxKey; label: string; kind: "sign_in" | "app_password" };
 export type PresetChoice = { key: string; label: string; help: string };
 /** Why the company account can't send for this person (shown on their card), when the business connected one. */
-export type CompanyNote = { label: string; reason: "not_active" | "off_domain" | "no_email" };
+export type CompanyNote = { label: string; reason: "not_active" | "off_domain" | "no_email" | "unverified" };
 export type MyMailbox =
   | { state: "demo" }
   | { state: "not_connected"; choices: MailboxChoice[]; presets: PresetChoice[]; company?: CompanyNote }
@@ -273,10 +273,11 @@ export async function sendEmail(q: Queryable, actor: Actor, input: SendInput): P
 }
 
 /** What a person is told when the company account can't send for them. */
-const COMPANY_REFUSAL: Record<"not_active" | "off_domain" | "no_email", string> = {
+const COMPANY_REFUSAL: Record<"not_active" | "off_domain" | "no_email" | "unverified", string> = {
   not_active: "Your company’s email connection isn’t working right now. Ask your owner to check it in Sales setup, or connect your own mailbox.",
   off_domain: "Your sign-in address isn’t on your company’s Google Workspace domain, so we can’t send as you. Connect your own mailbox instead.",
   no_email: "Your account has no email address to send from. Connect your own mailbox instead.",
+  unverified: "Your sign-in email isn’t confirmed yet, so we can’t send as you. Use “Forgot password” on the sign-in page to get a link at that address, or connect your own mailbox.",
 };
 /** Runs a token fetch with its own 10-second deadline. */
 async function withDeadline<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {

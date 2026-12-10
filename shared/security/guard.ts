@@ -4,6 +4,7 @@
  */
 
 import "server-only";
+import { cache } from "react";
 import { getSession } from "@/modules/identity/sessions";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
@@ -13,6 +14,13 @@ import { audit } from "./audit";
 
 /** The caller's IP and user agent, kept for the audit log and login throttling. */
 export type RequestMeta = { ip: string; userAgent: string };
+
+/**
+ * A page's layout and the page itself both check the session. Within one server render React's cache() answers the
+ * second check from the first (same token, same request), so a page view looks the session up once. Outside a render
+ * (server actions, route handlers, tests) cache() just calls through, so every action still checks afresh.
+ */
+const sessionFor = cache((token: string | undefined) => getSession(token));
 
 /** Runs fn as the actor: platform context for staff, tenant context for everyone else. */
 export function asActor<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
@@ -30,7 +38,7 @@ export async function authorize(
   meta: RequestMeta,
   target?: { tenantId?: string | null },
 ): Promise<Actor> {
-  const s = await getSession(token);
+  const s = await sessionFor(token);
   if (!s) throw new UnauthenticatedError();
   const actor: Actor = { userId: s.userId, tenantId: s.tenantId, role: s.role };
   // With no explicit target, a tenant permission applies to the actor's own business (RLS pins that too).

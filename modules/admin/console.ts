@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withDefaults, type RouteChoices } from "@/modules/integrations/routing";
-import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealth, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
+import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealthMany, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
@@ -211,9 +211,8 @@ export async function partners(q: Queryable, list?: Biz[]): Promise<Partner[]> {
     checked_at: p.key_?.checkedAt ?? null, check_ok: p.key_?.checkOk ?? null, check_note: p.key_?.checkNote ?? null })) };
   const totalCost = r.rows.reduce((a, x) => a + Number(x.cost_cents), 0) || 1;
   const names = new Map(bizs.map((b) => [b.id, b.name]));
-  // One after another: they share one connection, which runs one query at a time.
-  const healths = new Map<string, Awaited<ReturnType<typeof providerHealth>>>();
-  for (const x of r.rows) healths.set(x.key, await providerHealth(q, x.key));
+  // Every partner's health in three queries (not three per partner).
+  const healths = await providerHealthMany(q, r.rows.map((x) => x.key));
   const signIns = await platformSignIns(q);
   const serverChecks = new Map<string, Awaited<ReturnType<typeof storedServerSecretCheck>>>();
   for (const x of r.rows) if (serverSecretStatus(x.key)) serverChecks.set(x.key, await storedServerSecretCheck(q, x.key));

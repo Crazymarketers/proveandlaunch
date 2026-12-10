@@ -7,7 +7,7 @@ import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent, EventType } from "@/shared/events/contracts";
-import { adStats, MIN_GROUP, statsFor } from "./aggregate";
+import { adStats, MIN_GROUP, statsFor, statsSummaryMany } from "./aggregate";
 import { maybeGround, recalibrate, verdictsFor, type Dimension, type Label } from "./calibrate";
 import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./categories";
 import { manualTotals } from "./manual-store";
@@ -58,10 +58,14 @@ export function experimentFunnel(actor: Actor): Promise<Result<FunnelRow[]>> {
   return tx(actor, "marketing.insight", async (q, t) => {
     const exps = (await q.query<{ experiment_id: string; model_type: string }>(
       "select experiment_id, model_type from learning.experiments where tenant_id = $1 and (sent_to_sales_at is not null or exists (select 1 from learning.signals s where s.tenant_id = $1 and s.experiment_id = learning.experiments.experiment_id)) order by coalesce(sent_to_sales_at, completed_at) desc nulls last limit 100", [t])).rows;
+    // Every experiment's counts and accuracy in three queries, not six per experiment.
+    const ids = exps.map((e) => e.experiment_id);
+    const stats = await statsSummaryMany(q, t, ids);
+    const accs = new Map((await q.query<{ experiment_id: string; a: string | null }>("select experiment_id, round(avg(score))::text a from learning.accuracy where tenant_id = $1 and experiment_id = any($2::uuid[]) and segment = '' and score is not null group by experiment_id", [t, ids])).rows.map((r) => [r.experiment_id, r.a]));
     const out: FunnelRow[] = [];
     for (const e of exps) {
-      const s = await statsFor(q, t, e.experiment_id);
-      const acc = (await q.query<{ a: string | null }>("select round(avg(score))::text a from learning.accuracy where tenant_id = $1 and experiment_id = $2 and segment = '' and score is not null", [t, e.experiment_id])).rows[0].a;
+      const s = stats.get(e.experiment_id)!;
+      const acc = accs.get(e.experiment_id) ?? null;
       out.push({ experimentId: e.experiment_id, modelType: e.model_type, leads: s.leads, contacted: s.contacted, meetings: s.meetings, dealsWon: s.dealsWon, revenueCents: s.revenueCents,
         contactRate: rate(s.contacted, s.leads), positiveReplyRate: rate(s.positive, s.contacted), winRate: rate(s.dealsWon, s.contacted), accuracy: acc === null ? null : Number(acc) });
     }
@@ -151,12 +155,19 @@ export function loopFor(actor: Actor, experimentId?: string): Promise<Result<Loo
     const exps = (await q.query<{ experiment_id: string; model_type: string; completed_at: Date | null; sent_to_sales_at: Date | null; list_id: string | null }>(
       "select experiment_id, model_type, completed_at, sent_to_sales_at, list_id from learning.experiments where tenant_id = $1 and ($2::uuid is null or experiment_id = $2) order by completed_at desc nulls last limit 100",
       [t, experimentId ?? null])).rows;
+    // Every experiment's counts, ads and "learned" flag in five queries, not about ten per experiment.
+    const ids = exps.map((e) => e.experiment_id);
+    const stats = await statsSummaryMany(q, t, ids);
+    const campaigns = new Set((await q.query<{ experiment_id: string }>("select distinct experiment_id from learning.ad_campaigns where tenant_id = $1 and experiment_id = any($2::uuid[])", [t, ids])).rows.map((r) => r.experiment_id));
+    const withResults = new Set((await q.query<{ experiment_id: string }>(`select distinct r.experiment_id from learning.ad_results r join learning.ad_campaigns c on c.tenant_id = r.tenant_id and c.campaign_id = r.campaign_id
+      where r.tenant_id = $1 and r.experiment_id = any($2::uuid[])`, [t, ids])).rows.map((r) => r.experiment_id));
+    const learnedIds = new Set((await q.query<{ experiment_id: string }>(`select experiment_id from learning.accuracy where tenant_id = $1 and experiment_id = any($2::uuid[]) and label in ('match','partial','miss')
+      union select experiment_id from learning.changes where tenant_id = $1 and experiment_id = any($2::uuid[])`, [t, ids])).rows.map((r) => r.experiment_id));
     const out: LoopRow[] = [];
     for (const e of exps) {
-      const s = await statsFor(q, t, e.experiment_id);
-      const ads = await adStats(q, t, e.experiment_id);
-      const learned = (await q.query("select 1 from learning.accuracy where tenant_id = $1 and experiment_id = $2 and label in ('match','partial','miss') limit 1", [t, e.experiment_id])).rowCount
-        || (await q.query("select 1 from learning.changes where tenant_id = $1 and experiment_id = $2 limit 1", [t, e.experiment_id])).rowCount;
+      const s = stats.get(e.experiment_id)!;
+      const ads = { campaigns: campaigns.has(e.experiment_id) ? 1 : 0, ads: withResults.has(e.experiment_id) ? [1] : [] };
+      const learned = learnedIds.has(e.experiment_id);
       const outreach = s.contacted > 0;
       out.push({ experimentId: e.experiment_id, modelType: e.model_type, lastSignalAt: s.lastSignalAt, stages: {
         test: e.completed_at ? "has_data" : "waiting",

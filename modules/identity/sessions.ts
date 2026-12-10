@@ -56,16 +56,35 @@ export function isLive(s: Row, now = Date.now()): boolean {
   return true;
 }
 
+/**
+ * The idle timer is refreshed at most once a minute, not on every request: a write per page view costs a round trip and
+ * a row update for nothing. The 30-minute idle timeout is then exact to within a minute.
+ */
+export const TOUCH_EVERY_MS = 60_000;
+/** Whether this session's idle timer is old enough to refresh now. */
+export function touchDue(s: Pick<Row, "last_seen_at">, now = Date.now()): boolean {
+  return new Date(s.last_seen_at).getTime() <= now - TOUCH_EVERY_MS;
+}
+/** Live, active person and business, MFA passed where needed, no temporary password left to change. */
+function usable(s: Row): boolean {
+  if (!isLive(s)) return false;
+  if (s.user_status !== "active") return false;
+  if (s.role !== "super_admin" && s.tenant_status !== "active") return false;
+  if ((MFA_REQUIRED.includes(s.role) || s.mfa_enabled) && !s.mfa_passed) return false;
+  return !s.must_change_password;
+}
+
 /** Resolves a session token to the signed-in user, refreshing its idle timer. Null when missing or no longer live. */
 export async function getSession(token: string | undefined | null): Promise<SessionUser | null> {
   if (!token || token.length > 200) return null;
-  const s = await lookupToken(token);
-  if (!s || !isLive(s)) return null;
-  if (s.user_status !== "active") return null;
-  if (s.role !== "super_admin" && s.tenant_status !== "active") return null;
-  if ((MFA_REQUIRED.includes(s.role) || s.mfa_enabled) && !s.mfa_passed) return null;
-  if (s.must_change_password) return null;
-  await withAnonymous((q) => q.query("select identity.touch_session($1)", [s.session_id]));
+  // One transaction for the lookup and (when due) the idle-timer refresh: every page and action starts here.
+  const s = await withAnonymous(async (q) => {
+    const row = (await q.query<Row>("select * from identity.session_lookup($1)", [hashToken(token)])).rows[0] ?? null;
+    if (!row || !usable(row)) return null;
+    if (touchDue(row)) await q.query("select identity.touch_session($1)", [row.session_id]);
+    return row;
+  });
+  if (!s) return null;
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email };
 }
 

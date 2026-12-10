@@ -108,6 +108,12 @@ describe("reading the paste", () => {
     expect(p.company).toBe("corner.test");
   });
 
+  it("strips a formula hidden behind a control character (security review 2026-12-07)", () => {
+    const [p] = Sales.parsePeople("Name,Email,Company\n\u0001=HYPERLINK(\"x\"),pat@corner.test,\u0007+cmd");
+    expect(p.name.startsWith("=")).toBe(false);
+    expect(p.company.startsWith("+")).toBe(false);
+  });
+
   it("refuses rows it can't use, naming the row", () => {
     expect(() => Sales.parsePeople("Email\na@b.test")).toThrow(/Name column/);
     expect(() => Sales.parsePeople("Name,Company\nA,B")).toThrow(/Email or Phone/);
@@ -115,5 +121,31 @@ describe("reading the paste", () => {
     expect(() => Sales.parsePeople("Name,Email\n,a@b.test")).toThrow(/Row 2 has no name/);
     expect(() => Sales.parsePeople("Name,Email,Phone\nA,,12")).toThrow(/7 to 15 digits/);
     expect(() => Sales.parsePeople("Name,Email\n" + Array.from({ length: Sales.MAX_IMPORT_ROWS + 1 }, (_, i) => `P${i},p${i}@x.test`).join("\n"))).toThrow(/up to 500/);
+  });
+});
+
+describe("speed (speed sweep 2026-12-07)", () => {
+  it("imports 500 people in a handful of queries, not several per person", async () => {
+    const { Client } = await import("pg");
+    const real = Client.prototype.query;
+    let n = 0;
+    Client.prototype.query = function (this: unknown, ...a: unknown[]) { n++; return (real as (...x: unknown[]) => unknown).apply(this, a); } as typeof real;
+    try {
+      const x = tag();
+      const rows = Array.from({ length: 500 }, (_, i) => `Person ${i} ${x},p${i}.${x}@bulk${i % 20}.test,+1555${String(i).padStart(7, "0")},Bulk ${i % 20}`);
+      const r = ok(await Sales.importLeads(owner, meta, { text: `Name,Email,Phone,Company\n${rows.join("\n")}` }));
+      expect(r.created).toBe(500);
+      expect(new Set(r.leadIds).size).toBe(500);
+      expect(n).toBeLessThan(40);
+    } finally { Client.prototype.query = real; }
+  });
+
+  it("still finds an existing contact by phone and makes one lead for two rows that match it", async () => {
+    const x = tag();
+    const first = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Only ${x},+1 555 ${x.replace(/\D/g, "0").slice(0, 3)} 0000` }));
+    expect(first.created).toBe(1);
+    const again = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Again ${x},555${x.replace(/\D/g, "0").slice(0, 3)}0000` }));
+    expect(again.created).toBe(0);
+    expect(again.skipped.alreadyLead).toBe(1);
   });
 });

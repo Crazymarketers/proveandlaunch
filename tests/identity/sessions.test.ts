@@ -77,3 +77,29 @@ describe("sessions", () => {
     expect(await getSession(full.token)).toMatchObject({ role: "owner" });
   });
 });
+
+describe("idle timer refresh (speed sweep 2026-12-07)", () => {
+  const seen = (token: string) => withPlatform(PLATFORM_ACTOR, async (q) =>
+    (await q.query<{ s: number }>("select extract(epoch from now() - last_seen_at)::int s from identity.sessions where token_hash = $1", [hashToken(token)])).rows[0].s);
+
+  it("doesn't write the session on every request while it was seen in the last minute", async () => {
+    const { token } = await createSession(sales, { ...meta, mfaPassed: false });
+    await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.sessions set last_seen_at = now() - interval '20 seconds' where token_hash = $1", [hashToken(token)]));
+    expect(await getSession(token)).not.toBeNull();
+    expect(await seen(token)).toBeGreaterThanOrEqual(19);
+  });
+
+  it("refreshes the idle timer once it is a minute old, so active people stay signed in", async () => {
+    const { token } = await createSession(sales, { ...meta, mfaPassed: false });
+    await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.sessions set last_seen_at = now() - interval '5 minutes' where token_hash = $1", [hashToken(token)]));
+    expect(await getSession(token)).not.toBeNull();
+    expect(await seen(token)).toBeLessThan(5);
+  });
+
+  it("never refreshes a session it refuses", async () => {
+    const { token } = await createSession(sales, { ...meta, mfaPassed: false });
+    await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.sessions set last_seen_at = now() - interval '31 minutes' where token_hash = $1", [hashToken(token)]));
+    expect(await getSession(token)).toBeNull();
+    expect(await seen(token)).toBeGreaterThanOrEqual(31 * 60 - 2);
+  });
+});

@@ -173,26 +173,50 @@ export async function purgeCache(q: Queryable): Promise<number> {
 export type LiveHealth = Omit<ProviderHealth, "recentErrors"> & { live: boolean; recentErrors: (ProviderHealth["recentErrors"][number] & { tenantId: string | null })[] };
 /** A provider's health for the console: live figures when its adapter is switched on, else the demo figures. */
 export async function providerHealth(q: Queryable, key: string): Promise<LiveHealth> {
-  const live = isLive(key);
-  const p = (await q.query<{ id: string; credit_balance: number | null; credit_label: string | null; last_sync_at: Date | null; rate_limit_pct: number | null; key_type: string }>(
-    `select p.id, p.credit_balance, p.credit_label, p.last_sync_at, p.key_type, s.rate_limit_pct from integrations.providers p left join integrations.provider_state s on s.provider_id = p.id where p.key = $1`, [key])).rows[0];
-  const empty: LiveHealth = { key, live, calls: "0", errorRatePct: 0, latencyMs: 0, rateLimitPct: 0, balance: { label: "Not connected", amount: null, lowBelow: null }, lastSync: "Never", errors24h: 0, recentErrors: [] };
-  if (!p) return empty;
-  const s = (await q.query<{ n: number; bad: number; ms: number | null }>(`select count(*)::int n, count(*) filter (where result not in ('ok','cached'))::int bad,
-    avg(duration_ms) filter (where result = 'ok')::int ms from integrations.provider_calls where provider_id = $1 and at > now() - interval '24 hours'`, [p.id])).rows[0];
-  const errs = (await q.query<{ at: Date; error: string | null; result: string; tenant_id: string | null; n: number }>(`select max(at) at, error, result, tenant_id, count(*)::int n
-    from integrations.provider_calls where provider_id = $1 and result not in ('ok','cached') and at > now() - interval '24 hours'
-    group by error, result, tenant_id order by max(at) desc limit 8`, [p.id])).rows;
-  const ACTION: Record<string, string> = { timeout: "Retried, then used stored data", rate_limited: "Waited, then retried", circuit_open: "Paused, stored data used",
-    auth_failed: "Calls stopped until the key is replaced", error: "Retried" };
-  const offLabel = p.key_type === "Customer sign-in" ? "Held by each business" : isServerSecret(key) ? "Not tracked" : getAdapter(key) ? "Not switched on" : "Not needed";
-  return {
-    key, live, calls: s.n.toLocaleString("en-US"), errorRatePct: s.n ? Math.round((s.bad / s.n) * 1000) / 10 : 0, latencyMs: s.ms ?? 0, rateLimitPct: live ? (p.rate_limit_pct ?? 0) : 0,
-    balance: live ? { label: p.credit_label ?? "Not synced yet", amount: p.credit_balance, lowBelow: 500 } : { label: offLabel, amount: null, lowBelow: null },
-    lastSync: p.last_sync_at ? ago(p.last_sync_at) : "Never",
-    errors24h: s.bad,
-    recentErrors: errs.map((e) => ({ at: e.at.toISOString().slice(11, 16), error: e.error ?? e.result, business: e.tenant_id ? "" : "All businesses", tenantId: e.tenant_id, count: e.n, action: ACTION[e.result] ?? "Retried" })),
-  };
+  return (await providerHealthMany(q, [key])).get(key)!;
+}
+
+const HEALTH_ACTION: Record<string, string> = { timeout: "Retried, then used stored data", rate_limited: "Waited, then retried", circuit_open: "Paused, stored data used",
+  auth_failed: "Calls stopped until the key is replaced", error: "Retried" };
+
+/**
+ * Health for many providers in three queries in all (the console's partner list used to run three per partner, about
+ * 150 one after another once the assistant tools were added). Same figures as providerHealth.
+ */
+export async function providerHealthMany(q: Queryable, keys: string[]): Promise<Map<string, LiveHealth>> {
+  const ps = (await q.query<{ id: string; key: string; credit_balance: number | null; credit_label: string | null; last_sync_at: Date | null; rate_limit_pct: number | null; key_type: string }>(
+    `select p.id, p.key, p.credit_balance, p.credit_label, p.last_sync_at, p.key_type, s.rate_limit_pct from integrations.providers p
+     left join integrations.provider_state s on s.provider_id = p.id where p.key = any($1::text[])`, [keys])).rows;
+  const ids = ps.map((p) => p.id);
+  const stats = new Map((await q.query<{ provider_id: string; n: number; bad: number; ms: number | null }>(`select provider_id, count(*)::int n,
+      count(*) filter (where result not in ('ok','cached'))::int bad, avg(duration_ms) filter (where result = 'ok')::int ms
+    from integrations.provider_calls where provider_id = any($1::uuid[]) and at > now() - interval '24 hours' group by provider_id`, [ids])).rows.map((r) => [r.provider_id, r]));
+  const errs = new Map<string, { at: Date; error: string | null; result: string; tenant_id: string | null; n: number }[]>();
+  for (const e of (await q.query<{ provider_id: string; at: Date; error: string | null; result: string; tenant_id: string | null; n: number }>(`select provider_id, at, error, result, tenant_id, n from (
+      select provider_id, max(at) at, error, result, tenant_id, count(*)::int n, row_number() over (partition by provider_id order by max(at) desc) rn
+      from integrations.provider_calls where provider_id = any($1::uuid[]) and result not in ('ok','cached') and at > now() - interval '24 hours'
+      group by provider_id, error, result, tenant_id) x where rn <= 8 order by provider_id, at desc`, [ids])).rows)
+    errs.set(e.provider_id, [...(errs.get(e.provider_id) ?? []), e]);
+  const byKey = new Map(ps.map((p) => [p.key, p]));
+  const out = new Map<string, LiveHealth>();
+  for (const key of keys) {
+    const live = isLive(key);
+    const p = byKey.get(key);
+    if (!p) {
+      out.set(key, { key, live, calls: "0", errorRatePct: 0, latencyMs: 0, rateLimitPct: 0, balance: { label: "Not connected", amount: null, lowBelow: null }, lastSync: "Never", errors24h: 0, recentErrors: [] });
+      continue;
+    }
+    const s = stats.get(p.id) ?? { n: 0, bad: 0, ms: null };
+    const offLabel = p.key_type === "Customer sign-in" ? "Held by each business" : isServerSecret(key) ? "Not tracked" : getAdapter(key) ? "Not switched on" : "Not needed";
+    out.set(key, {
+      key, live, calls: s.n.toLocaleString("en-US"), errorRatePct: s.n ? Math.round((s.bad / s.n) * 1000) / 10 : 0, latencyMs: s.ms ?? 0, rateLimitPct: live ? (p.rate_limit_pct ?? 0) : 0,
+      balance: live ? { label: p.credit_label ?? "Not synced yet", amount: p.credit_balance, lowBelow: 500 } : { label: offLabel, amount: null, lowBelow: null },
+      lastSync: p.last_sync_at ? ago(p.last_sync_at) : "Never",
+      errors24h: s.bad,
+      recentErrors: (errs.get(p.id) ?? []).map((e) => ({ at: e.at.toISOString().slice(11, 16), error: e.error ?? e.result, business: e.tenant_id ? "" : "All businesses", tenantId: e.tenant_id, count: e.n, action: HEALTH_ACTION[e.result] ?? "Retried" })),
+    });
+  }
+  return out;
 }
 
 /**
