@@ -114,6 +114,19 @@ While a focus group is built, research listens to public discussion before any p
 Platforms that can't be used this way (terms): LinkedIn, Facebook and Instagram profiles or groups, review sites, and any
 scraping service. Reddit needs its commercial agreement; Instagram hashtag search needs Meta App Review.
 
+## Biases, improvements and reruns (insights.ts, reruns.ts)
+
+- `insightsFrom(result, { discussion, calibration })` is pure. It returns the biases seen in the simulated people's own
+  words (each with a share and an example), the limits of the research (each with what we did about it), and the top
+  three recommendations, each with an estimate of the positive share: now, expected, a 95% range and who it should move.
+- `reruns.ts`: one run per chosen improvement, using the same group, another saved group (both go through
+  `queueVariantRun` straight away) or a new group (prepared, then approved, with nothing charged until then). The
+  estimate shown is stored with each rerun, so the page compares predicted with actual. `calibrationFrom` scales later
+  estimates by real gains over promised gains, needs at least 2 finished reruns, and stays between 0.2 and 1.5.
+- Who can do what: `research.rerun.start` (owner and lead) starts a rerun. `research.rerun.ask` (also members) files a
+  request, and someone other than the requester decides it. Credits, budget, the active-run limit and consent are
+  checked the same way as for any run. Every action is audited.
+
 ## Access
 
 `research.workspace` (owner, marketing lead and member) to view, prepare and run within budget; `research.approve` to

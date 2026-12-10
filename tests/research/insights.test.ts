@@ -151,6 +151,9 @@ describe("the Biases and Improvements sections", () => {
     expect(html).toMatch(/Likely \d+–\d+%/);
     expect(html).toContain("Try: £49 for the first month");
     expect(html.toLowerCase()).not.toMatch(/reddit|youtube|bluesky|hacker news/);
+    const fs = await import("node:fs");
+    fs.mkdirSync("/tmp/visual", { recursive: true });
+    fs.writeFileSync("/tmp/visual/insights.html", html);
   });
   it("say plainly when no bias showed up", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");

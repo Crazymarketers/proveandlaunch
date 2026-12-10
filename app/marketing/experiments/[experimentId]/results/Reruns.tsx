@@ -52,7 +52,7 @@ export function Reruns({ experimentId, panel }: { experimentId: string; panel: R
           <fieldset className="stack s8" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="flabel">Changes to try</legend>
             {panel.improvements.map((x) => (
-              <label key={x.rank} className="row" style={{ gap: 8, alignItems: "flex-start", minHeight: 44 }}>
+              <label key={x.rank} className="row" style={{ gap: 8, alignItems: "flex-start", minHeight: 44, flexWrap: "nowrap" }}>
                 <input type="checkbox" checked={ranks.includes(x.rank)} onChange={(e) => setRanks(e.target.checked ? [...ranks, x.rank].sort((a, b) => a - b) : ranks.filter((r) => r !== x.rank))} />
                 <span className="grow small"><b>{x.change}</b>{x.forecast.expected > x.forecast.now ? ` · estimate ${x.forecast.now}% → about ${x.forecast.expected}%` : ""}</span>
               </label>
@@ -60,12 +60,12 @@ export function Reruns({ experimentId, panel }: { experimentId: string; panel: R
           </fieldset>
           <fieldset className="stack s8" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="flabel">Focus group</legend>
-            <label className="row" style={{ gap: 8, minHeight: 44 }}><input type="radio" name="group" checked={group === "same"} disabled={panel.credits.same === null} onChange={() => setGroup("same")} />
-              <span className="small"><b>Same focus group</b> · a fair before-and-after, runs straight away</span></label>
-            <label className="row" style={{ gap: 8, minHeight: 44 }}><input type="radio" name="group" checked={group === "new"} onChange={() => setGroup("new")} />
-              <span className="small"><b>A new focus group</b> · built again from the changed brief, approved before it runs</span></label>
-            <label className="row" style={{ gap: 8, minHeight: 44 }}><input type="radio" name="group" checked={group === "saved"} disabled={!panel.savedGroups.length} onChange={() => setGroup("saved")} />
-              <span className="small"><b>Another saved focus group</b>{panel.savedGroups.length ? "" : " · none saved yet"}</span></label>
+            <label className="row" style={{ gap: 8, minHeight: 44, flexWrap: "nowrap", alignItems: "flex-start" }}><input type="radio" name="group" checked={group === "same"} disabled={panel.credits.same === null} onChange={() => setGroup("same")} />
+              <span className="small" style={{ flex: 1, minWidth: 0 }}><b>Same focus group</b> · a fair before-and-after, runs straight away</span></label>
+            <label className="row" style={{ gap: 8, minHeight: 44, flexWrap: "nowrap", alignItems: "flex-start" }}><input type="radio" name="group" checked={group === "new"} onChange={() => setGroup("new")} />
+              <span className="small" style={{ flex: 1, minWidth: 0 }}><b>A new focus group</b> · built again from the changed brief, approved before it runs</span></label>
+            <label className="row" style={{ gap: 8, minHeight: 44, flexWrap: "nowrap", alignItems: "flex-start" }}><input type="radio" name="group" checked={group === "saved"} disabled={!panel.savedGroups.length} onChange={() => setGroup("saved")} />
+              <span className="small" style={{ flex: 1, minWidth: 0 }}><b>Another saved focus group</b>{panel.savedGroups.length ? "" : " · none saved yet"}</span></label>
             {group === "saved" && panel.savedGroups.length > 0 && (
               <div className="field"><label className="flabel" htmlFor="saved-group">Saved focus group</label>
                 <select id="saved-group" className="select" value={saved} onChange={(e) => setSaved(e.target.value)}>
@@ -91,7 +91,7 @@ export function Reruns({ experimentId, panel }: { experimentId: string; panel: R
           {panel.reruns.map((x) => (
             <li key={x.id} className="li" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
               <span className="tag">{x.version}</span>
-              <span className="grow" style={{ minWidth: 0 }}><b>{x.change}</b><small>{x.groupLabel} · {x.statusLabel}</small></span>
+              <span className="grow" style={{ minWidth: 0, flex: "1 1 220px" }}><b>{x.change}</b><small>{x.groupLabel} · {x.statusLabel}</small></span>
               <span className="stack s4" style={{ alignItems: "flex-end", textAlign: "right" }}>
                 <span className="small">Estimate <b className="num">{x.forecast.expected}%</b> <span className="muted num">({x.forecast.low}–{x.forecast.high}%)</span></span>
                 {x.actual !== null && <span className="small">Actual <b className="num">{x.actual}%</b></span>}
