@@ -209,7 +209,8 @@ describe("storage", () => {
 
   it("a tampered part fails its check on read", async () => {
     const a = await upload(owner, "audio", MP3(900));
-    await db("update research.media_parts set ciphertext = overlay(ciphertext placing '\\xff'::bytea from 40 for 1) where asset_id = $1", [a.assetId]);
+    // Flip every bit of one byte: writing a fixed 0xff did nothing when that byte already was 0xff (1 run in 256).
+    await db("update research.media_parts set ciphertext = set_byte(ciphertext, 40, get_byte(ciphertext, 40) # 255) where asset_id = $1", [a.assetId]);
     await expect(withSystem(owner.tenantId!, (q) => readMediaAsset(q, owner.tenantId!, a.assetId))).rejects.toThrow();
   });
 
