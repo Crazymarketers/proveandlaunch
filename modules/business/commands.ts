@@ -40,7 +40,7 @@ async function run(actor: Actor, perm: Permission, fn: (q: Queryable, tenantId: 
   } catch (e) {
     if (e instanceof UserError) return e.field ? { ok: false, error: e.message, field: e.field } : { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check the details and try again." };
-    if (e instanceof Pay.NotConnected) return { ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask ProveAndLaunch to connect them." };
+    if (e instanceof Pay.NotConnected) return { ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask Prove and Launch to connect them." };
     if (e instanceof Pay.PaymentsUnavailable) return { ok: false, error: e.message };
     if (e instanceof ReadOnlyAccount) return { ok: false, error: e.message };
     throw e;
@@ -94,7 +94,7 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     const p = (await Dir.getProfile(q, tenantId))!;
     if (p.allowedDomain && email.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, or change it in Settings.`, "email");
     if (await Dir.onTeam(q, tenantId, email)) refuse("This person is already on your team. Use another email.", "email");
-    if (await Dir.emailTaken(q, email)) refuse("This email already has a ProveAndLaunch account. Use another email.", "email");
+    if (await Dir.emailTaken(q, email)) refuse("This email already has a Prove and Launch account. Use another email.", "email");
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
     if ((await Dir.seatsTaken(q, tenantId)) >= seats) refuse(`All ${seats} seats are used. Remove someone or change plan in Billing.`, "email");
     const token = newToken();
@@ -130,7 +130,7 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
     await assertWritable(q, tenantId, "owner");
     const p = (await Dir.getProfile(q, tenantId))!;
     if (login.kind === "email" && p.allowedDomain && login.value.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, a username, or change it in Settings.`, "login");
-    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a ProveAndLaunch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
+    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a Prove and Launch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
     // A waiting invite for the same email is replaced by this login (and stops holding a seat).
     if (login.kind === "email") await Logins.closeInvitations(q, tenantId, login.value);
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
@@ -188,9 +188,9 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
       await publish(q, { type: "user.invite_withdrawn", tenantId, payload: { email: inv.email } });
       return ok(`${inv.name} removed`, { id, kind: "invite" });
     }
-    if (id === actor.userId) refuse("You can’t remove yourself. Only ProveAndLaunch can change who the owner is.");
+    if (id === actor.userId) refuse("You can’t remove yourself. Only Prove and Launch can change who the owner is.");
     const u = await member(q, tenantId, id);
-    if (u.role === "owner") refuse("Only ProveAndLaunch can remove an owner.");
+    if (u.role === "owner") refuse("Only Prove and Launch can remove an owner.");
     if (u.status === "disabled") refuse(`${u.name} was already removed.`);
     let to: string | null = null;
     if (input.moveTo) {
@@ -268,7 +268,7 @@ export function resetAccess(actor: Actor, meta: Meta, input: { id: string }) {
     const addr = await Dir.userEmail(q, u.id);
     // A co-owner without an email would get a temporary password the other owner could read (security review L4).
     // Owners are assigned by ProveAndLaunch, so their access is reset by ProveAndLaunch too.
-    if (u.role === "owner" && Logins.hasNoEmail(addr)) refuse(`${u.name} signs in with a username, so ProveAndLaunch support resets their access. Contact support from Settings.`);
+    if (u.role === "owner" && Logins.hasNoEmail(addr)) refuse(`${u.name} signs in with a username, so Prove and Launch support resets their access. Contact support from Settings.`);
     await revokeAllSessions(u.id, q);
     const temp = Logins.hasNoEmail(addr) && pw.ok;
     if (temp) await Logins.setTempPassword(q, u.id, pw.hash);
@@ -298,7 +298,7 @@ export function saveSettings(actor: Actor, meta: Meta, patch: SettingsPatch) {
     if (v.name !== undefined) {
       if (!v.name) refuse("Enter your business name.", "name");
       if (v.name.length > 200) refuse("Use 200 characters or fewer.", "name");
-      if (await Dir.nameTakenByOther(q, tenantId, v.name)) refuse("A business with this name already uses ProveAndLaunch. Add your city or trading name.", "name");
+      if (await Dir.nameTakenByOther(q, tenantId, v.name)) refuse("A business with this name already uses Prove and Launch. Add your city or trading name.", "name");
     }
     if (v.website && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(v.website)) refuse("Enter a web address like https://business.com.", "website");
     if (v.industry !== undefined && !(INDUSTRIES as readonly string[]).includes(v.industry)) refuse("Choose an industry. Pick Other if none fits.", "industry");
@@ -359,11 +359,11 @@ export function requestClosing(actor: Actor, meta: Meta, input: { typed: string 
   return run(actor, "business.settings", async (q, tenantId) => {
     const name = await typedName(q, tenantId, input.typed);
     const p = (await Dir.getProfile(q, tenantId))!;
-    if (p.closingRequestedAt) refuse("You’ve already asked to close this business. ProveAndLaunch will confirm by email.");
+    if (p.closingRequestedAt) refuse("You’ve already asked to close this business. Prove and Launch will confirm by email.");
     await Dir.updateProfile(q, tenantId, { closingRequestedAt: new Date() });
     await log(q, meta, { action: "business.closing_requested", targetType: "business", targetId: tenantId, label: `Closing requested for ${name}` });
     await publish(q, { type: "business.closing_requested", tenantId, payload: { businessId: tenantId } });
-    return ok("Request sent. ProveAndLaunch will confirm by email.");
+    return ok("Request sent. Prove and Launch will confirm by email.");
   });
 }
 

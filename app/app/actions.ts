@@ -64,7 +64,7 @@ async function phoneSetting(fn: (q: import("@/shared/db/client").Queryable, a: A
   return { ok: true, message };
 }
 export async function setUsesRingCentral(i: { on: boolean }) {
-  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i?.on), i?.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from ProveAndLaunch.");
+  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i?.on), i?.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from Prove and Launch.");
 }
 export async function setRecordingAnnouncement(i: { on: boolean }) {
   return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i?.on), i?.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");

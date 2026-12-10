@@ -52,7 +52,7 @@ export function RemindDialog({ open, onClose, lead }: { open: boolean; onClose: 
           {sugg.map((s) => <button key={s.v} type="button" className={"selcard" + (at === s.v ? " on" : "")} aria-pressed={at === s.v} onClick={() => { setAt(s.v); setErr(""); }}><b className="small">{s.l}</b><span className="tiny muted">{s.why}</span></button>)}
         </div></div>
       <div className="field"><label htmlFor="rem-at">Or choose a time</label><input id="rem-at" className="input" type="datetime-local" value={at} onChange={(e) => { setAt(e.target.value); setErr(""); }} style={{ maxWidth: 260 }} /></div>
-      <div className="field"><span className="flabel">Notify me</span><div className="row" style={{ gap: 6 }}><span className="chip on">In ProveAndLaunch</span></div>
+      <div className="field"><span className="flabel">Notify me</span><div className="row" style={{ gap: 6 }}><span className="chip on">In Prove and Launch</span></div>
         <span className="help">Shows in Follow-ups and on your overview when it’s due.</span></div>
       <div className="field"><label htmlFor="rem-n">Note (optional)</label><input id="rem-n" className="input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="e.g. ask about the 40-truck pricing" /></div>
       {err && <p className="ferr" role="alert">{err}</p>}

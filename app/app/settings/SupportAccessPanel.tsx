@@ -16,7 +16,7 @@ const cls = (s: string) => "st " + (s === "Approved" || s === "Open" ? "ok" : s 
 export function SupportAccessPanel({ rows }: { rows: SupportRow[] | null }) {
   const { fire, run, pending } = useRun();
   const { ask, dialog } = useConfirm();
-  const approve = (r: SupportRow) => ask({ title: "Let ProveAndLaunch support look inside?", description: `Their reason: “${r.reason}”. They get read-only access for up to 60 minutes, opened within 24 hours. Every step is in Activity.`, verb: "Approve access" },
+  const approve = (r: SupportRow) => ask({ title: "Let Prove and Launch support look inside?", description: `Their reason: “${r.reason}”. They get read-only access for up to 60 minutes, opened within 24 hours. Every step is in Activity.`, verb: "Approve access" },
     () => run(A.decideSupportAccess({ id: r.id, approve: true })));
   return (
     <section className="panel" style={{ maxWidth: 720, marginTop: 20 }} aria-labelledby="sa-h">
@@ -35,7 +35,7 @@ export function SupportAccessPanel({ rows }: { rows: SupportRow[] | null }) {
             </div>))}
         </div>
       ) : (
-        <div className="empty"><b className="h2">No requests</b><span className="small">If ProveAndLaunch support ever needs to look inside your business, you’ll be asked here first. They can’t see your data without your yes.</span></div>
+        <div className="empty"><b className="h2">No requests</b><span className="small">If Prove and Launch support ever needs to look inside your business, you’ll be asked here first. They can’t see your data without your yes.</span></div>
       )}
       {dialog}
     </section>

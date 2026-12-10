@@ -263,7 +263,7 @@ export async function EnrichmentTab({ actor, tab }: { actor: Actor; tab: string 
         <div className="kpi"><span className="eyebrow">Looking</span><b className="num">{q.phones.pending}</b></div>
         <div className="kpi"><span className="eyebrow">Do not call</span><b className="num">{q.phones.dnc}</b><span className="delta">Never dialled</span></div>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>Numbers on a do-not-call list stay visible but can’t be dialled from ProveAndLaunch. Calls ask for recording consent first.</p>
+      <p className="small muted" style={{ margin: 0 }}>Numbers on a do-not-call list stay visible but can’t be dialled from Prove and Launch. Calls ask for recording consent first.</p>
     </>
   );
   return (
@@ -424,7 +424,7 @@ export async function ReportsTab({ actor, tab }: { actor: Actor; tab: string }) 
       {r.usage.length ? <div className="tbl-wrap" style={{ border: 0 }} role="region" aria-label="Usage" tabIndex={0}><table className="tbl"><thead><tr><th>Work</th><th className="r">Count</th><th className="r">Credits</th></tr></thead>
         <tbody>{r.usage.map((u) => <tr key={u.label}><td>{u.label}</td><td className="r num">{u.units.toLocaleString("en-US")}</td><td className="r num">{u.credits.toLocaleString("en-US")}</td></tr>)}</tbody></table></div>
         : <Empty title="No usage in the last 30 days"><span className="small">Lookups, calls, texts and assistant drafts appear here once used.</span></Empty>}
-      <p className="small muted pad" style={{ margin: 0 }}>ProveAndLaunch picks the best source for each lookup and checks every result before you are charged.</p></section>
+      <p className="small muted pad" style={{ margin: 0 }}>Prove and Launch picks the best source for each lookup and checks every result before you are charged.</p></section>
   );
   return (
     <section className="panel"><div className="panel-h"><h2 className="h2">Results by industry</h2></div>

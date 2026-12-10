@@ -34,6 +34,8 @@ export { OPT_OUT_LINE, REGISTRATION_COST_USD, USE_CASES, VERTICALS, Registration
 export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { assistantServiceToken } from "./assistant-secrets";
+export { lookupRegistry, checkExclusions, SOURCE_LABELS as CREDENTIAL_SOURCES, type RegistryCheck, type ExclusionCheck, type ListCheck, type CheckSource } from "./credentials";
+export type { PersonQuery, RegistryRecord, ExclusionMatch } from "./ports/credentials";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
 export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";

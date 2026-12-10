@@ -20,12 +20,12 @@ export function Join({ token, business, email, name, owner }: { token: string; b
       const r = await join(token, n, p);
       if (r.ok) { setDone(true); return; }
       setP("");
-      setErr({ en: r.en, ep: r.ep, top: r.gone ? "This invite no longer works. Ask for a new one." : r.taken ? "This email already has a ProveAndLaunch account. Sign in instead." : undefined });
+      setErr({ en: r.en, ep: r.ep, top: r.gone ? "This invite no longer works. Ask for a new one." : r.taken ? "This email already has a Prove and Launch account. Sign in instead." : undefined });
       foc(r.en ? "n" : "p");
     });
   };
   return (
-    <AuthFrame title="Join your team." lede={`You’re invited to ${business} on ProveAndLaunch.`}>
+    <AuthFrame title="Join your team." lede={`You’re invited to ${business} on Prove and Launch.`}>
       {done ? (
         <div className="box">
           <h2 className="h1">You’re on the team</h2>

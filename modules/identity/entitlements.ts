@@ -65,6 +65,8 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)
   "sales.workspace": ["launch"], "payments.invoice": ["launch"],
+  // Run (agents): the Hiring pack
+  "hiring.manage": ["run"], "hiring.review": ["run"],
   // Prove (research and the marketing workspace)
   "research.workspace": ["prove"], "marketing.workspace": ["prove"], "marketing.submit": ["prove"], "marketing.approve": ["prove"],
   "research.approve": ["prove"], "marketing.budget.read": ["prove"], "marketing.budget.set": ["prove"], "marketing.insight": ["prove"],

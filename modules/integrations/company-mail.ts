@@ -213,7 +213,7 @@ export async function checkCompanyMail(q: Queryable, actor: Actor): Promise<{ ok
     if (r.provider_key === MICROSOFT_365_MAIL_KEY) await microsoftAppToken(http(), await client(r.provider_key), r.directory, t.signal);
     else {
       const me = await userEmail(q, actor.userId);
-      if (!me || domainOf(me) !== r.directory) error = `Sign in to ProveAndLaunch with your @${r.directory} address to check Google access.`;
+      if (!me || domainOf(me) !== r.directory) error = `Sign in to Prove and Launch with your @${r.directory} address to check Google access.`;
       else await googleDelegatedToken(http(), me, t.signal);
     }
   } catch (e) {

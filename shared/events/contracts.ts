@@ -19,6 +19,14 @@ export type EventPayloads = {
   "business.closing_requested": { businessId: string };
   /** An owner asked for another product from Billing (Run Stage 1); the platform decides in the console. */
   "product.requested": { requestId: string; product: "prove" | "launch" | "run" };
+  // Hiring pack (modules/hiring). Ids and small facts only: never a name, contact detail, answer or self-identification.
+  "hiring.template_approved": { templateId: string; version: number };
+  /** The rules engine's answer for an application. It never rejects: recommend_reject still waits for a person. */
+  "hiring.application_evaluated": { applicationId: string; outcome: "review" | "borderline" | "recommend_reject" | "incomplete" };
+  "hiring.credential_checked": { candidateId: string; kind: string; status: string };
+  /** A person advanced or rejected a candidate. Later: the Scheduler books advanced candidates, the learning loop reads both. */
+  "hiring.review_decided": { applicationId: string; decision: "advanced" | "rejected" };
+  "hiring.candidate_erased": { candidateId: string };
   "settings.changed": { fields: string[] };
   "user.invited": { email: string; role: Role };
   "user.joined": { userId: string; role: Role };

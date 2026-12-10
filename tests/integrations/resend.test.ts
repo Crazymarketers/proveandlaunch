@@ -7,7 +7,7 @@ import { RESEND_SECRET, svix } from "../helpers/webhook";
 /** Resend adapter: the send request, how its errors map, and Svix-signed webhooks. No network. */
 const respond = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   ({ status, headers: { get: (n: string) => headers[n.toLowerCase()] ?? null }, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
-const mail = { from: "ProveAndLaunch <no-reply@mail.example.com>", replyTo: null, to: "ada@example.com", subject: "Hi", html: "<p>x</p>", text: "x", template: "invite", idempotencyKey: "invite:1" };
+const mail = { from: "Prove and Launch <no-reply@mail.example.com>", replyTo: null, to: "ada@example.com", subject: "Hi", html: "<p>x</p>", text: "x", template: "invite", idempotencyKey: "invite:1" };
 const signal = new AbortController().signal;
 
 describe("Resend send", () => {

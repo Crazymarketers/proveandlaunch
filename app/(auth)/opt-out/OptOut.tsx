@@ -26,7 +26,7 @@ export function OptOut() {
   };
 
   return (
-    <AuthFrame title="Stop hearing from us." lede="Opt out of sales calls, emails and texts from every business that uses ProveAndLaunch.">
+    <AuthFrame title="Stop hearing from us." lede="Opt out of sales calls, emails and texts from every business that uses Prove and Launch.">
       {!done ? (
         <form noValidate onSubmit={submit} aria-busy={busy}>
           <h2 className="h1">Opt out</h2>
@@ -42,7 +42,7 @@ export function OptOut() {
       ) : (
         <div className="box" role="status">
           <h2 className="h1" id="ok" tabIndex={-1}>You’re opted out</h2>
-          <p className="muted">No business on ProveAndLaunch can contact you on that email from now on.{done.deleted ? " We’ll delete what businesses here hold about you within 30 days, after checking it’s really you." : ""}</p>
+          <p className="muted">No business on Prove and Launch can contact you on that email from now on.{done.deleted ? " We’ll delete what businesses here hold about you within 30 days, after checking it’s really you." : ""}</p>
           <button type="button" className="btn ghost" onClick={() => { setDone(null); setDel(false); foc("oe"); }}>Opt out another email</button>
         </div>
       )}

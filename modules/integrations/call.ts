@@ -45,7 +45,7 @@ export type InvokeOpts<T> = {
 /** Which routing choice serves each contract (and data operation). */
 export function capabilityFor(port: Port, op: string): string {
   if (port === "data") return op === "getSignals" ? "sig" : "con";
-  return port === "outreach" ? "out" : port === "calling" ? "voice" : port === "mailbox" ? "mbx" : "cal";
+  return port === "outreach" ? "out" : port === "calling" ? "voice" : port === "mailbox" ? "mbx" : port === "credentials" ? "cred" : "cal";
 }
 
 /** "Apollo → Lusha", "TheirStack + Trigify", "Apollo only", "Customer RingCentral" → registry keys in order. */
@@ -61,6 +61,8 @@ export async function routeFor(q: Queryable, port: Port, op: string): Promise<st
   // Calling defaults to the platform's voice account when the console set no route (a business's own phone system is
   // recorded through the facade, not routed).
   if (port === "calling" && !chosen.length) return ["Telnyx"];
+  // Credentials: the registry answers who someone is; the exclusion facade asks each list in turn (credentials.ts).
+  if (port === "credentials" && !chosen.length) return op === "lookupProvider" ? ["NPIRegistry"] : ["OIGExclusions", "SAMExclusions"];
   if (port === "outreach" && !chosen.length) return listAdapters().filter((d) => d.key !== "mock" && d.ownership === "tenant" && d.ports.outreach && isSwitchedOn(d)).map((d) => d.key);
   return chosen;
 }

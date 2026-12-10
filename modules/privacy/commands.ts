@@ -203,7 +203,7 @@ export function requestDeletion(actor: Actor, meta: Meta, input: { email?: strin
     const r = await R.addRequest(q, { tenantId, hashes: who.hashes, masked: who.masked, email: who.email, phone: who.phone, channel: "business", note, by: actor.userId });
     await log(q, meta, { action: "privacy.deletion_requested", tenantId, targetType: "deletion_request", targetId: r.id, label: `Passed on a deletion request for ${who.masked}` });
     await publish(q, { type: "privacy.deletion_requested", payload: { requestId: r.id, dueAt: r.dueAt.toISOString(), channel: "business" } });
-    return ok({ id: r.id }, "Request sent. Their data will be deleted from ProveAndLaunch within 30 days");
+    return ok({ id: r.id }, "Request sent. Their data will be deleted from Prove and Launch within 30 days");
   });
 }
 

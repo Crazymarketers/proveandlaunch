@@ -18,7 +18,7 @@ export function ConnectionsTab({ connections }: { connections: ConnectionView[] 
     return <section className="panel pad" style={{ maxWidth: 720 }}><p className="ferr" role="alert" style={{ margin: 0 }}>We couldn’t load your connections. Nothing was changed. Reload the page to try again.</p></section>;
   }
   if (!connections.length) {
-    return <section className="panel empty" style={{ maxWidth: 720 }}><h2 className="h2">Nothing to connect yet</h2><span className="small">Email sequence accounts appear here once ProveAndLaunch switches them on.</span></section>;
+    return <section className="panel empty" style={{ maxWidth: 720 }}><h2 className="h2">Nothing to connect yet</h2><span className="small">Email sequence accounts appear here once Prove and Launch switches them on.</span></section>;
   }
   return <div className="stack" style={{ gap: 20, maxWidth: 720 }}>{connections.map((c) => <Sequencer key={c.providerKey} c={c} />)}</div>;
 }
@@ -60,8 +60,8 @@ function Sequencer({ c }: { c: ConnectionView }) {
             <div className="li"><span className="grow"><b>Activity updates</b><small>{c.liveUpdates ? `Live${c.lastEvent ? ` · last update ${c.lastEvent}` : ""}` : "Checked every 15 minutes (live updates aren’t reaching us)"}</small></span></div>
           </>
         )}
-        {!c.connected && c.lentPlatformAccount && <div className="li"><span className="grow"><b>Using ProveAndLaunch’s account for now</b><small>Connect your own to send from your own mailboxes and limits.</small></span></div>}
-        {!c.switchedOn && <div className="li"><span className="grow"><b>Not available yet</b><small>ProveAndLaunch hasn’t switched this on. You can save your key now and it starts working when it is.</small></span></div>}
+        {!c.connected && c.lentPlatformAccount && <div className="li"><span className="grow"><b>Using Prove and Launch’s account for now</b><small>Connect your own to send from your own mailboxes and limits.</small></span></div>}
+        {!c.switchedOn && <div className="li"><span className="grow"><b>Not available yet</b><small>Prove and Launch hasn’t switched this on. You can save your key now and it starts working when it is.</small></span></div>}
       </div>
       <div className="pad stack" style={{ gap: 12 }}>
         {c.status === "needs_reconnect" && <p className="notice alert" role="note" style={{ margin: 0 }}>Your key stopped working (it may have been changed or deleted). Paste a new one to reconnect.</p>}

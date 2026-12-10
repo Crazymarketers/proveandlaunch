@@ -22,7 +22,7 @@ const CONNECT_ERRORS: Record<string, string> = {
   denied: "You cancelled the RingCentral sign-in. Nothing was connected.",
   expired: "The sign-in took too long. Start again.",
   mismatch: "That sign-in didn’t match this browser. Start again from this page.",
-  scopes: "RingCentral didn’t give us everything calling needs. Ask your RingCentral admin to allow the ProveAndLaunch app, then try again.",
+  scopes: "RingCentral didn’t give us everything calling needs. Ask your RingCentral admin to allow the Prove and Launch app, then try again.",
   unavailable: "Connecting RingCentral isn’t available right now. Try again later.",
   failed: "RingCentral didn’t finish the sign-in. Try again.",
 };
@@ -49,7 +49,7 @@ export default async function SalesSettings({ searchParams }: { searchParams: Pr
   let zones: string[] = ["UTC"]; try { zones = ["UTC", ...Intl.supportedValuesOf("timeZone")]; } catch { /* old runtime: UTC only */ }
   return (
     <div className="stack s20">
-      <div className="pg-h"><span className="eyebrow">{me.role}</span><h1>My profile</h1><p>Your details, working hours and how ProveAndLaunch contacts you. Only you can change these.</p></div>
+      <div className="pg-h"><span className="eyebrow">{me.role}</span><h1>My profile</h1><p>Your details, working hours and how Prove and Launch contacts you. Only you can change these.</p></div>
       <ProfileView p={{ ...me, devices: me.devices.map((d) => ({ ...d, lastSeen: ago(d.lastSeen) })) }} zones={zones} readOnly={sh.readOnly}
         topics={P.NOTIFY_TOPICS.map(([k, l]) => [k, l])} channels={P.NOTIFY_CHANNELS.map(([k, l]) => [k, l])} />
       <h2 className="h2" style={{ margin: "8px 0 0" }}>Your accounts</h2>

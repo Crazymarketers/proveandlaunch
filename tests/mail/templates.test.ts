@@ -57,7 +57,7 @@ describe("platform email templates", () => {
     const r = render("password_reset", { url: "https://app.example.com/reset/abc", minutes: 30, why: "access_reset" });
     expect(r.text).toContain("https://app.example.com/reset/abc");
     expect(r.html).toContain('href="https://app.example.com/reset/abc"');
-    expect(r.subject).toBe("Your ProveAndLaunch access was reset");
+    expect(r.subject).toBe("Your Prove and Launch access was reset");
   });
 
   it("formats a receipt amount in its currency", () => {

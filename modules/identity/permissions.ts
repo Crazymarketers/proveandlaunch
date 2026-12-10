@@ -55,6 +55,10 @@ const RULES = {
   "payments.manage": ["owner"],
   /** Send and void invoices to customers from the selling screens. Never marketing. */
   "payments.invoice": ["owner", "sales"],
+  /** Hiring pack (modules/hiring): role templates, approving their rules, candidates and credential checks. Owners only for now. */
+  "hiring.manage": ["owner"],
+  /** Advance or reject a candidate. A rejection always needs a person and a reason. Owners only until the recruiter role. */
+  "hiring.review": ["owner"],
   "sales.workspace": ["owner", "sales"],
   // Marketing department. Sales never sees research, campaigns or approvals.
   "research.workspace": ["owner", "marketing_lead", "marketing_member"],

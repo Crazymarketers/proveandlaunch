@@ -78,7 +78,10 @@ const CASES: { key: string; port: PortOrMail; op: string; call: (impl: Record<st
   { key: "ImapSmtp", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: IMAP_TOKEN }) },
   { key: "GoogleWorkspaceMail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
   { key: "Microsoft365Mail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: appOnlyToken("test-access-token", MAIL.from) }) },
-  { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "ProveAndLaunch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
+  { key: "NPIRegistry", port: "credentials", op: "lookupProvider", call: (a, o) => a.lookupProvider({ firstName: "Maria", lastName: "Lopez", npi: "1234567893" }, o) },
+  { key: "OIGExclusions", port: "credentials", op: "checkExclusion", call: (a, o) => a.checkExclusion({ firstName: "Maria", lastName: "Lopez" }, o) },
+  { key: "SAMExclusions", port: "credentials", op: "checkExclusion", call: (a, o) => a.checkExclusion({ firstName: "Maria", lastName: "Lopez" }, o) },
+  { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "Prove and Launch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
     html: "<p>Test</p>", text: "Test", template: "invite", idempotencyKey: "invite:rulebook" }, o.signal) },
 ];
 
@@ -95,7 +98,7 @@ const reset = (key: string) => db(`update integrations.provider_state set breake
 let t: string;
 const ctx = () => ({ tenantId: t, userId: null });
 const flags: Record<string, string | undefined> = {};
-const FLAGS = ["GMAIL_ADAPTER", "OUTLOOK_MAIL_ADAPTER", "IMAP_SMTP_ADAPTER", "RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER"];
+const FLAGS = ["GMAIL_ADAPTER", "OUTLOOK_MAIL_ADAPTER", "IMAP_SMTP_ADAPTER", "RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER", "NPI_REGISTRY_ADAPTER", "OIG_EXCLUSIONS_ADAPTER", "SAM_EXCLUSIONS_ADAPTER"];
 
 beforeAll(async () => {
   t = await makeTenant();

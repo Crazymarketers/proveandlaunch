@@ -87,7 +87,7 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
             {[["Two-step sign-in", m.mfa], ["Last seen", m.seen], ["Email", m.email]].map(([l, v]) => <div key={l} className="kv"><span>{l}</span><b>{v}</b></div>)}
           </div>
           {isMe || isOwner ? (
-            <div className="pad small muted">{isMe ? "You’re the owner. Only ProveAndLaunch can change who the owner is." : "Only ProveAndLaunch can change who the owner is."}</div>
+            <div className="pad small muted">{isMe ? "You’re the owner. Only Prove and Launch can change who the owner is." : "Only Prove and Launch can change who the owner is."}</div>
           ) : (
             <div className="list" style={{ borderTop: "1px solid #E4E2DB" }}>
               {!inv && <div className="li"><span className="grow"><b>Reset access</b><small>{noEmail ? "Signs them out and gives you a new temporary password" : "Signs them out and sends a new sign-in link"}</small></span><button type="button" className="btn ghost sm" onClick={reset}>Reset access</button></div>}
