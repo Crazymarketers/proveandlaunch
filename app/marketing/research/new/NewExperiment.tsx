@@ -14,7 +14,7 @@ import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
 import { BriefAssistant } from "./BriefAssistant";
 import { fillFromBrief } from "./brief-fill";
 import { fromSaved, type Saved } from "./start-again";
-import { DEFAULTS, ModelInputs, blankInputs, checkInputs, toInputs, type Inputs } from "./ModelInputs";
+import { ModelInputs, checkInputs, startingInputs, toInputs, type Inputs } from "./ModelInputs";
 
 const STEPS = ["Brief", "Audience", "Inputs", "Personas", "Cost", "Run"] as const;
 type Step = 0 | 1 | 2 | 3 | 4 | 5;
@@ -35,7 +35,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
   start?: Saved }) {
   const [model, setModel] = useState(start);
   const [step, setStep] = useState<Step>(0);
-  const fresh = (k: ResearchModel["key"]): Inputs => ({ ...blankInputs(), personas: Math.min(DEFAULTS[k].personas, limits.maxPersonas), rounds: Math.min(DEFAULTS[k].rounds, limits.maxRounds) });
+  const fresh = (k: ResearchModel["key"]): Inputs => startingInputs(k, limits);
   const [first] = useState(() => (again ? fromSaved(again, start.key, fresh(start.key), limits.maxPersonas, limits.mediaAnalysis) : null));
   const [f, setF] = useState<Form>({ brief: "", who: "", industries: "", sizes: "", locations: "", titles: "", inputs: "", ...first?.form });
   const [inp, setInp] = useState<Inputs>(() => first?.inputs ?? fresh(start.key));

@@ -8,7 +8,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import { getPool, type Queryable } from "./client";
+import { acquire, type Queryable } from "./client";
 import type { Role } from "@/modules/identity/permissions";
 
 /** Who is acting inside a business: the business id, the user id and their business role. */
@@ -30,7 +30,7 @@ export function signContext(payload: { t: string | null; u: string; r: Role | "s
 }
 
 async function run<T>(ctx: string | null, fn: (q: Queryable) => Promise<T>): Promise<T> {
-  const client = await getPool().connect();
+  const { client, done } = await acquire();
   try {
     await client.query("begin");
     // is_local = true: the setting ends with this transaction, so pooled connections never leak context.
@@ -42,7 +42,7 @@ async function run<T>(ctx: string | null, fn: (q: Queryable) => Promise<T>): Pro
     await client.query("rollback").catch(() => {});
     throw e;
   } finally {
-    client.release();
+    done();
   }
 }
 
