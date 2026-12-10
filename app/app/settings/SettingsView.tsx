@@ -9,6 +9,8 @@ import { PhoneTab, type PhoneView } from "./PhoneTab";
 import { SupportAccessPanel, type SupportRow } from "./SupportAccessPanel";
 import { PaymentsTab, type PaymentsView } from "./PaymentsTab";
 import { BrandedAppPanel, type BrandedAppView } from "./BrandedAppPanel";
+import { TwoStepOff } from "@/components/ui/TwoStepOff";
+import { twoStepDetail, type TwoStepView } from "@/components/ui/two-step-label";
 
 type V = { name: string; website: string; industry: string; logo: string; accent: string; allowedDomain: string; signOutAfter: string; keepRecordings: string };
 type Tab = "p" | "b" | "s" | "c" | "m" | "t" | "d";
@@ -16,7 +18,7 @@ const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Secur
 const TAB_OF: Partial<Record<string, Tab>> = { name: "p", website: "p", industry: "p", logo: "b", accent: "b", allowedDomain: "s", signOutAfter: "s", keepRecordings: "s" };
 const FOCUS: Partial<Record<string, string>> = { name: "sn", website: "sw", industry: "si", logo: "sl", accent: "sc", allowedDomain: "sd", signOutAfter: "so", keepRecordings: "sk" };
 
-export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null, app = null }: {
+export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null, app = null, twoStep = null }: {
   base: V; requireMfa: boolean; closing: string | null; options: { industries: string[]; signOut: string[]; keep: string[] };
   connections: ConnectionView[] | null; phone: PhoneView; payments?: PaymentsView; initialTab?: string;
   ringCentral?: { enabled: boolean; confirmed: boolean; confirmedOn: string | null } | null;
@@ -24,6 +26,8 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
   support?: SupportRow[] | null;
   /** The branded app (white-label); null when it couldn't be loaded. */
   app?: BrandedAppView;
+  /** The owner's own two-step sign-in (their account, not the business rule); null when it couldn't be loaded. */
+  twoStep?: TwoStepView | null;
 }) {
   const { run, fire, pending } = useRun();
   const toast = useToast();
@@ -102,7 +106,9 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
         {tab === "s" && (
           <section className="panel" style={{ maxWidth: 720 }}>
             <div className="list"><div className="li"><span className="grow"><b>Two-step sign-in for everyone</b><small>People without it are asked to set it up next time they sign in</small></span>
-              <button type="button" className={"toggle" + (requireMfa ? " on" : "")} role="switch" aria-checked={requireMfa} aria-label="Two-step sign-in for everyone" disabled={pending} onClick={toggleMfa} /></div></div>
+              <button type="button" className={"toggle" + (requireMfa ? " on" : "")} role="switch" aria-checked={requireMfa} aria-label="Two-step sign-in for everyone" disabled={pending} onClick={toggleMfa} /></div>
+              <div className="li"><span className="grow"><b>Your own two-step sign-in</b><small>{twoStep ? twoStepDetail(twoStep) : "We couldn’t load this right now. Refresh the page to try again."}</small></span>
+                {twoStep && <TwoStepOff status={twoStep} />}</div></div>
             <div className="pad stack" style={{ gap: 20 }}>
               <Field id="sd" label="Only allow emails from" error={fe("allowedDomain")} hint="Leave empty to allow any work email.">
                 <input id="sd" className="input" autoComplete="off" spellCheck={false} placeholder="business.com…" value={v.allowedDomain} onChange={set("allowedDomain")} aria-invalid={!!fe("allowedDomain")} aria-describedby={fe("allowedDomain") ? "sdx sdh" : "sdh"} />

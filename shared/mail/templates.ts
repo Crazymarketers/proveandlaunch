@@ -23,6 +23,8 @@ export type TemplateData = {
   invite: { inviter: string; business: string; url: string; days: number };
   password_reset: { url: string; minutes: number; why: "forgot" | "access_reset" };
   password_changed: { url: string };
+  /** Two-step sign-in was turned off from the person's own settings. `stillRequired`: their role or business makes them set it up again. */
+  two_step_off: { url: string; stillRequired: boolean };
   security_alert: { severity: string; kind: "alert" | "incident"; title: string; business: string | null; url: string };
   billing_receipt: { business: string; amountCents: number; currency: string; number: string | null; paidAt: Date; url: string | null };
 };
@@ -117,6 +119,12 @@ export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered }
   password_changed: (d) => build("Your Prove and Launch password was changed", {
     eyebrow: "Security", headline: "Password changed", paras: ["The password for this account was just changed, and every other session was signed out."],
     button: { label: "Sign in", url: link(d.url) }, note: "If this wasn’t you, reset your password now and tell your business owner.",
+  }),
+  two_step_off: (d) => build("Two-step sign-in was turned off on your ProveAndLaunch account", {
+    eyebrow: "Security", headline: "Two-step sign-in turned off",
+    paras: ["Two-step sign-in was just turned off for this account, and every other session was signed out.",
+      d.stillRequired ? "Your account still needs it, so you’ll set it up again with your authenticator app the next time you sign in." : "From now on, signing in needs only your password. You can turn two-step sign-in back on from your settings."],
+    button: { label: "Sign in", url: link(d.url) }, note: "If this wasn’t you, reset your password now and tell your business owner or platform support.",
   }),
   security_alert: (d) => {
     const title = line(d.title, 200), sev = cap(line(d.severity, 20));

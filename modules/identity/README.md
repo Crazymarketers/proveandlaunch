@@ -11,6 +11,7 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 | `directory.ts` | Read/write businesses, users, invitations and profiles from another module, in the caller's transaction |
 | `sessions.ts` | Create, look up and revoke sessions (hashed tokens, 8 h absolute, 30 min idle) |
 | `login.ts` | Sign-in with lockout, TOTP or recovery code, first-time MFA setup, forced password change |
+| `two-step.ts` | Your own two-step status, and turning it off (current password + code, throttled, audited, other devices signed out, email notice) |
 | `passwords.ts` | Argon2id (WASM) hashing and the new-password rules (12+ characters) |
 | `totp.ts` | RFC 6238 codes and otpauth URLs |
 | `invitations.ts`, `signup.ts`, `password-reset.ts`, `staff-logins.ts`, `first-admin.ts` | The account flows |
@@ -51,7 +52,7 @@ Consumes none.
 ## Rules this module enforces
 
 - Nobody changes their own role. Owners assign Marketing lead, Marketing member and Sales; only the super admin assigns owners.
-- MFA is required for super admin and owners before a full session exists.
+- MFA is required for super admin and owners before a full session exists. Anyone can turn their own two-step off from their settings; if their role or business requires it, the next sign-in asks them to set it up again.
 - Tokens (session, invite, reset, sign-up) are random; only their SHA-256 hash is stored.
 - Sign-up and reset never reveal whether an email already has an account.
 

@@ -11,13 +11,14 @@ const samples: { [K in TemplateKey]: Parameters<typeof render<K>>[1] } = {
   invite: { inviter: "Ada", business: "Acme Dental", url: "https://app.example.com/invite/tok", days: 7 },
   password_reset: { url: "https://app.example.com/reset/tok", minutes: 30, why: "forgot" },
   password_changed: { url: "https://app.example.com/login" },
+  two_step_off: { url: "https://app.example.com/sign-in", stillRequired: true },
   security_alert: { severity: "high", kind: "alert", title: "Unusual sign-in", business: "Acme Dental", url: "https://app.example.com/console/security/1" },
   billing_receipt: { business: "Acme Dental", amountCents: 12900, currency: "usd", number: "INV-0001", paidAt: new Date("2026-12-04T10:00:00Z"), url: "https://invoice.stripe.com/i/abc" },
 };
 
 describe("platform email templates", () => {
   it("are exactly the account, security and billing messages", () => {
-    expect(Object.keys(TEMPLATES).sort()).toEqual(["account_exists", "billing_receipt", "invite", "password_changed", "password_reset", "security_alert", "signup_code"]);
+    expect(Object.keys(TEMPLATES).sort()).toEqual(["account_exists", "billing_receipt", "invite", "password_changed", "password_reset", "security_alert", "signup_code", "two_step_off"]);
   });
 
   for (const key of Object.keys(samples) as TemplateKey[]) {

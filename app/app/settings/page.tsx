@@ -10,6 +10,7 @@ import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { SettingsView } from "./SettingsView";
+import { myTwoStep } from "@/modules/identity/two-step";
 import { requestsForBusiness } from "@/modules/admin/support";
 import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
@@ -73,6 +74,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <SettingsView
       base={{ name: s.name, website: s.website, industry: s.industry, logo: s.logo, accent: s.accent, allowedDomain: s.allowedDomain, signOutAfter: s.signOutAfter, keepRecordings: s.keepRecordings }}
       requireMfa={s.requireMfa}
+      twoStep={await myTwoStep(actor).catch(() => null)}
       ringCentral={rc.available || rc.enabled ? { enabled: rc.enabled, confirmed: !!rc.confirmedAt, confirmedOn: rc.confirmedAt ? dayMonth(rc.confirmedAt) : null } : null}
       closing={s.closingRequestedAt ? dayMonth(s.closingRequestedAt) : null}
       options={{ industries: [...INDUSTRIES], signOut: Object.keys(SIGN_OUT_AFTER), keep: [...KEEP_RECORDINGS] }}
