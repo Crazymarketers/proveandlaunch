@@ -4,6 +4,7 @@ import * as R from "./repo";
 import * as O from "./repo-outcomes";
 import * as L from "./layer-repo";
 import { insightsFrom, type Insights } from "./insights";
+import { calibrationFor } from "./reruns";
 import { describeTarget } from "./outcome-target";
 import { tx, refuse, ok, type Result } from "./tx";
 import { MODEL_LABELS, STATUS_LABELS, businessView, type BusinessResult, type ModelType, type Status } from "./types";
@@ -30,7 +31,7 @@ export function resultsPage(actor: Actor, experimentId: string): Promise<Result<
     const goals = (await O.goalsFor(c.q, c.tenantId, e.id)).map((g) => ({ goalId: g.id, status: g.status, targetText: describeTarget(g.target) }));
     const t = { tenantId: actor.tenantId };
     const result = e.status === "complete" && e.result ? businessView(e.result) : null;
-    const insights = result ? insightsFrom(result, { discussion: await L.storedDiscussion(c.q, c.tenantId, e.id), calibration: null }) : null;
+    const insights = result ? insightsFrom(result, { discussion: await L.storedDiscussion(c.q, c.tenantId, e.id), calibration: await calibrationFor(c.q, c.tenantId) }) : null;
     return ok({
       experiment: { id: e.id, modelType: e.modelType, modelName: MODEL_LABELS[e.modelType]?.name ?? "Research", brief: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
         percent: e.percent, error: e.error, createdAt: e.createdAt, finishedAt: e.finishedAt, parentId: e.parentId ?? null },

@@ -47,6 +47,7 @@ const TENANT_TABLES = [
   "research.persona_chats",
   "research.prepare_log",
   "research.discussion_items",
+  "research.reruns",
   "disclaimer.acceptances",
   "sales.playbooks",
   "ads.campaign_drafts",

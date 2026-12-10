@@ -747,10 +747,10 @@ async function mediaReady(c: Ctx, inputs: unknown): Promise<void> {
  * runs with the same approved focus group, rounds and evidence as the run it builds on. Null when that run has no
  * approved focus group (it can't be varied).
  */
-export async function variantRunCredits(q: Queryable, tenantId: string, baseId: string): Promise<number | null> {
+export async function variantRunCredits(q: Queryable, tenantId: string, baseId: string, groupFromId?: string): Promise<number | null> {
   const s = await settings();
   const base = await R.get(q, tenantId, baseId);
-  const g = base ? await L.focusGroup(q, tenantId, base.id) : null;
+  const g = base ? await L.focusGroup(q, tenantId, groupFromId ?? base.id) : null;
   if (!base || !g || g.status !== "approved" || !g.snapshot) return null;
   return (await computeEstimate({ q, tenantId }, base, g, s)).credits;
 }
@@ -761,10 +761,11 @@ export async function variantRunCredits(q: Queryable, tenantId: string, baseId: 
  * credits are held now like any run's; unused credits come back when it finishes, all of them if it fails. The caller
  * checks the round's total against the balance, the budget and the active-run limit first.
  */
-export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }): Promise<{ experimentId: string; credits: number }> {
+export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }, groupFromId?: string): Promise<{ experimentId: string; credits: number }> {
   const s = await settings();
   const tenantId = base.tenantId;
-  const g = (await L.focusGroup(q, tenantId, base.id)) ?? refuse("The run these changes build on has no approved focus group.");
+  // groupFromId: run with another experiment's approved focus group (a saved group) instead of the base run's own.
+  const g = (await L.focusGroup(q, tenantId, groupFromId ?? base.id)) ?? refuse("The run these changes build on has no approved focus group.");
   if (g.status !== "approved" || !g.snapshot) refuse("The run these changes build on has no approved focus group.");
   const id = await R.insert(q, tenantId, { createdBy: actor.userId, modelType: base.modelType, brief: change.brief, audience: change.audience, inputs: base.inputs,
     studyId: base.studyId, competitors: base.competitors, parentId: base.id });

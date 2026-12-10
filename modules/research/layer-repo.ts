@@ -4,7 +4,8 @@ import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
 import type { UseCase } from "./use-case";
 import type { DiscussionSummary, ReadPost } from "./discussions";
-import type { Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
+import type { Lever, Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
+import type { Forecast } from "./insights";
 import type { Comparison, Prediction } from "./validation";
 
 /**
@@ -295,4 +296,48 @@ export async function voiceQuotes(q: Queryable, tenantId: string, experimentId: 
 /** Platform only: deletes raw posts past their keep-until date. Returns how many. */
 export async function purgeExpiredDiscussion(q: Queryable): Promise<number> {
   return (await q.query("delete from research.discussion_items where expires_at <= now()")).rowCount ?? 0;
+}
+
+// ---------- Reruns with an improvement (reruns.ts) ----------
+
+export type RerunRow = {
+  id: string; baseId: string; rank: number; lever: Lever | null; change: string; proposal: string | null; groupChoice: "same" | "new" | "saved"; groupFrom: string | null;
+  forecast: Forecast; credits: number; status: "requested" | "started" | "declined"; experimentId: string | null; requestedBy: string; decidedBy: string | null; createdAt: Date;
+};
+const toRerun = (x: Record<string, unknown>): RerunRow => ({ id: x.id as string, baseId: x.base_id as string, rank: x.rank as number, lever: (x.lever as Lever | null) ?? null,
+  change: x.change as string, proposal: (x.proposal as string | null) ?? null, groupChoice: x.group_choice as RerunRow["groupChoice"], groupFrom: (x.group_from as string | null) ?? null,
+  forecast: x.forecast as Forecast, credits: x.credits as number, status: x.status as RerunRow["status"], experimentId: (x.experiment_id as string | null) ?? null,
+  requestedBy: x.requested_by as string, decidedBy: (x.decided_by as string | null) ?? null, createdAt: x.created_at as Date });
+/** Records a rerun (requested, or started with its run). */
+export async function insertRerun(q: Queryable, tenantId: string, r: Omit<RerunRow, "id" | "createdAt" | "decidedBy"> & { decidedBy?: string | null }): Promise<string> {
+  return (await q.query<{ id: string }>(`insert into research.reruns(tenant_id, base_id, rank, lever, change, proposal, group_choice, group_from, forecast, credits, status, experiment_id, requested_by, decided_by, decided_at)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14, case when $14::uuid is null then null else now() end) returning id`,
+    [tenantId, r.baseId, r.rank, r.lever, r.change, r.proposal, r.groupChoice, r.groupFrom, JSON.stringify(r.forecast), r.credits, r.status, r.experimentId, r.requestedBy, r.decidedBy ?? null])).rows[0].id;
+}
+/** Reruns of one experiment, oldest first. */
+export async function rerunsOf(q: Queryable, tenantId: string, baseId: string): Promise<RerunRow[]> {
+  return (await q.query("select * from research.reruns where tenant_id = $1 and base_id = $2 order by created_at, rank", [tenantId, baseId])).rows.map(toRerun);
+}
+/** One rerun, optionally locked. */
+export async function getRerun(q: Queryable, tenantId: string, id: string, lock = false): Promise<RerunRow | null> {
+  const r = await q.query(`select * from research.reruns where tenant_id = $1 and id = $2${lock ? " for update" : ""}`, [tenantId, id]);
+  return r.rows[0] ? toRerun(r.rows[0]) : null;
+}
+/** Starts or declines a requested rerun. */
+export async function decideRerun(q: Queryable, tenantId: string, id: string, f: { status: "started" | "declined"; decidedBy: string; experimentId?: string; credits?: number }): Promise<void> {
+  await q.query(`update research.reruns set status = $3, decided_by = $4, decided_at = now(), experiment_id = coalesce($5, experiment_id), credits = coalesce($6, credits)
+    where tenant_id = $1 and id = $2 and status = 'requested'`, [tenantId, id, f.status, f.decidedBy, f.experimentId ?? null, f.credits ?? null]);
+}
+/** Every started rerun of the business whose run finished: its estimate and the run's result, for calibration. */
+export async function finishedReruns(q: Queryable, tenantId: string, limit = 50): Promise<{ forecast: Forecast; result: ResearchResult }[]> {
+  return (await q.query<{ forecast: Forecast; result: ResearchResult }>(`select r.forecast, e.result from research.reruns r
+    join research.experiments e on e.id = r.experiment_id and e.tenant_id = r.tenant_id
+    where r.tenant_id = $1 and r.status = 'started' and e.status = 'complete' and e.result is not null order by r.created_at desc limit $2`, [tenantId, limit])).rows;
+}
+/** Other experiments of this business with an approved focus group, for "another saved focus group". Newest first. */
+export async function savedGroups(q: Queryable, tenantId: string, modelType: string, exceptId: string, limit = 10): Promise<{ experimentId: string; brief: string; people: number; approvedAt: Date }[]> {
+  return (await q.query<{ experiment_id: string; brief: string; people: number; approved_at: Date }>(`select g.experiment_id, e.brief, jsonb_array_length(g.snapshot->'personas') people, g.approved_at
+    from research.focus_groups g join research.experiments e on e.id = g.experiment_id and e.tenant_id = g.tenant_id
+    where g.tenant_id = $1 and g.status = 'approved' and g.snapshot is not null and e.model_type = $2 and g.experiment_id <> $3 and e.parent_id is null
+    order by g.approved_at desc limit $4`, [tenantId, modelType, exceptId, limit])).rows.map((x) => ({ experimentId: x.experiment_id, brief: x.brief, people: x.people, approvedAt: x.approved_at }));
 }

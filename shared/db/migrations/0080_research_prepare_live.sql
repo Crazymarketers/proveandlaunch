@@ -90,3 +90,41 @@ grant select, insert, delete on research.discussion_items to proveandlaunch_app;
 -- share, what they praise and criticise). Kept with the experiment; quotes are read from discussion_items while they last.
 alter table research.experiments add column discussion jsonb check (discussion is null or jsonb_typeof(discussion) = 'object');
 grant update (discussion) on research.experiments to proveandlaunch_app;
+
+-- Reruns with an improvement (results page): each one remembers which improvement it tried, which focus group it used,
+-- the estimate shown before running (to compare with what really happened), and the run it became. A marketing
+-- member's rerun waits as 'requested' until the owner or a lead (never the person who asked) starts it.
+create table research.reruns (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  base_id uuid not null references research.experiments(id),
+  rank smallint not null check (rank between 1 and 10),
+  lever text check (lever in ('message','offer','price','feature','audience','timing')),
+  change text not null check (char_length(change) between 1 and 300),
+  proposal text check (char_length(proposal) <= 600),
+  group_choice text not null check (group_choice in ('same','new','saved')),
+  group_from uuid references research.experiments(id),
+  forecast jsonb not null check (jsonb_typeof(forecast) = 'object'),
+  credits integer not null default 0 check (credits >= 0),
+  status text not null default 'requested' check (status in ('requested','started','declined')),
+  experiment_id uuid references research.experiments(id),
+  requested_by uuid not null references identity.users(id),
+  decided_by uuid references identity.users(id),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  check (group_choice <> 'saved' or group_from is not null),
+  check (status <> 'started' or experiment_id is not null)
+);
+create index on research.reruns(tenant_id, base_id);
+create index on research.reruns(tenant_id, status) where status = 'started';
+alter table research.reruns enable row level security;
+alter table research.reruns force row level security;
+create policy tenant_isolation on research.reruns
+  using (app.is_platform() or tenant_id = app.current_tenant())
+  with check (app.is_platform() or tenant_id = app.current_tenant());
+create policy no_sales on research.reruns as restrictive for all
+  using (not app.is_sales()) with check (not app.is_sales());
+create policy support_gate on research.reruns as restrictive for all to public
+  using (not app.is_staff() or app.support_open(tenant_id)) with check (not app.is_staff());
+grant select, insert on research.reruns to proveandlaunch_app;
+grant update (status, experiment_id, credits, decided_by, decided_at) on research.reruns to proveandlaunch_app;

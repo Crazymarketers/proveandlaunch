@@ -89,6 +89,7 @@ export async function twoTenants() {
       await q.query("insert into research.persona_chats(tenant_id, experiment_id, asked_by, question) values ($1, $2, $3, 'Why?')", [t, rx, u]);
       await q.query("insert into research.prepare_log(tenant_id, experiment_id, step, text) values ($1, $2, 'start', 'Starting to build your focus group')", [t, rx]);
       await q.query("insert into research.discussion_items(tenant_id, experiment_id, place, url, text, stance) values ($1, $2, 'forum', 'https://example.com/t/1', 'Setup took an afternoon', 'praise')", [t, rx]);
+      await q.query("insert into research.reruns(tenant_id, base_id, rank, change, group_choice, forecast, requested_by) values ($1, $2, 1, 'Lower the first-month price', 'same', '{}', $3)", [t, rx, u]);
       await q.query("insert into disclaimer.acceptances(tenant_id, user_id, version, text_sha256) values ($1, $2, 1, $3)", [t, u, "0".repeat(64)]);
       await q.query("insert into sales.playbooks(tenant_id, experiment_id, list_id, title) values ($1, $2, $3, 'Test playbook')", [t, rx, li]);
       await q.query("insert into ads.campaign_drafts(tenant_id, experiment_id, option_label, headline, body, created_by) values ($1, $2, 'A', 'H', 'B', $3)", [t, rx, u]);
