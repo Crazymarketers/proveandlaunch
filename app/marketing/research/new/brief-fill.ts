@@ -85,3 +85,36 @@ export function editValue(field: string, text: string): unknown {
   if (field === "focus_group_size") return Number(text);
   return text.trim();
 }
+
+/** The wizard's audience fields and inputs, by the label the person sees, for "Filled in from your brief: …". */
+const FORM_LABELS: Record<Exclude<keyof BriefForm, "brief">, string> = { who: "Audience", industries: "Industries", sizes: "Company sizes", locations: "Locations", titles: "Job titles" };
+const INPUT_LABELS: Partial<Record<keyof Inputs, string>> = {
+  segments: "Customer segments", questions: "Questions", personas: "Focus group size", goal: "Goal", problem: "Problem it solves", sells: "Who you sell to",
+  currency: "Price", price: "Price", pricing: "Price", alternatives: "Alternatives", product: "Product", category: "Category", period: "Price",
+};
+
+/**
+ * Continue on the brief step: what the brief says fills only what the person hasn't filled in yet (2026-12-11).
+ * An audience field counts as filled when it has any text; an input when it differs from the model's starting value
+ * (`fresh`). Nothing the person typed, or the website box filled, is ever overwritten. Returns the labels filled, for
+ * the note on each step. Pure; exported for tests.
+ */
+export function fillEmpty(p: Prefill, key: ResearchModel["key"], cur: BriefForm, inputs: Inputs, fresh: Inputs, maxPersonas: number):
+  { form: BriefForm; inputs: Inputs; filled: { audience: string[]; inputs: string[] } } {
+  const r = fillFromBrief(p, key, inputs, [], maxPersonas);
+  const form = { ...cur };
+  const audience: string[] = [];
+  for (const k of Object.keys(FORM_LABELS) as (keyof typeof FORM_LABELS)[]) {
+    if (!cur[k].trim() && r.form[k].trim()) { form[k] = r.form[k]; audience.push(FORM_LABELS[k]); }
+  }
+  const next: Inputs = { ...inputs };
+  const labels: string[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of Object.keys(r.inputs) as (keyof Inputs)[]) {
+    if (same(r.inputs[k], inputs[k]) || !same(inputs[k], fresh[k])) continue;
+    (next as Record<string, unknown>)[k] = r.inputs[k];
+    const l = INPUT_LABELS[k];
+    if (l && !labels.includes(l)) labels.push(l);
+  }
+  return { form, inputs: next, filled: { audience, inputs: labels } };
+}
