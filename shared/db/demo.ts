@@ -1,7 +1,7 @@
 /**
  * Loads (or removes) the fictional sales demo for one business. Runs as the migration owner, like the seed.
  * Usage: npm run demo:sales -- "<business name>" [--reset | --remove]
- * The demo leads are marked "(demo)" and send nothing. Autopilot drafts for them appear at the next scheduled run.
+ * The demo companies and lists are marked "(demo)" and send nothing. Autopilot drafts for them appear at the next scheduled run.
  */
 import { Client } from "pg";
 import { loadSalesDemo, removeSalesDemo } from "./demo-sales";
@@ -22,7 +22,7 @@ async function main() {
       console.log(`Removed the demo leads from ${name}.`);
     } else {
       const r = await loadSalesDemo(db, t[0].id, { reset: process.argv.includes("--reset") });
-      console.log(r.skipped ?? `Added ${r.leads} demo leads and ${r.meetings} meetings to ${name}. Autopilot drafts appear at the next scheduled run.`);
+      console.log(r.skipped ?? `Added ${r.leads} demo leads, ${r.meetings} meetings and ${r.lists} prospect lists to ${name}. Autopilot drafts appear at the next scheduled run.`);
     }
     await db.query("commit");
   } catch (e) {
