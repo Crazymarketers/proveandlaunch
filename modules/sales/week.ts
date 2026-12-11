@@ -19,8 +19,8 @@ export type WeekOverview = { week: WeekNumbers; last: WeekNumbers; team: FloorRo
 const DAY = 86_400_000;
 
 async function numbers(c: Ctx, from: Date, to: Date): Promise<WeekNumbers> {
-  const mine = c.isOwner ? "" : " and owner_id = $4";
-  const args: unknown[] = [c.tenantId, from, to, ...(c.isOwner ? [] : [c.userId])];
+  const mine = c.seesTeam ? "" : " and owner_id = $4";
+  const args: unknown[] = [c.tenantId, from, to, ...(c.seesTeam ? [] : [c.userId])];
   const a = (await c.q.query<{ emails: number; calls: number; connects: number; replies: number }>(`select
       count(*) filter (where kind = 'email' and user_id is not null)::int emails, count(*) filter (where kind = 'call')::int calls,
       count(*) filter (where kind = 'call' and outcome is not null)::int connects, count(*) filter (where user_id is null and notes like 'Replied%')::int replies
@@ -36,7 +36,7 @@ export function weekOverview(actor: Actor): Promise<Result<WeekOverview>> {
     const now = new Date();
     const [week, last] = [await numbers(c, new Date(+now - 7 * DAY), now), await numbers(c, new Date(+now - 14 * DAY), new Date(+now - 7 * DAY))];
     const today = new Date(now); today.setUTCHours(0, 0, 0, 0);
-    const sellers = (await teamSellers(c)).filter((s) => c.isOwner || s.id === c.userId);
+    const sellers = (await teamSellers(c)).filter((s) => c.seesTeam || s.id === c.userId);
     const acts = new Map((await c.q.query<{ user_id: string; calls: number; connects: number; last: Date | null }>(`select user_id, count(*) filter (where kind = 'call' and at >= $2)::int calls,
         count(*) filter (where kind = 'call' and outcome is not null and at >= $2)::int connects, max(at) last
       from sales.activities where tenant_id = $1 and user_id is not null and at >= now() - interval '7 days' group by user_id`, [c.tenantId, today])).rows.map((r) => [r.user_id, r]));
@@ -46,8 +46,8 @@ export function weekOverview(actor: Actor): Promise<Result<WeekOverview>> {
       and next_at < now() group by owner_id`, [c.tenantId])).rows.map((r) => [r.owner_id, r.n]));
     const team = sellers.map((s) => ({ id: s.id, name: s.name, callsToday: acts.get(s.id)?.calls ?? 0, connectsToday: acts.get(s.id)?.connects ?? 0, meetingsWeek: meets.get(s.id) ?? 0,
       overdue: over.get(s.id) ?? 0, open: s.open, lastActive: acts.get(s.id)?.last ?? null }));
-    const mine = c.isOwner ? "" : " and l.owner_id = $2";
-    const dArgs = c.isOwner ? [c.tenantId] : [c.tenantId, c.userId];
+    const mine = c.seesTeam ? "" : " and l.owner_id = $2";
+    const dArgs = c.seesTeam ? [c.tenantId] : [c.tenantId, c.userId];
     const replies = (await c.q.query<{ n: number }>(`select count(*)::int n from sales.activities a join sales.leads l on l.id = a.lead_id where a.tenant_id = $1 and a.user_id is null
       and a.notes like 'Replied%' and a.at > now() - interval '14 days' and not exists (select 1 from sales.inbox_done d where d.activity_id = a.id)${mine}`, dArgs)).rows[0].n;
     const needOutcome = (await c.q.query<{ n: number }>(`select count(*)::int n from sales.meetings m join sales.leads l on l.id = m.lead_id where m.tenant_id = $1 and m.status = 'scheduled'

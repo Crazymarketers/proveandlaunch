@@ -4,6 +4,7 @@ import { assertCan, type Actor, type Permission } from "@/modules/identity/permi
 import { tenantNames } from "@/modules/identity/directory";
 import { countPeople, erasePeople } from "@/modules/sales/erase";
 import { eraseSubjects } from "@/modules/integrations";
+import { eraseAgentSubjects } from "@/modules/agents/erase";
 import { raiseAlert } from "@/modules/admin/alerts";
 import { SYSTEM_USER_ID, withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -155,6 +156,7 @@ export function completeDeletion(actor: Actor, meta: Meta, input: { id: string; 
     if (!match) refuse(`Type “${target}” exactly to confirm.`, "typed");
     const hit = await erasePeople(q, r.hashes);
     await eraseSubjects(q, r.hashes); // provider records kept in the integrations store
+    await eraseAgentSubjects(q, r.hashes); // agents' consent records and task targets (Run)
     const total = { businesses: hit.length, people: hit.reduce((n, x) => n + x.people, 0), leads: hit.reduce((n, x) => n + x.leads, 0) };
     // Keep them blocked so their details can't come back in from a data source.
     const s = subjects({ email: r.email, phone: r.phone });
@@ -201,7 +203,7 @@ export function requestDeletion(actor: Actor, meta: Meta, input: { email?: strin
     const r = await R.addRequest(q, { tenantId, hashes: who.hashes, masked: who.masked, email: who.email, phone: who.phone, channel: "business", note, by: actor.userId });
     await log(q, meta, { action: "privacy.deletion_requested", tenantId, targetType: "deletion_request", targetId: r.id, label: `Passed on a deletion request for ${who.masked}` });
     await publish(q, { type: "privacy.deletion_requested", payload: { requestId: r.id, dueAt: r.dueAt.toISOString(), channel: "business" } });
-    return ok({ id: r.id }, "Request sent. Their data will be deleted from ProveAndLaunch within 30 days");
+    return ok({ id: r.id }, "Request sent. Their data will be deleted from Prove and Launch within 30 days");
   });
 }
 

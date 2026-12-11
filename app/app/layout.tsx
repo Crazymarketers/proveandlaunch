@@ -1,5 +1,6 @@
 /**
- * Layout for `/app`. Permission checked on the server: `business.read_own`.
+ * Layout for `/app`. Permission checked on the server: `business.read_own`. The owner's menu follows the business's
+ * products (a Run-only business sees Today, Results, Agents, Approvals, Specialist, Settings and Billing).
  */
 
 import type { ReactNode } from "react";
@@ -11,6 +12,7 @@ import { redirect } from "next/navigation";
 import { can } from "@/modules/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";
 import { asOwner, ownerPage } from "./owner";
+import { NO_PRODUCTS, navFor, ownerHome } from "@/modules/identity/entitlements";
 
 export default async function BusinessLayout({ children }: { children: ReactNode }) {
   const actor = await ownerPage("business.settings");
@@ -20,8 +22,12 @@ export default async function BusinessLayout({ children }: { children: ReactNode
     if (can(me, "sales.workspace", { tenantId: me.tenantId })) redirect("/sales");
     // The Marketing department works in the marketing workspace.
     if (can(me, "marketing.workspace", { tenantId: me.tenantId })) redirect("/marketing");
+    // Research lives in the marketing app.
+    if (can(me, "research.workspace", { tenantId: me.tenantId })) redirect("/marketing/research");
   }
   if (!actor) return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><OwnerOnly /></main></div>;
   const s = await asOwner(actor, (q, t) => shell(q, t, actor.userId));
-  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits}>{children}</BizShell>;
+  // The menu lists only sections of products the business has (the server refuses the others anyway).
+  const products = actor.products ?? NO_PRODUCTS;
+  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits} nav={navFor(products)} home={ownerHome(products)} brand={s.brand}>{children}</BizShell>;
 }

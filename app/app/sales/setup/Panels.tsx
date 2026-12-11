@@ -36,7 +36,7 @@ export function Suppressions({ rows }: { rows: { id: string; value: string; reas
           <Field id="sup-v" label="Email or domain" error={err ?? undefined}>{(p) => <input {...p} className="input" value={value} onChange={(e) => { setValue(e.target.value); setErr(null); }} placeholder="name@company.com or company.com" autoComplete="off" spellCheck={false} maxLength={320} />}</Field>
           <Field id="sup-r" label="Reason (optional)">{(p) => <input {...p} className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Replied “stop”" maxLength={200} />}</Field>
         </div>
-        <label className="check small"><input type="checkbox" checked={optedOut} onChange={(e) => setOptedOut(e.target.checked)} />They asked not to be contacted. No business on ProveAndLaunch will contact this email, as privacy law requires.</label>
+        <label className="check small"><input type="checkbox" checked={optedOut} onChange={(e) => setOptedOut(e.target.checked)} />They asked not to be contacted. No business on Prove and Launch will contact this email, as privacy law requires.</label>
         <button type="submit" className="btn lime" style={{ alignSelf: "flex-start" }} disabled={pending}>{pending ? "Suppressing…" : "Suppress"}</button>
       </form>
       <section className="panel" aria-labelledby="sup-h">
@@ -67,7 +67,7 @@ export function DeletionRequests({ rows }: { rows: { id: string; masked: string;
   }
   return (
     <section className="panel" aria-labelledby="del-h">
-      <div className="panel-h"><h2 className="h2" id="del-h">Delete someone’s data</h2><span className="small muted">Done within 30 days, across ProveAndLaunch</span></div>
+      <div className="panel-h"><h2 className="h2" id="del-h">Delete someone’s data</h2><span className="small muted">Done within 30 days, across Prove and Launch</span></div>
       <form className="pad stack" onSubmit={send} noValidate style={{ gap: 16 }}>
         <div className="split even" style={{ gap: 16 }}>
           <Field id="del-e" label="Their email" error={err?.field === "email" ? err.msg : undefined}>{(p) => <input {...p} className="input" type="email" value={v.email} onChange={(e) => { setV({ ...v, email: e.target.value }); setErr(null); }} placeholder="name@company.com" autoComplete="off" spellCheck={false} maxLength={320} />}</Field>

@@ -211,7 +211,7 @@ export function approvalDetail(actor: Actor, id: string) {
     const h = await R.history(q, a!.id);
     const names = await Dir.userNames(q, h.map((x) => x.by));
     return ok({ ...named, canDecide: can(actor, "marketing.approve", { tenantId: actor.tenantId }) && a!.submittedBy !== userId && a!.status === "pending",
-      canEdit: EDITABLE.has(a!.kind), history: h.map((x) => ({ ...x, byName: x.by ? names.get(x.by) ?? "Former team member" : "ProveAndLaunch" })) });
+      canEdit: EDITABLE.has(a!.kind), history: h.map((x) => ({ ...x, byName: x.by ? names.get(x.by) ?? "Former team member" : "Prove and Launch" })) });
   });
 }
 

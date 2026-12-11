@@ -166,7 +166,7 @@ export function startSequenceForList(actor: Actor, meta: Meta, input: { listId: 
       let leadId = m.leadId;
       if (leadId) {
         const l = await R.getLead(c.q, c.tenantId, leadId);
-        if (!l || (!c.isOwner && l.ownerId !== c.userId)) { skipped++; continue; }
+        if (!l || (!c.seesTeam && l.ownerId !== c.userId)) { skipped++; continue; }
         if ((await outreach.enrolmentsFor(c.q, leadId)).some((e) => e.sequenceId === s.sequenceId && (e.status === "active" || e.status === "paused"))) { current.add(leadId); continue; }
       }
       if (await isOptedOut(c.q, { email: m.email }) || await suppressed(c, m.email) || await outreach.isBlocked(c.q, m.email)) { skipped++; continue; }

@@ -5,7 +5,7 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import { sellsHere, type Actor } from "@/modules/identity/permissions";
 import { listPeople, userNames } from "@/modules/identity/directory";
 import { publish } from "@/shared/events/outbox";
 import { Id, log, ok, refuse, run, type Meta, type Result } from "./common";
@@ -32,7 +32,7 @@ export function transferBook(actor: Actor, meta: Meta, input: { from: string; to
   return run(actor, "team.manage", async (c) => {
     const t = Transfer.parse(input);
     if (t.from === t.to) refuse("Pick someone else to take over.", "to");
-    const sellers = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    const sellers = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
     const to = sellers.find((u) => u.id === t.to);
     if (!to) refuse("Pick someone on your team.", "to");
     const names = await userNames(c.q, [t.from]);
@@ -53,7 +53,7 @@ export function undoTransfer(actor: Actor, meta: Meta, input: { id: string }): P
     if (!t) refuse("That handover no longer exists.");
     if (t!.undoneAt) refuse("That handover was already undone.");
     if (Date.now() - +t!.createdAt > UNDO_DAYS * 86400000) refuse(`Handovers can only be undone for ${UNDO_DAYS} days.`);
-    const back = (await listPeople(c.q, c.tenantId)).find((u) => u.id === t!.fromUser && u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    const back = (await listPeople(c.q, c.tenantId)).find((u) => u.id === t!.fromUser && u.status === "active" && sellsHere(u.role));
     if (!back) refuse("That person is no longer on the team, so their leads stay where they are.");
     const n = await R.undoTransfer(c.q, c.tenantId, t!);
     await log(c, meta, { action: "leads.transfer_undone", targetType: "user", targetId: t!.fromUser, label: `Gave ${n} leads back to ${back!.name}`, field: "Owner", after: back!.name });
@@ -65,7 +65,7 @@ export function undoTransfer(actor: Actor, meta: Meta, input: { id: string }): P
 /** Owner only. Who holds how many open leads, and recent handovers. */
 export function continuity(actor: Actor) {
   return run(actor, "team.manage", async (c) => {
-    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && (u.role === "owner" || u.role === "sales"));
+    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
     const leads = await R.leads(c.q, c.tenantId, null, 5000);
     const open = leads.filter((l) => l.stage !== "won" && l.stage !== "lost");
     const history = await R.transfers(c.q, c.tenantId);

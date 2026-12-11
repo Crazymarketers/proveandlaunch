@@ -11,9 +11,17 @@ import "@/modules/billing/receipts"; // registers the receipt email consumer
 import "@/modules/marketing"; // registers the ad-copy approval consumer
 import * as AI from "@/modules/ai"; // registers the call-summary consumer
 import { runAutopilot } from "@/modules/ai/autopilot";
-import { purgeAdImages, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
+import { purgeAdImages, purgeDiscussions, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
 import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
+import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
+import { recordProblem } from "@/modules/ops";
+
+/** Logs a failed step (without personal data) and puts it on the problem list for the automatic fixer. */
+async function jobFailed(step: string, e: unknown) {
+  console.error(JSON.stringify({ level: "error", msg: step, error: String((e as Error)?.message ?? e).slice(0, 200) }));
+  await recordProblem({ source: "job", area: `jobs/${step.replace(/ failed$/, "")}`, error: e });
+}
 
 /**
  * Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
@@ -25,6 +33,7 @@ import "@/modules/learning"; // registers the learning loop consumer (sales sign
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
  * whose webhooks aren't delivering runs inside runScheduled.
  * Partner sign-ins made on the console ("Sign in with <partner>") are renewed weekly so refresh tokens never lapse.
+ * A failed step is logged and put on the problem list (modules/ops) for the automatic fixer.
  * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
  */
 export async function POST(req: Request) {
@@ -35,14 +44,14 @@ export async function POST(req: Request) {
   try {
     const jobs = await runScheduled();
     // Two-way calendar sync: anyone whose calendar sent a notice, or is due a check, and channel renewals.
-    const meetings = await syncDueMeetings().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "meeting sync failed", error: e.message.slice(0, 200) })); return { people: 0, changed: 0, failed: 1 }; });
+    const meetings = await syncDueMeetings().catch(async (e: Error) => { await jobFailed("meeting sync failed", e); return { people: 0, changed: 0, failed: 1 }; });
     // Replies to emails people sent from their own mailboxes (every 15 minutes per mailbox; ids older than 180 days are deleted).
-    const mail = await myMailbox.syncReplies().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "mailbox reply sync failed", error: e.message.slice(0, 200) })); return { people: 0, replies: 0, optOuts: 0, failed: 1 }; });
+    const mail = await myMailbox.syncReplies().catch(async (e: Error) => { await jobFailed("mailbox reply sync failed", e); return { people: 0, replies: 0, optOuts: 0, failed: 1 }; });
     const searches = await refreshSignalSearches();
     // Partner sign-ins not renewed for a week (refresh tokens like Resend's lapse after 60 days unused).
-    const signIns = await renewPlatformSignIns().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "partner sign-in renewal failed", error: e.message.slice(0, 200) })); return { renewed: 0, failed: 1 }; });
+    const signIns = await renewPlatformSignIns().catch(async (e: Error) => { await jobFailed("partner sign-in renewal failed", e); return { renewed: 0, failed: 1 }; });
     // Subscriptions a Stripe outage left behind a plan change.
-    const subs = await retryDueSubscriptions().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "subscription retry failed", error: e.message.slice(0, 200) })); return { synced: 0, failed: 1 }; });
+    const subs = await retryDueSubscriptions().catch(async (e: Error) => { await jobFailed("subscription retry failed", e); return { synced: 0, failed: 1 }; });
     const privacy = await checkDeadlines();
     const delivered = await deliverAlerts();
     const events = await dispatchEvents();
@@ -50,19 +59,24 @@ export async function POST(req: Request) {
     const summaries = await AI.runCallSummaries(10);
     if (summaries.written) await dispatchEvents(50);
     // Autopilot prepares follow-ups, replies, texts, stage changes and reassignments for a person to approve. It never sends.
-    const autopilot = await runAutopilot().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "autopilot failed", error: e.message.slice(0, 200) })); return { businesses: 0, queued: 0 }; });
+    const autopilot = await runAutopilot().catch(async (e: Error) => { await jobFailed("autopilot failed", e); return { businesses: 0, queued: 0 }; });
     // Research runs: engines are only ever called from here, never while a person's request waits.
-    const research = await runResearchJobs(20).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research jobs failed", error: e.message.slice(0, 200) })); return { done: 0, failed: 1 }; });
-    const adImagesPurged = await purgeAdImages().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "ad image purge failed", error: e.message.slice(0, 200) })); return 0; });
+    const research = await runResearchJobs(20).catch(async (e: Error) => { await jobFailed("research jobs failed", e); return { done: 0, failed: 1 }; });
+    const adImagesPurged = await purgeAdImages().catch(async (e: Error) => { await jobFailed("ad image purge failed", e); return 0; });
     // Uploaded images, video and sound go to the media service; its records come back on later ticks.
-    const media = await runMediaJobs(5).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "media analysis failed", error: e.message.slice(0, 200) })); return { started: 0, finished: 0, refused: 0, waiting: 0 }; });
-    const briefs = await runBriefJobs(5).catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "smart brief jobs failed", error: e.message.slice(0, 200) })); return { turns: 0, briefs: 0, failed: 0 }; });
-    const mediaPurged = await purgeMedia().catch((e: Error) => { console.error(JSON.stringify({ level: "error", msg: "research media purge failed", error: e.message.slice(0, 200) })); return 0; });
+    const media = await runMediaJobs(5).catch(async (e: Error) => { await jobFailed("media analysis failed", e); return { started: 0, finished: 0, refused: 0, waiting: 0 }; });
+    const briefs = await runBriefJobs(5).catch(async (e: Error) => { await jobFailed("smart brief jobs failed", e); return { turns: 0, briefs: 0, failed: 0 }; });
+    const mediaPurged = await purgeMedia().catch(async (e: Error) => { await jobFailed("research media purge failed", e); return 0; });
+    const discussionsPurged = await purgeDiscussions().catch(async (e: Error) => { await jobFailed("discussion purge failed", e); return 0; });
+    // Run (agents): planning and task steps on our own durable queue, then agent memory past its retention.
+    const planned = await startDuePlanning().catch(async (e: Error) => { await jobFailed("agent planning failed", e); return 0; });
+    const agents = await runAgentJobs(20).catch(async (e: Error) => { await jobFailed("agent jobs failed", e); return { done: 0, failed: 1 }; });
+    const memoryPurged = await purgeExpiredMemory().catch(async (e: Error) => { await jobFailed("agent memory purge failed", e); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ adImagesPurged, mediaPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
-    console.error(JSON.stringify({ level: "error", msg: "scheduled jobs failed", error: (e as Error).message }));
+    await jobFailed("scheduled jobs failed", e);
     return new Response("Try again", { status: 500 });
   }
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
-import { assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -10,18 +10,21 @@ import { publish } from "@/shared/events/outbox";
 import { decryptVault, encryptVault, hashToken, newToken } from "@/shared/security/crypto";
 import { hasLiveAdapter, isAssistantPartner, syncProvider, takesAppSecret, takesConsoleKey } from "@/modules/integrations/live";
 import { revokeAllSessions } from "@/modules/identity/sessions";
-import { CAPABILITIES, DEFAULT_ROUTE, LABELS, PRESETS, isValidChoice, withDefaults, type Capability, type RouteChoices } from "@/modules/integrations/routing";
+import { CAPABILITIES, FOLLOW_DEFAULT, LABELS, PLATFORM_CAPABILITIES, effectiveRoute, isValidChoice, platformDefault, presetOverrides, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { num } from "@/shared/format";
-import { auditRows, priceBook } from "./console";
+import { auditQuery, priceBook } from "./console";
 import { describeLoss, losses } from "./pricing-math";
 import * as Dir from "@/modules/identity/directory";
+import { PRODUCTS, PRODUCT_INFO, hasAnyProduct, productList, smsHome, type Product, type Products } from "@/modules/identity/entitlements";
+import { checkRunIntake } from "@/modules/identity/run-intake";
+import * as Brand from "@/modules/business/white-label";
 import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Reg from "@/modules/integrations/registry";
 import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSecret, listResearchModels, recordKeyCheck, recordServerSecretCheck, serverSecretStatus, type KeyCheck } from "@/modules/integrations/live";
-import { matchAudit, type AuditFilter } from "./audit-filter";
+import type { AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
 
 export type Meta = { ip: string; userAgent: string };
@@ -66,19 +69,119 @@ async function balance(q: Queryable, id: string) {
 
 // ---------- Businesses ----------
 
-export function setProduct(actor: Actor, meta: Meta, input: { tenantId: string; product: "ideas" | "sales"; on: boolean; reason?: string }) {
+/**
+ * Turns one product (Prove, Launch or Run) on or off for a business. Turning one off needs a reason and can't leave the
+ * business with nothing. A pending request for the product is settled in the same transaction.
+ */
+export function setProduct(actor: Actor, meta: Meta, input: { tenantId: string; product: Product; on: boolean; reason?: string }) {
   return run(actor, "business.manage_all", async (q) => {
-    const p = z.object({ tenantId: Id, product: z.enum(["ideas", "sales"]), on: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
+    const p = z.object({ tenantId: Id, product: z.enum(PRODUCTS), on: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
     if (!p.on) Reason.parse(p.reason ?? "");
     const t = await tenant(q, p.tenantId);
-    const products = { ideas: !!t.products?.ideas, sales: t.products?.sales !== false, [p.product]: p.on };
-    if (!products.ideas && !products.sales && !p.on) refuse("A business needs at least one product. Turn the other one on first.");
+    const name = PRODUCT_INFO[p.product].name;
+    if (t.products[p.product] === p.on) return ok(`${name} is already ${p.on ? "on" : "off"} for ${t.name}`);
+    const products: Products = { ...t.products, [p.product]: p.on };
+    if (!hasAnyProduct(products)) refuse("A business needs at least one product. Turn another one on first.");
+    // SMS is texting inside Launch or Run, so it needs one of them (decided 2026-12-08).
+    if (p.product === "sms" && p.on && !smsHome(products)) refuse("SMS texts from Launch or Run. Turn one of those on first.");
+    if (p.product !== "sms" && products.sms && !smsHome(products)) refuse("SMS texts from Launch or Run. Turn SMS off first, or turn Run on.");
     await Dir.updateTenant(q, t.id, { products });
-    const name = p.product === "ideas" ? "Test ideas" : "Sales";
+    if (p.on) await Dir.settleProductRequests(q, t.id, p.product, actor.userId);
     await log(q, meta, { action: p.on ? "product.turned_on" : "product.turned_off", tenantId: t.id, reason: p.reason || "Turned on from the console", field: name,
-      before: p.on ? "Off" : "On", after: p.on ? "On" : "Off", label: `${name} turned ${p.on ? "on" : "off"}` });
+      before: productList(t.products), after: productList(products), label: `${name} turned ${p.on ? "on" : "off"}` });
     await publish(q, { type: "business.updated", tenantId: t.id, payload: { businessId: t.id, fields: ["products"] } });
     return ok(`${name} turned ${p.on ? "on" : "off"} for ${t.name}`);
+  });
+}
+
+/** Approves (turns the product on) or declines a business's request for another product. */
+export function decideProductRequest(actor: Actor, meta: Meta, input: { id: string; approve: boolean; reason?: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ id: z.string().uuid("That request no longer exists."), approve: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
+    if (!p.approve) Reason.parse(p.reason ?? "");
+    const r = (await Dir.getProductRequest(q, p.id)) ?? refuse("That request no longer exists.");
+    if (r.status !== "pending") refuse("That request has already been decided.");
+    const t = await tenant(q, r.tenantId);
+    const name = PRODUCT_INFO[r.product].name;
+    if (p.approve && r.product === "sms" && !smsHome(t.products)) refuse("SMS texts from Launch or Run. Turn one of those on first.");
+    if (!(await Dir.decideProductRequest(q, r.id, p.approve, actor.userId))) refuse("That request has already been decided.");
+    if (p.approve && !t.products[r.product]) {
+      const products: Products = { ...t.products, [r.product]: true };
+      await Dir.updateTenant(q, t.id, { products });
+      await publish(q, { type: "business.updated", tenantId: t.id, payload: { businessId: t.id, fields: ["products"] } });
+    }
+    await log(q, meta, { action: p.approve ? "product.request_approved" : "product.request_declined", tenantId: t.id, reason: p.reason || "Approved from the console",
+      field: name, before: "Requested", after: p.approve ? "On" : "Declined", label: `${name} request ${p.approve ? "approved" : "declined"}`, targetType: "product_request", targetId: r.id });
+    return ok(p.approve ? `${name} is on for ${t.name}` : `${name} request declined`);
+  });
+}
+
+/** Sets the industry and result a business works towards with Run (the marketplace replaces this list in Stage 4). */
+export function setRunIntake(actor: Actor, meta: Meta, input: { tenantId: string; industry: string; result: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ tenantId: Id, industry: z.string().max(60), result: z.string().max(80) }).parse(input);
+    const e = checkRunIntake(p);
+    if (e.industry || e.result) refuse((e.industry ?? e.result)!);
+    const t = await tenant(q, p.tenantId);
+    const before = await Dir.getRunIntake(q, t.id);
+    await Dir.setRunIntake(q, t.id, { industry: p.industry, result: p.result });
+    await log(q, meta, { action: "business.run_intake_set", tenantId: t.id, field: "Agents industry and result",
+      before: before ? `${before.industry} · ${before.result}` : "—", after: `${p.industry} · ${p.result}`, label: "Agents industry and result set" });
+    return ok(`Saved for ${t.name}`);
+  });
+}
+
+// ---------- The branded app: custom domain and the Powered by line (platform only) ----------
+
+/**
+ * Sets or clears a business's own address (app.brightsmile.com). A new address starts pending: it only answers once
+ * the domain's DNS points at the platform, the certificate is issued, and staff mark it live.
+ */
+export function setCustomDomain(actor: Actor, meta: Meta, input: { tenantId: string; domain: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ tenantId: Id, domain: z.string().max(300) }).parse(input);
+    const t = await tenant(q, p.tenantId);
+    const domain = p.domain.trim() ? Brand.cleanDomain(p.domain) ?? refuse("Enter the full address, like app.brightsmile.com.") : null;
+    if (domain && Brand.isMainHost(domain)) refuse("That is the platform’s own address. Use the company’s own domain.");
+    if (domain && (await Brand.domainTaken(q, t.id, domain))) refuse("Another business already uses that address.");
+    const before = (await Brand.getAppBrand(q, t.id)).customDomain;
+    if ((before ?? null) === domain) return ok(domain ? `${t.name} already uses ${domain}` : `${t.name} has no address of its own`);
+    await Brand.setDomain(q, t.id, domain, actor.userId);
+    await log(q, meta, { action: "branding.domain_set", tenantId: t.id, field: "Custom domain", before: before ?? "—", after: domain ? `${domain} (pending)` : "—",
+      label: domain ? `Custom domain set to ${domain}` : "Custom domain removed" });
+    await publish(q, { type: "business.updated", tenantId: t.id, payload: { businessId: t.id, fields: ["custom_domain"] } });
+    return ok(domain ? `${domain} saved. It goes live once you mark it verified.` : "Custom domain removed");
+  });
+}
+
+/** Marks a business's own address live (DNS and certificate verified) or back to pending. */
+export function setCustomDomainLive(actor: Actor, meta: Meta, input: { tenantId: string; live: boolean; reason?: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ tenantId: Id, live: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
+    if (!p.live) Reason.parse(p.reason ?? "");
+    const t = await tenant(q, p.tenantId);
+    const b = await Brand.getAppBrand(q, t.id);
+    if (!b.customDomain) refuse("Add the business’s own address first.");
+    if ((b.domainStatus === "live") === p.live) return ok(`${b.customDomain} is already ${p.live ? "live" : "pending"}`);
+    await Brand.setDomainLive(q, t.id, p.live, actor.userId);
+    await log(q, meta, { action: p.live ? "branding.domain_live" : "branding.domain_paused", tenantId: t.id, reason: p.reason || "DNS and certificate verified",
+      field: "Custom domain", before: b.domainStatus, after: p.live ? "live" : "pending", label: `${b.customDomain} ${p.live ? "is live" : "paused"}` });
+    return ok(p.live ? `${b.customDomain} is live` : `${b.customDomain} paused`);
+  });
+}
+
+/** Shows or hides the small Powered by line in one business's branded app; "default" follows the platform default. */
+export function setPoweredBy(actor: Actor, meta: Meta, input: { tenantId: string; value: "show" | "hide" | "default" }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ tenantId: Id, value: z.enum(["show", "hide", "default"]) }).parse(input);
+    const t = await tenant(q, p.tenantId);
+    const before = (await Brand.getAppBrand(q, t.id)).poweredByOverride;
+    const v = p.value === "default" ? null : p.value === "show";
+    const say = (x: boolean | null) => (x === null ? "Platform default" : x ? "Show" : "Hide");
+    if (before === v) return ok(`Already set to ${say(v).toLowerCase()}`);
+    await Brand.setPoweredBy(q, t.id, v, actor.userId);
+    await log(q, meta, { action: "branding.powered_by_set", tenantId: t.id, field: "Powered by line", before: say(before), after: say(v), label: `Powered by line: ${say(v).toLowerCase()}` });
+    return ok(`Powered by line: ${say(v).toLowerCase()}`);
   });
 }
 
@@ -231,10 +334,16 @@ const NewBusiness = z.object({
   ownerName: z.string().trim().min(1, "Add the owner’s name.").max(200),
   ownerEmail: z.string().trim().toLowerCase().email("Add a work email, like name@company.com.").max(320),
   planKey: z.string().max(40),
-  ideas: z.boolean(), sales: z.boolean(),
+  prove: z.boolean(), launch: z.boolean(), run: z.boolean(),
+  // The texting add-on: only with Launch or Run (checked below).
+  sms: z.boolean().optional().default(false),
+  // Asked only when Run is on: the industry and the result the agents work towards.
+  runIndustry: z.string().max(60).optional().default(""), runResult: z.string().max(80).optional().default(""),
   credits: z.number().int().min(0, "Enter the opening credits, or 0.").max(10_000_000),
   route: z.enum(["Standard", "Lowest cost", "Highest coverage"]),
-}).refine((x) => x.ideas || x.sales, { message: "Turn on at least one product." });
+}).refine((x) => x.prove || x.launch || x.run, { message: "Turn on at least one product." })
+  .refine((x) => !x.sms || x.launch || x.run, { message: "SMS texts from Launch or Run. Turn one of those on too." })
+  .refine((x) => !x.run || !Object.keys(checkRunIntake({ industry: x.runIndustry, result: x.runResult })).length, { message: "Choose the industry and the result for Run." });
 
 export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof NewBusiness>) {
   return run(actor, "business.manage_all", async (q) => {
@@ -247,11 +356,13 @@ export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof N
     const planRow = await q.query<{ id: string }>("select id from admin.plans where key = $1 order by version desc limit 1", [plan.key]);
     const token = newToken();
     const t = await Dir.createTenantWithOwner(q, { name: p.name, slug: `${slug}-${randomBytes(3).toString("hex")}`, website: p.website || null, country: p.country,
-      industry: p.industry || null, planKey: plan.key, planId: planRow.rows[0].id, seats: plan.seats, products: { ideas: p.ideas, sales: p.sales },
+      industry: p.industry || null, planKey: plan.key, planId: planRow.rows[0].id, seats: plan.seats, products: { prove: p.prove, launch: p.launch, run: p.run, sms: p.sms },
+      runIntake: p.run ? { industry: p.runIndustry, result: p.runResult } : null,
       owner: { name: p.ownerName, email: p.ownerEmail }, inviteTokenHash: hashToken(token), invitedBy: actor.userId });
     if (p.credits) await Ledger.addEntry(q, { tenantId: t, delta: p.credits, reason: "Opening credits", kind: "opening", actorUserId: actor.userId });
-    await Reg.saveRoute(q, t, PRESETS[p.route].route);
-    await log(q, meta, { action: "business.created", tenantId: t, reason: `${plan.name} plan`, field: "Status", before: "—", after: "Invited" });
+    // Only what the preset changes is saved as the business's own choice; the rest follows the platform default.
+    await Reg.saveRoute(q, t, presetOverrides(p.route));
+    await log(q, meta, { action: "business.created", tenantId: t, reason: `${plan.name} plan · ${productList({ prove: p.prove, launch: p.launch, run: p.run, sms: p.sms })}`, field: "Status", before: "—", after: "Invited" });
     await publish(q, { type: "business.created", tenantId: t, payload: { businessId: t, name: p.name, planId: plan.key } });
     await publish(q, { type: "user.invited", tenantId: t, payload: { email: p.ownerEmail, role: "owner" } });
     // The invitation link is emailed by the notifications worker (Phase 2). The token never goes back to the browser.
@@ -261,12 +372,12 @@ export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof N
 
 // ---------- Logins made directly (platform email is off, so invitations can't arrive) ----------
 
-const LOGIN_ROLES = ["owner", "sales", "marketing_lead", "marketing_member"] as const;
+const LOGIN_ROLES = ["owner", ...ASSIGNABLE_ROLES] as const;
 const NewLogin = z.object({
   tenantId: Id,
   name: z.string().trim().min(1, "Enter their full name.").max(200),
   login: z.string().max(320),
-  role: z.enum(LOGIN_ROLES, { message: "Choose Owner, Sales, Marketing lead or Marketing member." }),
+  role: z.enum(LOGIN_ROLES, { message: "Choose a role from the list." }),
   password: z.string().max(256).optional(),
   reason: Reason,
 });
@@ -705,35 +816,70 @@ export function setQueuePaused(actor: Actor, meta: Meta, input: { key: string; p
 
 // ---------- Routing ----------
 
+/**
+ * Changes one business's routing. A value of {@link FOLLOW_DEFAULT} removes the business's own choice for that kind of
+ * data, so it follows the platform default again. Each changed capability is one audit entry; the result carries the
+ * previous values so the 8-second undo can put them back (FOLLOW_DEFAULT where the business had no choice of its own).
+ */
 export function changeRouting(actor: Actor, meta: Meta, input: { tenantId: string; patch: Partial<Record<Capability, string>>; reason: string; label?: string }) {
   return run(actor, "integrations.manage", async (q) => {
-    const p = z.object({ tenantId: Id, patch: z.record(z.string(), z.string()), reason: Reason }).parse(input);
+    const p = z.object({ tenantId: Id, patch: z.record(z.string(), z.string().max(80)), reason: Reason }).parse(input);
     const t = await tenant(q, p.tenantId);
-    for (const [cap, val] of Object.entries(p.patch)) if (!isValidChoice(cap, val)) refuse("Choose one of the listed sources.");
-    const cur = withDefaults(await Reg.getRoute(q, t.id));
-    const changed = (Object.keys(p.patch) as Capability[]).filter((k) => p.patch[k] !== cur[k]);
+    for (const [cap, val] of Object.entries(p.patch)) if (!isValidChoice(cap, val) && !((CAPABILITIES as readonly string[]).includes(cap) && val === FOLLOW_DEFAULT)) refuse("Choose one of the listed sources.");
+    const platform = platformDefault(await Reg.defaultRoute(q));
+    const own: Partial<RouteChoices> = { ...((await Reg.getRoute(q, t.id)) ?? {}) };
+    const cur = effectiveRoute(platform, own);
+    const nextOwn: Partial<RouteChoices> = { ...own };
+    for (const [k, v] of Object.entries(p.patch) as [Capability, string][]) { if (v === FOLLOW_DEFAULT) delete nextOwn[k]; else nextOwn[k] = v; }
+    const next = effectiveRoute(platform, nextOwn);
+    const changed = (Object.keys(p.patch) as Capability[]).filter((k) => own[k] !== nextOwn[k]);
     if (!changed.length) refuse("Choose a different source first.");
-    const next: RouteChoices = { ...cur, ...(p.patch as Partial<RouteChoices>) };
-    await Reg.saveRoute(q, t.id, next);
-    for (const k of changed) await log(q, meta, { action: "routing.changed", tenantId: t.id, reason: p.reason, field: LABELS[k][0], before: cur[k], after: next[k] });
+    await Reg.saveRoute(q, t.id, nextOwn as Record<string, string>);
+    const shown = (k: Capability, o: Partial<RouteChoices>, r: RouteChoices) => (o[k] ? r[k] : `${FOLLOW_DEFAULT} (${r[k]})`);
+    for (const k of changed) await log(q, meta, { action: "routing.changed", tenantId: t.id, reason: p.reason, field: LABELS[k][0], before: shown(k, own, cur), after: shown(k, nextOwn, next) });
     await publish(q, { type: "routing.changed", tenantId: t.id, payload: { capability: changed.join(","), providers: changed.map((k) => next[k]) } });
-    return ok(input.label ?? `Routing changed for ${t.name}`, { previous: Object.fromEntries(changed.map((k) => [k, cur[k]])) });
+    return ok(input.label ?? `Routing changed for ${t.name}`, { previous: Object.fromEntries(changed.map((k) => [k, own[k] ?? FOLLOW_DEFAULT])) });
   });
 }
 
+/**
+ * Changes the platform default route: what every business uses for a kind of data unless it has its own choice. Calls
+ * and texts stay per business. Audited per capability (no business on the entry, since it applies to all of them).
+ */
+export function setDefaultRouting(actor: Actor, meta: Meta, input: { patch: Partial<Record<Capability, string>>; reason: string; label?: string }) {
+  return run(actor, "integrations.manage", async (q) => {
+    const p = z.object({ patch: z.record(z.string(), z.string().max(80)), reason: Reason }).parse(input);
+    for (const [cap, val] of Object.entries(p.patch)) {
+      if (!(PLATFORM_CAPABILITIES as string[]).includes(cap) || !isValidChoice(cap, val)) refuse("Choose one of the listed sources.");
+    }
+    const saved = await Reg.defaultRoute(q);
+    const cur = platformDefault(saved);
+    const next: RouteChoices = { ...cur, ...(p.patch as Partial<RouteChoices>) };
+    const changed = (Object.keys(p.patch) as Capability[]).filter((k) => next[k] !== cur[k]);
+    if (!changed.length) refuse("Choose a different source first.");
+    await Reg.saveDefaultRoute(q, { ...saved, ...Object.fromEntries(changed.map((k) => [k, next[k]])) }, actor.userId);
+    for (const k of changed) await log(q, meta, { action: "routing.default_changed", reason: p.reason, field: LABELS[k][0], before: cur[k], after: next[k] });
+    await publish(q, { type: "routing.changed", tenantId: null, payload: { capability: changed.join(","), providers: changed.map((k) => next[k]) } });
+    return ok(input.label ?? "Platform default changed", { previous: Object.fromEntries(changed.map((k) => [k, cur[k]])) });
+  });
+}
+
+/** Removes every business's own data choices so all of them follow the platform default. Each keeps its own calling. */
 export function applyDefaultRouting(actor: Actor, meta: Meta, input: { reason: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const reason = Reason.parse(input.reason);
     const all = await Reg.routes(q);
     const rows = (await Dir.listTenants(q)).filter((t) => all.has(t.id));
+    let moved = 0;
     for (const t of rows) {
-      const cur = withDefaults(all.get(t.id));
-      // Each business keeps its own calling.
-      await Reg.saveRoute(q, t.id, { ...DEFAULT_ROUTE, voice: cur.voice });
+      const own = all.get(t.id) ?? {};
+      const keep: Record<string, string> = own.voice && isValidChoice("voice", own.voice) ? { voice: own.voice } : {};
+      if (Object.keys(own).some((k) => k !== "voice")) moved++;
+      await Reg.saveRoute(q, t.id, keep);
     }
-    await log(q, meta, { action: "routing.default_applied", reason, field: "Routing", before: "Per business", after: "Default" });
-    await publish(q, { type: "routing.changed", tenantId: null, payload: { capability: CAPABILITIES.filter((c) => c !== "voice").join(","), providers: ["default"] } });
-    return ok(`Default applied to ${rows.length} businesses`);
+    await log(q, meta, { action: "routing.default_applied", reason, field: "Routing", before: "Per business", after: FOLLOW_DEFAULT });
+    await publish(q, { type: "routing.changed", tenantId: null, payload: { capability: PLATFORM_CAPABILITIES.join(","), providers: ["default"] } });
+    return ok(moved ? `${moved} ${moved === 1 ? "business follows" : "businesses follow"} the platform default now` : "Every business already follows the platform default");
   });
 }
 
@@ -890,13 +1036,14 @@ const AuditFilterSchema = z.object({
   q: z.string().max(200).optional(), kind: z.enum(["All", "Staff", "Business", "System"]).optional(), tenantId: z.string().uuid().nullable().optional(),
   period: z.enum(["All time", "Today", "Last 7 days", "Custom"]).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  tz: z.number().int().min(-840).max(840).optional(),
 });
 /** Builds the CSV from rows read here, never from rows the browser sends, so the export and its audit entry are truthful. */
 export function exportAudit(actor: Actor, meta: Meta, input: { reason: string; filter: AuditFilter }) {
   return run(actor, "audit.read_all", async (q) => {
     const p = z.object({ reason: Reason, filter: AuditFilterSchema }).parse(input);
-    const now = new Date();
-    const rows = (await auditRows(q, 10_000)).filter((r) => matchAudit(r, p.filter, now));
+    // Filtered in the database, the same way as the screen's pages; at most 10,000 rows.
+    const { rows } = await auditQuery(q, p.filter, { limit: 10_000 });
     if (!rows.length) refuse("There is nothing to export. Clear the filters first.");
     const cell = (x: string) => { let s = String(x); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
     const csv = [["When", "Who", "What", "Business", "Before", "After", "From", "Reason"],

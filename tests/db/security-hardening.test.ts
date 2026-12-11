@@ -60,8 +60,9 @@ describe("a salesperson's work is kept from colleagues by the database (ASVS 4.1
     expect(upd.rowCount).toBe(0);
     await expect(withTenant(as(rep2, "sales"), (q) => q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind) values ($1, $2, $3, 'note')", [t, lead1, rep2])))
       .rejects.toThrow(/row-level security/);
+    // Refused by the lead-owner trigger (0073) before row-level security gets to it; either refusal is fine.
     await expect(withTenant(as(rep1, "sales"), (q) => q.query("update sales.leads set owner_id = $2 where id = $1", [lead1, rep2])))
-      .rejects.toThrow(/row-level security/);
+      .rejects.toThrow(/row-level security|Only the owner can move a lead/);
   });
 
   it("a rep can't create a lead in a colleague's name", async () => {

@@ -32,7 +32,7 @@ export function PhoneLineCard({ line, providerKey, error, justConnected, setupPe
       {justConnected && !error && !setupPending && <div className="notice lime" role="status">RingCentral is connected. Calls you make there now show up on your leads.</div>}
 
       {!line.connected && !line.available && (
-        <p className="small muted" style={{ margin: 0 }}>Calling through RingCentral isn’t switched on for ProveAndLaunch yet. Log your calls on each lead for now.</p>
+        <p className="small muted" style={{ margin: 0 }}>Calling through RingCentral isn’t switched on for Prove and Launch yet. Log your calls on each lead for now.</p>
       )}
       {!line.connected && line.available && (
         <>
@@ -54,7 +54,7 @@ export function PhoneLineCard({ line, providerKey, error, justConnected, setupPe
               {!line.listening && (
                 <div className="notice alert" role="alert">
                   {setupPending || line.setupError
-                    ? "We couldn’t finish setting up. Calls you make in RingCentral won’t show up here yet. Disconnect and connect again; if it keeps happening, ask your owner to contact ProveAndLaunch support."
+                    ? "We couldn’t finish setting up. Calls you make in RingCentral won’t show up here yet. Disconnect and connect again; if it keeps happening, ask your owner to contact Prove and Launch support."
                     : "We’re finishing setup. Refresh in a minute."}
                 </div>
               )}

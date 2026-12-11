@@ -22,7 +22,10 @@
     "engines:up": "docker compose -f engines/docker-compose.yml up --build",
     "engines:smoke": "bash engines/scripts/smoke.sh",
     "engines:registry": "tsx scripts/engine-registry.ts",
-    "assistant:up": "docker compose -f services/assistant/docker-compose.yml up -d"
+    "assistant:up": "docker compose -f services/assistant/docker-compose.yml up -d",
+    "db:start": "docker start proveandlaunch-pg 2>/dev/null || docker run -d --name proveandlaunch-pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:54329:5432 -v proveandlaunch-pg-data:/var/lib/postgresql/data postgres:16-alpine",
+    "test:e2e": "playwright test",
+    "cf:deploy:staging": "opennextjs-cloudflare build && opennextjs-cloudflare deploy --env staging"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -40,14 +43,18 @@
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.20.19",
+    "@playwright/test": "1.65",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

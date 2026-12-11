@@ -5,6 +5,7 @@ import { z } from "zod";
 import { signIn, completeMfa, confirmMfa, beginMfaEnrollment, completePasswordChange, useRecoveryCode as redeemRecoveryCode, type MfaResult } from "@/modules/identity/login";
 import { lookupToken, SESSION } from "@/modules/identity/sessions";
 import { requestMeta, setSessionCookie } from "@/shared/security/request-context";
+import { brandForHost } from "@/modules/business/white-label";
 import { whenWithTime, time } from "@/shared/format";
 
 /**
@@ -35,7 +36,9 @@ export async function passwordStep(audience: "staff" | "business", email: string
   const e2 = password ? undefined : "Enter your password.";
   if (e1 || e2) return { step: "pw", e1, e2 };
   const meta = await requestMeta();
-  const r = await signIn({ email: em, password: String(password).slice(0, 1024), ip: meta.ip, ua: meta.userAgent, audience });
+  // On a business's own address only its own people sign in (see signIn's onlyTenant).
+  const host = audience === "business" ? await brandForHost(meta.host) : null;
+  const r = await signIn({ email: em, password: String(password).slice(0, 1024), ip: meta.ip, ua: meta.userAgent, audience, onlyTenant: host?.tenantId });
   switch (r.status) {
     case "invalid": return { step: "pw", e2: `That ${audience === "business" ? "login" : "email"} and password don’t match. Check them and try again.` };
     case "temp_expired": return { step: "pw", e2: "That temporary password has expired. Ask whoever made your login for a new one." };

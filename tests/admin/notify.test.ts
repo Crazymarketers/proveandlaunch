@@ -78,7 +78,7 @@ describe("alerts outside the console", () => {
     expect(await deliverAlerts()).toEqual({ sent: 1, failed: 0 });
     const mails = sentMail().slice(before);
     expect(mails.map((m) => m.to).sort()).toEqual(["nia@platform.example", "ops@platform.example"]);
-    expect(mails[0].subject).toBe("[ProveAndLaunch] Medium alert: Many exports in an hour");
+    expect(mails[0].subject).toBe("[Prove and Launch] Medium alert: Many exports in an hour");
   });
 
   it("doesn't replay alerts older than a day", async () => {

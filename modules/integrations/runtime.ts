@@ -83,7 +83,7 @@ async function admit(key: string, ctx: CallCtx, operation: string, payload: unkn
 }
 
 /** What the super admin's incident names as affected, from the contracts the provider serves (never a business's words). */
-const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes" };
+const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions" };
 export const affectedBy = (key: string): string[] => {
   const def = getAdapter(key);
   const areas = (Object.keys(def?.ports ?? {}) as Port[]).map((p) => AREA[p]);

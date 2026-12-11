@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import * as Research from "@/modules/research";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
@@ -24,9 +25,15 @@ export async function uploadAdImageAction(fd: FormData) {
   return Research.uploadAdImage(actor, await requestMeta(), { bytes: new Uint8Array(await f.arrayBuffer()) });
 }
 
-/** Starts gathering evidence and drafting the focus group (the shared research layer does the work in the background). */
+/**
+ * Starts gathering evidence and drafting the focus group (the shared research layer does the work in the background).
+ * Once the answer has gone back, the preparation starts straight away (after(): the Worker's waitUntil) rather than at
+ * the scheduled worker's next turn, which can be up to five minutes away. The scheduled worker stays as the backup.
+ */
 export async function prepareExperiment(id: string) {
-  const r = await Research.prepare(await who(), await requestMeta(), id);
+  const actor = await who();
+  const r = await Research.prepare(actor, await requestMeta(), id);
+  if (r.ok && actor.tenantId) { const tenantId = actor.tenantId; after(() => Research.prepareNow(tenantId, id)); }
   revalidatePath(`/marketing/experiments/${id}`);
   return r;
 }

@@ -6,5 +6,5 @@
 import { ErrorState } from "@/components/ui/ErrorState";
 
 export default function LearningError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  return <ErrorState what="Learning" reference={error.digest ? `LN-${error.digest}` : undefined} onRetry={reset} />;
+  return <ErrorState error={error} what="Learning" reference={error.digest ? `LN-${error.digest}` : undefined} onRetry={reset} />;
 }

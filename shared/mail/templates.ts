@@ -23,6 +23,8 @@ export type TemplateData = {
   invite: { inviter: string; business: string; url: string; days: number };
   password_reset: { url: string; minutes: number; why: "forgot" | "access_reset" };
   password_changed: { url: string };
+  /** Two-step sign-in was turned off from the person's own settings. `stillRequired`: their role or business makes them set it up again. */
+  two_step_off: { url: string; stillRequired: boolean };
   security_alert: { severity: string; kind: "alert" | "incident"; title: string; business: string | null; url: string };
   billing_receipt: { business: string; amountCents: number; currency: string; number: string | null; paidAt: Date; url: string | null };
 };
@@ -70,13 +72,13 @@ function layout(b: Block): string {
 ${b.paras.map(p).join("")}${code}${button}${rows}
 <p style="margin:0 0 16px;font:400 13px/1.5 ${BODY};color:${C.muted};">${esc(b.note)}</p>
 </td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid ${C.line};font:400 12px/1.5 ${BODY};color:${C.muted};">ProveAndLaunch &middot; Account email. You can&#39;t unsubscribe from these because they keep your account safe.</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid ${C.line};font:400 12px/1.5 ${BODY};color:${C.muted};">Prove and Launch &middot; Account email. You can&#39;t unsubscribe from these because they keep your account safe.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 function text(b: Block): string {
   return [b.headline, "", ...b.paras, ...(b.code ? [b.code, ""] : []), ...(b.button ? [`${b.button.label}: ${b.button.url}`, ""] : []),
-    ...(b.rows ?? []).map(([k, v]) => `${k}: ${v}`), ...(b.rows?.length ? [""] : []), b.note, "", "ProveAndLaunch"].join("\n").replace(/\n{3,}/g, "\n\n");
+    ...(b.rows ?? []).map(([k, v]) => `${k}: ${v}`), ...(b.rows?.length ? [""] : []), b.note, "", "Prove and Launch"].join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
 function build(subject: string, b: Block): Rendered {
@@ -87,40 +89,46 @@ function build(subject: string, b: Block): Rendered {
 export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered } = {
   signup_code: (d) => {
     const code = line(d.code, 12);
-    return build(`${code} is your ProveAndLaunch code`, {
+    return build(`${code} is your Prove and Launch code`, {
       eyebrow: "Sign-up code", headline: "Your code", paras: [`Enter this code to finish creating your account. It works for ${d.minutes} minutes.`], code,
-      note: "If you didn’t try to create a ProveAndLaunch account, ignore this email.",
+      note: "If you didn’t try to create a Prove and Launch account, ignore this email.",
     });
   },
-  account_exists: (d) => build("You already have a ProveAndLaunch account", {
+  account_exists: (d) => build("You already have a Prove and Launch account", {
     eyebrow: "Sign-up", headline: "You already have an account",
-    paras: ["Someone tried to create a ProveAndLaunch account with this email, but it already has one. Sign in instead, or reset your password if you’ve forgotten it."],
+    paras: ["Someone tried to create a Prove and Launch account with this email, but it already has one. Sign in instead, or reset your password if you’ve forgotten it."],
     button: { label: "Sign in", url: link(d.signInUrl) },
     note: `Forgot your password? Reset it at ${link(d.resetUrl)}. If this wasn’t you, ignore this email; nothing has changed.`,
   }),
   invite: (d) => {
     const inviter = line(d.inviter, 80), business = line(d.business, 120);
-    return build(`${inviter} invited you to ${business} on ProveAndLaunch`, {
-      eyebrow: "Invitation", headline: `Join ${business}`, paras: [`${inviter} invited you to join ${business} on ProveAndLaunch.`],
+    return build(`${inviter} invited you to ${business} on Prove and Launch`, {
+      eyebrow: "Invitation", headline: `Join ${business}`, paras: [`${inviter} invited you to join ${business} on Prove and Launch.`],
       button: { label: "Accept invitation", url: link(d.url) }, note: `The link works for ${d.days} days. If you weren’t expecting this, ignore this email.`,
     });
   },
   password_reset: (d) => {
     const forgot = d.why === "forgot";
-    return build(forgot ? "Reset your ProveAndLaunch password" : "Your ProveAndLaunch access was reset", {
+    return build(forgot ? "Reset your Prove and Launch password" : "Your Prove and Launch access was reset", {
       eyebrow: forgot ? "Password reset" : "Access reset", headline: forgot ? "Reset your password" : "Choose a new password",
       paras: [forgot ? "Someone asked to reset the password for this account." : "Your business owner reset your access, so you were signed out everywhere."],
       button: { label: "Choose new password", url: link(d.url) },
       note: `The link works for ${d.minutes} minutes and only once.${forgot ? " If it wasn’t you, ignore this email; your password stays the same." : ""}`,
     });
   },
-  password_changed: (d) => build("Your ProveAndLaunch password was changed", {
+  password_changed: (d) => build("Your Prove and Launch password was changed", {
     eyebrow: "Security", headline: "Password changed", paras: ["The password for this account was just changed, and every other session was signed out."],
     button: { label: "Sign in", url: link(d.url) }, note: "If this wasn’t you, reset your password now and tell your business owner.",
   }),
+  two_step_off: (d) => build("Two-step sign-in was turned off on your ProveAndLaunch account", {
+    eyebrow: "Security", headline: "Two-step sign-in turned off",
+    paras: ["Two-step sign-in was just turned off for this account, and every other session was signed out.",
+      d.stillRequired ? "Your account still needs it, so you’ll set it up again with your authenticator app the next time you sign in." : "From now on, signing in needs only your password. You can turn two-step sign-in back on from your settings."],
+    button: { label: "Sign in", url: link(d.url) }, note: "If this wasn’t you, reset your password now and tell your business owner or platform support.",
+  }),
   security_alert: (d) => {
     const title = line(d.title, 200), sev = cap(line(d.severity, 20));
-    return build(`[ProveAndLaunch] ${sev} ${d.kind}: ${title}`, {
+    return build(`[Prove and Launch] ${sev} ${d.kind}: ${title}`, {
       eyebrow: `${sev} ${d.kind}`, headline: d.kind === "incident" ? "New incident" : "Security alert", paras: [title, ...(d.business ? [`Business: ${line(d.business, 120)}`] : [])],
       button: { label: "Open in console", url: link(d.url) }, note: "Details stay in the console.",
     });
@@ -128,11 +136,11 @@ export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered }
   billing_receipt: (d) => {
     const amount = money(d.amountCents, d.currency), business = line(d.business, 120);
     const date = d.paidAt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-    return build(`Receipt for ${amount} · ProveAndLaunch`, {
+    return build(`Receipt for ${amount} · Prove and Launch`, {
       eyebrow: "Receipt", headline: "Payment received", paras: [`Thanks. We received ${amount} for ${business}.`],
       rows: [["Amount", amount], ["Date", date], ...(d.number ? [["Invoice", line(d.number, 60)] as [string, string]] : [])],
       ...(d.url ? { button: { label: "View invoice", url: link(d.url) } } : {}),
-      note: "Invoices are also in Billing in ProveAndLaunch.",
+      note: "Invoices are also in Billing in Prove and Launch.",
     });
   },
 };

@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Sales" };
 
 /** Design: flow-biz-07-sales. Who is moving the pipeline, what buyers say, and every deal. */
 export default async function Sales() {
-  const actor = await ownerPage("business.settings");
+  const actor = await ownerPage("business.settings", "launch");
   if (!actor) return <OwnerOnly />;
   const r = await S.teamSales(actor);
   if (!r.ok) throw new Error(r.error);

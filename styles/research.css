@@ -22,3 +22,6 @@
 /* New experiment wizard: the console's .onb step rail without the third (summary) column. */
 .pc .onb.two{grid-template-columns:220px minmax(0,1fr)}
 @media (max-width:1100px){.pc .onb.two{grid-template-columns:minmax(0,1fr)}.pc .onb.two .steps{flex-direction:row;overflow-x:auto}.pc .onb.two .stp{white-space:nowrap}}
+
+/* Live feed while a focus group is built: each new line slides in (motion is off for people who ask; see .pc reduced-motion). */
+.pc .feed li{animation:pcin .2s ease-out}

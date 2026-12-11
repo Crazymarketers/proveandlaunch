@@ -12,8 +12,8 @@ const inter = Inter({ weight: ["400", "500", "600", "700", "800"], subsets: ["la
 const jbm = JetBrains_Mono({ weight: ["400", "500", "600", "700"], subsets: ["latin"], variable: "--f-jbm", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "ProveAndLaunch", template: "%s · ProveAndLaunch" },
-  description: "ProveAndLaunch sales platform",
+  title: { default: "Prove and Launch", template: "%s · Prove and Launch" },
+  description: "Prove and Launch sales platform",
   robots: { index: false, follow: false },
 };
 

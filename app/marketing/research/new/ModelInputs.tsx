@@ -62,6 +62,15 @@ export const blankInputs = (): Inputs => ({
   product: "", category: "", period: "monthly", markets: [{ name: "", kind: "country", countryCode: "" }, { name: "", kind: "country", countryCode: "" }], horizon: 24,
 });
 
+/**
+ * The numbers a new experiment starts with: the model's usual personas and rounds, never above the plan. A Market test
+ * shares the plan's personas across its markets (at least 2), so it starts at a people-per-market number that fits two.
+ */
+export function startingInputs(key: ResearchModel["key"], limits: { maxPersonas: number; maxRounds: number }): Inputs {
+  const perRun = key === "market" ? Math.floor(limits.maxPersonas / 2) : limits.maxPersonas;
+  return { ...blankInputs(), personas: Math.max(1, Math.min(DEFAULTS[key].personas, perRun)), rounds: Math.min(DEFAULTS[key].rounds, limits.maxRounds) };
+}
+
 /** Checks done as the person types; the server checks everything again. */
 export function checkInputs(key: ResearchModel["key"], i: Inputs, caps: { personas: number; rounds: number; ads: number }): string | null {
   const b = BOUNDS[key];

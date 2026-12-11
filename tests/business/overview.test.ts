@@ -27,7 +27,7 @@ describe("owner activity", () => {
     const text = JSON.stringify(rows);
     expect(text).not.toMatch(/Apollo|Lusha/);
     expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(["Settings changed", "Business suspended"]));
-    expect(rows.find((r) => r.action === "Business suspended")!.who).toBe("ProveAndLaunch staff");
+    expect(rows.find((r) => r.action === "Business suspended")!.who).toBe("Prove and Launch staff");
   });
 
   it("shows only this business, even when asked for another", async () => {

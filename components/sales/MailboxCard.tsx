@@ -17,7 +17,7 @@ import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/ma
  */
 export type MailboxView =
   | { state: "demo" }
-  | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" } }
+  | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" | "unverified" } }
   | { state: "connected" | "needs_reconnect"; key: string; label: string; address: string; readsReplies: boolean; sentToday: number; choices: Choice[]; presets: Preset[];
       /** Sending through the business's company account (the owner manages it, so there's nothing to disconnect here). */
       viaCompany?: boolean };
@@ -35,10 +35,11 @@ export const MAILBOX_CONNECT_ERRORS: Record<string, string> = {
 };
 
 /** Why the company account can't send for this person. */
-const COMPANY_NOTE: Record<"not_active" | "off_domain" | "no_email", (label: string) => string> = {
+const COMPANY_NOTE: Record<"not_active" | "off_domain" | "no_email" | "unverified", (label: string) => string> = {
   not_active: (l) => `Your company’s ${l} connection isn’t working right now, so it can’t send for you. Ask your owner to check it, or connect your own mailbox below.`,
   off_domain: (l) => `Your sign-in address isn’t on your company’s ${l} domain, so it can’t send as you. Connect your own mailbox below.`,
   no_email: (l) => `Your account has no email address, so your company’s ${l} can’t send as you. Connect your own mailbox below.`,
+  unverified: (l) => `Your sign-in email isn’t confirmed yet, so your company’s ${l} can’t send as you. Use “Forgot password” on the sign-in page to get a link at that address, or connect your own mailbox below.`,
 };
 
 const SIGN_IN_NOTE: Record<string, string> = {
@@ -57,7 +58,7 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
   const signIn = choices.filter((c) => c.kind === "sign_in");
   const appPassword = mailbox.state !== "demo" && choices.some((c) => c.kind === "app_password") ? mailbox.presets : [];
   const disconnect = (label: string) => ask({ title: `Disconnect ${label}?`, danger: true, verb: "Disconnect mailbox",
-    description: "You won’t be able to email leads from ProveAndLaunch until you connect a mailbox again. Emails already sent stay in your mailbox and on your leads." },
+    description: "You won’t be able to email leads from Prove and Launch until you connect a mailbox again. Emails already sent stay in your mailbox and on your leads." },
     () => run(disconnectMailbox()));
 
   const head = (
@@ -92,7 +93,7 @@ export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, da
   } else if (mailbox.state === "not_connected" && !choices.length) {
     content = <>
       {mailbox.company && <div className="notice alert" role="alert">{COMPANY_NOTE[mailbox.company.reason](mailbox.company.label)}</div>}
-      <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for ProveAndLaunch yet. Log your emails on each lead for now.</p>
+      <p className="small muted" style={{ margin: 0 }}>Sending from your own mailbox isn’t switched on for Prove and Launch yet. Log your emails on each lead for now.</p>
     </>;
   } else if (mailbox.state === "not_connected") {
     content = <>

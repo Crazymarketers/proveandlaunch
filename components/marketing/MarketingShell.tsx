@@ -6,6 +6,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import type { CSSProperties } from "react";
+import { BrandMark, PoweredBy, type ShellBrandProps } from "@/components/business/BrandMark";
 import { ToastProvider } from "@/components/ui/Toast";
 
 /** One sidebar item. */
@@ -16,9 +18,9 @@ const OVERVIEW = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z";
  * The marketing workspace shell: the same layout, sidebar and top bar as the sales app, with the Marketing menu and
  * this month's research budget. Only items the role allows are passed in.
  */
-export function MarketingShell({ business, me, initials, roleLabel, isOwner, items, waiting, budget, readOnly = false, children }: {
+export function MarketingShell({ business, me, initials, roleLabel, isOwner, items, waiting, budget, readOnly = false, brand = null, children }: {
   business: string; me: string; initials: string; roleLabel: string; isOwner: boolean; items: ShellNavItem[]; waiting: number;
-  budget: { limit: number | null; left: number | null }; readOnly?: boolean; children: ReactNode;
+  budget: { limit: number | null; left: number | null }; readOnly?: boolean; brand?: ShellBrandProps; children: ReactNode;
 }) {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
@@ -29,11 +31,11 @@ export function MarketingShell({ business, me, initials, roleLabel, isOwner, ite
   const low = budget.limit !== null && budget.left !== null && budget.left <= Math.max(1, Math.round(budget.limit * 0.1));
   return (
     <ToastProvider>
-      <div className="app v3 pc bx sl">
+      <div className={"app v3 pc bx sl" + (brand ? " branded" : "")} style={brand?.style as CSSProperties | undefined}>
         <a className="skip" href="#main">Skip to main content</a>
         <aside className={"side" + (menu ? " mo" : "")}>
           <div className="brand">
-            <Link className="logo" href="/marketing">PROVEANDLAUNCH<sup style={{ fontSize: 9 }}>®</sup></Link>
+            <Link className="logo" href="/marketing"><BrandMark brand={brand} /></Link>
             <button type="button" className="btn dark-link sm menu-b" aria-expanded={menu} aria-label="Show or hide menu" onClick={() => setMenu(!menu)}>Menu</button>
           </div>
           <nav className="nav" aria-label="Marketing">
@@ -48,6 +50,7 @@ export function MarketingShell({ business, me, initials, roleLabel, isOwner, ite
           <div className="side-foot">
             <span className="eyebrow">{isOwner ? "Company owner" : `Team member · ${roleLabel}`}</span><span>{business}</span>
             {isOwner && <Link href="/app" style={{ color: "#D5F500" }}>Business dashboard</Link>}
+            <PoweredBy brand={brand} />
           </div>
         </aside>
         <div className="main">
@@ -64,6 +67,7 @@ export function MarketingShell({ business, me, initials, roleLabel, isOwner, ite
                   <div className="menu right acct-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>
                     <div className="acct-h"><b>{me}</b><span className="tiny muted">{isOwner ? "Company owner" : roleLabel} · {business}</span></div>
                     {isOwner && <Link href="/app" role="menuitem">Business dashboard</Link>}
+                    <Link href="/marketing/account" role="menuitem" onClick={() => setAcct(false)}>My account</Link>
                     <form action="/sign-in/sign-out" method="post"><button type="submit" className="mi out linkbtn" role="menuitem" style={{ width: "100%", textAlign: "left" }}>Sign out</button></form>
                   </div>
                 )}

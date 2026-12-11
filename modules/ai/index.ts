@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, can, type Actor } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import { priceBook } from "@/modules/admin/console";
 import * as Ledger from "@/modules/billing/ledger";
@@ -56,8 +56,9 @@ async function tx<T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>): Promise<
   assertCan(actor, "sales.workspace", { tenantId: actor.tenantId });
   const tenantId = actor.tenantId!;
   try {
+    const seesTeam = can(actor, "sales.team", { tenantId });
     return await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" | "sales" }, (q) =>
-      fn({ q, tenantId, userId: actor.userId, isOwner: actor.role === "owner" }));
+      fn({ q, tenantId, userId: actor.userId, isOwner: actor.role === "owner", seesTeam }));
   } catch (e) {
     if (e instanceof Refusal || e instanceof S.UserError) return e.field ? { ok: false, error: e.message, field: e.field } : { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check the details and try again." };
@@ -265,7 +266,7 @@ export type CallSummaryView = { id: string; callId: string; status: R.Status; su
 export function callSummariesFor(actor: Actor, callIds: string[]): Promise<Result<CallSummaryView[]>> {
   return tx(actor, async (c) => {
     if (!callIds.length) return ok([]);
-    const rows = (await R.recent(c.q, c.tenantId, c.isOwner ? null : c.userId, 500)).filter((r) => r.kind === "call_summary" && r.callId && callIds.includes(r.callId));
+    const rows = (await R.recent(c.q, c.tenantId, c.seesTeam ? null : c.userId, 500)).filter((r) => r.kind === "call_summary" && r.callId && callIds.includes(r.callId));
     return ok(rows.map((r) => {
       const ct = (r.content ?? {}) as Partial<Summary> & { approved?: { summary: string; outcome: Summary["outcome"]; nextStep?: string } };
       return { id: r.id, callId: r.callId!, status: r.status, summary: ct.approved?.summary ?? (ct.points ?? []).map((p) => p.text).join(" "), outcome: ct.approved?.outcome ?? ct.outcome ?? null,
@@ -311,7 +312,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
   let written = 0, skipped = 0;
   for (const s of queued) {
     const pre = await withSystem(s.tenant_id, async (q) => {
-      const c: Ctx = { q, tenantId: s.tenant_id, userId: s.user_id, isOwner: true };
+      const c: Ctx = { q, tenantId: s.tenant_id, userId: s.user_id, isOwner: true, seesTeam: true };
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
       const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;

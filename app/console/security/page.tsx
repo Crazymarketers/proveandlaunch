@@ -9,6 +9,7 @@ import { alerts, businesses } from "@/modules/admin/console";
 import { when } from "@/shared/format";
 import { staffDomain } from "@/modules/identity/first-admin";
 import { SecurityView, type SecurityProps } from "./SecurityView";
+import { myTwoStep } from "@/modules/identity/two-step";
 
 export const metadata: Metadata = { title: "Security alerts" };
 
@@ -20,5 +21,6 @@ export default async function Security() {
     const names = new Map((await businesses(q)).map((b) => [b.id, b.name]));
     return list.map((a) => ({ id: a.id, title: a.summary, kind: a.label, business: a.tenantId ? names.get(a.tenantId) ?? "A removed business" : "All businesses", who: a.who, when: when(a.at), severity: a.severity, status: a.status }));
   });
-  return <SecurityView rows={rows} staffDomain={staffDomain()} />;
+  const twoStep = await myTwoStep(actor).catch(() => null);
+  return <SecurityView rows={rows} staffDomain={staffDomain()} twoStep={twoStep} />;
 }

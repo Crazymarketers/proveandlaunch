@@ -2,7 +2,7 @@
  * Every event ProveAndLaunch emits. Modules talk to each other only through these and through
  * exported functions, never by reading each other's tables. Add new events here first.
  */
-type Role = "owner" | "marketing_lead" | "marketing_member" | "sales";
+type Role = "owner" | "co_admin_sales" | "co_admin_research" | "marketing_lead" | "marketing_member" | "research" | "sales_manager" | "sales" | "front_desk";
 
 /**
  * Every event type in the platform and its payload. Payloads carry ids and small facts, never personal data or
@@ -17,6 +17,16 @@ export type EventPayloads = {
   "business.restored": { businessId: string };
   "business.signed_up": { businessId: string; name: string; plan: string };
   "business.closing_requested": { businessId: string };
+  /** An owner asked for another product from Billing (Run Stage 1); the platform decides in the console. */
+  "product.requested": { requestId: string; product: "prove" | "launch" | "run" | "sms" };
+  // Hiring pack (modules/hiring). Ids and small facts only: never a name, contact detail, answer or self-identification.
+  "hiring.template_approved": { templateId: string; version: number };
+  /** The rules engine's answer for an application. It never rejects: recommend_reject still waits for a person. */
+  "hiring.application_evaluated": { applicationId: string; outcome: "review" | "borderline" | "recommend_reject" | "incomplete" };
+  "hiring.credential_checked": { candidateId: string; kind: string; status: string };
+  /** A person advanced or rejected a candidate. Later: the Scheduler books advanced candidates, the learning loop reads both. */
+  "hiring.review_decided": { applicationId: string; decision: "advanced" | "rejected" };
+  "hiring.candidate_erased": { candidateId: string };
   "settings.changed": { fields: string[] };
   "user.invited": { email: string; role: Role };
   "user.joined": { userId: string; role: Role };
@@ -125,6 +135,9 @@ export type EventPayloads = {
   "research.outcome_round_completed": { goalId: string; round: number };
   /** Finished: reached the target, flattened out, hit the round limit, or stopped by the team. */
   "research.outcome_finished": { goalId: string; status: "reached" | "flattened" | "limit" | "stopped"; rounds: number };
+  // Reruns with an improvement from the results page (never the wording in a payload)
+  "research.rerun_requested": { experimentId: string; reruns: number; group: "same" | "new" | "saved" };
+  "research.rerun_started": { experimentId: string; reruns: number; group: "same" | "new" | "saved" };
   // Persona chat (never the question or answers in a payload)
   "research.persona_chat_asked": { experimentId: string; chatId: string; credits: number };
   "research.persona_chat_answered": { experimentId: string; chatId: string };
@@ -196,6 +209,21 @@ export type EventPayloads = {
   "marketing.budget_set": { monthlyCredits: number | null };
   /** The ads module drafted copy and it waits for a marketing lead (marketing files the approval in submittedBy's name). */
   "ad.draft_created": { draftId: string; experimentId: string; optionLabel: string; submittedBy: string };
+  // Run (agents), modules/agents. Ids and small facts only: never a conversation, a number or a patient detail.
+  "agent.hired": { agentId: string; industry: string; skills: string[] };
+  "agent.autonomy_changed": { agentId: string; action: string; from: number; to: number; cause: "owner" | "suggestion" | "step_down" | "unattended_sends_off" };
+  /** Enough clean approvals: the owner is asked whether to raise this action one level. */
+  "agent.autonomy_suggested": { agentId: string; action: string; level: number };
+  "agent.stepped_down": { agentId: string; action: string; from: number; to: number; kind: "complaint" | "error" };
+  "agent.unattended_sends_changed": { on: boolean };
+  "agent.paused": { agentId: string | null };
+  "agent.resumed": { agentId: string | null };
+  /** A task finished: done alone, done by a person after a recommendation, or undone. The Results engine (Stage 5) counts these. */
+  "agent.task_finished": { agentId: string; taskId: string; skill: string; action: string; status: "done" | "done_by_person" | "undone" | "declined" };
+  "agent.policy_blocked": { agentId: string; taskId: string; checks: string[] };
+  /** Work handed to a person. The one approvals inbox (gap map section 4) reads these from every module. */
+  "approval.requested": { module: "agents"; handoffId: string; agentId: string; queue: "approvals" | "specialist"; reason: string };
+  "approval.decided": { module: "agents"; handoffId: string; agentId: string; decision: "approved" | "edited_approved" | "declined" | "resolved" };
 };
 /** What the Marketing department can be asked to approve. */
 export type ApprovalKind = "ad_copy" | "buyer_profile" | "campaign_draft" | "extra_paid_round" | "over_budget_run";

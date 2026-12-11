@@ -1,19 +1,25 @@
 "use client";
 /**
- * The business owner workspace shell: sidebar navigation, business name and the signed-in person.
+ * The business owner workspace shell: sidebar navigation, business name and the signed-in person. The menu comes from
+ * the server (modules/identity/entitlements.ts navFor), so it only lists sections of products the business has; the
+ * server refuses the rest anyway. A branded app shows the business's own name, logo and colours instead of the platform's.
  */
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ToastProvider } from "@/components/ui/Toast";
+import type { CSSProperties } from "react";
+import { BrandMark, PoweredBy, type ShellBrandProps } from "./BrandMark";
 
-const NAV: [string, string][] = [["/app", "Dashboard"], ["/app/team", "Team"], ["/app/sales", "Sales"], ["/app/research", "Research"], ["/marketing", "Marketing"], ["/app/billing", "Billing"], ["/app/settings", "Settings"], ["/app/activity", "Activity"]];
-const TITLES: [RegExp, string][] = [[/^\/app$/, "Dashboard"], [/^\/app\/team\/.+/, "Team"], [/^\/app\/team/, "Team"], [/^\/app\/sales/, "Sales"], [/^\/app\/research/, "Research"],
+const TITLES: [RegExp, string][] = [[/^\/app$/, "Dashboard"], [/^\/app\/today/, "Today"], [/^\/app\/results/, "Results"], [/^\/app\/agents/, "Agents"],
+  [/^\/app\/approvals/, "Approvals"], [/^\/app\/specialist/, "Specialist"], [/^\/app\/team\/.+/, "Team"], [/^\/app\/team/, "Team"], [/^\/app\/sales/, "Sales"], [/^\/app\/research/, "Research"],
   [/^\/app\/billing\/plan/, "Change plan"], [/^\/app\/billing\/credits/, "Buy credits"], [/^\/app\/billing/, "Billing"], [/^\/app\/settings/, "Settings"], [/^\/app\/activity/, "Activity"]];
 
 /** Design: the business shell (BizHome and siblings): black side bar, white top bar with credits. */
-export function BizShell({ business, me, initials, credits, children }: { business: string; me: string; initials: string; credits: number; children: ReactNode }) {
+export function BizShell({ business, me, initials, credits, nav, home = "/app", brand = null, children }: {
+  business: string; me: string; initials: string; credits: number; nav: { href: string; label: string }[]; home?: string; brand?: ShellBrandProps; children: ReactNode;
+}) {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
   const title = TITLES.find(([r]) => r.test(path))?.[1] ?? "Dashboard";
@@ -21,21 +27,22 @@ export function BizShell({ business, me, initials, credits, children }: { busine
   const cr = credits.toLocaleString("en-US");
   return (
     <ToastProvider>
-      <div className="app v3 pc bx">
+      <div className={"app v3 pc bx" + (brand ? " branded" : "")} style={brand?.style as CSSProperties | undefined}>
         <a className="skip" href="#main">Skip to main content</a>
         <aside className={"side" + (menu ? " mo" : "")}>
           <div className="brand">
-            <Link className="wm" href="/app">PROVEANDLAUNCH<sup style={{ fontSize: 9 }}>®</sup></Link>
+            <Link className="wm" href={home}><BrandMark brand={brand} /></Link>
             <button type="button" className="btn dark-link sm menu-b" aria-expanded={menu} aria-label="Show or hide menu" onClick={() => setMenu(!menu)}>Menu</button>
           </div>
           <nav className="nav" aria-label="Business">
-            {NAV.map(([h, l]) => (
+            {nav.map(({ href: h, label: l }) => (
               <Link key={h} className={"nav-i" + (on(h) ? " on" : "")} href={h} aria-current={on(h) ? "page" : undefined} onClick={() => setMenu(false)}><span className="lbl">{l}</span></Link>
             ))}
           </nav>
           <div className="side-foot">
             <b style={{ color: "#F8F7F4" }}>{me}</b><span>Owner · {business}</span>
             <form action="/sign-in/sign-out" method="post"><button type="submit" className="linkbtn" style={{ color: "#D5F500" }}>Sign out</button></form>
+            <PoweredBy brand={brand} />
           </div>
         </aside>
         <div className="main">

@@ -1,6 +1,7 @@
 "use client";
 /**
- * Console "Create a business" form (client): name, plan, products, routing preset and the owner's details.
+ * Console "Create a business" form (client): name, plan, products (Prove, Launch, Run; with Run, the industry and result),
+ * routing preset and the owner's details.
  */
 
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { useRun } from "@/components/console/useRun";
 import { money, num } from "@/shared/format";
 import { COUNTRIES } from "@/shared/countries";
 import { createBusiness } from "../../actions";
+import { PRODUCTS, PRODUCT_INFO } from "@/modules/identity/entitlements";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number };
 type Route = "Standard" | "Lowest cost" | "Highest coverage";
@@ -16,13 +18,13 @@ const STEPS = ["Business", "Owner", "Plan and products", "Wallet and routing", "
 /** Starts on no country (the person picks one) and on the chosen plan's included credits (QA review M7). */
 const blank = (plans: Plan[]) => {
   const plan = plans.find((p) => p.key === "growth") ?? plans[0];
-  return { name: "", website: "", country: "", industry: "", owner: "", email: "", plan: plan?.key ?? "", ideas: false, sales: true, units: String(plan?.credits ?? 0), route: "Standard" as Route };
+  return { name: "", website: "", country: "", industry: "", owner: "", email: "", plan: plan?.key ?? "", prove: false, launch: true, run: false, sms: false, runIndustry: "", runResult: "", units: String(plan?.credits ?? 0), route: "Standard" as Route };
 };
 /** Same rule as the server: empty, or a web address like company.com. */
 const okWebsite = (w: string) => { const t = w.trim(); if (!t) return true; try { return !/\s/.test(t) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`).hostname); } catch { return false; } };
 
 /** Renders the create-a-business form. */
-export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name: string; description: string }[] }) {
+export function NewBusiness({ plans, presets, industries }: { plans: Plan[]; presets: { name: string; description: string }[]; industries: { industry: string; results: string[] }[] }) {
   const { run } = useRun();
   const [step, setStep] = useState(1);
   const [f, setF] = useState(() => blank(plans));
@@ -40,7 +42,10 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
     if (i === 2 && !f.owner.trim()) return "Add the owner’s name.";
     if (i === 2 && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return "Add a work email, like name@company.com.";
     if (i === 3 && !plan) return plans.length ? "Pick a plan." : "There are no plans yet. Add one in Plans, then come back.";
-    if (i === 3 && !f.ideas && !f.sales) return "Turn on at least one product.";
+    if (i === 3 && !f.prove && !f.launch && !f.run) return "Turn on at least one product.";
+    if (i === 3 && f.sms && !f.launch && !f.run) return "SMS texts from Launch or Run. Turn one of those on too.";
+    if (i === 3 && f.run && !f.runIndustry) return "Choose the industry for Run.";
+    if (i === 3 && f.run && !f.runResult) return "Choose the result for Run.";
     if (i === 4 && !(parseInt(f.units, 10) >= 0)) return "Enter the opening credits, or 0.";
     return "";
   };
@@ -56,14 +61,15 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
     for (let j = 1; j < 5; j++) { const e2 = bad(j); if (e2) { setStep(j); setErr(e2); return; } }
     setBusy(true);
     const r = await run(createBusiness({ name: f.name, website: f.website, country: f.country, industry: f.industry, ownerName: f.owner, ownerEmail: f.email,
-      planKey: f.plan, ideas: f.ideas, sales: f.sales, credits: parseInt(f.units, 10) || 0, route: f.route }), {
+      planKey: f.plan, prove: f.prove, launch: f.launch, run: f.run, sms: f.sms, runIndustry: f.run ? f.runIndustry : "", runResult: f.run ? f.runResult : "", credits: parseInt(f.units, 10) || 0, route: f.route }), {
       onOk: (res) => setMade({ id: String(res.data?.tenantId), name: String(res.data?.name), owner: String(res.data?.owner), credits: Number(res.data?.credits ?? 0) }),
     });
     setBusy(false);
     if (r) { setErr(r); if (/name already exists/.test(r)) setStep(1); if (/email/.test(r)) setStep(2); }
   };
   const review: [string, string][] = [["Business", f.name || "—"], ["Country", f.country], ["Owner", f.owner || "—"], ["Plan", plan?.name ?? "—"],
-    ["Products", [f.ideas && "Research", f.sales && "Sales"].filter(Boolean).join(", ") || "None"], ["Opening credits", num(parseInt(f.units, 10) || 0)], ["Routing", f.route]];
+    ["Products", PRODUCTS.filter((k) => f[k]).map((k) => PRODUCT_INFO[k].name).join(", ") || "None"],
+    ...(f.run ? [["Agents", f.runResult ? `${f.runIndustry} · ${f.runResult}` : "—"] as [string, string]] : []), ["Opening credits", num(parseInt(f.units, 10) || 0)], ["Routing", f.route]];
 
   return (
     <>
@@ -98,9 +104,15 @@ export function NewBusiness({ plans, presets }: { plans: Plan[]; presets: { name
               <div className="opts" role="group" aria-label="Plan">{plans.map((p) => (
                 <button key={p.key} type="button" className={"opt" + (f.plan === p.key ? " on" : "")} aria-pressed={f.plan === p.key} onClick={() => { const was = plans.find((x) => x.key === f.plan); setF({ ...f, plan: p.key, units: f.units === String(was?.credits ?? "") ? String(p.credits) : f.units }); setErr(""); }}>
                   <b>{p.name}</b><span className="small">{money(p.fee)} a month</span><span className="tiny muted">{p.seats} seats · {num(p.credits)} credits</span></button>))}</div>
-              {([["ideas", "Research", "Research and marketing · comes later"], ["sales", "Sales", "Leads, calls and pipeline"]] as const).map(([k, n, d]) => (
-                <div className="kv" key={k}><span><b style={{ color: "#111" }}>{n}</b><br />{d}</span>
-                  <button type="button" className={"toggle" + (f[k] ? " on" : "")} role="switch" aria-checked={f[k]} aria-label={n} onClick={() => set(k, !f[k])}></button></div>))}</>)}
+              {PRODUCTS.map((k) => (
+                <div className="kv" key={k}><span><b style={{ color: "#111" }}>{PRODUCT_INFO[k].name}</b><br />{PRODUCT_INFO[k].plain} · {PRODUCT_INFO[k].blurb}</span>
+                  <button type="button" className={"toggle" + (f[k] ? " on" : "")} role="switch" aria-checked={f[k]} aria-label={PRODUCT_INFO[k].name} onClick={() => set(k, !f[k])}></button></div>))}
+              {f.run && (<div className="g2">
+                <div className="field"><label htmlFor="r1">Agents: industry</label><select id="r1" className="select" value={f.runIndustry} onChange={(e) => setF({ ...f, runIndustry: e.target.value, runResult: "" })}>
+                  <option value="" disabled>Choose an industry</option>{industries.map((x) => <option key={x.industry}>{x.industry}</option>)}</select></div>
+                <div className="field"><label htmlFor="r2">Agents: result</label><select id="r2" className="select" value={f.runResult} disabled={!f.runIndustry} onChange={(e) => set("runResult", e.target.value)}>
+                  <option value="" disabled>Choose a result</option>{(industries.find((x) => x.industry === f.runIndustry)?.results ?? []).map((r) => <option key={r}>{r}</option>)}</select></div>
+              </div>)}</>)}
             {step === 4 && (<><h2 className="h2">Wallet and routing</h2>
               <div className="field"><label htmlFor="u1">Opening credits</label><input id="u1" className="input num" inputMode="numeric" autoComplete="off" value={f.units} onChange={(e) => set("units", e.target.value.replace(/[^0-9]/g, ""))} /></div>
               <span className="flabel" id="rt-l">Where their data comes from</span>

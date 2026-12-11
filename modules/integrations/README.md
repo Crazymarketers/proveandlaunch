@@ -11,13 +11,17 @@ gets our own data back: never a provider name, key or token.
 | `outreach` | list sequences, enrol, pause, resume, remove, activity | Saleshandy (the business's own account), demo |
 | `calling` | calls, numbers, texts, recordings, 10DLC registration | Telnyx (platform account), RingCentral (rep's own line), demo |
 | `calendar` | free/busy, book, move, cancel, watch | Google, Microsoft 365 (each person's own calendar), demo |
+| `credentials` | provider registry lookup, exclusion list check | NPI registry, OIG exclusion list, SAM.gov exclusions (free government data; `credentials.ts` asks every list), demo |
 
 Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
 
 ## How a call runs
 
-`call.ts` `invoke()` picks providers in the routing order the super admin set (`routing.ts`, `integrations.route_for`),
-then `runtime.ts` runs each attempt as a job with a deadline, retries with backoff, a rate limit and a circuit breaker.
+`call.ts` `invoke()` picks providers in the routing order the super admin set (`routing.ts`, `integrations.route_for`).
+Routing has two levels (migration 0076): the platform default (`integrations.default_routing`, one row) and each
+business's own choices (`integrations.routing`, only what differs). `route_for` reads business, then platform default,
+then the built-in default; `effectiveRoute()` is the same rule for screens. Calls and texts stay a per-business choice.
+Then `runtime.ts` runs each attempt as a job with a deadline, retries with backoff, a rate limit and a circuit breaker.
 If every provider fails it falls back to stored data (`store.ts`, only where the provider's terms allow keeping it,
 `terms.ts`), then to the demo adapter. Every call is recorded in the cost ledger (`ledger.ts`, `call-ledger.ts`).
 
@@ -38,7 +42,7 @@ free check of its vendor key or service health; no adapter yet, so nothing calls
 
 ## Tables (`integrations` schema)
 
-Providers and keys (`providers`, `provider_keys`, `vault_secrets`, `provider_state`, `routing`), jobs and logs (`jobs`,
+Providers and keys (`providers`, `provider_keys`, `vault_secrets`, `provider_state`, `routing`, `default_routing`), jobs and logs (`jobs`,
 `provider_calls`, `lookup_ledger`, `query_cache`, `records`, `external_refs`, `webhook_receipts`), connections
 (`tenant_connections`, `user_connections`, `platform_connections`, `company_mail`, `agent_credentials`, `calendar_channels`), calling (`calls`,
 `call_recordings`, `phone_numbers`, `phone_requests`, `telephony_accounts`, `texts`, `texting_registrations`,

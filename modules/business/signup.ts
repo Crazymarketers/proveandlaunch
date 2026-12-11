@@ -17,15 +17,32 @@ import * as Billing from "@/modules/billing/accounts";
 import { priceBook } from "@/modules/admin/console";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
+import { DEFAULT_PRODUCTS, hasAnyProduct, productList, type Product, type Products } from "@/modules/identity/entitlements";
+import { checkRunIntake } from "@/modules/identity/run-intake";
 
-/** What the onboarding form sends. */
-export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null };
-type Errors = Partial<Record<keyof OnboardInput, string>>;
+/**
+ * What the onboarding form sends. `hereFor` is the answer to "What are you here for?" (Research, Sales, Agents; one or
+ * more), and with Agents, `run` is the industry and the result the agents work towards.
+ */
+export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null; hereFor?: Product[]; run?: { industry: string; result: string } | null };
+type Errors = Partial<Record<keyof OnboardInput | "runIndustry" | "runResult", string>>;
 /** The created business and a pending session (MFA still to set up), or field errors. */
 export type CompleteResult =
   | { status: "ok"; tenantId: string; userId: string; business: string; invited: boolean; pendingToken: string; pendingExpires: Date }
   | { status: "invalid"; errors: Errors }
   | { status: "gone" | "email_taken" };
+
+/**
+ * The products switched on from "What are you here for?". Older forms that don't send it get Sales (the product sign-up
+ * offered before). Null when the answer has nothing valid in it.
+ */
+export function hereFor(i: Pick<OnboardInput, "hereFor">): Products | null {
+  if (i.hereFor === undefined) return { ...DEFAULT_PRODUCTS };
+  if (!Array.isArray(i.hereFor)) return null;
+  // SMS isn't offered at sign-up: it's added to Launch or Run later, from Billing.
+  const p: Products = { prove: i.hereFor.includes("prove"), launch: i.hereFor.includes("launch"), run: i.hereFor.includes("run"), sms: false };
+  return hasAnyProduct(p) ? p : null;
+}
 
 const slugify = (s: string) => (s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "business") + "-" + randomUUID().slice(0, 6);
 
@@ -37,6 +54,15 @@ export function checkOnboarding(i: OnboardInput): Errors {
   if (!(INDUSTRIES as readonly string[]).includes(i.industry)) e.industry = "Choose an industry. Pick Other if none fits.";
   if (!(TEAM_SIZES as readonly string[]).includes(i.teamSize)) e.teamSize = "Choose a team size.";
   if (i.inviteEmail !== null && !okEmail(String(i.inviteEmail))) e.inviteEmail = "Enter an email like name@business.com, or skip for now.";
+  const chosen = hereFor(i);
+  if (!chosen) e.hereFor = "Choose at least one: Research, Sales or Agents.";
+  else if (chosen.run) {
+    const r = checkRunIntake(i.run);
+    if (r.industry) e.runIndustry = r.industry;
+    else if (r.result) e.runResult = r.result;
+  }
+  // The first invite is a salesperson, so it only makes sense with Sales.
+  if (chosen && !chosen.launch && i.inviteEmail !== null) e.inviteEmail = "Invites to salespeople come with Sales. Skip this for now.";
   return e;
 }
 
@@ -55,7 +81,9 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
   if (invite && invite === st.email.toLowerCase()) return { status: "invalid", errors: { inviteEmail: "That’s your own email. Invite someone from your team, or skip for now." } };
 
   const out = await withAnonymous(async (q) => {
-    const c = await createBusinessFromSignup(q, token, { business, slug: slugify(business), industry: input.industry, teamSize: input.teamSize, inviteEmail: invite });
+    const products = hereFor(input)!;
+    const c = await createBusinessFromSignup(q, token, { business, slug: slugify(business), industry: input.industry, teamSize: input.teamSize, inviteEmail: invite,
+      products, runIntake: products.run && input.run ? { industry: input.run.industry, result: input.run.result } : null });
     if (c.status !== "ok") return c;
     await actAs(q, { tenantId: c.tenantId, userId: c.userId, role: "owner" });
     const starter = (await priceBook(q)).plans.find((p) => p.key === "starter");
@@ -65,7 +93,7 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     await Billing.openAccount(q, c.tenantId, new Date(Date.now() + SIGNUP.trialDays * 86_400_000));
     await createSettings(q, c.tenantId);
     await audit(q, { action: "business.signed_up", targetType: "business", targetId: c.tenantId, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { field: "Plan", before: "—", after: `${starter.name} trial`, label: `Business created` } });
+      metadata: { field: "Plan", before: "—", after: `${starter.name} trial · ${productList(products)}`, label: `Business created` } });
     await publish(q, { type: "business.signed_up", tenantId: c.tenantId, payload: { businessId: c.tenantId, name: business, plan: starter.key } });
     if (invite) {
       await audit(q, { action: "team.invited", targetType: "invitation", targetId: c.invitationId!, ip: meta.ip, userAgent: meta.userAgent,
@@ -74,7 +102,7 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     }
     return { ...c, ownerName: (await Dir.userNames(q, [c.userId])).get(c.userId) ?? "Your manager" };
   });
-  if (out.status === "name_taken") return { status: "invalid", errors: { business: "A business with this name already uses ProveAndLaunch. Add your city or trading name." } };
+  if (out.status === "name_taken") return { status: "invalid", errors: { business: "A business with this name already uses Prove and Launch. Add your city or trading name." } };
   if (out.status !== "ok") return { status: out.status };
 
   // Sent after the commit, so nobody gets a link to a business that was rolled back.

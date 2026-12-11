@@ -16,5 +16,5 @@ const NAMES: [RegExp, string][] = [
 export default function ConsoleError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const path = usePathname();
   const what = NAMES.find(([r]) => r.test(path))?.[1] ?? "this page";
-  return <ErrorState what={what} reference={error.digest ? `PC-${error.digest}` : undefined} onRetry={reset} />;
+  return <ErrorState error={error} what={what} reference={error.digest ? `PC-${error.digest}` : undefined} onRetry={reset} />;
 }

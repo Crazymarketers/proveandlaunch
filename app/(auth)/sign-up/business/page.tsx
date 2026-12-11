@@ -5,6 +5,7 @@ import { signupState } from "@/modules/identity/signup";
 import { INDUSTRIES, TEAM_SIZES } from "@/modules/business/options";
 import { SIGNUP_COOKIE } from "../cookie";
 import { PENDING } from "../../flow";
+import { RUN_INDUSTRIES } from "@/modules/identity/run-intake";
 import { Onboard } from "./Onboard";
 
 export const metadata: Metadata = { title: "Set up your business" };
@@ -17,5 +18,5 @@ export default async function Page() {
   // The same component renders again, so the "is ready" screen stays put.
   const finished = !st?.verified && !!jar.get(PENDING)?.value;
   if (!st?.verified && !finished) redirect("/sign-up");
-  return <Onboard industries={[...INDUSTRIES]} sizes={[...TEAM_SIZES]} finished={finished} />;
+  return <Onboard industries={[...INDUSTRIES]} sizes={[...TEAM_SIZES]} runIndustries={RUN_INDUSTRIES.map((x) => ({ industry: x.industry, results: [...x.results] }))} finished={finished} />;
 }

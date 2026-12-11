@@ -5,7 +5,7 @@
  */
 
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import { isSeller, type Actor } from "@/modules/identity/permissions";
 import { ok, run, type Result } from "./common";
 import { teamSellers, workLeads, type WorkLead } from "./workspace";
 
@@ -43,11 +43,11 @@ export function priority(l: WorkLead, now = Date.now()): { score: number; why: s
 /** The queue and the signal companies for this person. */
 export function floor(actor: Actor): Promise<Result<{ leads: FloorLead[]; signals: FloorSignal[]; ownerId: string | null; sellers: { id: string; name: string }[] }>> {
   return run(actor, "sales.workspace", async (c) => {
-    const who = { q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner };
+    const who = { q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner, seesTeam: c.seesTeam };
     const leads = await workLeads(who);
     const sellers = await teamSellers(who);
     const ownerId = sellers.find((s) => s.role === "owner")?.id ?? null;
-    const hasReps = sellers.some((s) => s.role === "sales");
+    const hasReps = sellers.some((s) => isSeller(s.role));
     const endOfDay = new Date(); endOfDay.setHours(23, 59, 59, 999);
     const out: FloorLead[] = leads.map((l) => {
       const tabs: FloorTab[] = [];

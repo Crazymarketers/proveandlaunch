@@ -17,7 +17,7 @@ export default async function Products() {
     const list = await businesses(q);
     const pts = await partners(q, list);
     return {
-      businesses: list.map((b) => ({ id: b.id, name: b.name, owner: b.owner, plan: b.plan, status: b.status, ideas: b.products.ideas, sales: b.products.sales })),
+      businesses: list.map((b) => ({ id: b.id, name: b.name, owner: b.owner, plan: b.plan, status: b.status, products: b.products })),
       partners: pts.map((p) => ({ key: p.key, name: p.name, pillar: p.pillar, usedFor: p.usedFor, seenAs: p.seenAs, keyType: p.keyType, calls: p.health.calls, cost: p.cost, status: p.status })),
     };
   });

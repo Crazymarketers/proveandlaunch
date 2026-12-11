@@ -1,4 +1,5 @@
 import "server-only";
+import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
 import { loginNames } from "@/modules/identity/staff-logins";
@@ -19,7 +20,9 @@ import { CREDIT_PACKS } from "./options";
 export async function shell(q: Queryable, tenantId: string, userId: string) {
   const p = (await Dir.getProfile(q, tenantId))!;
   return { business: p.name, me: (await Dir.userNames(q, [userId])).get(userId) ?? "", credits: await Ledger.balance(q, tenantId),
-    readOnly: (await standing(q, tenantId)).state === "read_only" };
+    readOnly: (await standing(q, tenantId)).state === "read_only",
+    // The branded app (white-label): null keeps the platform's own look.
+    brand: shellBrand(await getAppBrand(q, tenantId)) };
 }
 
 const usedThisMonth = (q: Queryable, tenantId: string) => {
@@ -38,7 +41,8 @@ export async function dashboard(q: Queryable, tenantId: string, userId: string) 
   const p = (await Dir.getProfile(q, tenantId))!;
   return {
     invitedCount: invites.length + people.filter((u) => u.role !== "owner").length,
-    hasLogo: !!brand.logoText,
+    // Done once there is an uploaded logo (Settings → Branding) or, as before, a short name for the logo.
+    hasLogo: !!brand.logoText || await hasUploadedLogo(q, tenantId),
     planName: plan?.name ?? "Starter",
     planChosen: !!acct.planChosenAt,
     trialEndsAt: acct.trialEndsAt,
@@ -171,7 +175,7 @@ export async function activity(q: Queryable, tenantId: string, limit = 500): Pro
     const detail = m.field && m.field !== "—" ? (m.before && m.before !== "—" ? `${m.field}: ${m.before} → ${m.after}` : m.after && m.after !== "—" ? `${m.field}: ${m.after}` : m.field) : "";
     return {
       id: a.id, at: a.at, action: m.label ?? actionLabel(a.action), detail,
-      who: a.actor_role === "super_admin" ? "ProveAndLaunch staff" : a.actor_role === "system" || !a.actor_user_id ? "ProveAndLaunch" : names.get(a.actor_user_id) ?? "Someone who left",
+      who: a.actor_role === "super_admin" ? "Prove and Launch staff" : a.actor_role === "system" || !a.actor_user_id ? "Prove and Launch" : names.get(a.actor_user_id) ?? "Someone who left",
     };
   });
 }

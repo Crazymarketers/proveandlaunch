@@ -3,16 +3,20 @@ import { billing, settings } from "@/modules/business/overview";
 import * as I from "@/modules/integrations";
 import * as P from "@/modules/payments";
 import { userNames } from "@/modules/identity/directory";
+import { can } from "@/modules/identity/permissions";
 import { whenWithTime } from "@/shared/format";
 import { INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "@/modules/business/options";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { SettingsView } from "./SettingsView";
+import { myTwoStep } from "@/modules/identity/two-step";
 import { requestsForBusiness } from "@/modules/admin/support";
 import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
 import type { PaymentsView } from "./PaymentsTab";
+import type { BrandedAppView } from "./BrandedAppPanel";
+import { getAppBrand, PLATFORM_NAME } from "@/modules/business/white-label";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -35,6 +39,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     recordCalls: ph.cfg.recordCalls, price: ph.price, credits: ph.credits, consentMessage: I.CONSENT_MESSAGE,
     registration: { status: ph.reg.status, note: ph.reg.note, summary: ph.reg.summary, details: ph.reg.details, updated: ph.reg.updatedAt ? dayMonth(ph.reg.updatedAt) : null },
     useCases: Object.entries(I.USE_CASES), verticals: [...I.VERTICALS],
+    sms: can(actor, "texting.manage", { tenantId: actor.tenantId }),
   };
   // Payments fail on their own tab. Coming back from Stripe asks Stripe for the account's state straight away.
   const payments: PaymentsView = await asOwner(actor, async (q, t) => {
@@ -51,6 +56,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       month: sum.byUser.map((x) => ({ name: `${names.get(x.userId) ?? "Former team member"}${x.currency === "usd" ? "" : ` (${x.currency.toUpperCase()})`}`, sent: x.sent, paid: P.money(x.paidCents, x.currency), open: P.money(x.openCents, x.currency) })),
     };
   }).catch(() => null);
+  // The branded app fails on its own panel too.
+  const app: BrandedAppView = await asOwner(actor, (q, t) => getAppBrand(q, t)).then((b) => ({
+    appName: b.appName ?? "", brandColour: b.brandColour, accentColour: b.accentColour, logo: b.logo,
+    customDomain: b.customDomain, domainStatus: b.domainStatus, poweredBy: b.poweredBy, platformName: PLATFORM_NAME,
+  })).catch(() => null);
   const rc = await asOwner(actor, (q) => I.phoneLine.announcementStatus(q));
   // Support access requests fail on their own panel, not over the whole page.
   const STATUS: Record<string, string> = { waiting: "Waiting for your answer", approved: "Approved", open: "Open", ended: "Ended", cancelled: "Withdrawn", refused: "Refused" };
@@ -64,6 +74,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <SettingsView
       base={{ name: s.name, website: s.website, industry: s.industry, logo: s.logo, accent: s.accent, allowedDomain: s.allowedDomain, signOutAfter: s.signOutAfter, keepRecordings: s.keepRecordings }}
       requireMfa={s.requireMfa}
+      twoStep={await myTwoStep(actor).catch(() => null)}
       ringCentral={rc.available || rc.enabled ? { enabled: rc.enabled, confirmed: !!rc.confirmedAt, confirmedOn: rc.confirmedAt ? dayMonth(rc.confirmedAt) : null } : null}
       closing={s.closingRequestedAt ? dayMonth(s.closingRequestedAt) : null}
       options={{ industries: [...INDUSTRIES], signOut: Object.keys(SIGN_OUT_AFTER), keep: [...KEEP_RECORDINGS] }}
@@ -73,6 +84,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       payments={payments}
       initialTab={tab}
       support={support}
+      app={app}
     />
   );
 }

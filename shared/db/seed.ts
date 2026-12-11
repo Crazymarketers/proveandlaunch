@@ -5,7 +5,7 @@
  */
 import { Client } from "pg";
 import { hashPassword } from "../../modules/identity/passwords";
-import { withDefaults, type RouteChoices } from "../../modules/integrations/routing";
+import type { RouteChoices } from "../../modules/integrations/routing";
 import { loadSalesDemo } from "./demo-sales";
 
 const DAY = 86_400_000;
@@ -24,9 +24,10 @@ const BUSINESSES: [string, string, string, string, string, number, string, numbe
   ["lumen", "Lumen Clinics", "Accra", "Ghana", "starter", 11, "Kwame Asante", 640, 2100, 95, 11],
   ["tamu", "Tamu Snacks", "Kampala", "Uganda", "growth", 18, "Grace Namu", 0, 0, 0, null],
 ];
-const PRODUCTS: Record<string, { ideas: boolean; sales: boolean }> = {
-  northlake: { ideas: true, sales: true }, kora: { ideas: true, sales: true }, harbor: { ideas: true, sales: true },
-  lumen: { ideas: false, sales: true }, tamu: { ideas: true, sales: true },
+/** Product switches per demo business (migrations 0068, 0076): Prove is research, Launch is sales, Run is agents, SMS is texting. Harbor tries Run; Northlake texts. */
+const PRODUCTS: Record<string, { prove: boolean; launch: boolean; run: boolean; sms?: boolean }> = {
+  northlake: { prove: true, launch: true, run: false, sms: true }, kora: { prove: true, launch: true, run: false }, harbor: { prove: true, launch: true, run: true },
+  lumen: { prove: false, launch: true, run: false }, tamu: { prove: true, launch: true, run: false },
 };
 const ROUTES: Record<string, Partial<RouteChoices>> = {
   northlake: { voice: "Customer RingCentral" },
@@ -161,7 +162,8 @@ async function main() {
             [t, -credits, `Usage this month: ${op}`, op, Math.max(1, Math.round(credits / per)), new Date(Date.now() - 60_000)]);
         }
       }
-      await q("insert into integrations.routing(tenant_id, choices) values ($1,$2)", [t, withDefaults(ROUTES[key])]);
+      // Only a business's own choices are saved; the rest follows the platform default (migration 0076).
+      await q("insert into integrations.routing(tenant_id, choices) values ($1,$2)", [t, ROUTES[key] ?? {}]);
       // Provider calls for the last six months (aggregated rows), so revenue and margin come from data
       if (used) {
         for (const [mi, f] of MONTHS.entries()) {

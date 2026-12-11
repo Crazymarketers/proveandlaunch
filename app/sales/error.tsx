@@ -11,5 +11,5 @@ const NAMES: [RegExp, string][] = [[/^\/sales$/, "your day"], [/prospects\/./, "
 export default function SalesError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const path = usePathname();
   const what = NAMES.find(([r]) => r.test(path))?.[1] ?? "this page";
-  return <ErrorState what={what} reference={error.digest ? `SL-${error.digest}` : undefined} onRetry={reset} />;
+  return <ErrorState error={error} what={what} reference={error.digest ? `SL-${error.digest}` : undefined} onRetry={reset} />;
 }

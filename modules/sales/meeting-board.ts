@@ -46,7 +46,7 @@ async function rows(c: Ctx, where: string, args: unknown[]): Promise<BoardMeetin
       m.created_at, ct.name lead, ct.title lead_title, co.name company, ct.email, l.created_at lead_created
     from sales.meetings m join sales.leads l on l.id = m.lead_id join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
     where m.tenant_id = $1 and ${where}`, [c.tenantId, ...args])).rows;
-  const names = new Map((await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner })).map((s) => [s.id, s.name]));
+  const names = new Map((await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner, seesTeam: c.seesTeam })).map((s) => [s.id, s.name]));
   return r.map((m) => ({ id: m.id, leadId: m.lead_id, ownerId: m.owner_id, title: m.title, startsAt: m.starts_at, endsAt: m.ends_at, timeZone: m.time_zone, joinUrl: m.join_url,
     status: m.status, response: m.response, demo: m.demo, lead: m.lead, title2: m.lead_title, company: m.company, email: m.email, owner: m.owner_id === c.userId ? "You" : names.get(m.owner_id) ?? "A teammate",
     mine: m.owner_id === c.userId, when: meetingTime(m.starts_at, m.time_zone), outcome: m.outcome, remindedAt: m.reminded_at, needs: needsFor(m), createdAt: m.created_at, leadCreatedAt: m.lead_created }));

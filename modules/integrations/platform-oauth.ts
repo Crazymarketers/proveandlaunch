@@ -48,7 +48,9 @@ const Reason = z.string().trim().min(1, "Add a short reason. It’s saved in the
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const cookieAad = (providerKey: string) => `console-oauth-state:${providerKey}`;
 const tokenAad = (providerKey: string, column: "access" | "refresh") => `platform-sign-in:${providerKey}:${column}`;
-const http = (): Http => getCatalogHttp() ?? ((u, i) => fetch(u, i) as never);
+// Redirects are never followed: the token, refresh and revoke calls carry the client secret and a code or token, and a
+// 307/308 would send that body on to wherever the redirect points (security review 2026-12-07, L1).
+const http = (): Http => getCatalogHttp() ?? ((u, i) => fetch(u, { ...i, redirect: "manual" }) as never);
 /** A network call to the partner gets at most this long. */
 const CALL_MS = 10_000;
 async function withDeadline<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {

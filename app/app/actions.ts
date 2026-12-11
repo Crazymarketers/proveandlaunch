@@ -35,6 +35,18 @@ export async function saveSettings(i: Parameters<typeof C.saveSettings>[2]) { re
 export async function setRequireMfa(i: Parameters<typeof C.setRequireMfa>[2]) { return action("business.settings", C.setRequireMfa, i); }
 export async function exportData(i: Parameters<typeof C.exportData>[2]) { return action("business.settings", C.exportData, i); }
 export async function requestClosing(i: Parameters<typeof C.requestClosing>[2]) { return action("business.settings", C.requestClosing, i); }
+export async function saveAppLook(i: Parameters<typeof C.saveAppLook>[2]) { return action("business.settings", C.saveAppLook, i); }
+export async function removeAppLogo() { return action("business.settings", (a, m) => C.removeAppLogo(a, m), undefined); }
+/** The branded app's logo, as a file upload (FormData "logo"). The bytes are checked by the command, never the file name or type. */
+export async function uploadAppLogo(form: FormData) {
+  // Who is asking comes before reading the file.
+  const me = await requireActor("business.read_own", { signIn: "/sign-in" });
+  if (!can(me, "business.settings", { tenantId: me.tenantId })) return { ok: false, error: "Only the owner can do this." } as C.Result;
+  const f = form instanceof FormData ? form.get("logo") : null;
+  const file = f instanceof Blob && f.size <= 2_000_000 ? { bytes: new Uint8Array(await f.arrayBuffer()), size: f.size } : { bytes: new Uint8Array(), size: f instanceof Blob ? f.size : 0 };
+  return action("business.settings", C.uploadAppLogo, file);
+}
+export async function requestProduct(i: Parameters<typeof C.requestProduct>[2]) { return action("billing.manage", C.requestProduct, i); }
 export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return action("billing.manage", C.changePlan, i); }
 export async function startCheckout(i: Parameters<typeof C.startCheckout>[2]) { return action("billing.manage", C.startCheckout, i); }
 export async function confirmCheckout(i: Parameters<typeof C.confirmCheckout>[2]) { return action("billing.manage", C.confirmCheckout, i); }
@@ -52,7 +64,7 @@ async function phoneSetting(fn: (q: import("@/shared/db/client").Queryable, a: A
   return { ok: true, message };
 }
 export async function setUsesRingCentral(i: { on: boolean }) {
-  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i?.on), i?.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from ProveAndLaunch.");
+  return phoneSetting((q, a) => I.phoneLine.setBusinessUses(q, a, !!i?.on), i?.on ? "Your team can now connect their own RingCentral in Your settings." : "RingCentral calling is off. Your team can’t call from Prove and Launch.");
 }
 export async function setRecordingAnnouncement(i: { on: boolean }) {
   return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i?.on), i?.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");

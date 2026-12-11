@@ -14,10 +14,12 @@ import { SimulationFooter, SimulationNotice } from "@/components/research/Discla
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { AutoRefresh } from "@/components/research/AutoRefresh";
 import { experimentPage } from "../guard";
-import { AdBreakdown, Evidence, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
+import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
 import { NextSteps } from "./NextSteps";
 import { PersonaChat } from "./PersonaChat";
 import { PersonaDrawer } from "./PersonaDrawer";
+import { Reruns } from "./Reruns";
+import { rerunPanel } from "@/modules/research/reruns";
 
 export const metadata: Metadata = { title: "Research results" };
 
@@ -88,10 +90,11 @@ export default async function ResultsPage({ params, searchParams }: Props) {
   const persona = personaId ? r.personaReactions.find((p) => p.personaId === personaId) : undefined;
   const t = { tenantId: actor.tenantId };
 
-  const [buyerRes, chatRes, trackRes] = await Promise.all([
+  const [buyerRes, chatRes, trackRes, rerunRes] = await Promise.all([
     page.data.can.sendToSales ? hasBuyerProfile(actor, e.id) : Promise.resolve(null),
     listChats(actor, e.id),
     can(actor, "marketing.insight", t) ? Learning.trackRecord(actor) : Promise.resolve(null),
+    rerunPanel(actor, e.id),
   ]);
   const buyer = buyerRes?.ok ? buyerRes.data : { sendable: false, sent: false };
   const buyerReason = buyer.sent ? "Already sent. Sales has a draft buyer list to review." : buyer.sendable ? null : "This run found no buyer profile to send.";
@@ -111,6 +114,9 @@ export default async function ResultsPage({ params, searchParams }: Props) {
       <Reactions r={r} filters={filters} base={base} interactive />
       <OpinionShift r={r} />
       <Objections r={r} />
+      {page.data.insights && <Biases i={page.data.insights} />}
+      {page.data.insights && <Improvements i={page.data.insights} />}
+      {rerunRes.ok && <Reruns experimentId={e.id} panel={rerunRes.data} />}
       <Recommendations r={r} />
       <Evidence r={r} />
       {goals.length > 0 && (

@@ -6,6 +6,8 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import type { CSSProperties } from "react";
+import { BrandMark, PoweredBy, type ShellBrandProps } from "@/components/business/BrandMark";
 import { ToastProvider } from "@/components/ui/Toast";
 
 /** Icons as drawn in the sales sidebar (SHELL v3). */
@@ -38,7 +40,7 @@ const NAV: Item[] = [
 ];
 
 /** Design: the sales app shell (Prospects-lists and siblings). Salespeople never see the wallet, team, integrations or admin here. */
-export function SalesShell({ business, me, initials, role, showSearch, newMatches = 0, readOnly = false, children }: { business: string; me: string; initials: string; role: "owner" | "sales"; showSearch: boolean; newMatches?: number; readOnly?: boolean; children: ReactNode }) {
+export function SalesShell({ business, me, initials, role, roleLabel = "Sales", showSearch, newMatches = 0, readOnly = false, brand = null, children }: { business: string; me: string; initials: string; role: "owner" | "sales"; roleLabel?: string; showSearch: boolean; newMatches?: number; readOnly?: boolean; brand?: ShellBrandProps; children: ReactNode }) {
   const path = usePathname();
   const view = useSearchParams().get("view");
   const [menu, setMenu] = useState(false);
@@ -47,11 +49,11 @@ export function SalesShell({ business, me, initials, role, showSearch, newMatche
   const items = NAV.filter((n) => showSearch || n.href !== "/sales/prospects");
   return (
     <ToastProvider>
-      <div className="app v3 pc bx sl">
+      <div className={"app v3 pc bx sl" + (brand ? " branded" : "")} style={brand?.style as CSSProperties | undefined}>
         <a className="skip" href="#main">Skip to main content</a>
         <aside className={"side" + (menu ? " mo" : "")}>
           <div className="brand">
-            <Link className="logo" href="/sales">PROVEANDLAUNCH<sup style={{ fontSize: 9 }}>®</sup></Link>
+            <Link className="logo" href="/sales"><BrandMark brand={brand} /></Link>
             <button type="button" className="btn dark-link sm menu-b" aria-expanded={menu} aria-label="Show or hide menu" onClick={() => setMenu(!menu)}>Menu</button>
           </div>
           <nav className="nav" aria-label="Sales">
@@ -67,8 +69,9 @@ export function SalesShell({ business, me, initials, role, showSearch, newMatche
             })}
           </nav>
           <div className="side-foot">
-            <span className="eyebrow">{role === "owner" ? "Company owner" : "Team member · Sales"}</span><span>{business}</span>
+            <span className="eyebrow">{role === "owner" ? "Company owner" : `Team member · ${roleLabel}`}</span><span>{business}</span>
             {role === "owner" && <Link href="/app" style={{ color: "#D5F500" }}>Business dashboard</Link>}
+            <PoweredBy brand={brand} />
           </div>
         </aside>
         <div className="main">
@@ -80,7 +83,7 @@ export function SalesShell({ business, me, initials, role, showSearch, newMatche
                   onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>{initials}</button>
                 {acct && (
                   <div className="menu right acct-menu" role="menu" onKeyDown={(e) => { if (e.key === "Escape") setAcct(false); }}>
-                    <div className="acct-h"><b>{me}</b><span className="tiny muted">{role === "owner" ? "Company owner" : "Team member · Sales"} · {business}</span></div>
+                    <div className="acct-h"><b>{me}</b><span className="tiny muted">{role === "owner" ? "Company owner" : `Team member · ${roleLabel}`} · {business}</span></div>
                     <Link href="/sales/settings" role="menuitem" onClick={() => setAcct(false)}>My profile</Link>
                     {role === "owner" && <Link href="/app" role="menuitem">Business dashboard</Link>}
                     <form action="/sign-in/sign-out" method="post"><button type="submit" className="mi out linkbtn" role="menuitem" style={{ width: "100%", textAlign: "left" }}>Sign out</button></form>

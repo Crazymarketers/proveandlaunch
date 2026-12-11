@@ -16,7 +16,7 @@ export function PlanView({ current, seatsUsed, plans }: { current: string | null
   const cur = plans.find((x) => x.key === current) ?? null;
   const [pick, setPick] = useState(current ?? plans[0]?.key ?? "");
   if (!plans.length) {
-    return <section className="panel empty"><h2 className="h2">No plans to choose from yet</h2><span className="small">ProveAndLaunch is setting up prices. Check back soon.</span><Link className="btn ghost sm" href="/app/billing">Back to billing</Link></section>;
+    return <section className="panel empty"><h2 className="h2">No plans to choose from yet</h2><span className="small">Prove and Launch is setting up prices. Check back soon.</span><Link className="btn ghost sm" href="/app/billing">Back to billing</Link></section>;
   }
   const c = plans.find((x) => x.key === pick) ?? plans[0];
   const same = c.key === current;

@@ -385,7 +385,10 @@ describe("navigation", () => {
 
   it("the owner and the super admin console each get a Research entry", async () => {
     const { readFileSync } = await import("node:fs");
-    expect(readFileSync("components/business/BizShell.tsx", "utf8")).toContain('["/app/research", "Research"]');
+    // The owner's menu comes from navFor (product switches, migration 0068): Research shows when Prove is on.
+    const { navFor } = await import("@/modules/identity/entitlements");
+    expect(navFor({ prove: true, launch: true, run: false })).toContainEqual({ href: "/app/research", label: "Research" });
+    expect(navFor({ prove: false, launch: true, run: false })).not.toContainEqual({ href: "/app/research", label: "Research" });
     expect(readFileSync("components/ui/ConsoleShell.tsx", "utf8")).toContain('href: "/console/research", label: "Research engines"');
   });
 });

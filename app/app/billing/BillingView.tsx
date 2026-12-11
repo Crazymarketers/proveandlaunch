@@ -1,4 +1,5 @@
 "use client";
+import type { Product } from "@/modules/identity/entitlements";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
@@ -12,10 +13,12 @@ export function BillingView(p: {
   checkout: string | null; connected: boolean; failed: { title: string; text: string } | null; kpis: [string, string, string][]; invoices: Inv[]; noInvoices: string;
   seats: { used: number; limit: number }; credits: string; days: string; card: string; portal: boolean;
   usage: { op: string; label: string; count: string; credits: string; money: string }[];
+  /** Prove, Launch, Run and the SMS add-on: on, asked for, or off. Only the platform switches a product on; the owner can ask. */
+  products?: { key: Product; name: string; plain: string; blurb: string; state: "on" | "asked" | "off" }[];
 }) {
-  const { run } = useRun();
+  const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();
-  const fix = () => ask({ title: "Go to the secure payment page?", description: "You’ll update the card there and come straight back. ProveAndLaunch never sees the card number.", verb: "Open payment page" },
+  const fix = () => ask({ title: "Go to the secure payment page?", description: "You’ll update the card there and come straight back. Prove and Launch never sees the card number.", verb: "Open payment page" },
     () => run(A.startCheckout({ kind: "card" }), { onOk: (r) => { if (typeof r.data?.url === "string") window.location.assign(r.data.url); } }));
   const manage = () => run(A.openPortal(), { onOk: (r) => { if (typeof r.data?.url === "string") window.location.assign(r.data.url); } });
   const full = p.seats.used >= p.seats.limit;
@@ -56,6 +59,19 @@ export function BillingView(p: {
           </section>
         </div>
         <div className="stack" style={{ gap: 24 }}>
+          {p.products && (
+            <section className="panel" aria-labelledby="bill-prod"><div className="panel-h"><h2 className="h2" id="bill-prod">Products</h2></div>
+              <div className="list">{p.products.map((x) => (
+                <div className="li" key={x.key}><span className="grow"><b>{x.name} · {x.plain}</b><small>{x.blurb}</small></span>
+                  {x.state === "on" ? <span className="tag ok">On</span>
+                    : x.state === "asked" ? <span className="tag">Asked for</span>
+                    : <button type="button" className="btn ghost sm" disabled={pending} aria-label={`Ask to add ${x.name}`}
+                        onClick={() => ask({ title: `Ask to add ${x.name}?`, description: "We’ll get in touch about price and switch it on. Nothing changes until then.", verb: "Send request" },
+                          () => run(A.requestProduct({ product: x.key })))}>Ask to add</button>}
+                </div>
+              ))}</div>
+            </section>
+          )}
           <section className="panel"><div className="panel-h"><h2 className="h2">Seats</h2></div>
             <div className="pad stack"><b className="num" style={{ fontSize: 26 }}>{p.seats.used} of {p.seats.limit}</b>
               <div className={"bar tall" + (full ? " alert" : "")} role="img" aria-label={`${p.seats.used} of ${p.seats.limit} seats used`}><span style={{ width: `${Math.min(100, Math.round((p.seats.used / Math.max(1, p.seats.limit)) * 100))}%` }} /></div>
@@ -68,7 +84,7 @@ export function BillingView(p: {
             <div className="pad stack"><div className="kv"><span>Card</span><b>{p.card}</b></div>
               <button type="button" className="btn ghost" onClick={fix}>Update card</button>
               {p.portal && <button type="button" className="btn ghost" onClick={manage}>Manage billing details</button>}
-              <span className="small muted">{p.connected ? "Cards are entered on our payment partner’s secure page. ProveAndLaunch never sees the number." : NOT_CONNECTED}</span></div>
+              <span className="small muted">{p.connected ? "Cards are entered on our payment partner’s secure page. Prove and Launch never sees the number." : NOT_CONNECTED}</span></div>
           </section>
         </div>
       </div>

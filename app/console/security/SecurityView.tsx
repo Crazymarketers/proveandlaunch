@@ -8,6 +8,8 @@ import { useState } from "react";
 import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
+import { TwoStepOff } from "@/components/ui/TwoStepOff";
+import { twoStepDetail, type TwoStepView } from "@/components/ui/two-step-label";
 
 /** What the security page passes in. */
 export type SecurityProps = { rows: { id: string; title: string; kind: string; business: string; who: string; when: string; severity: string; status: string }[] };
@@ -16,7 +18,7 @@ const STATUSES = ["Open", "Investigating", "Closed", "All"];
 export const sevCls = (s: string) => "st " + ({ High: "bad", Medium: "warn", Low: "off" }[s] ?? "off");
 
 /** Renders the alerts table. */
-export function SecurityView({ rows, staffDomain }: SecurityProps & { staffDomain: string }) {
+export function SecurityView({ rows, staffDomain, twoStep = null }: SecurityProps & { staffDomain: string; twoStep?: TwoStepView | null }) {
   const { run } = useRun();
   const [staffOpen, setStaffOpen] = useState(false);
   const [f, setF] = useState("Open");
@@ -28,7 +30,11 @@ export function SecurityView({ rows, staffDomain }: SecurityProps & { staffDomai
     <div className="ph-r"><button type="button" className="btn ghost" onClick={() => setStaffOpen(true)}>Add platform staff</button></div></div>;
   const staffDialog = staffOpen && <CreateLoginDialog title="Add platform staff" eyebrow="Console access · two-step sign-in required" staffDomain={staffDomain} run={run}
     submit={(i) => A.createStaffLogin({ name: i.name, email: i.login, password: i.password, reason: i.reason })} onClose={() => setStaffOpen(false)} />;
-  if (!rows.length) return (<>{header}<section className="panel empty"><h2 className="h2">No alerts yet</h2><span className="small" style={{ maxWidth: 440 }}>Unusual sign-ins, mass exports and refused requests show up here as they happen.</span><Link className="btn lime" href="/console/audit">View audit log</Link></section>{staffDialog}</>);
+  // The signed-in super admin's own two-step sign-in (their account only), under the alerts.
+  const mine = <section className="panel" id="my-sign-in" aria-labelledby="my-sign-in-h"><div className="list"><div className="li">
+    <span className="grow"><b id="my-sign-in-h">Your two-step sign-in</b><small>{twoStep ? twoStepDetail(twoStep) : "We couldn’t load this right now. Refresh the page to try again."}</small></span>
+    {twoStep && <TwoStepOff status={twoStep} />}</div></div></section>;
+  if (!rows.length) return (<>{header}<section className="panel empty"><h2 className="h2">No alerts yet</h2><span className="small" style={{ maxWidth: 440 }}>Unusual sign-ins, mass exports and refused requests show up here as they happen.</span><Link className="btn lime" href="/console/audit">View audit log</Link></section>{mine}{staffDialog}</>);
   return (
     <>
       {header}
@@ -43,6 +49,7 @@ export function SecurityView({ rows, staffDomain }: SecurityProps & { staffDomai
             <span className="tiny muted" style={{ whiteSpace: "nowrap" }}>{a.when}</span><span className="tag">{a.status}</span></Link>))}
         {!list.length && <div className="empty"><h2 className="h2">Nothing here</h2><span className="small">Choose another status to see other alerts.</span><button type="button" className="btn ghost sm" onClick={() => { setF("All"); setK("All kinds"); }}>Clear all filters</button></div>}
       </div></section>
+      {mine}
       {staffDialog}
     </>
   );

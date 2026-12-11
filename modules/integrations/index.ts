@@ -11,6 +11,7 @@ import type { Company } from "./models";
 import { hitOf, normaliseCompanies } from "./models";
 import { linkExternal } from "./webhooks";
 import * as Prospects from "./prospects";
+import * as Discussions from "./discussions";
 import * as O from "./outreach";
 import * as T from "./telephony";
 import * as N from "./numbers";
@@ -33,6 +34,9 @@ export { CONSENT_MESSAGE, type CallView, type CallBlock, type StartedCall } from
 export { OPT_OUT_LINE, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
 export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
+export { assistantServiceToken } from "./assistant-secrets";
+export { lookupRegistry, checkExclusions, SOURCE_LABELS as CREDENTIAL_SOURCES, type RegistryCheck, type ExclusionCheck, type ListCheck, type CheckSource } from "./credentials";
+export type { PersonQuery, RegistryRecord, ExclusionMatch } from "./ports/credentials";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
 export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
@@ -99,6 +103,11 @@ export const data = {
 
   /** News, social posts or search trends for a later research workspace. Never names the source; costs the business nothing. */
   research: Prospects.research,
+
+  /** Public posts and comments about a subject from every platform allowed for this business. Never names the platform. */
+  discussions: Discussions.searchDiscussions,
+  /** Whether any discussion platform is switched on for this business. */
+  discussionsOn: Discussions.discussionsOn,
 
   /** A company's buying signals. Every provider call that costs us credits goes in the lookup ledger (no business credits). */
   async getSignals(q: Queryable, companyRef: string): Promise<Signal[]> {
@@ -325,3 +334,4 @@ export const phoneLine = {
 };
 export { OptedOutError as CallOptedOut, CallBlockedError as CallBlocked } from "./ringcentral";
 export { setCallLedger, type CallLedger } from "./call-ledger";
+export { DISCUSSION_PLACES, PLACE_LABELS, type Place, type DiscussionPost, type DiscussionAsk } from "./ports/discussions";

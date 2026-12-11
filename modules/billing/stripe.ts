@@ -143,7 +143,7 @@ export async function startCreditCheckout(q: Queryable, tenantId: string, userId
   const customer = await customerFor(q, s, tenantId, who);
   const price = await priceFor(s, `proveandlaunch_pack_${credits}_${amountCents}`, {
     currency: "usd", unit_amount: amountCents,
-    product_data: { name: `${credits.toLocaleString("en-US")} ProveAndLaunch credits`, metadata: { kind: "credit_pack", credits: String(credits) } },
+    product_data: { name: `${credits.toLocaleString("en-US")} Prove and Launch credits`, metadata: { kind: "credit_pack", credits: String(credits) } },
   });
   const session = await s.checkout.sessions.create({
     mode: "payment", customer,
@@ -176,7 +176,7 @@ async function portalConfiguration(s: StripeLike): Promise<string> {
   if (portalConfig) return portalConfig;
   const found = (await s.billingPortal.configurations.list({ active: true, limit: 100 })).data.find((c) => c.metadata?.app === "proveandlaunch" && c.metadata?.v === "1");
   portalConfig = found?.id ?? (await s.billingPortal.configurations.create({
-    business_profile: { headline: "Manage your ProveAndLaunch billing" },
+    business_profile: { headline: "Manage your Prove and Launch billing" },
     features: {
       payment_method_update: { enabled: true },
       invoice_history: { enabled: true },
@@ -293,7 +293,7 @@ export async function syncSubscription(q: Queryable, tenantId: string): Promise<
   if (!acct.stripeCustomerId || !acct.cardLast4 || !plan) return;
   const lookup = `proveandlaunch_${plan.key}_v${plan.version}_${plan.cents}`;
   const price = await priceFor(s, lookup, { currency: "usd", unit_amount: plan.cents, recurring: { interval: "month" },
-    product_data: { name: `ProveAndLaunch ${plan.name}`, metadata: { kind: "plan", plan: plan.key, seats: String(plan.seats), credits: String(plan.credits) } } });
+    product_data: { name: `Prove and Launch ${plan.name}`, metadata: { kind: "plan", plan: plan.key, seats: String(plan.seats), credits: String(plan.credits) } } });
   if (acct.subscriptionId) {
     const sub = await s.subscriptions.retrieve(acct.subscriptionId);
     const item = sub.items.data[0];

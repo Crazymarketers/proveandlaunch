@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
-import { data, salesPage } from "../page-guard";
+import { data, salesPage, seesTeam } from "../page-guard";
 
 export const metadata: Metadata = { title: "Conversations" };
 
@@ -23,7 +23,8 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
   const actor = (await salesPage())!;
   const sp = await searchParams;
   const owner = actor.role === "owner";
-  const mine = !owner || sp.who === "mine";
+  const team = seesTeam(actor);
+  const mine = !team || sp.who === "mine";
   const tab = sp.tab === "review" ? "review" : "history";
   const [res, phone] = await Promise.all([S.conversations(actor, { mine }), S.phoneSystem(actor).catch(() => null)]);
   const calls = data(res);
@@ -32,7 +33,7 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
   const review = calls.filter((c) => byCall.get(c.id)?.status === "draft");
   const rows = tab === "review" ? review : calls;
   const ph = phone?.ok ? phone.data : null;
-  const q = (o: Record<string, string>) => `/sales/conversations?${new URLSearchParams({ tab, ...(owner && mine ? { who: "mine" } : {}), ...o })}`;
+  const q = (o: Record<string, string>) => `/sales/conversations?${new URLSearchParams({ tab, ...(team && mine ? { who: "mine" } : {}), ...o })}`;
   return (
     <div className="stack s20">
       <div className="ph">
@@ -48,8 +49,8 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
         <Link role="tab" aria-selected={false} className="tab" href={owner ? "/app/settings?tab=phone" : "/sales/settings"}>Phone system settings</Link>
       </div>
       <div className="row between">
-        {owner ? <div className="seg"><Link className={!mine ? "on" : ""} aria-current={!mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}`}>All team calls</Link><Link className={mine ? "on" : ""} aria-current={mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}&who=mine`}>My calls</Link></div> : <span className="small"><b>My calls</b></span>}
-        <span className="small muted">{owner ? "Owners see the whole team’s calls." : "You see your own calls."}</span>
+        {team ? <div className="seg"><Link className={!mine ? "on" : ""} aria-current={!mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}`}>All team calls</Link><Link className={mine ? "on" : ""} aria-current={mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}&who=mine`}>My calls</Link></div> : <span className="small"><b>My calls</b></span>}
+        <span className="small muted">{team ? "You see the whole team’s calls." : "You see your own calls."}</span>
       </div>
       {rows.length ? (
         <div className="tbl-wrap">
@@ -78,7 +79,7 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
           <div className="panel"><div className="empty"><b>{tab === "review" ? "Nothing to review" : "No calls yet"}</b><span className="small">{tab === "review" ? "AI call summaries that need your approval show here." : "Calls from the Sales Floor and lead pages show here."}</span>
             {tab !== "review" && <Link className="btn lime sm" href="/sales/floor">Open the Sales Floor</Link>}</div></div>
         )}
-      <p className="tiny muted">Calls are logged even when there’s no recording. Recording is never required to use ProveAndLaunch{ph?.recordCalls ? ", and recorded calls always play the consent message first." : "."}</p>
+      <p className="tiny muted">Calls are logged even when there’s no recording. Recording is never required to use Prove and Launch{ph?.recordCalls ? ", and recorded calls always play the consent message first." : "."}</p>
     </div>
   );
 }

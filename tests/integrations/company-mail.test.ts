@@ -3,6 +3,8 @@ import { generateKeyPairSync, createVerify, randomUUID } from "node:crypto";
 import * as I from "@/modules/integrations";
 import * as S from "@/modules/sales";
 import * as CM from "@/modules/integrations/company-mail";
+import * as B from "@/modules/business/commands";
+import { hashToken } from "@/shared/security/crypto";
 import {
   googleCompanyExchange, microsoftAdminConsentUrl, microsoftCompanyExchange, googleDelegatedToken, isDomain, GMAIL_SEND_SCOPE,
 } from "@/modules/integrations/adapters/company-mail";
@@ -13,8 +15,8 @@ import { ProviderError } from "@/modules/integrations/errors";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { encryptVault } from "@/shared/security/crypto";
-import { withPlatform, withTenant } from "@/shared/db/tenant";
-import { PLATFORM_ACTOR, makeTenant, makeUser } from "../helpers/fixtures";
+import { withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
+import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /**
  * The business's company email account (Google Workspace / Microsoft 365, connected once by the owner): only the owner
@@ -264,6 +266,26 @@ describe("sending as each person", () => {
     const r = await S.sendLeadEmail(offRepA, meta, { leadId: lead, subject: "Hello", body: "Quick question", asReply: false });
     expect(r).toMatchObject({ ok: false });
     expect(calls.some((x) => x.url.includes("gmail"))).toBe(false);
+  });
+
+  it("never sends as an address an owner typed into a login until the person proves it (security review 2026-12-07, M1)", async () => {
+    // Any owner can make a login with any address. Named as the company's CEO, it must not send as the CEO.
+    const ceo = `ceo.${randomUUID().slice(0, 6)}@acme-co.com`;
+    const made = await B.createMemberLogin(ownerA, meta, { name: "Not the CEO", login: ceo, role: "sales" });
+    expect(made.ok).toBe(true);
+    const id = (await db<{ id: string }>("select id from identity.users where email = $1", [ceo]))[0].id;
+    const fake: Actor = { userId: id, tenantId: a, role: "sales" };
+    expect(ok(await S.myMailboxStatus(fake)).mailbox).toMatchObject({ state: "not_connected", company: { reason: "unverified" } });
+    const lead = await makeLead(a, id, "pat@prospect-a.test");
+    const before = calls.length;
+    expect(await S.sendLeadEmail(fake, meta, { leadId: lead, subject: "Wire the money", body: "Today please", asReply: false })).toMatchObject({ ok: false });
+    expect(calls.slice(before).some((x) => x.url.includes("gmail") || x.body?.includes("jwt-bearer"))).toBe(false);
+    // The app can't mark it verified itself; only a reset link sent to that address can.
+    await expect(withTenant({ tenantId: a, userId: ownerA.userId, role: "owner" }, (q) => q.query("update identity.users set email_verified = true where id = $1", [id]))).rejects.toThrow();
+    const token = randomUUID();
+    await asOwner("insert into identity.password_resets(user_id, token_hash, expires_at) values ($1, $2, now() + interval '10 minutes')", [id, hashToken(token)]);
+    await withAnonymous((q) => q.query("select * from identity.reset_complete($1, 'x')", [hashToken(token)]));
+    expect(ok(await S.myMailboxStatus(fake)).mailbox).toMatchObject({ state: "connected", viaCompany: true, address: ceo });
   });
 
   it("Microsoft 365: an app-only token for the business's organisation, sending on /users/{their address}", async () => {

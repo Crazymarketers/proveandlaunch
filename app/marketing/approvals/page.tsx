@@ -1,5 +1,5 @@
 /**
- * Page `/marketing/approvals`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ * Page `/marketing/approvals`. Permission checked on the server: `marketing.workspace` (via marketingOnly; anyone else gets a 403).
  */
 
 import type { Metadata } from "next";
@@ -7,7 +7,7 @@ import Link from "next/link";
 import * as M from "@/modules/marketing";
 import { can } from "@/modules/identity/permissions";
 import { ago } from "@/shared/format";
-import { data, marketingPage } from "../page-guard";
+import { data, marketingOnly } from "../page-guard";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -35,7 +35,7 @@ function Table({ rows, who }: { rows: Row[]; who: "submitter" | "decider" }) {
 
 /** Leads and the owner: the approvals inbox, then decided work. Members: what they sent and where it stands. */
 export default async function Approvals() {
-  const actor = (await marketingPage())!;
+  const actor = await marketingOnly();
   const t = { tenantId: actor.tenantId };
   const decides = can(actor, "marketing.approve", t);
   const submits = can(actor, "marketing.submit", t);

@@ -8,11 +8,15 @@ import { withPlatform } from "@/shared/db/tenant";
 import { businesses, currentIncident, jobQueues, openFailedJobs, partners } from "@/modules/admin/console";
 import { alertChannels } from "@/modules/admin/notify";
 import { mailDelivery, MAIL_TEMPLATE_LABEL } from "@/modules/integrations";
+import { listProblems } from "@/modules/ops";
 import { HealthView, type HealthProps } from "./HealthView";
 
 export const metadata: Metadata = { title: "System health" };
 
-/** Design: flow-sa-19-platmonitoring. Provider figures come from the adapters (mock until go-live). */
+/**
+ * Design: flow-sa-19-platmonitoring. Provider figures come from the adapters (mock until go-live). The Problems section
+ * is the problem list behind the automatic fixer (modules/ops): errors caught while people use the app, cleaned.
+ */
 export default async function Health() {
   const actor = await requireActor("platform.console");
   const props = await withPlatform({ userId: actor.userId }, async (q): Promise<HealthProps> => {
@@ -25,6 +29,7 @@ export default async function Health() {
     const failed = jobs.filter((j) => j.status === "failed").length;
     const mail = await mailDelivery(q, 7);
     const open = inc && inc.status !== "resolved";
+    const problems = await listProblems(q);
     return {
       incident: inc ? { id: inc.id, open: !!open, title: inc.title, status: inc.status[0].toUpperCase() + inc.status.slice(1), summary: inc.summary, affected: inc.affected.length } : null,
       kpis: [
@@ -40,6 +45,9 @@ export default async function Health() {
       queues: queues.map((x) => ({ key: x.key, name: x.name, metric: x.metric, detail: x.detail, health: x.health, paused: x.paused })),
       jobs: jobs.map((j) => ({ id: j.id, tenantId: j.tenant_id, business: j.tenant_id ? names.get(j.tenant_id) ?? "A removed business" : "All businesses", provider: j.provider_key, error: j.error, attempts: j.attempts, status: j.status })),
       alertChannels: alertChannels(),
+      problems: problems.map((p) => ({ id: p.id, sort: p.sort, status: p.status, area: p.area, message: `${p.errorType}: ${p.message}`, count: p.count, regressions: p.regressions,
+        lastSeen: p.lastSeen.toISOString().slice(0, 16).replace("T", " "), fixPr: p.fixPr, fromBrowser: p.source === "browser", fixNote: p.fixNote })),
+      repoUrl: "https://github.com/Crazymarketers/proveandlaunch",
       mail: {
         days: mail.days, state: !mail.switchedOn ? "off" : mail.senderSet ? "on" : "no_sender",
         counts: [

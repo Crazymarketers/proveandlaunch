@@ -221,7 +221,7 @@ describe("customer portal", () => {
   it("says payments aren't connected without a Stripe key", async () => {
     const b = await business("Portal Off");
     setStripeClient(null);
-    expect(await B.openPortal(b.owner, meta)).toEqual({ ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask ProveAndLaunch to connect them." });
+    expect(await B.openPortal(b.owner, meta)).toEqual({ ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask Prove and Launch to connect them." });
   });
 
   it("opens Stripe's portal for this business's customer, with plan changes and cancelling kept in the app, and audits it", async () => {

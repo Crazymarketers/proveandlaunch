@@ -5,7 +5,7 @@ import { audit } from "@/shared/security/audit";
 import { decryptConnection, encryptConnection } from "@/shared/security/crypto";
 import { publish } from "@/shared/events/outbox";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { userEmail } from "@/modules/identity/directory";
+import { userEmail, verifiedSendAddress } from "@/modules/identity/directory";
 import { getAdapter, getCatalogHttp, isSwitchedOn, oauthClient } from "./catalog";
 import { ProviderError } from "./errors";
 import { asPlatform } from "./runtime";
@@ -213,7 +213,7 @@ export async function checkCompanyMail(q: Queryable, actor: Actor): Promise<{ ok
     if (r.provider_key === MICROSOFT_365_MAIL_KEY) await microsoftAppToken(http(), await client(r.provider_key), r.directory, t.signal);
     else {
       const me = await userEmail(q, actor.userId);
-      if (!me || domainOf(me) !== r.directory) error = `Sign in to ProveAndLaunch with your @${r.directory} address to check Google access.`;
+      if (!me || domainOf(me) !== r.directory) error = `Sign in to Prove and Launch with your @${r.directory} address to check Google access.`;
       else await googleDelegatedToken(http(), me, t.signal);
     }
   } catch (e) {
@@ -253,7 +253,7 @@ async function cached(id: string, mint: () => Promise<{ accessToken: string; exp
 }
 
 /** Who a person sends as through the company account, or why they can't. */
-export type CompanySender = { ok: true; key: CompanyMailKey; label: string; from: string; readsReplies: boolean } | { ok: false; reason: "none" | "not_active" | "off_domain" | "no_email"; label?: string };
+export type CompanySender = { ok: true; key: CompanyMailKey; label: string; from: string; readsReplies: boolean } | { ok: false; reason: "none" | "not_active" | "off_domain" | "no_email" | "unverified"; label?: string };
 
 /** The signed-in person's company sender: the business's account is active and they have a work address it covers. */
 export async function companySender(q: Queryable): Promise<CompanySender> {
@@ -263,8 +263,13 @@ export async function companySender(q: Queryable): Promise<CompanySender> {
   if (!def || !isSwitchedOn(def)) return { ok: false, reason: "none" };
   if (r.status !== "active") return { ok: false, reason: "not_active", label: LABEL[r.provider_key] };
   const uid = (await q.query<{ u: string | null }>("select app.current_user_id() u")).rows[0]?.u;
-  const from = uid ? (await userEmail(q, uid))?.toLowerCase() ?? null : null;
-  if (!from || !from.includes("@")) return { ok: false, reason: "no_email", label: LABEL[r.provider_key] };
+  // Only an address the person proved is theirs: one company account covers every mailbox in the company, so a login an
+  // owner typed in as someone else's address must never send as them (security review 2026-12-07, M1).
+  const from = uid ? (await verifiedSendAddress(q, uid))?.toLowerCase() ?? null : null;
+  if (!from || !from.includes("@")) {
+    const typed = uid ? await userEmail(q, uid) : null;
+    return { ok: false, reason: typed && typed.includes("@") && !typed.endsWith(".invalid") ? "unverified" : "no_email", label: LABEL[r.provider_key] };
+  }
   // Google mints a token for any address on the delegated domain, so the address must be on it. Graph itself refuses
   // addresses outside the organisation (and its admin can narrow which mailboxes the app reaches).
   if (r.provider_key === GOOGLE_WORKSPACE_MAIL_KEY && (domainOf(from) !== r.directory || !isDomain(r.directory))) return { ok: false, reason: "off_domain", label: LABEL[r.provider_key] };

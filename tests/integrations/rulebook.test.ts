@@ -78,13 +78,18 @@ const CASES: { key: string; port: PortOrMail; op: string; call: (impl: Record<st
   { key: "ImapSmtp", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: IMAP_TOKEN }) },
   { key: "GoogleWorkspaceMail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, o) },
   { key: "Microsoft365Mail", port: "mailbox", op: "send", call: (a, o) => a.send(MAIL, { ...o, token: appOnlyToken("test-access-token", MAIL.from) }) },
-  { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "ProveAndLaunch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
+  { key: "NPIRegistry", port: "credentials", op: "lookupProvider", call: (a, o) => a.lookupProvider({ firstName: "Maria", lastName: "Lopez", npi: "1234567893" }, o) },
+  { key: "OIGExclusions", port: "credentials", op: "checkExclusion", call: (a, o) => a.checkExclusion({ firstName: "Maria", lastName: "Lopez" }, o) },
+  { key: "SAMExclusions", port: "credentials", op: "checkExclusion", call: (a, o) => a.checkExclusion({ firstName: "Maria", lastName: "Lopez" }, o) },
+  ...(["hackernews", "youtube", "bluesky", "reddit", "x_api"] as const).map((key) => ({ key, port: "discussions" as const, op: "searchPosts",
+    call: (a: Record<string, (...a: unknown[]) => Promise<unknown>>, o: CallOpts) => a.searchPosts({ query: "clinic booking", country: "GB", language: "en", limit: 10 }, o) })),
+  { key: "Resend", port: "mail", op: "sendEmail", call: (a, o) => a.send({ from: "Prove and Launch <no-reply@mail.example.com>", to: "owner@clinic.example", subject: "Test",
     html: "<p>Test</p>", text: "Test", template: "invite", idempotencyKey: "invite:rulebook" }, o.signal) },
 ];
 
 const implFor = (key: string, port: PortOrMail) => {
   const def = getAdapter(key)!;
-  const deps = { apiKey: async () => "test-platform-key", http };
+  const deps = { apiKey: async () => (key === "bluesky" || key === "reddit" ? "test-id:test-platform-key" : "test-platform-key"), http };
   return (port === "mail" ? def.mail!(deps) : def.ports[port]!(deps)) as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
 };
 const state = async (key: string) => (await db<{ breaker: string; failures: number; throttled_until: Date | null }>(`select s.breaker, s.failures, s.throttled_until
@@ -95,7 +100,7 @@ const reset = (key: string) => db(`update integrations.provider_state set breake
 let t: string;
 const ctx = () => ({ tenantId: t, userId: null });
 const flags: Record<string, string | undefined> = {};
-const FLAGS = ["GMAIL_ADAPTER", "OUTLOOK_MAIL_ADAPTER", "IMAP_SMTP_ADAPTER", "RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER"];
+const FLAGS = ["GMAIL_ADAPTER", "OUTLOOK_MAIL_ADAPTER", "IMAP_SMTP_ADAPTER", "RESEND_ADAPTER", "APOLLO_ADAPTER", "LUSHA_ADAPTER", "TREG_ADAPTER", "THEIRSTACK_ADAPTER", "SALESHANDY_ADAPTER", "TELNYX_ADAPTER", "RINGCENTRAL_ADAPTER", "GOOGLE_CALENDAR_ADAPTER", "MICROSOFT_CALENDAR_ADAPTER", "NPI_REGISTRY_ADAPTER", "OIG_EXCLUSIONS_ADAPTER", "SAM_EXCLUSIONS_ADAPTER", "HACKERNEWS_ADAPTER", "YOUTUBE_ADAPTER", "BLUESKY_ADAPTER", "REDDIT_ADAPTER", "X_ADAPTER"];
 
 beforeAll(async () => {
   t = await makeTenant();
@@ -168,17 +173,18 @@ describe("a simulated outage, provider by provider", () => {
     expect(affectedBy("Resend")).toEqual(["Platform email"]);
     expect(affectedBy("Gmail")).toEqual(["Mailboxes"]);
     expect(affectedBy("Microsoft365Mail")).toEqual(["Mailboxes"]);
+    expect(affectedBy("reddit")).toEqual(["Research discussions"]);
   });
 });
 
 describe("providers whose terms allow the owner's own business only", () => {
   const env: Record<string, string | undefined> = {};
-  beforeAll(() => { for (const k of ["APOLLO_TENANTS", "LUSHA_TENANTS", "TREG_TENANTS"]) env[k] = process.env[k]; });
+  beforeAll(() => { for (const k of ["APOLLO_TENANTS", "LUSHA_TENANTS", "TREG_TENANTS", "REDDIT_TENANTS"]) env[k] = process.env[k]; });
   afterAll(() => { for (const k of Object.keys(env)) process.env[k] = env[k]; });
 
   it("serve no business until named, then only the named ones; \"*\" only after a reseller agreement", () => {
     const owner = randomUUID(), other = randomUUID();
-    for (const [key, v] of [["Apollo", "APOLLO_TENANTS"], ["Lusha", "LUSHA_TENANTS"], ["treg", "TREG_TENANTS"], ["TheirStack", "THEIRSTACK_TENANTS"]] as const) {
+    for (const [key, v] of [["Apollo", "APOLLO_TENANTS"], ["Lusha", "LUSHA_TENANTS"], ["treg", "TREG_TENANTS"], ["TheirStack", "THEIRSTACK_TENANTS"], ["reddit", "REDDIT_TENANTS"]] as const) {
       expect(getAdapter(key)!.tenantsEnv).toBe(v);
       const before = process.env[v];
       process.env[v] = "";

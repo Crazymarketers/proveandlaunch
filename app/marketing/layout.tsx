@@ -11,17 +11,17 @@ import { can, roleLabel } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import { initials } from "@/shared/format";
 import { MARKETING_NAV } from "./nav";
-import { marketingPage } from "./page-guard";
+import { workspacePage } from "./page-guard";
 import "@/styles/sales.css";
 
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
-  const actor = await marketingPage();
+  const actor = await workspacePage();
   if (!actor) {
     return (
       <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}>
         <main id="main" className="panel empty" style={{ margin: "40px auto", maxWidth: 520 }}>
           <span className="eyebrow">Restricted</span>
-          <h1 className="h1">Only the Marketing department and the owner can open marketing</h1>
+          <h1 className="h1">Only marketing, research and the owner can open this workspace</h1>
           <span className="small">Your role doesn’t include research or campaigns. Approved playbooks reach you in the sales app.</span>
           <Link className="btn lime" href="/">Back to your workspace</Link>
         </main>
@@ -33,7 +33,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
   const items = MARKETING_NAV.filter((n) => can(actor, n.perm, { tenantId: actor.tenantId })).map(({ key, label, href, icon }) => ({ key, label, href, icon }));
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
-      items={items} waiting={waiting.ok ? waiting.data : 0} budget={budget.ok ? { limit: budget.data.limit, left: budget.data.left } : { limit: null, left: null }} readOnly={s.readOnly}>
+      items={items} waiting={waiting.ok ? waiting.data : 0} budget={budget.ok ? { limit: budget.data.limit, left: budget.data.left } : { limit: null, left: null }} readOnly={s.readOnly} brand={s.brand}>
       {children}
     </MarketingShell>
   );

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
 import * as P from "@/modules/privacy";
 import { can, type Permission } from "@/modules/identity/permissions";
-import { requireActor, requestMeta } from "@/shared/security/request-context";
+import { requireActor, requireProduct, requestMeta } from "@/shared/security/request-context";
 import { sectionOf, type FieldDef } from "./sections";
 
 /**
@@ -13,6 +13,8 @@ import { sectionOf, type FieldDef } from "./sections";
 type R = { ok: true; message: string } | { ok: false; error: string; field?: string };
 async function owner(perm: Permission, fn: (a: Awaited<ReturnType<typeof requireActor>>, m: S.Meta) => Promise<S.Result<unknown>>): Promise<R> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
+  // Sales setup belongs to Launch: a business without it gets 403 before anything changes.
+  requireProduct(actor, "launch");
   if (!can(actor, perm, { tenantId: actor.tenantId })) return { ok: false, error: "Only the owner can do this." };
   const r = await fn(actor, await requestMeta());
   revalidatePath("/app/sales", "layout");

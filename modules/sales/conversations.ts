@@ -34,8 +34,8 @@ type CallView = Awaited<ReturnType<typeof calling.recentCalls>>[number];
 async function toRows(c: Ctx, calls: CallView[]): Promise<CallRowView[]> {
   {
     if (!calls.length) return [];
-    const leads = new Map((await R.leads(c.q, c.tenantId, c.isOwner ? null : c.userId, 1000)).map((l) => [l.id, l]));
-    const names = new Map((await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner })).map((s) => [s.id, s.name]));
+    const leads = new Map((await R.leads(c.q, c.tenantId, c.seesTeam ? null : c.userId, 1000)).map((l) => [l.id, l]));
+    const names = new Map((await teamSellers({ q: c.q, tenantId: c.tenantId, userId: c.userId, isOwner: c.isOwner, seesTeam: c.seesTeam })).map((s) => [s.id, s.name]));
     return calls.map((x) => {
       const l = x.leadId ? leads.get(x.leadId) : undefined;
       return {
@@ -55,7 +55,7 @@ export function conversation(actor: Actor, callId: string): Promise<Result<CallR
     const id = Id("That call no longer exists.").safeParse(callId);
     if (!id.success) return ok(null);
     const v = await calling.callById(c.q, id.data);
-    if (!v || (!c.isOwner && v.userId !== c.userId)) return ok(null);
+    if (!v || (!c.seesTeam && v.userId !== c.userId)) return ok(null);
     return ok((await toRows(c, [v]))[0] ?? null);
   });
 }

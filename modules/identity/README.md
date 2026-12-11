@@ -11,6 +11,7 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 | `directory.ts` | Read/write businesses, users, invitations and profiles from another module, in the caller's transaction |
 | `sessions.ts` | Create, look up and revoke sessions (hashed tokens, 8 h absolute, 30 min idle) |
 | `login.ts` | Sign-in with lockout, TOTP or recovery code, first-time MFA setup, forced password change |
+| `two-step.ts` | Your own two-step status, and turning it off (current password + code, throttled, audited, other devices signed out, email notice) |
 | `passwords.ts` | Argon2id (WASM) hashing and the new-password rules (12+ characters) |
 | `totp.ts` | RFC 6238 codes and otpauth URLs |
 | `invitations.ts`, `signup.ts`, `password-reset.ts`, `staff-logins.ts`, `first-admin.ts` | The account flows |
@@ -22,6 +23,27 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 Pre-login lookups go through `security definer` functions (for example `identity.login_lookup`, `identity.invitation_lookup`)
 so the anonymous context never reads the tables directly.
 
+## Products (entitlements, migration 0068)
+
+`entitlements.ts` holds the products a business can have on: the three apps, Prove (research, "test ideas"), Launch
+(sales) and Run (AI agents), plus the SMS add-on (migration 0076), stored in `identity.tenants.products`. SMS turns on
+texting (`texting.send`, `texting.manage`: texts to leads and the carrier registration) inside Launch now and Run's
+agents later. It has no screens, so it never counts as the one product a business needs, and it can only be on while
+Launch or Run is (`smsHome()`; the console, product requests and create-a-business all refuse otherwise). A missing
+`sms` key reads as off. Only the platform switches them (console, or approving an owner's request from
+Billing, `identity.product_requests`). Two checks run on the server, and both fail closed:
+
+- **Per permission:** `PERMISSION_PRODUCTS` names the products each permission needs. `can()` refuses a permission
+  whose product is off, so every module's `assertCan()` refuses too. Every session-built actor carries `products`.
+- **Per path:** `ROUTE_RULES` maps every page and API path to its products; `authorize()` refuses a path no rule
+  matches. `tests/security/entitlement-routes.test.ts` scans `app/` so a new route without a rule fails the build.
+
+`navFor()` builds the owner's menu (a Run-only business sees Today, Results, Agents, Approvals, Specialist, Settings,
+Billing) and `ownerHome()` where they land. `run-intake.ts` holds the industry and result a Run business works towards.
+Later stages reuse `entitled()`, `assertEntitled()`, `hasProduct()` and `pathAllowed()`; add new paths to `ROUTE_RULES`.
+
+On a business's own address (white-label), `signIn({ onlyTenant })` and the guard accept only that business's people.
+
 ## Events
 
 Publishes `user.joined`. (Most team events are published by `business` and `admin`, which call into this module.)
@@ -30,7 +52,7 @@ Consumes none.
 ## Rules this module enforces
 
 - Nobody changes their own role. Owners assign Marketing lead, Marketing member and Sales; only the super admin assigns owners.
-- MFA is required for super admin and owners before a full session exists.
+- MFA is required for super admin and owners before a full session exists. Anyone can turn their own two-step off from their settings; if their role or business requires it, the next sign-in asks them to set it up again.
 - Tokens (session, invite, reset, sign-up) are random; only their SHA-256 hash is stored.
 - Sign-up and reset never reveal whether an email already has an account.
 

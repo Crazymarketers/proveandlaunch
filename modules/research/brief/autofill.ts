@@ -7,6 +7,7 @@ import { cleanText, neutralize } from "@/modules/ai/guard";
 import { audit } from "@/shared/security/audit";
 import { appUrl } from "@/shared/config";
 import type { RunLlm } from "../contract";
+import { askJson } from "../llm-json";
 import { ok, refuse, tx, type Ctx, type Result } from "../tx";
 import { checkSuggestions, FIELD_LABELS, type BriefField } from "./fields";
 import { NOT_A_BUSINESS_SITE, PageRefused, aboutLinks, dohResolver, fetchPage, readTarget, type Http, type Page, type Resolver, type Target } from "./web-page";
@@ -42,7 +43,6 @@ export type AutofillDeps = {
 export const PER_USER_HOUR = 10;
 export const PER_TENANT_HOUR = 30;
 const MAX_RESULTS = 6;
-const LLM_MS = 60_000;
 /** Fields we ask the model for (price only when a page states it; sizes/targets are left for the person). */
 const ASK: BriefField[] = ["business_type", "offer", "price", "market", "goal", "industries", "segments", "buyer_roles", "job_titles", "company_sizes", "locations", "competitors", "recommended_test", "questions"];
 
@@ -170,24 +170,8 @@ ${fields}
 }`;
 }
 
-async function askModel(llm: RunLlm, user: string, h: Http): Promise<{ json: Record<string, unknown>; tokens: number }> {
-  const call = async (jsonMode: boolean) => h(`${llm.base_url.replace(/\/+$/, "")}/chat/completions`, {
-    method: "POST", signal: AbortSignal.timeout(LLM_MS), redirect: "manual",
-    headers: { authorization: `Bearer ${llm.api_key}`, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ model: llm.model, temperature: 0.2, max_tokens: 3000, ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
-      messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: user }] }),
-  });
-  let res = await call(true);
-  if (res.status === 400) res = await call(false); // some providers don't take a JSON mode
-  if (!res.ok) throw new Error(`research model answered ${res.status}`);
-  const j = (await res.json()) as { choices?: { message?: { content?: unknown } }[]; usage?: { total_tokens?: unknown } };
-  const content = String(j.choices?.[0]?.message?.content ?? "");
-  const start = content.indexOf("{"), end = content.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("research model gave no JSON");
-  const json = JSON.parse(content.slice(start, end + 1)) as unknown;
-  if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("research model gave no JSON object");
-  return { json: json as Record<string, unknown>, tokens: Math.max(0, Math.min(2_000_000, Math.round(Number(j.usage?.total_tokens) || 0))) };
-}
+/** One call to the research AI model with the autofill's rules (llm-json.ts does the asking and JSON checks). */
+const askModel = (llm: RunLlm, user: string, h: Http) => askJson(llm, SYSTEM_PROMPT, user, h, { maxTokens: 3000 });
 
 // ---------- 4. check and save ----------
 

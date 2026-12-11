@@ -7,17 +7,18 @@
 import { useEffect, useRef, useState } from "react";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { ASSIGNABLE_ROLES, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
 
 type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Run = (p: Promise<Result>, opts?: { onOk?: (r: Extract<Result, { ok: true }>) => void }) => Promise<string | void>;
 /** A role a new login can get. */
-export type LoginRole = "owner" | "sales" | "marketing_lead" | "marketing_member";
+export type LoginRole = "owner" | AssignableRole;
 /** What the dialog sends. */
 export type CreateLoginInput = { name: string; login: string; role?: LoginRole; password?: string; reason: string };
 
 const okMail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
 const okUser = (v: string) => /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(v.trim());
-const ROLES: [LoginRole, string][] = [["owner", "Owner"], ["sales", "Sales"], ["marketing_lead", "Marketing lead"], ["marketing_member", "Marketing member"]];
+const ROLES: [LoginRole, string][] = (["owner", ...ASSIGNABLE_ROLES] as const).map((r) => [r, roleLabel(r)]);
 
 /**
  * Console dialog: platform staff make a login directly (no invitation email). For a business (any role, owners included)

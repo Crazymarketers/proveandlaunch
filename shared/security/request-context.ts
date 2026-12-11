@@ -9,13 +9,16 @@ import { forbidden, redirect } from "next/navigation";
 import { SESSION } from "@/modules/identity/sessions";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import type { Actor, Permission } from "@/modules/identity/permissions";
+import type { Product } from "@/modules/identity/entitlements";
 import { authorize, type RequestMeta } from "./guard";
 import { clientIp } from "./client-ip";
 
-/** The caller's IP (from the trusted proxy header) and a capped user agent, for audit rows and throttling. */
+/** The caller's IP (from the trusted proxy header), a capped user agent, and the path and host for the product checks. */
 export async function requestMeta(): Promise<RequestMeta> {
   const h = await headers();
-  return { ip: clientIp(h), userAgent: (h.get("user-agent") ?? "").slice(0, 400) };
+  // x-path is set by proxy.ts on every request (it overwrites anything the browser sent); host is the address asked for.
+  const path = h.get("x-path") ?? undefined, host = h.get("host") ?? undefined;
+  return { ip: clientIp(h), userAgent: (h.get("user-agent") ?? "").slice(0, 400), ...(path ? { path: path.slice(0, 500) } : {}), ...(host ? { host: host.slice(0, 260) } : {}) };
 }
 
 /** The raw session token from the cookie, if any. */
@@ -38,6 +41,15 @@ export async function requireActor(
     if (e instanceof ForbiddenError) forbidden();
     throw e;
   }
+}
+
+/**
+ * For pages and actions whose permission isn't tied to a product (an owner's sales setup uses business.settings): answers
+ * 403 when the business doesn't have the product. The request guard checks the section's path too; this keeps the check
+ * when the path isn't known.
+ */
+export function requireProduct(actor: Actor, product: Product): void {
+  if (actor.products && actor.products[product] !== true) forbidden();
 }
 
 /** Sets the session cookie: httpOnly, secure, SameSite=Lax, expiring with the session. */

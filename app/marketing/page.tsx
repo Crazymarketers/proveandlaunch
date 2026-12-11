@@ -1,5 +1,5 @@
 /**
- * Page `/marketing`. Permission checked on the server: `marketing.workspace` (via marketingPage; others see the restricted state).
+ * Page `/marketing`. Permission checked on the server: `marketing.workspace` (via marketingHome; research-only roles go to research, others get a 403).
  */
 
 import type { Metadata } from "next";
@@ -7,7 +7,7 @@ import Link from "next/link";
 import * as M from "@/modules/marketing";
 import { can } from "@/modules/identity/permissions";
 import { ago, dayMonth, num } from "@/shared/format";
-import { data, marketingPage } from "./page-guard";
+import { data, marketingHome } from "./page-guard";
 import { BudgetPanel } from "./BudgetPanel";
 import { Notifications } from "./Notifications";
 
@@ -17,7 +17,7 @@ const NOTE: Record<string, string> = { approval_waiting: "Waiting for your decis
 
 /** Marketing overview: what's waiting, this month's research budget, and what sales is hearing (totals only). */
 export default async function MarketingHome() {
-  const actor = (await marketingPage())!;
+  const actor = await marketingHome();
   const t = { tenantId: actor.tenantId };
   const decides = can(actor, "marketing.approve", t);
   const [budget, waiting, notes, insight, mine] = await Promise.all([

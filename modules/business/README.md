@@ -24,6 +24,15 @@ Publishes `business.signed_up`, `business.updated`, `business.closing_requested`
 `user.invited`, `user.joined`, `user.role_changed`, `user.removed`, `user.restored`, `user.invite_withdrawn`,
 `user.access_reset`. Consumes none.
 
+## Branded app (white-label, migration 0068)
+
+`white-label.ts` reads and writes `business.branding`: app name, two colours, logo (PNG, JPEG or WebP checked from
+its bytes, 100 KB at most, never SVG), custom domain and the Powered by line. The owner sets name, colours and logo
+(`saveAppLook`, `uploadAppLogo`, `removeAppLogo`); a database trigger stops anyone but the platform setting the domain,
+its status or the Powered by line. `brandForHost()` answers only for a live domain of an active business.
+`shellBrand()` turns a brand into what the shells draw; text colours are picked for contrast (`textOn`).
+`requestProduct` (Billing) asks the platform to switch on another product and publishes `product.requested`.
+
 ## Access
 
 `team.manage`, `business.settings` and `billing.manage` are owner only. Writes are refused while the account is

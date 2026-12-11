@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, canAssignRole, roleLabel, type Actor, type Permission } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -19,6 +19,8 @@ import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
+import * as WL from "./white-label";
+import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
@@ -38,7 +40,7 @@ async function run(actor: Actor, perm: Permission, fn: (q: Queryable, tenantId: 
   } catch (e) {
     if (e instanceof UserError) return e.field ? { ok: false, error: e.message, field: e.field } : { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check the details and try again." };
-    if (e instanceof Pay.NotConnected) return { ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask ProveAndLaunch to connect them." };
+    if (e instanceof Pay.NotConnected) return { ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask Prove and Launch to connect them." };
     if (e instanceof Pay.PaymentsUnavailable) return { ok: false, error: e.message };
     if (e instanceof ReadOnlyAccount) return { ok: false, error: e.message };
     throw e;
@@ -70,7 +72,7 @@ async function mailed(send: () => Promise<void>): Promise<boolean> {
 }
 
 /** Roles an owner can invite or assign. Owners are made only by ProveAndLaunch. */
-export const TEAM_ROLES = ["sales", "marketing_lead", "marketing_member"] as const;
+export const TEAM_ROLES = ASSIGNABLE_ROLES;
 /** A role an owner may give a team member. */
 export type TeamRole = (typeof TEAM_ROLES)[number];
 const isTeamRole = (r: unknown): r is TeamRole => (TEAM_ROLES as readonly unknown[]).includes(r);
@@ -87,12 +89,12 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     const email = String(input.email ?? "").trim().toLowerCase();
     if (!name) refuse("Enter their full name.", "name");
     if (!okEmail(email)) refuse("Enter an email like name@business.com.", "email");
-    if (!isTeamRole(input.role)) refuse("Choose Sales, Marketing lead or Marketing member.", "role");
+    if (!isTeamRole(input.role)) refuse("Choose a role from the list.", "role");
     const role = input.role;
     const p = (await Dir.getProfile(q, tenantId))!;
     if (p.allowedDomain && email.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, or change it in Settings.`, "email");
     if (await Dir.onTeam(q, tenantId, email)) refuse("This person is already on your team. Use another email.", "email");
-    if (await Dir.emailTaken(q, email)) refuse("This email already has a ProveAndLaunch account. Use another email.", "email");
+    if (await Dir.emailTaken(q, email)) refuse("This email already has a Prove and Launch account. Use another email.", "email");
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
     if ((await Dir.seatsTaken(q, tenantId)) >= seats) refuse(`All ${seats} seats are used. Remove someone or change plan in Billing.`, "email");
     const token = newToken();
@@ -120,7 +122,7 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
   const login = Logins.parseLogin(input?.login);
   if (!name) return { ok: false, error: "Enter their full name.", field: "name" };
   if (!login) return { ok: false, error: "Enter a work email, or a username of 3 to 40 letters, numbers, dots or dashes.", field: "login" };
-  if (!isTeamRole(input.role)) return { ok: false, error: "Choose Sales, Marketing lead or Marketing member.", field: "role" };
+  if (!isTeamRole(input.role)) return { ok: false, error: "Choose a role from the list.", field: "role" };
   const role = input.role;
   const pw = await Logins.prepareTempPassword(input.password);
   if (!pw.ok) return { ok: false, error: pw.error, field: "password" };
@@ -128,7 +130,7 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
     await assertWritable(q, tenantId, "owner");
     const p = (await Dir.getProfile(q, tenantId))!;
     if (login.kind === "email" && p.allowedDomain && login.value.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, a username, or change it in Settings.`, "login");
-    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a ProveAndLaunch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
+    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a Prove and Launch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
     // A waiting invite for the same email is replaced by this login (and stops holding a seat).
     if (login.kind === "email") await Logins.closeInvitations(q, tenantId, login.value);
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
@@ -186,15 +188,15 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
       await publish(q, { type: "user.invite_withdrawn", tenantId, payload: { email: inv.email } });
       return ok(`${inv.name} removed`, { id, kind: "invite" });
     }
-    if (id === actor.userId) refuse("You can’t remove yourself. Only ProveAndLaunch can change who the owner is.");
+    if (id === actor.userId) refuse("You can’t remove yourself. Only Prove and Launch can change who the owner is.");
     const u = await member(q, tenantId, id);
-    if (u.role === "owner") refuse("Only ProveAndLaunch can remove an owner.");
+    if (u.role === "owner") refuse("Only Prove and Launch can remove an owner.");
     if (u.status === "disabled") refuse(`${u.name} was already removed.`);
     let to: string | null = null;
     if (input.moveTo) {
       const t = await member(q, tenantId, input.moveTo);
       if (t.id === u.id || t.status !== "active") refuse("Choose someone active to take their accounts.");
-      if (t.role !== "sales" && t.role !== "owner") refuse("Choose someone who sells to take their accounts.");
+      if (!sellsHere(t.role)) refuse("Choose someone who sells to take their accounts.");
       to = t.id;
     }
     await Dir.setUserStatus(q, u.id, "disabled");
@@ -215,14 +217,14 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
  */
 export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: TeamRole }) {
   return run(actor, "team.manage", async (q, tenantId) => {
-    if (!isTeamRole(input.role)) refuse("Choose Sales, Marketing lead or Marketing member.", "role");
+    if (!isTeamRole(input.role)) refuse("Choose a role from the list.", "role");
     const u = await member(q, tenantId, input.id);
     const check = canAssignRole(actor, { userId: u.id, tenantId: u.tenantId, currentRole: u.role as Actor["role"] }, input.role, (await Dir.listOwners(q, tenantId)).length);
     if (!check.ok) refuse(check.reason);
     if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
     if (u.role === input.role) return ok(`${u.name} is already ${roleLabel(input.role)}`);
     // Someone leaving sales hands their open leads to the owner, so no customer is left without a salesperson.
-    const moved = u.role === "sales" ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
+    const moved = isSeller(u.role) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
     await Dir.setRole(q, u.id, input.role);
     await log(q, meta, { action: "team.role_changed", targetType: "user", targetId: u.id, field: "Role", before: roleLabel(u.role), after: roleLabel(input.role),
       label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}` });
@@ -266,7 +268,7 @@ export function resetAccess(actor: Actor, meta: Meta, input: { id: string }) {
     const addr = await Dir.userEmail(q, u.id);
     // A co-owner without an email would get a temporary password the other owner could read (security review L4).
     // Owners are assigned by ProveAndLaunch, so their access is reset by ProveAndLaunch too.
-    if (u.role === "owner" && Logins.hasNoEmail(addr)) refuse(`${u.name} signs in with a username, so ProveAndLaunch support resets their access. Contact support from Settings.`);
+    if (u.role === "owner" && Logins.hasNoEmail(addr)) refuse(`${u.name} signs in with a username, so Prove and Launch support resets their access. Contact support from Settings.`);
     await revokeAllSessions(u.id, q);
     const temp = Logins.hasNoEmail(addr) && pw.ok;
     if (temp) await Logins.setTempPassword(q, u.id, pw.hash);
@@ -296,7 +298,7 @@ export function saveSettings(actor: Actor, meta: Meta, patch: SettingsPatch) {
     if (v.name !== undefined) {
       if (!v.name) refuse("Enter your business name.", "name");
       if (v.name.length > 200) refuse("Use 200 characters or fewer.", "name");
-      if (await Dir.nameTakenByOther(q, tenantId, v.name)) refuse("A business with this name already uses ProveAndLaunch. Add your city or trading name.", "name");
+      if (await Dir.nameTakenByOther(q, tenantId, v.name)) refuse("A business with this name already uses Prove and Launch. Add your city or trading name.", "name");
     }
     if (v.website && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(v.website)) refuse("Enter a web address like https://business.com.", "website");
     if (v.industry !== undefined && !(INDUSTRIES as readonly string[]).includes(v.industry)) refuse("Choose an industry. Pick Other if none fits.", "industry");
@@ -357,11 +359,11 @@ export function requestClosing(actor: Actor, meta: Meta, input: { typed: string 
   return run(actor, "business.settings", async (q, tenantId) => {
     const name = await typedName(q, tenantId, input.typed);
     const p = (await Dir.getProfile(q, tenantId))!;
-    if (p.closingRequestedAt) refuse("You’ve already asked to close this business. ProveAndLaunch will confirm by email.");
+    if (p.closingRequestedAt) refuse("You’ve already asked to close this business. Prove and Launch will confirm by email.");
     await Dir.updateProfile(q, tenantId, { closingRequestedAt: new Date() });
     await log(q, meta, { action: "business.closing_requested", targetType: "business", targetId: tenantId, label: `Closing requested for ${name}` });
     await publish(q, { type: "business.closing_requested", tenantId, payload: { businessId: tenantId } });
-    return ok("Request sent. ProveAndLaunch will confirm by email.");
+    return ok("Request sent. Prove and Launch will confirm by email.");
   });
 }
 
@@ -428,5 +430,81 @@ export function confirmCheckout(actor: Actor, meta: Meta, input: { sessionId: st
     if (!r) refuse(local!.kind === "credits" ? "The payment hasn’t gone through yet. Nothing was charged." : "The card wasn’t saved. Try again.");
     void meta;
     return r!.kind === "credits" ? ok(`${num(r!.credits)} credits added`) : ok("Card updated");
+  });
+}
+
+// ---------- The branded app (white-label) ----------
+
+const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a colour.").transform((c) => c.toUpperCase());
+const Look = z.object({
+  appName: z.string().max(200).transform((x) => x.trim()),
+  brandColour: Colour, accentColour: Colour,
+});
+
+/**
+ * Saves the branded app's name and colours (business.settings). An empty name turns branding off and the platform's own
+ * look comes back. Text colours are chosen for contrast automatically, so any colour keeps the app readable.
+ */
+export function saveAppLook(actor: Actor, meta: Meta, input: { appName: string; brandColour: string; accentColour: string }) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    const v = Look.parse(input);
+    if (v.appName.length > WL.MAX_APP_NAME) refuse(`Use ${WL.MAX_APP_NAME} characters or fewer.`, "appName");
+    if (/[\u0000-\u001f\u007f<>]/.test(v.appName)) refuse("Use letters, numbers and simple punctuation.", "appName");
+    const before = await WL.getAppBrand(q, tenantId);
+    await WL.saveLook(q, tenantId, { appName: v.appName || null, brandColour: v.brandColour, accentColour: v.accentColour }, actor.userId);
+    await log(q, meta, { action: "branding.look_changed", field: "App name, colours",
+      before: `${before.appName ?? "—"} · ${before.brandColour} · ${before.accentColour}`, after: `${v.appName || "—"} · ${v.brandColour} · ${v.accentColour}`,
+      label: v.appName ? `Branded app saved as ${v.appName}` : "Branded app turned off" });
+    await publish(q, { type: "settings.changed", tenantId, payload: { fields: ["branding"] } });
+    return ok(v.appName ? "Branded app saved" : "Branding off. Your app uses the standard look.");
+  });
+}
+
+/**
+ * Uploads the branded app's logo: PNG, JPEG or WebP, 100 KB at most, checked from the file's own bytes (the name and the
+ * browser's type are ignored). SVG is refused because it can carry script.
+ */
+export function uploadAppLogo(actor: Actor, meta: Meta, file: { bytes: Uint8Array; size: number }) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    if (!file.size) refuse("Choose an image file.", "appLogo");
+    if (file.size > WL.MAX_LOGO_BYTES) refuse("Use an image of 100 KB or less.", "appLogo");
+    const mime = WL.sniffImage(file.bytes) ?? refuse("Use a PNG, JPEG or WebP image.", "appLogo");
+    await WL.saveLogo(q, tenantId, { mime, bytes: Buffer.from(file.bytes) }, actor.userId);
+    await log(q, meta, { action: "branding.logo_changed", field: "Logo", after: `${mime.replace("image/", "").toUpperCase()}, ${Math.ceil(file.size / 1024)} KB`, label: "Logo uploaded" });
+    return ok("Logo saved");
+  });
+}
+
+/** Removes the branded app's logo (the app name shows instead). */
+export function removeAppLogo(actor: Actor, meta: Meta) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    await assertWritable(q, tenantId, "owner");
+    await WL.saveLogo(q, tenantId, null, actor.userId);
+    await log(q, meta, { action: "branding.logo_changed", field: "Logo", before: "Logo", after: "—", label: "Logo removed" });
+    return ok("Logo removed");
+  });
+}
+
+// ---------- Asking for another product ----------
+
+/**
+ * Asks the platform to switch on another product (Billing). Only the platform switches products on; the request waits in
+ * the console. One request per product at a time; a product already on can't be asked for.
+ */
+export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
+  return run(actor, "billing.manage", async (q, tenantId) => {
+    const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch, Run or SMS." }).parse(input?.product);
+    const name = PRODUCT_INFO[product].name;
+    const current = (await Dir.getTenant(q, tenantId))?.products;
+    if (actor.products?.[product] || current?.[product]) refuse(`${name} is already part of your plan.`);
+    // SMS is texting inside Launch or Run (decided 2026-12-08), so it can only be added to one of them.
+    if (product === "sms" && current && !smsHome(current)) refuse("SMS texts from Launch or Run. Ask for one of those first.");
+    const id = await Dir.createProductRequest(q, tenantId, product, actor.userId);
+    if (!id) return ok(`You’ve already asked for ${name}. We’ll let you know.`);
+    await log(q, meta, { action: "product.requested", field: name, before: "Off", after: "Requested", label: `Asked for ${name}`, targetType: "product_request", targetId: id });
+    await publish(q, { type: "product.requested", tenantId, payload: { requestId: id, product } });
+    return ok(`Request sent. We’ll switch ${name} on and let you know.`);
   });
 }

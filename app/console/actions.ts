@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
 import * as I from "@/modules/integrations";
+import * as Ops from "@/modules/ops";
 
 /**
  * Server actions for the console. Each one checks the permission on the server (requireActor) before
@@ -22,6 +23,11 @@ function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, 
 }
 
 export async function setProduct(i: Parameters<typeof C.setProduct>[2]) { return action("business.manage_all", C.setProduct)(i); }
+export async function decideProductRequest(i: Parameters<typeof C.decideProductRequest>[2]) { return action("business.manage_all", C.decideProductRequest)(i); }
+export async function setRunIntake(i: Parameters<typeof C.setRunIntake>[2]) { return action("business.manage_all", C.setRunIntake)(i); }
+export async function setCustomDomain(i: Parameters<typeof C.setCustomDomain>[2]) { return action("business.manage_all", C.setCustomDomain)(i); }
+export async function setCustomDomainLive(i: Parameters<typeof C.setCustomDomainLive>[2]) { return action("business.manage_all", C.setCustomDomainLive)(i); }
+export async function setPoweredBy(i: Parameters<typeof C.setPoweredBy>[2]) { return action("business.manage_all", C.setPoweredBy)(i); }
 export async function setSuspended(i: Parameters<typeof C.setSuspended>[2]) { return action("business.manage_all", C.setSuspended)(i); }
 export async function startDeletion(i: Parameters<typeof C.startDeletion>[2]) { return action("business.manage_all", C.startDeletion)(i); }
 export async function restoreBusiness(i: Parameters<typeof C.restoreBusiness>[2]) { return action("business.manage_all", C.restoreBusiness)(i); }
@@ -80,6 +86,7 @@ export async function resendDeliveries(i: Parameters<typeof C.resendDeliveries>[
 export async function retryJobs(i: Parameters<typeof C.retryJobs>[2]) { return action("integrations.manage", C.retryJobs)(i); }
 export async function setQueuePaused(i: Parameters<typeof C.setQueuePaused>[2]) { return action("integrations.manage", C.setQueuePaused)(i); }
 export async function changeRouting(i: Parameters<typeof C.changeRouting>[2]) { return action("integrations.manage", C.changeRouting)(i); }
+export async function setDefaultRouting(i: Parameters<typeof C.setDefaultRouting>[2]) { return action("integrations.manage", C.setDefaultRouting)(i); }
 export async function applyDefaultRouting(i: Parameters<typeof C.applyDefaultRouting>[2]) { return action("integrations.manage", C.applyDefaultRouting)(i); }
 export async function setRoutingRule(i: Parameters<typeof C.setRoutingRule>[2]) { return action("integrations.manage", C.setRoutingRule)(i); }
 export async function requestAccess(i: Parameters<typeof C.requestAccess>[2]) { return action("business.manage_all", C.requestAccess)(i); }
@@ -89,6 +96,8 @@ export async function signOutPerson(i: Parameters<typeof C.signOutPerson>[2]) { 
 export async function postIncidentUpdate(i: Parameters<typeof C.postIncidentUpdate>[2]) { return action("platform.console", C.postIncidentUpdate)(i); }
 export async function setIncidentNotify(i: Parameters<typeof C.setIncidentNotify>[2]) { return action("platform.console", C.setIncidentNotify)(i); }
 export async function advanceIncident(i: Parameters<typeof C.advanceIncident>[2]) { return action("platform.console", C.advanceIncident)(i); }
+/** Stops automatic fixing for one problem (with a reason) or hands it back to the fixer. Audited. */
+export async function setProblemStatus(i: Parameters<typeof Ops.setProblemStatus>[2]) { return action("platform.console", Ops.setProblemStatus)(i); }
 export async function exportAudit(i: Parameters<typeof C.exportAudit>[2]) { return action("audit.read_all", C.exportAudit)(i); }
 
 /** Lends (or withdraws) the platform's email sequence account to one business, optionally limited to one of its clients. Audited. */

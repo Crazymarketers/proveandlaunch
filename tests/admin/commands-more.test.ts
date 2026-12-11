@@ -36,7 +36,7 @@ beforeAll(async () => {
 describe("only platform staff", () => {
   it("are let through, before any data is touched", async () => {
     const calls = [
-      () => C.setProduct(owner, meta, { tenantId: tenant, product: "ideas", on: true }),
+      () => C.setProduct(owner, meta, { tenantId: tenant, product: "prove", on: true }),
       () => C.startDeletion(owner, meta, { tenantId: tenant, reason: "x", typed: tenantName }),
       () => C.restoreBusiness(owner, meta, { tenantId: tenant }),
       () => C.setSeats(owner, meta, { tenantId: tenant, seats: 5 }),
@@ -54,13 +54,13 @@ describe("only platform staff", () => {
 
 describe("business commands", () => {
   it("asks for a reason to turn a product off, keeps at least one on, and audits each change", async () => {
-    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "ideas", on: true })).toMatchObject({ ok: true });
+    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "prove", on: true })).toMatchObject({ ok: true });
     expect((await lastAudit("product.turned_on"))).toMatchObject({ tenant_id: tenant, actor_user_id: admin.userId });
-    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "sales", on: false })).toMatchObject({ ok: false });
-    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "sales", on: false, reason: "Asked by owner" })).toMatchObject({ ok: true });
-    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "ideas", on: false, reason: "Asked by owner" }))
-      .toEqual({ ok: false, error: "A business needs at least one product. Turn the other one on first." });
-    await C.setProduct(admin, meta, { tenantId: tenant, product: "sales", on: true });
+    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "launch", on: false })).toMatchObject({ ok: false });
+    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "launch", on: false, reason: "Asked by owner" })).toMatchObject({ ok: true });
+    expect(await C.setProduct(admin, meta, { tenantId: tenant, product: "prove", on: false, reason: "Asked by owner" }))
+      .toEqual({ ok: false, error: "A business needs at least one product. Turn another one on first." });
+    await C.setProduct(admin, meta, { tenantId: tenant, product: "launch", on: true });
   });
 
   it("deletes only with the exact name typed, keeps 30 days, and restores", async () => {
@@ -92,10 +92,10 @@ describe("business commands", () => {
 
   it("creates a business only on a real plan, with a real website, and never twice with one name", async () => {
     const base = { name: "New Biz " + randomUUID().slice(0, 6), website: "https://newbiz.example", country: "Kenya", industry: "", ownerName: "Ada Owner",
-      ownerEmail: `ada-${randomUUID().slice(0, 6)}@newbiz.example`, planKey: "growth", ideas: false, sales: true, credits: 6000, route: "Standard" as const };
+      ownerEmail: `ada-${randomUUID().slice(0, 6)}@newbiz.example`, planKey: "growth", prove: false, launch: true, run: false, credits: 6000, route: "Standard" as const };
     expect(await C.createBusiness(admin, meta, { ...base, planKey: "nope" })).toEqual({ ok: false, error: "That plan isn’t available any more." });
     expect(await C.createBusiness(admin, meta, { ...base, website: "not a url" })).toEqual({ ok: false, error: "Enter the website, like company.com, or leave it empty." });
-    expect(await C.createBusiness(admin, meta, { ...base, ideas: false, sales: false })).toMatchObject({ ok: false });
+    expect(await C.createBusiness(admin, meta, { ...base, prove: false, launch: false, run: false })).toMatchObject({ ok: false });
     expect(await C.createBusiness(admin, meta, base)).toMatchObject({ ok: true });
     expect(await lastAudit("business.created")).toMatchObject({ actor_user_id: admin.userId });
     expect(await C.createBusiness(admin, meta, { ...base, ownerEmail: "other@newbiz.example" })).toEqual({ ok: false, error: "A business with that name already exists." });

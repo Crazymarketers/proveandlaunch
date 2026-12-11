@@ -26,6 +26,22 @@ export async function optedOutAmong(q: Queryable, hashes: string[]): Promise<Set
   return new Set((await q.query<{ h: string }>("select privacy.opted_out($1::text[]) h", [hs])).rows.map((r) => r.h));
 }
 
+/**
+ * The same check as isOptedOut for many people at once (a lead import): which of them, by position in the list, are on
+ * the opt-out list. One query per 500 fingerprints instead of one per person. Learns nothing more than isOptedOut would.
+ */
+export async function optedOutPeople(q: Queryable, people: { email?: string | null; phone?: string | null }[]): Promise<Set<number>> {
+  const byHash = new Map<string, number[]>();
+  people.forEach((p, i) => { for (const h of subjects(p).hashes) byHash.set(h, [...(byHash.get(h) ?? []), i]); });
+  const hashes = [...byHash.keys()];
+  const out = new Set<number>();
+  for (let k = 0; k < hashes.length; k += 500) {
+    const hit = (await q.query<{ h: string }>("select privacy.opted_out($1::text[]) h", [hashes.slice(k, k + 500)])).rows;
+    for (const r of hit) for (const i of byHash.get(r.h) ?? []) out.add(i);
+  }
+  return out;
+}
+
 /** Records an opt-out from a business. Returns how many new entries were added (0 when already opted out). */
 export async function recordOptOut(q: Queryable, p: { email?: string | null; phone?: string | null; note?: string }): Promise<number> {
   let added = 0;
