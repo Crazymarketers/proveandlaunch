@@ -141,6 +141,14 @@ export async function autofillBriefAction(input: { target: string }) {
   if (!r.ok) return r;
   return Research.briefFor(actor, r.data.briefId);
 }
+/**
+ * Continue on the brief step: reads the brief the person typed or dictated and returns what fills the next steps
+ * (audience, locations, job titles, the model's inputs). The research AI model when it is set up, simple rules from
+ * the brief's own words when not. Nothing is saved to the experiment; the person checks every step.
+ */
+export async function readBriefAction(input: { brief: string; modelType: "ad_test" | "idea_test" | "reaction" | "market" }) {
+  return Research.readTypedBrief(await who(), await requestMeta(), { brief: String(input?.brief ?? "").slice(0, 4100), modelType: input?.modelType });
+}
 /** Changes what the brief says (its words, website, audience or files). */
 export async function updateBriefAction(briefId: string, input: BriefBasics) {
   return Research.updateBrief(await who(), await requestMeta(), String(briefId), input);

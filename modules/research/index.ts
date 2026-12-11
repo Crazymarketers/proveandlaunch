@@ -88,6 +88,7 @@ export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, BUSINESS_MEDIA_QUOTA, type 
 export { startBrief, updateBrief, addTextTurn, addSpokenTurn, suggestBrief, briefFor, listBriefs, setBriefField, briefPrefill, type BriefView } from "./brief/actions";
 export { runBriefJobs } from "./brief/jobs";
 export { autofillBrief } from "./brief/autofill";
+export { readTypedBrief, READ_LABELS, type BriefRead } from "./brief/read-brief";
 export { BRIEF_FIELDS, FIELD_LABELS, type BriefField } from "./brief/fields";
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
