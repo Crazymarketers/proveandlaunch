@@ -100,13 +100,19 @@ export function withHints(roles: Omit<PlannedGroup, "count" | "suggested">[], hi
   return [...out.filter((g) => g.suggested).sort((a, b) => order.indexOf(norm(a.name)) - order.indexOf(norm(b.name))), ...out.filter((g) => !g.suggested)];
 }
 
+/** A group name in the middle of a sentence: first letter lower case, but acronyms (IT, HR, CFO) and names kept as typed. */
+export function inSentence(name: string): string {
+  const first = name.split(/\s+/)[0] ?? "";
+  return /^[A-Z0-9]{2,}$/.test(first) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
 /** What we did with the person's suggestions, in one sentence. Null when they made none. */
 export function noteFor(plan: PlannedGroup[], hints: string[], n: number): string | null {
   if (!hints.length) return null;
   const kept = plan.filter((g) => g.suggested), added = plan.filter((g) => !g.suggested);
   if (!added.length) return null;
   const seats = kept.reduce((s, g) => s + g.count, 0);
-  return `You suggested ${hints.slice(0, 3).join(", ")}. We kept them (${seats} of ${n} people) and added ${added.map((g) => g.name.toLowerCase()).join(", ")}, so the decision is tested from every side.`;
+  return `You suggested ${hints.slice(0, 3).join(", ")}. We kept them (${seats} of ${n} people) and added ${added.map((g) => inSentence(g.name)).join(", ")}, so the decision is tested from every side.`;
 }
 
 /** Plans the mix with simple rules from the use case. */
