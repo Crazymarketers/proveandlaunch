@@ -94,7 +94,7 @@ describe("a typed name is a hint, not the whole persona", () => {
 
   it("keeps the typed name exactly and fills the rest from the business", async () => {
     const p = await write("Sarah the cautious office manager", await uc(DENTAL));
-    expect(p.label).toBe("Sarah the cautious office manager");
+    expect(p.label).toMatch(/^Sarah the cautious office manager · /); // the name kept, then this person's mindset
     expect(p.role).toBe("Office manager");
     expect(p.needs.join(" ")).toMatch(/call|booking|appointment/i);
   });

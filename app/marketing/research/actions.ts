@@ -51,6 +51,24 @@ export async function approveGroup(id: string) {
   revalidatePath(`/marketing/experiments/${id}`);
   return r;
 }
+/** Edits one person in the focus group (marketing lead or owner: the module checks research.approve). */
+export async function editGroupPersona(id: string, personaId: string, patch: Parameters<typeof Research.editFocusGroupPersona>[4]) {
+  const r = await Research.editFocusGroupPersona(await who(), await requestMeta(), String(id), String(personaId), patch);
+  revalidatePath(`/marketing/experiments/${id}`);
+  return r;
+}
+/** Takes a person out of the focus group; they stay in the library (research.approve, checked in the module). */
+export async function removeGroupPersona(id: string, personaId: string) {
+  const r = await Research.removeFromFocusGroup(await who(), await requestMeta(), String(id), String(personaId));
+  revalidatePath(`/marketing/experiments/${id}`);
+  return r;
+}
+/** Takes an approved focus group back to review, to change who is in it before the run (research.approve, in the module). */
+export async function reopenGroup(id: string) {
+  const r = await Research.reopenFocusGroup(await who(), await requestMeta(), String(id));
+  revalidatePath(`/marketing/experiments/${id}`);
+  return r;
+}
 /** A run's cost estimate (research.workspace). */
 export async function costEstimate(id: string) {
   return Research.estimateCost(await who(), id);
