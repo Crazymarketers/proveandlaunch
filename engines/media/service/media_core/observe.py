@@ -35,6 +35,7 @@ def _clean(s: str, n: int) -> str:
 
 
 class FrameSeen(BaseModel):
+    """What the vision model saw in one frame. People are described by what they do, never by traits."""
     t: float = Field(ge=0, le=600, description="the frame's timestamp in seconds, as printed on it or given")
     text_on_screen: list[str] = Field(default_factory=list, max_length=12)
     people: str = Field(default="", description="how many people and what they visibly do; no traits")
@@ -58,6 +59,7 @@ class FrameSeen(BaseModel):
 
 
 class Seen(BaseModel):
+    """Everything seen across the frames, plus what couldn't be read."""
     frames: list[FrameSeen] = Field(default_factory=list, max_length=40)
     composition: str = Field(default="", description="layout, hierarchy, contrast, clutter, in a sentence or two")
     could_not_read: list[str] = Field(default_factory=list, max_length=10)
@@ -82,6 +84,7 @@ def _image(path: Path) -> dict:
 
 
 class Observer:
+    """Asks the vision model (through the run's metering gateway) what is in the frames."""
     def __init__(self, ctx, timeout: float = 180.0):
         self._url = ctx.llm_base_url.rstrip("/") + "/chat/completions"
         self._key, self._model = ctx.llm_api_key, ctx.llm_model

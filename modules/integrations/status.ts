@@ -12,6 +12,7 @@
  */
 export type PartnerStatus = "Healthy" | "Slow" | "Paused" | "Errors" | "Not connected";
 
+/** The facts a partner's status is worked out from. */
 export type StatusInput = {
   paused: boolean;
   /** integrations.providers.status: connected | degraded | down | disconnected */
@@ -29,6 +30,10 @@ export type StatusInput = {
   latencyMs: number;
 };
 
+/**
+ * The one status rule for a partner (Paused, Connected, Not checked yet, Needs attention...), so every console page
+ * says the same thing about it.
+ */
 export function partnerStatus(i: StatusInput): PartnerStatus {
   if (i.paused) return "Paused";
   if (i.needsKey && i.hasKey && i.checkOk === false) return "Errors";

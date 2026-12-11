@@ -10,6 +10,7 @@ import { clientIp } from "@/shared/security/client-ip";
  * rather than taking the site down.
  */
 export type RateLimiter = { limit(opts: { key: string }): Promise<{ success: boolean }> };
+/** The Cloudflare rate limiters bound to the Worker: one for sign-in forms, one for everything else. */
 export type LimitEnv = { RL_GENERAL?: RateLimiter; RL_AUTH?: RateLimiter };
 
 /** Unauthenticated forms that cost us an Argon2 hash, an email or a database write. */
@@ -17,12 +18,20 @@ const AUTH = /^\/(sign-in|sign-up|staff-sign-in|setup|opt-out|invite\/[^/]+|rese
 /** Stripe and our own scheduler call these; they have their own signatures/secrets and Stripe sends bursts. */
 const EXEMPT = /^\/(api\/stripe\/webhook|api\/jobs\/run|_next\/static\/|favicon)/;
 
+/**
+ * Which limiters a request counts against. Sign-in forms count against both, because each attempt costs a password
+ * hash or an email.
+ */
 export function classify(method: string, pathname: string): ("RL_AUTH" | "RL_GENERAL")[] {
   if (EXEMPT.test(pathname)) return [];
   if (method === "POST" && AUTH.test(pathname)) return ["RL_AUTH", "RL_GENERAL"];
   return ["RL_GENERAL"];
 }
 
+/**
+ * Checks the request against the edge rate limits before the app runs. Returns a 429 response when over the limit,
+ * or null to carry on.
+ */
 export async function edgeLimit(req: Request, env: LimitEnv): Promise<Response | null> {
   const url = new URL(req.url);
   const ip = clientIp(req.headers);

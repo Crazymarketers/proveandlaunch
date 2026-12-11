@@ -21,6 +21,7 @@ WHITELIST = ["-protocol_whitelist", "file,pipe"]
 
 @dataclass(frozen=True)
 class Limits:
+    """Memory, CPU and disk limits for the tools that decode untrusted files, so a hostile file can't exhaust the service."""
     memory_bytes: int = 1536 * 1024 * 1024
     cpu_seconds: int = 300
     write_bytes: int = 512 * 1024 * 1024

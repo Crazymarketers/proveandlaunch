@@ -20,11 +20,18 @@ import { buildMessage, cleanSnippet, fromAddress, messageIds } from "./mime";
  */
 
 export const GMAIL_KEY = "Gmail";
+/**
+ * Gmail permission to send only. Asked for by itself so the app can't read a rep's mail unless reply reading is
+ * switched on.
+ */
 export const GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send";
+/** Gmail permission to read mail, used only for finding replies. */
 export const GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly";
 /** Reading Gmail replies is switched on only after Google's security assessment passes. */
 export const gmailReadsReplies = () => process.env.GMAIL_READ_REPLIES === "on";
+/** The Google permissions asked for at sign-in. */
 export const gmailScopes = () => ["openid", "email", GMAIL_SEND, ...(gmailReadsReplies() ? [GMAIL_READ] : [])];
+/** The permissions a connection must have been granted to count as connected. */
 export const gmailRequired = () => [GMAIL_SEND, ...(gmailReadsReplies() ? [GMAIL_READ] : [])];
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -38,6 +45,7 @@ const GMessage = z.object({
   internalDate: z.coerce.number().optional(), payload: z.object({ headers: z.array(Header).max(200).default([]) }).passthrough().optional(),
 }).passthrough();
 
+/** The Gmail mailbox adapter: sends through the Gmail API as the rep, and finds replies when reading is allowed. */
 export function gmail(d: { http?: Http }): MailboxProvider {
   const http = d.http ?? defaultHttp;
   const g = (url: string, r: Parameters<typeof call>[3], signal: AbortSignal) => call(http, "Gmail", url, r, signal);

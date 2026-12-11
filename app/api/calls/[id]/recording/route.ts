@@ -10,6 +10,7 @@ import { requestMeta, sessionToken } from "@/shared/security/request-context";
  */
 const NO_STORE = { "cache-control": "private, no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" };
 
+/** Streams one call recording to the rep who placed the call or the owner; anyone else gets 403. Audited. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const meta = await requestMeta();
   let actor;

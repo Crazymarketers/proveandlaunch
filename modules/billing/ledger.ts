@@ -5,9 +5,14 @@ import type { Queryable } from "@/shared/db/client";
 
 export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage";
 
+/**
+ * A business's credit balance: the sum of its ledger lines. Balances are never stored, so they can't drift from the
+ * history.
+ */
 export async function balance(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ b: number }>("select coalesce(sum(delta),0)::int b from billing.credit_ledger where tenant_id = $1", [tenantId])).rows[0].b;
 }
+/** Every business's balance, for the super admin console. */
 export async function balances(q: Queryable): Promise<Map<string, number>> {
   const r = await q.query<{ tenant_id: string; b: number }>("select tenant_id, sum(delta)::int b from billing.credit_ledger group by tenant_id");
   return new Map(r.rows.map((x) => [x.tenant_id, x.b]));
@@ -32,6 +37,7 @@ function opFromReason(reason: string): string | null {
   return null;
 }
 
+/** Usage of one operation in a period: units and credits. */
 export type UsageRow = { op: string; units: number; credits: number };
 /** One business's usage by operation in a period (its own billing page). RLS keeps it to the caller's business. */
 export async function usageByOp(q: Queryable, tenantId: string, from: Date, to: Date): Promise<UsageRow[]> {
@@ -91,6 +97,7 @@ export const USAGE_KINDS: Record<string, { label: string; unit: string; units: s
   research_prepare: { label: "Research preparation", unit: "experiment", units: "experiments" },
   other: { label: "Other", unit: "item", units: "items" },
 };
+/** The plain label and unit for an operation, falling back to Other for anything new. */
 export const usageKind = (op: string) => USAGE_KINDS[op] ?? USAGE_KINDS.other;
 
 /**

@@ -51,6 +51,10 @@ const guardedOverride = new WeakMap<object, StripeLike>();
 /** Tests only: use a stand-in client (or null for "not connected"). Pass undefined to go back to the real one. */
 export function setStripeClient(c: StripeLike | null | undefined) { override = c; }
 
+/**
+ * The platform's Stripe client, or null when Stripe isn't connected. Refuses live keys until go-live, so this build
+ * can never take real money by mistake.
+ */
 export function stripe(): StripeLike | null {
   if (override !== undefined) {
     if (!override) return null;
@@ -113,6 +117,7 @@ function guarded<T extends object>(target: T): T {
     },
   });
 }
+/** True when the platform's Stripe key is set. */
 export const stripeConnected = () => !!stripe();
 
 async function customerFor(q: Queryable, s: StripeLike, tenantId: string, who: { business: string; email: string }): Promise<string> {
@@ -137,6 +142,10 @@ export async function startCardCheckout(q: Queryable, tenantId: string, userId: 
   return session.url!;
 }
 
+/**
+ * Starts a Stripe Checkout for a credit pack and records the session, so the return page and the webhook can match
+ * it to this business and amount.
+ */
 export async function startCreditCheckout(q: Queryable, tenantId: string, userId: string, who: { business: string; email: string }, credits: number, amountCents: number): Promise<string> {
   const s = stripe();
   if (!s) throw new NotConnected();
@@ -199,8 +208,13 @@ export async function startPortal(q: Queryable, tenantId: string, who: { busines
   return session.url;
 }
 
+/** Thrown when Stripe isn't connected, so screens can say payments aren't set up yet. */
 export class NotConnected extends Error { constructor() { super("Payments aren’t connected yet"); } }
 
+/**
+ * What a finished checkout added (credits or a saved card). `fresh` is false when it was already fulfilled, so the
+ * webhook and the return page never add credits twice.
+ */
 export type Fulfilled = { kind: "credits"; credits: number; fresh: boolean } | { kind: "card"; last4: string; fresh: boolean } | null;
 
 /**

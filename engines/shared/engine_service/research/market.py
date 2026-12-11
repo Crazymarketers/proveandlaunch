@@ -36,6 +36,7 @@ AREAS = ("language", "payments", "pricing", "product", "support", "legal", "mark
 
 
 class View(BaseModel):
+    """A participant's first view of the product at its price, before hearing from anyone."""
     model_config = ConfigDict(extra="ignore")
     adopt_probability: float = Field(ge=0, le=1, description="how likely you are to buy within 12 months at this price, 0 to 1")
     reason: str = Field(min_length=1, max_length=600)
@@ -44,18 +45,21 @@ class View(BaseModel):
 
 
 class Rethink(BaseModel):
+    """A participant's view after seeing uptake and peers' reasons."""
     model_config = ConfigDict(extra="ignore")
     adopt_probability: float = Field(ge=0, le=1)
     says: str = Field(min_length=1, max_length=400, description="what you say to others about it now")
 
 
 class Localise(BaseModel):
+    """What a market needs changed (price, language, channel...)."""
     model_config = ConfigDict(extra="ignore")
     area: str = Field(pattern="^(" + "|".join(AREAS) + ")$")
     need: str = Field(min_length=1, max_length=300)
 
 
 class Risk(BaseModel):
+    """One risk in a market and how serious it is."""
     model_config = ConfigDict(extra="ignore")
     risk: str = Field(min_length=1, max_length=200)
     level: str = Field(pattern=r"^(low|medium|high)$")
@@ -78,17 +82,20 @@ class Assessment(BaseModel):
 
 
 class Critique(BaseModel):
+    """The critic's challenge to the emerging conclusion (the adversarial review step)."""
     model_config = ConfigDict(extra="ignore")
     challenge: str = Field(min_length=1, max_length=1200)
     cross_market_notes: list[str] = Field(default_factory=list, max_length=3)
 
 
 class Answer(BaseModel):
+    """A participant's interview answer."""
     model_config = ConfigDict(extra="ignore")
     answer: str = Field(min_length=1, max_length=1500)
 
 
 class Price(BaseModel):
+    """The product's price."""
     model_config = ConfigDict(extra="ignore")
     amount: float = Field(gt=0, le=1_000_000)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
@@ -96,6 +103,7 @@ class Price(BaseModel):
 
 
 class Product(BaseModel):
+    """The product being tested."""
     model_config = ConfigDict(extra="ignore")
     name: str = Field(min_length=1, max_length=80)
     category: str = Field(min_length=1, max_length=80)
@@ -104,6 +112,7 @@ class Product(BaseModel):
 
 
 class MarketRef(BaseModel):
+    """One market to compare (country, state or city)."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
     name: str = Field(min_length=1, max_length=80)
     kind: str = Field(pattern=r"^(country|state|city)$")
@@ -111,6 +120,7 @@ class MarketRef(BaseModel):
 
 
 class MarketInputs(BaseModel):
+    """The Market test's inputs: the product and 2 to 10 markets."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
     product: Product
     markets: list[MarketRef] = Field(min_length=2, max_length=10)
@@ -118,6 +128,7 @@ class MarketInputs(BaseModel):
 
 
 class MarketPlan(RunPlanInputs):
+    """The run plan with the Market test's inputs."""
     def market_inputs(self) -> MarketInputs:
         return MarketInputs.model_validate(self.inputs)
 
@@ -143,16 +154,19 @@ class Dynamics:
 
 @dataclass
 class MarketHooks:
+    """What each engine plugs into the shared market protocol: its adoption model and its label."""
     adoption: Callable[[Panel, MarketPlan, int, random.Random], Dynamics]
     engine_label: str = "engine"
 
 
 def group_name(m: MarketRef, all_markets: list[MarketRef]) -> str:
+    """A market's group name, with the country added when two markets share a name."""
     same = [x for x in all_markets if x.name.lower() == m.name.lower()]
     return f"{m.name} ({m.country_code})" if len(same) > 1 else m.name
 
 
 def run_market(plan: MarketPlan, ctx, chat: Chat, hooks: MarketHooks, seed: int = 11) -> dict:
+    """The Market protocol: independent views, adoption over time, rethinks, critic, interviews, then synthesis from participants' own answers."""
     started = time.time()
     mi = plan.market_inputs()
     horizon = mi.horizon_months if mi.horizon_months in (12, 24, 36) else 24
@@ -278,6 +292,7 @@ def affordability_score(f: Optional[MarketFigures]) -> Optional[float]:
 
 
 def internet_score(f: Optional[MarketFigures]) -> Optional[float]:
+    """The share of people online in a market, from the app's own figures, or None when unknown."""
     if not f:
         return None
     for x in f.figures:

@@ -16,14 +16,17 @@ STALE_GRAPH_HOURS = 3
 
 
 def enabled() -> bool:
+    """True when the engine should use our own memory (MIROFISH_MEMORY=graphiti) instead of Zep Cloud, whose terms allow training on our data."""
     return os.environ.get("MIROFISH_MEMORY", "").strip().lower() == "graphiti"
 
 
 def configured() -> bool:
+    """True when our memory is on and its Neo4j database is set."""
     return enabled() and bool(os.environ.get("NEO4J_URI")) and bool(os.environ.get("NEO4J_PASSWORD"))
 
 
 def namespace_for(tenant_id: str) -> str:
+    """The memory namespace for one business. Each business's memory is kept apart by this, so one run can't read another business's graph."""
     safe = re.sub(r"[^A-Za-z0-9_-]", "", str(tenant_id))[:64]
     if not safe:
         raise ValueError("tenant id is empty")
@@ -31,6 +34,7 @@ def namespace_for(tenant_id: str) -> str:
 
 
 def current_client() -> GraphitiZep:
+    """The memory client for the run in progress. Fails if no run opened one, so memory is never used outside a run's business."""
     with _lock:
         if _current is None:
             raise RuntimeError("memory is not open for this run")

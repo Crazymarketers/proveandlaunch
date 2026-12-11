@@ -230,8 +230,9 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
 
 // ---------- Live activity while a focus group is built ----------
 
-/** One line of the live preparation log. */
+/** The steps of the live preparation log, in the order they run. */
 export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "local" | "plan" | "personas" | "ready";
+/** One line of the live preparation log. */
 export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;

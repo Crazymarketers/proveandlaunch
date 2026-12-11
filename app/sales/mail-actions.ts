@@ -33,7 +33,9 @@ export async function connectMailbox(i: { preset: string; address: string; passw
     smtpHost: i?.smtpHost ? str(i.smtpHost, 253) : undefined, smtpPort: i?.smtpPort ? Number(i.smtpPort) : undefined,
   }));
 }
+/** Disconnects the person's own mailbox (the token is deleted here). */
 export async function disconnectMailbox() { return act((a, m) => S.disconnectMailbox(a, m)); }
+/** Sends a test email to the person's own address, to prove the mailbox works before emailing leads. */
 export async function sendTestEmail() { return act((a, m) => S.sendTestEmail(a, m)); }
 /** Emails a lead from the person's own mailbox. The server adds the footer and checks every rule first. */
 export async function emailLead(i: { leadId: string; subject: string; body: string; asReply: boolean }) {

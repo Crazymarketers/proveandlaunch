@@ -19,6 +19,7 @@ import { addNote, assignLead, disqualify, logCall, setReminder } from "../worksp
 import { prepareCall } from "../actions";
 
 type Q = { id: string; name: string; title: string; company: string; sig: string; score: number; why: string; age: string; contact: string; owner: string; on: boolean };
+/** The prospect selected on the Sales Floor, with what the rep needs to call them. */
 export type FloorSel = {
   id: string; name: string; title: string; company: string; city: string; industry: string; staff: number; website: string | null; phone: string | null; email: string | null;
   score: number; why: string; stage: string; ownerId: string; ownerName: string; smsConsent: boolean; optedOut: boolean; demo: boolean;
@@ -43,6 +44,7 @@ const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0
 const at = (days: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d; };
 const FOLLOW: [string, () => Date][] = [["Today 3:00 PM", () => at(0, 15)], ["Tomorrow 10:00 AM", () => at(1, 10)], ["In 3 days", () => at(3, 10)], ["In 2 weeks", () => at(14, 10)]];
 
+/** The Sales Floor: the rep's queue of people to call next, with the selected prospect's details beside it. */
 export function FloorView(p: Props) {
   const router = useRouter();
   const path = usePathname();

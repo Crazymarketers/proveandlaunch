@@ -25,6 +25,7 @@ function textOn(hex: string): string {
   return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? "#111111" : "#FFFFFF";
 }
 
+/** Settings → Branding: the branded app's name, colours, logo and own address, for a business with Run. */
 export function BrandedAppPanel({ data }: { data: BrandedAppView }) {
   const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();

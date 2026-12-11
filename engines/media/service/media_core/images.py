@@ -27,6 +27,7 @@ class ImageRefused(Exception):
 
 @dataclass(frozen=True)
 class Decoded:
+    """An image after safe decoding: size and whether it is animated."""
     width: int
     height: int
     animated: bool
@@ -36,6 +37,7 @@ class Decoded:
 
 
 def decode(path: Path, out: Path, max_side: int = 1536) -> Decoded:
+    """Decodes an image with a pixel cap (stops decompression bombs) and writes a resized copy for the model."""
     out.mkdir(parents=True, exist_ok=True)
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:

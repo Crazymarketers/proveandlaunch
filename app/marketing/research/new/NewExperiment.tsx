@@ -7,12 +7,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResearchModel } from "@/modules/research/models";
 import type { WorkspaceLimits } from "@/modules/research";
-import { saveExperiment } from "../actions";
+import { readBriefAction, saveExperiment } from "../actions";
 import { ConsentStep } from "@/components/research/ConsentStep";
 import { DISCLAIMER } from "@/modules/disclaimer/text";
 import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
 import { BriefAssistant } from "./BriefAssistant";
-import { fillFromBrief } from "./brief-fill";
+import { fillEmpty, fillFromBrief } from "./brief-fill";
+import { Dictation } from "./Dictation";
 import { fromSaved, type Saved } from "./start-again";
 import { ModelInputs, checkInputs, startingInputs, toInputs, type Inputs } from "./ModelInputs";
 
@@ -20,6 +21,8 @@ const STEPS = ["Brief", "Audience", "Inputs", "Personas", "Cost", "Run"] as cons
 type Step = 0 | 1 | 2 | 3 | 4 | 5;
 type Form = { brief: string; who: string; industries: string; sizes: string; locations: string; titles: string; inputs: string };
 const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+/** How long Continue waits for the brief to be read before carrying on without it (the AI model can be slow). */
+const READ_WAIT_MS = 30_000;
 
 /**
  * The new experiment wizard. Steps 1–3 are checked here as the person types (blur) and again on the server when the draft
@@ -30,6 +33,10 @@ const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean
 /** Whether the person still has to accept the AI simulation notice (checked on the server when the page loads). */
 export type Consent = { required: boolean; version: number; changed: boolean };
 
+/**
+ * The new experiment wizard: choose a model, write the brief, add inputs, accept the AI notice if needed, review the
+ * focus group and cost, then run.
+ */
 export function NewExperiment({ model: start, models, limits, consent, canApprove, start: again }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean;
   /** "Start again with this brief": an earlier experiment's brief, audience and inputs to begin from. */
   start?: Saved }) {
@@ -43,6 +50,14 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
   const [err, setErr] = useState<Partial<Record<keyof Form | "form", string>>>({});
   const [busy, setBusy] = useState(false);
   const [id, setId] = useState<string | null>(null);
+  /** Dictation is on: Continue waits for Stop, and the brief box isn't typed over while words come in. */
+  const [listening, setListening] = useState(false);
+  /** Continue is reading the brief to fill the next steps. */
+  const [reading, setReading] = useState(false);
+  /** What Continue filled from the brief, and how (AI or the brief's own words), for the note on Audience and Inputs. */
+  const [filled, setFilled] = useState<{ label: string; audience: string[]; inputs: string[] } | null>(null);
+  /** The brief (and model) last read, so going back and forward without changing it doesn't read it again. */
+  const lastRead = useRef<string | null>(null);
   /**
    * The AI simulation notice. Asked before anything is typed when the page loads without it ("before"), or in place when
    * the server refuses a save with field "consent" part way (the notice changed while they were filling in): "midway".
@@ -77,9 +92,32 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
     if (was === "midway") void next();
   }
 
+  /**
+   * Continue on the brief step: what the brief says fills the next steps' empty fields (readBriefAction: the research AI
+   * model when set up, else the brief's own words). Only when the brief changed since the last read and something is
+   * still empty; never blocks: a slow or failed read just continues with the steps as they are.
+   */
+  async function fillFromWords() {
+    const key = `${model.modelType}\n${f.brief.trim()}`;
+    const empty = [f.who, f.industries, f.sizes, f.locations, f.titles].some((x) => !x.trim());
+    if (lastRead.current === key || !empty) return;
+    setReading(true);
+    const timeout = new Promise<null>((res) => setTimeout(() => res(null), READ_WAIT_MS));
+    const r = await Promise.race([readBriefAction({ brief: f.brief, modelType: model.modelType }).catch(() => null), timeout]);
+    setReading(false);
+    lastRead.current = key;
+    if (!r?.ok) return;
+    const m = fillEmpty(r.data.prefill, model.key, f, inp, fresh(model.key), limits.maxPersonas);
+    setF((cur) => ({ ...cur, ...m.form, brief: cur.brief }));
+    setInp(m.inputs);
+    setFilled(m.filled.audience.length || m.filled.inputs.length ? { label: r.data.label, ...m.filled } : null);
+  }
+
   async function next() {
     const e = check(step);
     if (Object.keys(e).length) { setErr(e); return; }
+    if (listening) { setErr({ form: "Press Stop to finish speaking, then continue." }); return; }
+    if (step === 0) await fillFromWords();
     if (step === 2 && !id) {
       setBusy(true);
       const r = await saveExperiment({
@@ -97,11 +135,11 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
     }
     setStep((step + 1) as Step);
   }
-  const field = (k: keyof Form, label: string, help: string, el: "input" | "textarea" = "input", required = false) => (
+  const field = (k: keyof Form, label: string, help: string, el: "input" | "textarea" = "input", required = false, readOnly = false) => (
     <div className="field">
       <label htmlFor={`f-${k}`}>{label}{required ? "" : <span className="muted"> (optional)</span>}</label>
       {el === "textarea"
-        ? <textarea id={`f-${k}`} className="input" rows={4} value={String(f[k])} onChange={(e) => set(k, e.target.value as never)} onBlur={() => setErr({ ...err, ...check(step) })}
+        ? <textarea id={`f-${k}`} className="input" rows={4} value={String(f[k])} readOnly={readOnly} onChange={(e) => set(k, e.target.value as never)} onBlur={() => setErr({ ...err, ...check(step) })}
             aria-invalid={!!err[k]} aria-describedby={`f-${k}-h${err[k] ? ` f-${k}-e` : ""}`} maxLength={k === "brief" ? 4000 : 2000} />
         : <input id={`f-${k}`} className="input" value={String(f[k])} onChange={(e) => set(k, e.target.value as never)} onBlur={() => setErr({ ...err, ...check(step) })}
             aria-invalid={!!err[k]} aria-describedby={`f-${k}-h${err[k] ? ` f-${k}-e` : ""}`} maxLength={1000} autoComplete="off" />}
@@ -130,7 +168,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
           title={needsConsent === "before" ? "Before you start" : "One step before we save"} />
       </div>}
 
-      {needsConsent !== "before" && <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy}>
+      {needsConsent !== "before" && <form className="panel pad stack s16" noValidate onSubmit={(e) => { e.preventDefault(); if (step < 3) void next(); }} aria-busy={busy || reading}>
         {step === 0 && <>
           <h2 className="h2">What do you want to find out?</h2>
           {first && <div className="notice lime" role="status"><span className="grow">We’ve filled this in from your earlier experiment. Check each step, especially the ads, then continue.</span></div>}
@@ -138,13 +176,16 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
           <BriefAssistant modelType={model.modelType} media={limits.mediaAnalysis} brief={f.brief} setBrief={(v) => set("brief", v)}
             onPickTest={(t) => { const m = models.find((x) => x.modelType === t); if (m) { setModel(m); setInp(fresh(m.key)); setId(null); } }}
             onUse={(p, files) => { const r = fillFromBrief(p, model.key, inp, files, limits.maxPersonas); setF((cur) => ({ ...cur, ...r.form })); setInp(r.inputs); setErr({}); setId(null); }}>
-            {field("brief", "Brief", "What you sell or plan to do, and the decision this test should help you make. Plain words work best.", "textarea", true)}
+            {field("brief", "Brief", "What you sell or plan to do, who to and where, and the decision this test should help you make. Type it or speak it. Plain words work best.", "textarea", true, listening)}
+            <Dictation value={f.brief} controls="f-brief" onListening={setListening}
+              onChange={(v) => { setF((cur) => ({ ...cur, brief: v })); setErr((cur) => ({ ...cur, brief: undefined, form: undefined })); setId(null); }} />
           </BriefAssistant>
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
             <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
         </>}
         {step === 1 && <>
           <h2 className="h2">Who should react?</h2>
+          {filled && filled.audience.length > 0 && <div className="notice lime" role="status"><span className="grow">{filled.label} Filled in from your brief: {filled.audience.join(", ")}.</span></div>}
           {field("who", "Audience", "Who they are, in a sentence, e.g. “Owners and office managers of independent dental clinics”.", "textarea", true)}
           {field("industries", "Industries", "Separate with commas, e.g. Dental clinics, Physiotherapy")}
           {field("sizes", "Company sizes", "e.g. 1-10, 11-50")}
@@ -153,6 +194,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
         </>}
         {step === 2 && <>
           <h2 className="h2">{model.key === "ad" ? "Which ads should they judge?" : model.key === "idea" ? "How will it be sold?" : model.key === "reaction" ? "Who hears it, and where?" : "Which markets, for what?"}</h2>
+          {filled && filled.inputs.length > 0 && <div className="notice lime" role="status"><span className="grow">{filled.label} Filled in from your brief: {filled.inputs.join(", ")}.</span></div>}
           <ModelInputs model={model} i={inp} caps={caps} media={limits.mediaAnalysis} update={update} set={(p) => { setInp((cur) => ({ ...cur, ...p })); setErr({ ...err, inputs: undefined, form: undefined }); if (id) setId(null); }} />
           {err.inputs && <p className="ferr" role="alert">{err.inputs}</p>}
         </>}
@@ -163,7 +205,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
           {step > 0 && <button className="btn ghost" type="button" disabled={busy} onClick={() => { setErr({}); setStep((step - 1) as Step); }}>Back</button>}
           <span className="sp" />
           <span className="small muted">{left} of {limits.maxExperimentsMonth} experiments left this month</span>
-          <button className="btn lime" type="submit" disabled={busy || needsConsent === "midway"}>{busy ? "Saving…" : step === 2 ? "Save and build focus group" : "Continue"}</button>
+          <button className="btn lime" type="submit" disabled={busy || reading || listening || needsConsent === "midway"} title={listening ? "Press Stop to finish speaking first" : undefined}>{busy ? "Saving…" : reading ? "Reading your brief…" : step === 2 ? "Save and build focus group" : "Continue"}</button>
         </div>}
       </form>}
       </div>

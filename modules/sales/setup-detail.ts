@@ -49,6 +49,10 @@ export function outcomeLedger(actor: Actor): Promise<Result<LedgerRow[]>> {
 
 /** Won value against units spent, for 30 and 90 days, plus the plan. Units are the platform's own billing units. */
 export type Roi = { won30: number; won90: number; units30: number; units90: number; plan: string; status: string; trialEndsAt: Date | null };
+/**
+ * Return on spend for the owner (2.13): won value against platform units spent over 30 and 90 days, from the
+ * business's own records.
+ */
 export function roi(actor: Actor): Promise<Result<Roi>> {
   return owner(actor, async (c) => {
     const won = async (days: number) => Number((await c.q.query<{ v: string }>("select coalesce(sum(value_cents),0) v from sales.leads where tenant_id = $1 and stage = 'won' and updated_at > now() - make_interval(days => $2)", [c.tenantId, days])).rows[0].v);
@@ -65,6 +69,10 @@ export function roi(actor: Actor): Promise<Result<Roi>> {
 export type SignalDetail = { id: string; name: string; industry: string; city: string; staff: number; website: string | null; signals: R.Signal[];
   people: { id: string; name: string; title: string; revealed: boolean; verified: boolean | null; leadId: string | null }[]; dismissed: boolean };
 
+/**
+ * One company's signals in full (2.16), for the owner to send to the Sales Floor or mark not relevant. Returns null
+ * for an unknown or malformed id rather than an error, so a stale link shows the empty state.
+ */
 export function signalDetail(actor: Actor, companyId: string): Promise<Result<SignalDetail | null>> {
   return owner(actor, async (c) => {
     if (!z.string().uuid().safeParse(companyId).success) return null;
@@ -104,6 +112,10 @@ export type DataQuality = {
   phones: { found: number; none: number; pending: number; dnc: number };
   duplicates: { key: string; names: string[]; companies: string[]; count: number }[];
 };
+/**
+ * Data quality (2.17): how complete contact fields are, phone states, and likely duplicates, so the owner knows what
+ * to clean before spending on outreach.
+ */
 export function dataQuality(actor: Actor): Promise<Result<DataQuality>> {
   return owner(actor, async (c) => {
     const f = (await c.q.query<Record<string, number>>(`select count(*)::int total, count(*) filter (where title <> '')::int title, count(*) filter (where email is not null)::int email,
@@ -152,6 +164,10 @@ export async function checkDomain(domain: string, fetcher: Fetcher = fetch as un
 
 /** Sending health for 30 days: one-to-one emails, replies, and sequence bounces and unsubscribes. */
 export type EmailHealth = { sent: number; replies: number; bounced: number; unsubscribed: number; enrolled: number };
+/**
+ * Mailbox health (2.18) over the last 30 days: emails sent, replies, sequence enrolments, bounces and unsubscribes.
+ * High bounces hurt every rep's deliverability, so the owner sees them early.
+ */
 export function emailHealth(actor: Actor): Promise<Result<EmailHealth>> {
   return owner(actor, async (c) => {
     const a = (await c.q.query<{ sent: number; replies: number }>(`select count(*) filter (where kind = 'email' and user_id is not null)::int sent,
@@ -164,15 +180,23 @@ export function emailHealth(actor: Actor): Promise<Result<EmailHealth>> {
 // ---------- 2.21 Reports ----------
 
 export type Funnel = { signals: number; companies: number; revealed: number; leads: number; contacted: number; meetings: number; won: number; wonCents: number };
+/** One rep's speed to lead: median hours to first touch and how many new leads are still waiting. */
 export type SpeedRow = { name: string; leads: number; medianHours: number | null; waiting: number };
+/** Results by industry: leads, interested buyers, meetings and deals won. */
 export type IndustryRow = { industry: string; leads: number; interested: number; meetings: number; won: number };
+/** Units used for one kind of work, labelled by the kind of work, never by the provider. */
 export type UsageLine = { label: string; units: number; credits: number };
+/** Everything the owner's reports tab (2.21) shows. */
 export type Reports = { funnel: Funnel; speed: SpeedRow[]; industries: IndustryRow[]; usage: UsageLine[] };
 
 /** Neutral names for each kind of billed work (never the provider). */
 export const USAGE_LABEL: Record<string, string> = { lookup: "Contact lookups", phone_lookup: "Phone lookups", signals: "Company signals", sms: "Text messages", minute: "Call minutes",
   number: "Phone numbers", ai: "AI assistant", research: "Research", other: "Other" };
 
+/**
+ * The owner's reports (2.21): executive funnel, speed to lead per rep, results by industry and usage by kind of
+ * work, over the last 30 days.
+ */
 export function salesReports(actor: Actor): Promise<Result<Reports>> {
   return owner(actor, async (c) => {
     const since = new Date(Date.now() - 30 * DAY);
@@ -241,7 +265,15 @@ async function dataQualityIn(c: Ctx) {
 
 /** lastNote: the latest note a person logged. Reply text from a mailbox is never shown here (it belongs to the mailbox's owner). */
 export type MemoryRow = { leadId: string; lead: string; company: string; owner: string; touches: number; lastTouch: Date | null; lastNote: string };
+/**
+ * One rep's coverage risk: open and overdue leads and days since they last worked, so a lead isn't lost when someone
+ * is away or leaves.
+ */
 export type RiskRow = { id: string; name: string; active: boolean; open: number; overdue: number; quietDays: number | null; risk: "high" | "medium" | "low"; why: string };
+/**
+ * Rep continuity (2.22): what the team knows about each lead (relationship memory) and which reps' leads are at
+ * risk. Needs team.manage, so sales managers see it too.
+ */
 export function continuityInsights(actor: Actor): Promise<Result<{ memory: MemoryRow[]; risk: RiskRow[] }>> {
   return run(actor, "team.manage", async (c) => ok(await (async () => {
     const people = await teamSellers(c);

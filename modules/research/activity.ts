@@ -16,10 +16,13 @@ import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
  */
 
 export type StepState = "done" | "now" | "waiting" | "failed" | "skipped";
+/** One step from saving the experiment to results, with its state. */
 export type ActivityStep = { key: "files" | "saved" | "evidence" | "personas" | "approval" | "run" | "results"; label: string; state: StepState; detail: string | null };
+/** One uploaded file and how far its check has got. */
 export type ActivityFile = { kind: "image" | "video" | "audio"; state: "uploading" | "waiting" | "checking" | "ready" | "refused" | "not_checked" | "missing"; detail: string | null };
 /** One line of the live preparation log, in the business's own words (never a provider, engine or source name). */
 export type ActivityLine = { at: string; step: L.PrepareStep; text: string; done: number | null; total: number | null };
+/** Everything the "What's happening" panel shows for one experiment, in the business's own words. */
 export type Activity = {
   /** final: nothing is happening in the background, so there's no need to look again. */
   status: Status; label: string; percent: number; updatedAt: string; final: boolean;

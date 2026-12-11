@@ -13,6 +13,7 @@ type Live = { callId: string; demo: boolean; state: "starting" | "ringing" | "ta
 type Rtc = { disconnect(): void; on(ev: string, fn: (n: { type?: string; call?: RtcCall }) => void): void; connect(): Promise<void> | void };
 type RtcCall = { state: string; answer(p?: { remoteElement?: HTMLAudioElement }): Promise<void>; hangup(): Promise<void> };
 
+/** The click-to-call dock's state and actions, shared by the lead page and the pipeline. */
 export function useCallDock() {
   const toast = useToast();
   const router = useRouter();

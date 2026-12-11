@@ -18,8 +18,15 @@ function points(items: Point[], known: Set<string>, allowed: Allowed, max: numbe
 
 /** Validates and cleans a model answer for the task. Returns null when nothing usable is left. */
 export function checkAnswer(task: "brief", raw: unknown, known: Set<string>, allowed: Allowed): Brief | null;
+/** Checks a follow-up draft. */
 export function checkAnswer(task: "follow_up", raw: unknown, known: Set<string>, allowed: Allowed): Omit<FollowUp, "to" | "lead"> | null;
+/** Checks a meeting or call summary. */
 export function checkAnswer(task: "summary", raw: unknown, known: Set<string>, allowed: Allowed): Summary | null;
+/**
+ * Checks a model's answer before anything is saved: the schema, every point citing a source we gave it, length caps,
+ * and no contact details or links that aren't in the lead's own data. Returns null when nothing usable is left, so a
+ * bad answer is never shown.
+ */
 export function checkAnswer(task: Task, raw: unknown, known: Set<string>, allowed: Allowed): Brief | Omit<FollowUp, "to" | "lead"> | Summary | null {
   if (task === "brief") {
     const p = SCHEMAS.brief.safeParse(raw);

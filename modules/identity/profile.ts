@@ -16,9 +16,13 @@ import { checkLock, recordAttempt } from "@/shared/security/rate-limit";
 
 /** What a person can be told about, and how. */
 export const NOTIFY_TOPICS = [["work", "Work assigned to me"], ["approvals", "Approvals and decisions"], ["replies", "Replies from leads and customers"], ["reminders", "My reminders"]] as const;
+/** Ways a person can be notified. */
 export const NOTIFY_CHANNELS = [["app", "In app"], ["email", "Email"], ["text", "Text"]] as const;
+/** One notification topic. */
 export type NotifyTopic = (typeof NOTIFY_TOPICS)[number][0];
+/** One notification channel. */
 export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number][0];
+/** A person's notification choices, topic by channel. */
 export type Notify = Record<NotifyTopic, Record<NotifyChannel, boolean>>;
 /** Defaults as drawn: in app for everything, email for work and approvals, text for reminders only. */
 export const DEFAULT_NOTIFY: Notify = {

@@ -13,6 +13,7 @@ export function register() {}
 type ReqInfo = { path: string; method: string; headers: Record<string, string | string[] | undefined> };
 type Ctx = { routerKind: string; routePath: string; routeType: string; renderSource?: string };
 
+/** Reports an uncaught server error to Sentry and the problem list, with no request data. */
 export async function onRequestError(err: unknown, request: Readonly<ReqInfo>, context: Readonly<Ctx>): Promise<void> {
   console.error(JSON.stringify({ level: "error", msg: "request failed", route: context.routePath, type: context.routeType,
     digest: (err as { digest?: string })?.digest }));

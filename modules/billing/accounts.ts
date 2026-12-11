@@ -18,6 +18,10 @@ const toAccount = (r: Row): BillingAccount => ({ tenantId: r.tenant_id, stripeCu
   cardBrand: r.card_brand, cardLast4: r.card_last4, trialEndsAt: r.trial_ends_at, planChosenAt: r.plan_chosen_at, paymentFailedAt: r.payment_failed_at,
   failedAmountCents: r.failed_amount_cents, subscriptionStatus: r.subscription_status, currentPeriodEnd: r.current_period_end });
 
+/**
+ * Creates the business's billing account with its trial end date. Does nothing if it already exists, so a repeated
+ * sign-up step can't reset a trial.
+ */
 export async function openAccount(q: Queryable, tenantId: string, trialEndsAt: Date): Promise<void> {
   await q.query("insert into billing.accounts(tenant_id, trial_ends_at) values ($1, $2) on conflict (tenant_id) do nothing", [tenantId, trialEndsAt]);
 }
@@ -34,6 +38,10 @@ type AccountPatch = Partial<{ stripeCustomerId: string; subscriptionId: string |
 const COLS: Record<keyof AccountPatch, string> = { stripeCustomerId: "stripe_customer_id", subscriptionId: "subscription_id", cardBrand: "card_brand",
   cardLast4: "card_last4", planChosenAt: "plan_chosen_at", paymentFailedAt: "payment_failed_at", failedAmountCents: "failed_amount_cents",
   subscriptionStatus: "subscription_status", currentPeriodEnd: "current_period_end", subscriptionSyncDue: "subscription_sync_due" };
+/**
+ * Updates only the fields given (from Stripe webhooks and checkouts). Column names come from a fixed map, never from
+ * input.
+ */
 export async function updateAccount(q: Queryable, tenantId: string, patch: AccountPatch): Promise<void> {
   const keys = (Object.keys(patch) as (keyof AccountPatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return;
@@ -48,6 +56,10 @@ export async function subscriptionsDue(q: Queryable, max: number): Promise<strin
   return (await q.query<{ tenant_id: string }>("select tenant_id from billing.accounts where subscription_sync_due order by updated_at limit $1", [max])).rows.map((r) => r.tenant_id);
 }
 
+/**
+ * Finds the business for a Stripe customer id. Webhooks only carry Stripe's ids, so this is how an event finds its
+ * business.
+ */
 export async function tenantForCustomer(q: Queryable, customerId: string): Promise<string | null> {
   return (await q.query<{ tenant_id: string }>("select tenant_id from billing.accounts where stripe_customer_id = $1", [customerId])).rows[0]?.tenant_id ?? null;
 }
@@ -69,15 +81,18 @@ export async function collectedCents(q: Queryable, from: Date, to: Date): Promis
 
 // ---------- Invoices ----------
 export type Invoice = { id: string; number: string; amountCents: number; currency: string; status: string; issuedAt: Date; url: string | null };
+/** The business's latest invoices from the platform (newest first). */
 export async function listInvoices(q: Queryable, tenantId: string, limit = 24): Promise<Invoice[]> {
   const r = await q.query<{ id: string; number: string | null; amount_cents: number; currency: string; status: string; issued_at: Date; hosted_url: string | null; pdf_url: string | null }>(
     "select * from billing.invoices where tenant_id = $1 and status <> 'draft' order by issued_at desc limit $2", [tenantId, limit]);
   return r.rows.map((x) => ({ id: x.id, number: x.number ?? x.id.slice(-8).toUpperCase(), amountCents: x.amount_cents, currency: x.currency, status: x.status,
     issuedAt: x.issued_at, url: x.pdf_url ?? x.hosted_url }));
 }
+/** One of the business's invoices, or null if it isn't theirs. */
 export async function getInvoice(q: Queryable, tenantId: string, id: string): Promise<Invoice | null> {
   return (await listInvoices(q, tenantId, 500)).find((i) => i.id === id) ?? null;
 }
+/** Saves an invoice from a Stripe webhook, inserting or updating so a repeated event changes nothing. */
 export async function upsertInvoice(q: Queryable, i: { id: string; tenantId: string; number: string | null; amountCents: number; currency: string; status: string; issuedAt: Date; hostedUrl: string | null; pdfUrl: string | null }) {
   await q.query(`insert into billing.invoices(id, tenant_id, number, amount_cents, currency, status, issued_at, hosted_url, pdf_url)
     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -91,6 +106,7 @@ export async function recordCheckout(q: Queryable, c: { id: string; tenantId: st
   await q.query("insert into billing.checkout_sessions(id, tenant_id, kind, credits, amount_cents, created_by) values ($1,$2,$3,$4,$5,$6) on conflict (id) do nothing",
     [c.id, c.tenantId, c.kind, c.credits, c.amountCents, c.createdBy]);
 }
+/** One checkout session the business started, to check a returning checkout belongs to it. */
 export async function getCheckout(q: Queryable, id: string) {
   return (await q.query<{ id: string; tenant_id: string; kind: "card" | "credits"; credits: number | null; amount_cents: number | null; status: string; fulfilled_at: Date | null }>(
     "select * from billing.checkout_sessions where id = $1", [id])).rows[0] ?? null;

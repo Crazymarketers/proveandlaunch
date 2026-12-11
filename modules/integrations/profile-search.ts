@@ -93,5 +93,6 @@ export function rankCompanies<T extends CompanyHit>(base: T[], withSignal: T[], 
   return { companies: out, signalRefs };
 }
 
+/** Re-exported so callers of profile search need no other import. */
 export type { Queryable };
 export { ProviderUnavailable };

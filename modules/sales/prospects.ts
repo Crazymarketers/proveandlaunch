@@ -289,4 +289,5 @@ export function listMembers(actor: Actor, listId: string) {
   });
 }
 
+/** A company search hit, re-exported for screens. */
 export type { CompanyHit };

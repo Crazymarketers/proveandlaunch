@@ -18,7 +18,9 @@ import type { Outcome } from "./repo";
 
 /** How a meeting went. */
 export type MeetingOutcome = "went_well" | "needs_follow_up" | "not_a_fit" | "no_show";
+/** The outcomes a meeting can be tagged with, in the order shown. Outcomes feed Learning. */
 export const MEETING_OUTCOMES: [MeetingOutcome, string][] = [["went_well", "Went well"], ["needs_follow_up", "Needs follow-up"], ["not_a_fit", "Not a fit"], ["no_show", "No-show"]];
+/** The words shown for each meeting outcome. */
 export const MEETING_OUTCOME_LABEL = Object.fromEntries(MEETING_OUTCOMES) as Record<MeetingOutcome, string>;
 
 /** One meeting on the board, with its lead, company and owner. */

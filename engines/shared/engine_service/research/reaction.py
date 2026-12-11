@@ -38,6 +38,7 @@ DEFAULT_QUESTIONS = ("What would change your mind about this?", "What would you 
 # ---------- The model's answers ----------
 
 class FirstReaction(BaseModel):
+    """A participant's first reaction, before seeing anyone else's."""
     model_config = ConfigDict(extra="ignore")
     sentiment: int = Field(ge=-100, le=100, description="-100 very negative, 0 neutral, 100 very positive")
     reaction: str = Field(min_length=1, max_length=600, description="your reaction in your own words, 1-3 sentences")
@@ -48,6 +49,7 @@ class FirstReaction(BaseModel):
 
 
 class RoundUpdate(BaseModel):
+    """A participant's view after one spread round, and what they post (or stay quiet)."""
     model_config = ConfigDict(extra="ignore")
     sentiment: int = Field(ge=-100, le=100)
     post: str = Field(default="", max_length=400, description="what you say publicly this round, or empty to stay quiet")
@@ -56,6 +58,7 @@ class RoundUpdate(BaseModel):
 
 
 class CompetitorMove(BaseModel):
+    """A likely competitor move, only for competitors the business named."""
     model_config = ConfigDict(extra="ignore")
     competitor: str = Field(min_length=1, max_length=80)
     move: str = Field(min_length=1, max_length=300)
@@ -64,6 +67,7 @@ class CompetitorMove(BaseModel):
 
 
 class CriticReview(BaseModel):
+    """The critic's challenge and overlooked risks (the adversarial review step)."""
     model_config = ConfigDict(extra="ignore")
     challenge: str = Field(min_length=1, max_length=1200, description="the strongest challenge to the emerging conclusion")
     overlooked_risks: list[str] = Field(default_factory=list, max_length=5)
@@ -73,11 +77,13 @@ class CriticReview(BaseModel):
 
 
 class InterviewAnswer(BaseModel):
+    """A participant's interview answer."""
     model_config = ConfigDict(extra="ignore")
     answer: str = Field(min_length=1, max_length=1500)
 
 
 class GroupMessage(BaseModel):
+    """Suggested messaging for one group, with why."""
     model_config = ConfigDict(extra="ignore")
     message: str = Field(min_length=1, max_length=400)
     why: str = Field(min_length=1, max_length=400)
@@ -87,6 +93,7 @@ class GroupMessage(BaseModel):
 # ---------- Inputs (the model's own input shape, inside the run plan) ----------
 
 class Stakeholder(BaseModel):
+    """A group the announcement reaches (customers, media...) and how much it matters."""
     model_config = ConfigDict(extra="ignore")
     kind: str = Field(pattern="^(" + "|".join(KINDS) + ")$")
     label: str = Field(min_length=1, max_length=80)
@@ -95,6 +102,7 @@ class Stakeholder(BaseModel):
 
 
 class ReactionInputs(BaseModel):
+    """The Reaction test's inputs: the announcement, channels, stakeholders and rounds."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
     announcement_type: str = Field(alias="announcementType", pattern=r"^(launch|price_rise|pr_campaign|crisis_statement|policy|other)$")
     channels: list[str] = Field(default_factory=lambda: ["social"], max_length=4)
@@ -106,6 +114,7 @@ class ReactionInputs(BaseModel):
 
 
 class ReactionPlan(RunPlanInputs):
+    """The run plan with the Reaction test's inputs."""
     def reaction(self) -> ReactionInputs:
         return ReactionInputs.model_validate(self.inputs)
 
@@ -162,6 +171,7 @@ WEIGHT = {"low": 0.5, "medium": 1.0, "high": 2.0}
 
 
 def run_reaction(plan: ReactionPlan, ctx, chat: Chat, hooks: ReactionHooks, seed: int = 7) -> dict:
+    """The Reaction protocol: first reactions alone, spread rounds over a seeded network, critic, interviews, then synthesis."""
     started = time.time()
     rx = plan.reaction()
     personas = plan.personas

@@ -40,26 +40,35 @@ import { MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
  */
 
 export const MAILBOX_KEYS = [GMAIL_KEY, OUTLOOK_KEY, IMAP_SMTP_KEY] as const;
+/** A mailbox a person can connect: Gmail, Outlook, or any other provider by IMAP/SMTP with an app password. */
 export type MailboxKey = (typeof MAILBOX_KEYS)[number];
 /** The most any one mailbox may send in a day through us, whatever the owner sets (deliverability and abuse limit). */
 export const HARD_DAILY_CAP = 500;
 /** Replies are looked for in threads started in the last 30 days, every 15 minutes. */
 export const THREAD_WINDOW_DAYS = 30;
+/** How often replies are looked for. */
 export const REPLY_CHECK_MS = 15 * 60_000;
 /** Ids and fingerprints are kept this long, then deleted. */
 export const RETENTION_DAYS = 180;
 /** Failed app-password checks allowed per person in CONNECT_WINDOW_MS. */
 export const CONNECT_TRIES = 5;
+/** The window that CONNECT_TRIES counts in. Limits password guessing through the connect form. */
 export const CONNECT_WINDOW_MS = 15 * 60_000;
 
 const LABEL: Record<MailboxKey, string> = { Gmail: "Gmail", Outlook: "Outlook", ImapSmtp: "Email" };
 const CLIENT_ID_ENV: Partial<Record<MailboxKey, string>> = { Gmail: GOOGLE_CLIENT_ID_ENV, Outlook: MICROSOFT_CLIENT_ID_ENV };
 const isMailboxKey = (k: string): k is MailboxKey => (MAILBOX_KEYS as readonly string[]).includes(k);
 
+/** One way to connect a mailbox, for the person's choice list: sign in with the provider, or an app password. */
 export type MailboxChoice = { key: MailboxKey; label: string; kind: "sign_in" | "app_password" };
+/** A known email provider for the app-password form (host names filled in for the person). */
 export type PresetChoice = { key: string; label: string; help: string };
 /** Why the company account can't send for this person (shown on their card), when the business connected one. */
 export type CompanyNote = { label: string; reason: "not_active" | "off_domain" | "no_email" | "unverified" };
+/**
+ * What a person sees on their mailbox card: demo mode, not connected (with choices), or connected with today's send
+ * count. Never includes the password or token.
+ */
 export type MyMailbox =
   | { state: "demo" }
   | { state: "not_connected"; choices: MailboxChoice[]; presets: PresetChoice[]; company?: CompanyNote }
@@ -123,6 +132,7 @@ const PasswordInput = z.object({
   smtpHost: z.string().trim().toLowerCase().max(253).optional(),
   smtpPort: z.coerce.number().int().optional(),
 });
+/** The answer to an app-password connect. A failure names the field to highlight, so the person knows what to fix. */
 export type PasswordConnectResult = { ok: true; address: string } | { ok: false; field: "address" | "password" | "imapHost" | "smtpHost" | "preset" | null; error: string };
 
 async function connectFailuresRecent(q: Queryable): Promise<number> {
@@ -204,6 +214,7 @@ export async function disconnectMailbox(q: Queryable, actor: Actor): Promise<voi
 export class MailboxRefused extends Error {
   constructor(message: string) { super(message); this.name = "MailboxRefused"; }
 }
+/** One email to send through a person's own mailbox. */
 export type SendInput = {
   to: string; subject: string; text: string; fromName: string;
   /** The sales module's lead this email is about (for the timeline), or null for a test email to oneself. */

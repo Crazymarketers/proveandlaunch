@@ -20,6 +20,7 @@ type Sort = "default" | "value" | "next";
 /** The view a person saved on this device: search, owner, quick filter and order. Preferences only, never data. */
 const VIEW_KEY = "pal-pipeline-view-v1";
 
+/** The pipeline as a board, table, follow-up list or accounts view, with drag to move a stage. */
 export function PipelineView({ view, team, leads }: { view: "board" | "table" | "follow" | "accounts"; team: boolean; leads: Lead[] }) {
   const { move, drawer } = useStageMove();
   const { start, dock, busy } = useCallDock();

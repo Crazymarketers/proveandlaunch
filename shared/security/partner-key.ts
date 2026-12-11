@@ -15,6 +15,7 @@ import { z } from "zod";
  * - Visible ASCII only means no control characters, so a key can never break the HTTP header it is sent in (ASVS 5.2).
  */
 export const MIN_PARTNER_KEY = 16;
+/** Longest key accepted. Stops a huge paste filling the vault or a header; far longer than any real key. */
 export const MAX_PARTNER_KEY = 16_384;
 
 // \s covers spaces, tabs, line breaks and Unicode spaces (incl. U+00A0, U+2028); the rest are zero-width characters
@@ -27,8 +28,11 @@ export function cleanPartnerKey(raw: string): string {
   return raw.replace(INVISIBLE, "");
 }
 
+/** Shown when the pasted key is too short to be a real one. */
 export const KEY_TOO_SHORT = "That doesn’t look like a full key. Paste the whole key.";
+/** Shown when the pasted key is longer than any key we accept. */
 export const KEY_TOO_LONG = `That’s longer than any key we accept (${MAX_PARTNER_KEY.toLocaleString("en")} characters). Check you copied only the key.`;
+/** Shown when the key has characters no key contains (so it can't break the HTTP header it is sent in). */
 export const KEY_BAD_CHARS = "That key has characters a key can’t contain. Copy it again from the provider’s settings.";
 
 /** Why a cleaned key would be refused, or null when it is acceptable. Same answer in the browser and on the server. */

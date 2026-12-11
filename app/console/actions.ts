@@ -22,30 +22,53 @@ function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, 
   };
 }
 
+/** Turns a product (Prove, Launch, Run) on or off for a business. See C.setProduct. */
 export async function setProduct(i: Parameters<typeof C.setProduct>[2]) { return action("business.manage_all", C.setProduct)(i); }
+/** Approves or declines a business's request for another product. */
 export async function decideProductRequest(i: Parameters<typeof C.decideProductRequest>[2]) { return action("business.manage_all", C.decideProductRequest)(i); }
+/** Sets the industry and result a business works towards with Run. */
 export async function setRunIntake(i: Parameters<typeof C.setRunIntake>[2]) { return action("business.manage_all", C.setRunIntake)(i); }
+/** Sets or clears a business's own web address for its branded app (starts pending). */
 export async function setCustomDomain(i: Parameters<typeof C.setCustomDomain>[2]) { return action("business.manage_all", C.setCustomDomain)(i); }
+/** Marks a business's own web address live once DNS and the certificate are verified, or back to pending. */
 export async function setCustomDomainLive(i: Parameters<typeof C.setCustomDomainLive>[2]) { return action("business.manage_all", C.setCustomDomainLive)(i); }
+/** Shows or hides the Powered by line in one business's branded app. */
 export async function setPoweredBy(i: Parameters<typeof C.setPoweredBy>[2]) { return action("business.manage_all", C.setPoweredBy)(i); }
+/** Suspends a business or lifts the suspension (reason required). */
 export async function setSuspended(i: Parameters<typeof C.setSuspended>[2]) { return action("business.manage_all", C.setSuspended)(i); }
+/** Starts deleting a business (name typed to confirm; can be restored until the date). */
 export async function startDeletion(i: Parameters<typeof C.startDeletion>[2]) { return action("business.manage_all", C.startDeletion)(i); }
+/** Restores a business that is waiting to be deleted. */
 export async function restoreBusiness(i: Parameters<typeof C.restoreBusiness>[2]) { return action("business.manage_all", C.restoreBusiness)(i); }
+/** Moves a business to another published plan. */
 export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return action("business.manage_all", C.changePlan)(i); }
+/** Sets how many seats a business pays for (never below the seats in use). */
 export async function setSeats(i: Parameters<typeof C.setSeats>[2]) { return action("business.manage_all", C.setSeats)(i); }
+/** Adds or takes away a business's credits as a ledger line with a reason. */
 export async function adjustCredits(i: Parameters<typeof C.adjustCredits>[2]) { return action("business.manage_all", C.adjustCredits)(i); }
+/** Undoes a credit change with the reverse ledger line. */
 export async function reverseCredits(i: Parameters<typeof C.reverseCredits>[2]) { return action("business.manage_all", C.reverseCredits)(i); }
+/** Creates a login for someone in a business, owners included, with a temporary password shown once. */
 export async function createBusinessLogin(i: Parameters<typeof C.createBusinessLogin>[2]) { return action("business.manage_all", C.createBusinessLogin)(i); }
+/** Creates another platform staff (super admin) login. Needs platform.console, not business management. */
 export async function createStaffLogin(i: Parameters<typeof C.createStaffLogin>[2]) { return action("platform.console", C.createStaffLogin)(i); }
+/** Makes another person a business's owner (only platform staff assign owners). */
 export async function changeOwner(i: Parameters<typeof C.changeOwner>[2]) { return action("business.manage_all", C.changeOwner)(i); }
+/** Creates a business and its owner from the console. */
 export async function createBusiness(i: Parameters<typeof C.createBusiness>[2]) { return action("business.manage_all", C.createBusiness)(i); }
+/** Publishes a new price book version (plans.manage). */
 export async function publishPrices(i: Parameters<typeof C.publishPrices>[2]) { return action("plans.manage", C.publishPrices)(i); }
+/** Pauses or resumes a provider for every business. */
 export async function setProviderPaused(i: Parameters<typeof C.setProviderPaused>[2]) { return action("integrations.manage", C.setProviderPaused)(i); }
+/** Issues a new provider key; the old one keeps working for 24 hours. */
 export async function rotateKey(i: Parameters<typeof C.rotateKey>[2]) { return action("integrations.manage", C.rotateKey)(i); }
+/** Revokes the provider key in use, or brings it back. */
 export async function setKeyRevoked(i: Parameters<typeof C.setKeyRevoked>[2]) { return action("integrations.manage", C.setKeyRevoked)(i); }
+/** Saves the research engines' AI model address, model names and key. */
 export async function setResearchModel(i: Parameters<typeof C.setResearchModel>[2]) { return action("integrations.manage", C.setResearchModel)(i); }
 /** The models the research AI provider offers, for the card's pickers. Read-only: nothing is saved. */
 export async function researchModelOptions(i: Parameters<typeof C.researchModelOptions>[2]) { return action("integrations.manage", C.researchModelOptions)(i); }
+/** Connects or replaces a provider's key after checking it with the provider; the key is never returned or logged. */
 export async function setProviderKey(i: Parameters<typeof C.setProviderKey>[2]) { return action("integrations.manage", C.setProviderKey)(i); }
 /** Checks a pasted key with the provider without saving it, or re-checks the saved key when no secret is given. */
 export async function checkProviderKey(i: Parameters<typeof C.checkKey>[2]) { return action("integrations.manage", C.checkKey)(i); }
@@ -79,25 +102,43 @@ export async function checkPartnerSignIn(i: { key: string }): Promise<C.Result> 
   revalidatePath("/console", "layout");
   return r;
 }
+/** Checks a provider's key now and refreshes its balance and rate-limit use. */
 export async function syncProviderNow(i: Parameters<typeof C.syncProviderNow>[2]) { return action("integrations.manage", C.syncProviderNow)(i); }
+/** Sets the most the platform may spend with a provider each month. */
 export async function setSpendCap(i: Parameters<typeof C.setSpendCap>[2]) { return action("integrations.manage", C.setSpendCap)(i); }
+/** Saves the signing secret for platform email delivery events. */
 export async function setMailWebhookSecret(i: Parameters<typeof C.setMailWebhookSecret>[2]) { return action("integrations.manage", C.setMailWebhookSecret)(i); }
+/** Re-sends failed webhook deliveries. */
 export async function resendDeliveries(i: Parameters<typeof C.resendDeliveries>[2]) { return action("integrations.manage", C.resendDeliveries)(i); }
+/** Puts failed background jobs back in the queue. */
 export async function retryJobs(i: Parameters<typeof C.retryJobs>[2]) { return action("integrations.manage", C.retryJobs)(i); }
+/** Pauses or resumes a background queue. */
 export async function setQueuePaused(i: Parameters<typeof C.setQueuePaused>[2]) { return action("integrations.manage", C.setQueuePaused)(i); }
+/** Changes one business's provider routing (undo available for 8 seconds). */
 export async function changeRouting(i: Parameters<typeof C.changeRouting>[2]) { return action("integrations.manage", C.changeRouting)(i); }
+/** Changes the platform default routing that every business follows unless it has its own choice. */
 export async function setDefaultRouting(i: Parameters<typeof C.setDefaultRouting>[2]) { return action("integrations.manage", C.setDefaultRouting)(i); }
+/** Clears every business's own data routing so all follow the platform default (calling stays per business). */
 export async function applyDefaultRouting(i: Parameters<typeof C.applyDefaultRouting>[2]) { return action("integrations.manage", C.applyDefaultRouting)(i); }
+/** Turns a routing switch (failover, weekly rebalance) on or off. */
 export async function setRoutingRule(i: Parameters<typeof C.setRoutingRule>[2]) { return action("integrations.manage", C.setRoutingRule)(i); }
+/** Asks a business's owner for support access to its data. */
 export async function requestAccess(i: Parameters<typeof C.requestAccess>[2]) { return action("business.manage_all", C.requestAccess)(i); }
+/** Moves a support access request to its next allowed step. */
 export async function updateAccess(i: Parameters<typeof C.updateAccess>[2]) { return action("business.manage_all", C.updateAccess)(i); }
+/** Changes a security alert's status (open, investigating, closed). */
 export async function setAlertStatus(i: Parameters<typeof C.setAlertStatus>[2]) { return action("platform.console", C.setAlertStatus)(i); }
+/** Signs a person out of every session from a security alert. */
 export async function signOutPerson(i: Parameters<typeof C.signOutPerson>[2]) { return action("platform.console", C.signOutPerson)(i); }
+/** Adds a written update to an incident. */
 export async function postIncidentUpdate(i: Parameters<typeof C.postIncidentUpdate>[2]) { return action("platform.console", C.postIncidentUpdate)(i); }
+/** Chooses whether businesses are told about an incident's updates. */
 export async function setIncidentNotify(i: Parameters<typeof C.setIncidentNotify>[2]) { return action("platform.console", C.setIncidentNotify)(i); }
+/** Moves an incident to its next stage. */
 export async function advanceIncident(i: Parameters<typeof C.advanceIncident>[2]) { return action("platform.console", C.advanceIncident)(i); }
 /** Stops automatic fixing for one problem (with a reason) or hands it back to the fixer. Audited. */
 export async function setProblemStatus(i: Parameters<typeof Ops.setProblemStatus>[2]) { return action("platform.console", Ops.setProblemStatus)(i); }
+/** Exports the audit log as CSV, built on the server from the filter (audit.read_all), and audits the export itself. */
 export async function exportAudit(i: Parameters<typeof C.exportAudit>[2]) { return action("audit.read_all", C.exportAudit)(i); }
 
 /** Lends (or withdraws) the platform's email sequence account to one business, optionally limited to one of its clients. Audited. */
@@ -131,6 +172,10 @@ async function calling(fn: (actor: Awaited<ReturnType<typeof requireActor>>) => 
     return { ok: false, error: "That didn’t go through. Nothing was changed. Try again." };
   }
 }
+/**
+ * Saves the voice provider's Ed25519 webhook public key, so only call and text events signed with it are accepted.
+ * The format is checked first so a pasted secret or wrong value is refused.
+ */
 export async function setCallingWebhookKey(i: { publicKey: string }) {
   return calling(async (a) => {
     const k = String(i?.publicKey ?? "").trim();
@@ -140,12 +185,17 @@ export async function setCallingWebhookKey(i: { publicKey: string }) {
     return "Webhook key saved. Only events signed with it are accepted.";
   });
 }
+/** Imports Do Not Call numbers (by area code or a pasted list) so calls to them are refused before dialling. */
 export async function importDoNotCall(i: { areaCodes: string; numbers: string; source: string }) {
   return calling(async (a) => {
     const r = await withPlatform({ userId: a.userId }, (q) => I.calling.importDnc(q, a, { areaCodes: String(i?.areaCodes ?? "").split(/[\s,;]+/), numbers: String(i?.numbers ?? ""), source: String(i?.source ?? "") }));
     return `Do Not Call list updated: ${r.added.toLocaleString("en-US")} numbers in, ${r.removed.toLocaleString("en-US")} old entries replaced.`;
   });
 }
+/**
+ * Submits a business's texting (10DLC) registration to the carriers. The legal name must be typed exactly, because a
+ * wrong submission can take days to undo.
+ */
 export async function submitTextingRegistration(i: { tenantId: string; typed: string }) {
   return calling(async (a) => {
     const tenantId = String(i?.tenantId ?? "");

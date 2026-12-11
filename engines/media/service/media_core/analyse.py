@@ -29,6 +29,7 @@ RESULT_IMAGE_BUDGET = 820_000  # bytes of base64 images in the result (the kit c
 
 
 class AnalyseInputs(BaseModel):
+    """What the app sends to analyse one uploaded file: its kind, type and size (checked again here against the limits)."""
     kind: Literal["image", "video", "audio"]
     mime: str = Field(max_length=40)
     bytes: int = Field(ge=1, le=LIMITS["video"][0])
@@ -62,6 +63,7 @@ def _pack(files: list[Path], sheet: Path | None) -> tuple[list[str | None], str 
 
 
 def run(inputs: AnalyseInputs, ctx, *, scanner=None, transcriber=None, observer_factory=observe.Observer) -> dict:
+    """Analyses one file: virus scan, decode in a sandbox, then look, listen and transcribe. Returns facts as text only, for the evidence record."""
     scanner = scanner or default_scanner()
     transcriber = transcriber or default_transcriber()
     work = Path(ctx.workdir)

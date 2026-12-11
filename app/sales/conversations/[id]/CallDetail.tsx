@@ -19,6 +19,7 @@ type Props = {
 };
 const STATUS: Record<string, [string, string]> = { draft: ["Waiting for review", "tag lime"], approved: ["Approved", "tag ok"], rejected: ["Dismissed", "tag ghost"] };
 
+/** One call: transcript, AI summary to approve, and the rep's other calls. */
 export function CallDetail({ call: c, lines, summary: s, others }: Props) {
   const router = useRouter();
   const { fire, pending } = useRun();

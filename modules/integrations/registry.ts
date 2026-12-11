@@ -31,6 +31,7 @@ export async function providerNames(q: Queryable): Promise<{ key: string; name: 
   return (await q.query<{ key: string; name: string }>("select key, display_name as name from integrations.providers order by sort")).rows;
 }
 
+/** One provider as the super admin console shows it (platform-only: businesses never see this). */
 export type ProviderRecord = { id: string; key: string; name: string; pillar: string; seenAs: string; keyType: string; usedFor: string; backup: string; paused: boolean; connection: string;
   spendCapCents: number | null; sort: number };
 type ProviderRow = { id: string; key: string; display_name: string; pillar: string; business_label: string; key_type: string; used_for: string; backup: string; paused: boolean; status: string; spend_cap_cents: string | null; sort: number };
@@ -57,16 +58,20 @@ export async function listProviders(q: Queryable, from: Date, to: Date): Promise
     key_: x.k_id ? toKey({ id: x.k_id, prefix: x.prefix, last4: x.last4, rotate_by: x.rotate_by, created_at: x.key_created, revoked_at: x.revoked_at,
       checked_at: x.checked_at, check_ok: x.check_ok, check_note: x.check_note }) : null }));
 }
+/** One provider by its key, or null if it isn't registered. */
 export async function getProvider(q: Queryable, key: string): Promise<ProviderRecord | null> {
   const r = await q.query<ProviderRow>("select * from integrations.providers where key = $1", [key]);
   return r.rows[0] ? toProvider(r.rows[0]) : null;
 }
+/** Saves whether a provider is paused for every business (the console command checks permission and audits). */
 export async function setProviderPaused(q: Queryable, id: string, paused: boolean): Promise<void> {
   await q.query("update integrations.providers set paused = $2 where id = $1", [id, paused]);
 }
+/** Saves whether a provider is connected, clearing its last error when it changes. */
 export async function setProviderStatus(q: Queryable, id: string, status: "connected" | "disconnected"): Promise<void> {
   await q.query("update integrations.providers set status = $2, last_error = null where id = $1", [id, status]);
 }
+/** Saves the provider's monthly spend cap, in cents. */
 export async function setSpendCap(q: Queryable, id: string, cents: number): Promise<void> {
   await q.query("update integrations.providers set spend_cap_cents = $2 where id = $1", [id, cents]);
 }
@@ -76,6 +81,7 @@ export async function latestKey(q: Queryable, providerId: string, opts: { workin
     ${opts.working ? "and (revoked_at is null or revoked_at > now())" : ""} order by created_at desc limit 1`, [providerId]);
   return r.rows[0] ? toKey(r.rows[0]) : null;
 }
+/** Records a new key: only the vault reference, its prefix and last four characters, never the key itself. */
 export async function addKey(q: Queryable, k: { providerId: string; prefix: string; last4: string; vaultRef: string }): Promise<void> {
   await q.query("insert into integrations.provider_keys(provider_id, prefix, last4, vault_ref) values ($1,$2,$3,$4)", [k.providerId, k.prefix, k.last4, k.vaultRef]);
 }
@@ -90,6 +96,7 @@ export async function routes(q: Queryable): Promise<Map<string, Record<string, s
   const r = await q.query<{ tenant_id: string; choices: Record<string, string> }>("select tenant_id, choices from integrations.routing");
   return new Map(r.rows.map((x) => [x.tenant_id, x.choices]));
 }
+/** A business's own routing choices (only its overrides; anything missing follows the platform default). */
 export async function getRoute(q: Queryable, tenantId: string): Promise<Record<string, string> | null> {
   return (await q.query<{ choices: Record<string, string> }>("select choices from integrations.routing where tenant_id = $1", [tenantId])).rows[0]?.choices ?? null;
 }

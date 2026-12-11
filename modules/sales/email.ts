@@ -22,6 +22,10 @@ import * as R from "./repo";
  */
 
 export const DAILY_LIMITS = [25, 50, 100, 200] as const;
+/**
+ * Emails one mailbox may send in a day unless the owner chooses another limit. Keeps new mailboxes out of spam
+ * folders.
+ */
 export const DEFAULT_DAILY_LIMIT = 50;
 
 type EmailSettings = { footer: string; dailyLimit: number; holdUnverified: boolean };
@@ -38,6 +42,7 @@ async function onDoNotContact(c: Ctx, email: string): Promise<boolean> {
   return blocked.has(email.toLowerCase()) || blocked.has(domainOf(email));
 }
 
+/** The email panel on a lead: the person's mailbox, today's count and whether this lead can be emailed. */
 export type EmailPanel = {
   mailbox: MyMailbox;
   /** Why this lead can't be emailed from here, if it can't. */

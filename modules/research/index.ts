@@ -88,6 +88,7 @@ export { MEDIA_KINDS, MEDIA_LIMITS, ACCEPTED_LABELS, BUSINESS_MEDIA_QUOTA, type 
 export { startBrief, updateBrief, addTextTurn, addSpokenTurn, suggestBrief, briefFor, listBriefs, setBriefField, briefPrefill, type BriefView } from "./brief/actions";
 export { runBriefJobs } from "./brief/jobs";
 export { autofillBrief } from "./brief/autofill";
+export { readTypedBrief, READ_LABELS, type BriefRead } from "./brief/read-brief";
 export { BRIEF_FIELDS, FIELD_LABELS, type BriefField } from "./brief/fields";
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
@@ -208,12 +209,12 @@ export function uploadAdImage(actor: Actor, meta: Meta, file: { bytes: Uint8Arra
   });
 }
 
-/** Scheduled: clears ad images past their 90-day keep-until date. */
 /** Scheduled job: deletes raw public posts gathered for experiments once they are 30 days old. Summaries and personas stay. */
 export function purgeDiscussions(): Promise<number> {
   return asPlatform((q) => L.purgeExpiredDiscussion(q));
 }
 
+/** Scheduled: clears ad images past their 90-day keep-until date. */
 export function purgeAdImages(): Promise<number> {
   return asPlatform((q) => purgeExpiredAdImages(q));
 }

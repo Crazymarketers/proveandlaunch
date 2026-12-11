@@ -5,6 +5,7 @@
  */
 export const LOGO_MAX_KB = 100;
 
+/** Logo picker with preview and remove. The image is checked and resized on the server; this only picks the file. */
 export function LogoField({ logo, name, pending, error, onPick, onRemove }: {
   /** The current logo as a data: URL from our own server, or null. */
   logo: string | null;

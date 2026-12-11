@@ -11,9 +11,19 @@ type Point = { text: string; sources: string[] };
 type Src = { id: string; label: string; kind: string };
 type Flag = { id: string; label: string };
 type Base = { id: string; status: "pending" | "ready" | "draft" | "approved" | "rejected"; sources: Src[]; flags: Flag[]; when: string };
+/**
+ * A call prep brief as the panel shows it: research points, talking points and questions, each point with its
+ * source.
+ */
 export type BriefView = Base & { research: Point[]; talkingPoints: Point[]; questions: string[]; nextAction: Point };
+/** A follow-up email draft for the rep to edit and approve. */
 export type FollowUpView = Base & { to: string | null; subject: string; body: string };
+/** A meeting or call summary with its outcome and next step. */
 export type SummaryView = Base & { points: Point[]; outcome: string | null; nextStep: string };
+/**
+ * Everything the assistant panel shows for one lead, or null when the rep can't use the assistant. `engine` says
+ * whether the demo writer or the live model wrote it, so demo text is never mistaken for real.
+ */
 export type AssistantData = { brief: BriefView | null; followUp: FollowUpView | null; summary: SummaryView | null; engine: "demo" | "live" } | null;
 
 const TABS = [["brief", "Call prep"], ["follow", "Follow-up email"], ["summary", "Meeting summary"]] as const;
@@ -41,6 +51,10 @@ function Sources({ s }: { s: Base }) {
   );
 }
 
+/**
+ * The AI assistant panel on a lead: prepare a call, draft a follow-up, summarise a meeting. Every output is a draft
+ * the rep approves; nothing is sent from here.
+ */
 export function AssistantPanel({ leadId, data, outcomes }: { leadId: string; data: AssistantData; outcomes: [string, string][] }) {
   const { run, pending } = useRun();
   const [tab, setTab] = useState<Tab>("brief");

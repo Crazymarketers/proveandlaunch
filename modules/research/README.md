@@ -73,6 +73,17 @@ schema-checked with links, emails and instruction-like items dropped), limits (o
 person, 30 per business), audit rows with counts only. Not charged (absorbed, as for other suggestions); tokens kept on
 the row.
 
+Typed or spoken brief → next steps (`brief/read-brief.ts`, `brief/read-rules.ts`, 2026-12-11): the brief box has
+"Speak your brief" (the browser's own speech-to-text, `app/marketing/research/new/Dictation.tsx`: no sound reaches us,
+only the words, which the person checks; language and accent picked, English (Nigeria) first). On Continue,
+`readTypedBrief` reads the brief once and the wizard fills only the Audience and Inputs fields still empty. With the
+research AI model set on the console: one call, the brief cleaned, instruction-like sentences removed and fenced as an
+untrusted `<source>`, every value checked with `checkSuggestions`, saved as a brief row with `site.via = "typed"`
+(no migration), 20 an hour per person and 60 per business, audit with counts only, labelled "Suggested by AI". With no
+model, over the limit, a read-only account or a failing model: `readBriefWithRules` takes only what the brief says
+(places, industries, job titles, company sizes, a price with its period, goal, questions, competitors, who it sells
+to), invents nothing, saves nothing, labelled "Taken from the words in your brief". Continue never stops on either.
+
 ## Tables (`research` schema)
 
 `experiments`, `jobs`, `evidence`, `personas`, `focus_groups`, `focus_group_members`, `transcripts`, `predictions`,
