@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 import { num } from "@/shared/format";
@@ -112,7 +112,7 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
           {group.useCase && <UnderstoodBox u={group.useCase} id={id} />}
           {group.local && <LocalBox l={group.local} />}
           {group.discussion && <HeardBox d={group.discussion} />}
-          <div className="panel">{group.personas.map((p, i) => (
+          <PeopleByGroup personas={group.personas} groups={group.groups} row={(p, i) => (
             <details key={p.id} style={{ borderTop: i ? "1px solid #E4E2DB" : undefined }}>
               <summary style={{ padding: "12px 16px", cursor: "pointer", minHeight: 44 }}><b>{p.label}</b> <span className="small muted">· {[p.role, p.groupName].filter((x, k, a) => x && a.indexOf(x) === k && !p.label.startsWith(x)).join(" · ")}</span> <SimulatedLabel kind="persona" />{p.fitNote && <span className="tag alert" style={{ marginLeft: 6 }}>Check fit</span>}</summary>
               <div className="stack s8 small" style={{ padding: "0 16px 14px" }}>
@@ -130,7 +130,7 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
                 </div>}
                 {canApprove && editing === p.id && <PersonaEditor experimentId={id} persona={p} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
               </div>
-            </details>))}</div>
+            </details>)} />
           {canApprove
             ? <div className="row"><span className="small muted">The group the engine receives is frozen when you approve it.</span><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={approve}>{busy ? "Approving…" : "Approve focus group"}</button></div>
             : <div className="notice" role="note"><span className="grow">A marketing lead or the owner approves the focus group. It’s waiting for them in Experiments, and you can run it once it’s approved.</span></div>}
@@ -159,6 +159,54 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
 }
 
 /** "Who's in the room and why": each group's part in the decision and the reason it's there. */
+type Person = FocusGroupView["personas"][number];
+/** People shown per group before "Show all". */
+export const FIRST_SHOWN = 6;
+
+/**
+ * The people in the room, one collapsible section per group with its count and its mix of mindsets, and only the first
+ * few people of each group until asked for the rest. A 50-person room used to be one long list (live test 2026-12-11).
+ * Small rooms (12 people or fewer) open every group.
+ */
+export function PeopleByGroup({ personas, groups, row }: { personas: Person[]; groups: { name: string; count: number }[]; row: (p: Person, i: number) => ReactNode }) {
+  const names = groups.length ? groups.map((g) => g.name) : [...new Set(personas.map((p) => p.groupName))];
+  const small = personas.length <= 12;
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [all, setAll] = useState<Record<string, boolean>>({});
+  return (
+    <div className="stack s8">
+      {names.map((name) => {
+        const people = personas.filter((p) => p.groupName === name);
+        if (!people.length) return null;
+        const isOpen = open[name] ?? small;
+        const shown = all[name] ? people : people.slice(0, FIRST_SHOWN);
+        const mix = mindsetMix(people);
+        const id = `grp-${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+        return (
+          <div key={name} className="panel">
+            <button type="button" className="row" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen({ ...open, [name]: !isOpen })}
+              style={{ width: "100%", padding: "12px 16px", minHeight: 44, background: "none", border: 0, textAlign: "left", cursor: "pointer", gap: 8, flexWrap: "wrap" }}>
+              <b>{name}</b><span className="tag">{people.length} {people.length === 1 ? "person" : "people"}</span>
+              {mix && <span className="small muted">{mix}</span>}<span className="sp" /><span className="small" aria-hidden>{isOpen ? "Hide" : "Show"}</span>
+            </button>
+            {isOpen && <div id={id}>
+              {shown.map((p, i) => row(p, i))}
+              {people.length > FIRST_SHOWN && <div className="row" style={{ padding: "8px 16px 12px", borderTop: "1px solid #E4E2DB" }}>
+                <button type="button" className="btn ghost sm" onClick={() => setAll({ ...all, [name]: !all[name] })}>{all[name] ? `Show the first ${FIRST_SHOWN}` : `Show all ${people.length}`}</button></div>}
+            </div>}
+          </div>);
+      })}
+    </div>
+  );
+}
+
+/** "12 sceptics · 10 need proof" style summary from the mindset part of each label ("Role · Mindset"). */
+export function mindsetMix(people: Pick<Person, "label">[]): string {
+  const counts = new Map<string, number>();
+  for (const p of people) { const m = p.label.split(" · ")[1]; if (m) counts.set(m, (counts.get(m) ?? 0) + 1); }
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => `${n} ${m.toLowerCase()}`).join(" · ");
+}
+
 function PlanBox({ p }: { p: NonNullable<FocusGroupView["plan"]> }) {
   return (
     <section className="panel pad stack s8 small" aria-labelledby="plan-h">

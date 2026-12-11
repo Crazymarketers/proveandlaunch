@@ -94,7 +94,7 @@ export function checkInputs(key: ResearchModel["key"], i: Inputs, caps: { person
     if (i.problem.trim().length < 10) return "Describe the problem the idea solves in at least 10 characters.";
     if (!(Number(i.price) > 0)) return "Enter the price you plan to charge.";
   }
-  if (key === "reaction" && !i.stakeholders.some((s) => s.label.trim())) return "Add at least one stakeholder group.";
+  if (key === "reaction" && !i.stakeholders.length) return "Add at least one stakeholder group.";
   if (key === "market") {
     if (!i.product.trim() || !i.category.trim()) return "Name the product and its category.";
     if (!(Number(i.price) > 0)) return "Enter the product’s price.";
@@ -104,6 +104,42 @@ export function checkInputs(key: ResearchModel["key"], i: Inputs, caps: { person
     if (i.personas < b.personas[0] || i.personas > Math.min(b.personas[1], Math.floor(caps.personas / ms.length))) return `Choose between ${b.personas[0]} and ${Math.min(b.personas[1], Math.floor(caps.personas / ms.length))} people per market on your plan.`;
   }
   return null;
+}
+
+/** The kinds of stakeholder group, with the name a group gets when nobody types one. */
+export const KINDS: [string, string][] = [["customers", "Customers"], ["employees", "Staff"], ["competitors", "Competitors"], ["media", "Media"], ["communities", "Communities"], ["investors", "Investors"], ["partners", "Partners"], ["other", "Other"]];
+const kindLabel = (kind: string) => KINDS.find(([v]) => v === kind)?.[1] ?? "Other";
+const DEFAULT_LABELS = new Set(KINDS.map(([, l]) => l.toLowerCase()));
+
+/**
+ * A stakeholder row after its kind changes. The name follows the kind while it is empty or still another kind's
+ * default name, so picking "Media" on a row that says "Customers" gives a Media group, not a second Customers
+ * group. A name the person typed is kept. (Live test 2026-12-11: rows chosen only by kind were dropped and the
+ * whole room came out as Customers.)
+ */
+export function withKind(s: Stakeholder, kind: string): Stakeholder {
+  const typed = s.label.trim() && !DEFAULT_LABELS.has(s.label.trim().toLowerCase());
+  return { kind, label: typed ? s.label : kindLabel(kind) };
+}
+
+/** A new stakeholder row: the first kind not used yet, named after it. */
+export function nextStakeholder(rows: Stakeholder[]): Stakeholder {
+  const kind = KINDS.find(([v]) => !rows.some((r) => r.kind === v))?.[0] ?? "other";
+  return { kind, label: kindLabel(kind) };
+}
+
+/**
+ * The stakeholder groups to save: every row the person added counts. A row with no name takes its kind's name, and
+ * repeated names get a number, so no group the person picked is silently dropped.
+ */
+export function stakeholderGroups(rows: Stakeholder[]): Stakeholder[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const base = r.label.trim() || kindLabel(r.kind);
+    const n = (seen.get(base.toLowerCase()) ?? 0) + 1;
+    seen.set(base.toLowerCase(), n);
+    return { kind: r.kind, label: n === 1 ? base : `${base} ${n}` };
+  });
 }
 
 /** The inputs object the research module expects for this model. */
@@ -122,7 +158,7 @@ export function toInputs(key: ResearchModel["key"], i: Inputs): Record<string, u
   }
   if (key === "reaction") return {
     announcementType: i.announcementType, channels: i.channels, questions, personaCount: i.personas, rounds: i.rounds, media: usable(i.media),
-    stakeholders: i.stakeholders.filter((s) => s.label.trim()).map((s) => ({ kind: s.kind, label: s.label.trim() })),
+    stakeholders: stakeholderGroups(i.stakeholders),
   };
   return {
     product: { name: i.product, category: i.category, sells: i.sells, price: { amount: Number(i.price), currency: i.currency.toUpperCase(), period: i.period } },
@@ -132,7 +168,6 @@ export function toInputs(key: ResearchModel["key"], i: Inputs): Record<string, u
 }
 
 const ANNOUNCEMENTS: [string, string][] = [["launch", "A launch"], ["price_rise", "A price rise"], ["pr_campaign", "A PR campaign"], ["crisis_statement", "A crisis statement"], ["policy", "A policy change"], ["other", "Something else"]];
-const KINDS: [string, string][] = [["customers", "Customers"], ["employees", "Staff"], ["competitors", "Competitors"], ["media", "Media"], ["communities", "Communities"], ["investors", "Investors"], ["partners", "Partners"], ["other", "Other"]];
 const CHANNELS: [string, string][] = [["press", "Press"], ["social", "Social media"], ["email", "Email"], ["website", "Website"], ["in_store", "In store"], ["internal", "Internal"]];
 const PRICING: [string, string][] = [["subscription_monthly", "Monthly subscription"], ["subscription_annual", "Annual subscription"], ["one_time", "One-time price"], ["usage_based", "Pay as you go"], ["per_seat", "Per seat"], ["freemium", "Free plan with paid upgrade"]];
 
@@ -224,12 +259,12 @@ export function ModelInputs({ model, i, set, update, caps, media = true }: { mod
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}><legend className="small"><b>Stakeholder groups</b> <span className="muted">(up to 6)</span></legend>
           {i.stakeholders.map((s, n) => (
             <div key={n} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <select aria-label={`Group ${n + 1} kind`} className="input" style={{ maxWidth: 180 }} value={s.kind} onChange={(e) => set({ stakeholders: i.stakeholders.map((x, k) => (k === n ? { ...x, kind: e.target.value } : x)) })}>
+              <select aria-label={`Group ${n + 1} kind`} className="input" style={{ maxWidth: 180 }} value={s.kind} onChange={(e) => set({ stakeholders: i.stakeholders.map((x, k) => (k === n ? withKind(x, e.target.value) : x)) })}>
                 {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               <input aria-label={`Group ${n + 1} name`} className="input grow" maxLength={80} value={s.label} onChange={(e) => set({ stakeholders: i.stakeholders.map((x, k) => (k === n ? { ...x, label: e.target.value } : x)) })} />
               {i.stakeholders.length > 1 && <button type="button" className="btn ghost sm" onClick={() => set({ stakeholders: i.stakeholders.filter((_, k) => k !== n) })}>Remove</button>}
             </div>))}
-          {i.stakeholders.length < 6 && <div><button type="button" className="btn" onClick={() => set({ stakeholders: [...i.stakeholders, { kind: "customers", label: "" }] })}>Add a group</button></div>}
+          {i.stakeholders.length < 6 && <div><button type="button" className="btn" onClick={() => set({ stakeholders: [...i.stakeholders, nextStakeholder(i.stakeholders)] })}>Add a group</button></div>}
         </fieldset>
         {media && <MediaFiles id="m-media" label="The post, video or recording" help="What people will see or hear: each group reacts to it." kinds={["image", "video", "audio"]} max={5} files={i.media} update={ownFiles} />}
       </>}

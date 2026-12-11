@@ -4,7 +4,7 @@ import * as Research from "@/modules/research";
 import { setEngineForTests } from "@/modules/research/engine";
 import { mockEngine } from "@/modules/research/adapters/mock";
 import { setEvidenceSourcesForTests } from "@/modules/research/evidence";
-import { basicPlanner, checkPlan, livePlanner, planPanel, rolesFor, seat, setLivePlannerDepsForTests, withHints } from "@/modules/research/panel-plan";
+import { basicPlanner, checkPlan, inSentence, livePlanner, planPanel, rolesFor, seat, setLivePlannerDepsForTests, withHints } from "@/modules/research/panel-plan";
 import { keepHeadlines, localQueries, moodObjection, setLocalNewsForTests, themesOf } from "@/modules/research/local";
 import { demoWriter, incomeFor, mindsetFor, type WriterInput } from "@/modules/research/personas";
 import { liveWriter, setLiveWriterDepsForTests } from "@/modules/research/persona-live";
@@ -32,6 +32,12 @@ const answer = (content: unknown) => (async () => {
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 describe("who should be in the room", () => {
+  it("keeps acronyms as typed when a group name sits mid-sentence", () => {
+    expect(inSentence("IT or operations gatekeeper")).toBe("IT or operations gatekeeper");
+    expect(inSentence("CFO")).toBe("CFO");
+    expect(inSentence("Finance or budget holder")).toBe("finance or budget holder");
+  });
+
   it("keeps a typed CEO but adds who uses it, who can block it and who will say no", async () => {
     const p = await basicPlanner.plan({ useCase: UC, hints: ["CEO"], audienceDescription: "", n: 10 });
     const names = p.groups.map((g) => g.name);
