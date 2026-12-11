@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import * as Sales from "@/modules/sales";
 import { hashSubject } from "@/modules/privacy";
 import { ForbiddenError } from "@/modules/identity/errors";
@@ -142,9 +142,13 @@ describe("speed (speed sweep 2026-12-07)", () => {
 
   it("still finds an existing contact by phone and makes one lead for two rows that match it", async () => {
     const x = tag();
-    const first = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Only ${x},+1 555 ${x.replace(/\D/g, "0").slice(0, 3)} 0000` }));
+    // A random number with exchange 200–999. The old one was built from the tag's hex digits, so whenever those were all
+    // letters it became +1 555 000 0000, the same last ten digits as the bulk test's first row (+1555 0000000), and the
+    // first import found an "existing" contact and made no lead (about 1 run in 20).
+    const exch = String(randomInt(200, 1000)), line = String(randomInt(0, 10_000)).padStart(4, "0");
+    const first = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Only ${x},+1 555 ${exch} ${line}` }));
     expect(first.created).toBe(1);
-    const again = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Again ${x},555${x.replace(/\D/g, "0").slice(0, 3)}0000` }));
+    const again = ok(await Sales.importLeads(owner, meta, { text: `Name,Phone\nPhone Again ${x},555${exch}${line}` }));
     expect(again.created).toBe(0);
     expect(again.skipped.alreadyLead).toBe(1);
   });
