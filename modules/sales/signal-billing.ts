@@ -13,9 +13,14 @@ import { priceBook } from "@/modules/admin/console";
  * kept, and companies already paid for are always kept.
  */
 export const SIGNAL_OP = "signals";
+/** Days after which a company seen again is charged again. */
 export const SIGNAL_RECHARGE_DAYS = 90;
 const DEFAULT_CREDITS = 1;
 
+/**
+ * The result of charging for signals: companies kept, those charged, credits used and how many were dropped for lack
+ * of credits.
+ */
 export type SignalCharge<T> = { keep: T[]; charged: string[]; credits: number; dropped: number };
 
 /** Charges for the companies in a signal search that this business hasn't paid for lately, and trims what it can't afford. */

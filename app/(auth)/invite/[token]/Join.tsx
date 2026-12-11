@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Page `/invite/[token]`, the form part. Someone invited to a business chooses their name and password here. The
+ * invitation token is checked on the server (actions.ts); this only collects the fields and shows the errors.
+ */
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
@@ -7,6 +11,7 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
 
+/** The accept-invitation form: name and password, then into the business. */
 export function Join({ token, business, email, name, owner }: { token: string; business: string; email: string; name: string; owner: boolean }) {
   const [n, setN] = useState(name); const [p, setP] = useState("");
   const [err, setErr] = useState<{ en?: string; ep?: string; top?: string }>({});

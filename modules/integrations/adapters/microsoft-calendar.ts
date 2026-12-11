@@ -28,6 +28,10 @@ const CAL_SCOPE = "https://graph.microsoft.com/Calendars.ReadWrite";
 export const MICROSOFT_SCOPES = ["openid", "email", "offline_access", CAL_SCOPE];
 /** Scopes booking can't work without. */
 export const MICROSOFT_REQUIRED = ["Calendars.ReadWrite"];
+/**
+ * Microsoft's sign-in address. MICROSOFT_CALENDAR_TENANT can narrow it to one organisation; the default accepts any
+ * work or school account.
+ */
 export const microsoftLogin = () => `https://login.microsoftonline.com/${encodeURIComponent(process.env.MICROSOFT_CALENDAR_TENANT || "common")}/oauth2/v2.0`;
 const login = microsoftLogin;
 const UTC = { Prefer: 'outlook.timezone="UTC"' };

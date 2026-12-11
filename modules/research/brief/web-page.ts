@@ -30,9 +30,13 @@ export class PageRefused extends Error {}
 /** One page's words. */
 export type Page = { url: string; title: string; description: string; headings: string[]; text: string; links: string[] };
 
+/** Largest page read, in bytes, so a huge page can't exhaust memory. */
 export const MAX_BYTES = 1_500_000;
+/** Most redirects followed. Each hop is checked again for private addresses (SSRF). */
 export const MAX_REDIRECTS = 3;
+/** Time allowed for each step of a fetch, in milliseconds. */
 export const STEP_MS = 8000;
+/** Most characters of page text kept, enough for a brief without sending a whole site to the model. */
 export const MAX_TEXT = 6000;
 const USER_AGENT = "Mozilla/5.0 (compatible; research-brief-reader/1.0)";
 const INTERNAL_SUFFIX = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|private|test|invalid|example|onion|arpa)$/i;

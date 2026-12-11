@@ -70,4 +70,5 @@ export type Queryable = {
   query<R extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<R>>;
 };
 
+/** The pooled connection type, re-exported for code that holds one connection for a transaction. */
 export type { PoolClient };

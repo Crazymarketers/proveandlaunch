@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { MeetingSel } from "../detail";
 import { OutcomeForm } from "../OutcomeForm";
 
+/** One meeting (3.13): prep brief, outcome and reminders. */
 export function MeetingDetail({ sel: s, others, readOnly }: { sel: MeetingSel; others: { id: string; label: string }[]; readOnly: boolean }) {
   const router = useRouter();
   return (

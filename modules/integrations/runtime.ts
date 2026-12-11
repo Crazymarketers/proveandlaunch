@@ -8,6 +8,7 @@ import { ProviderError, type FailureKind } from "./errors";
 import type { Limits, Port } from "./ports";
 
 export { ProviderError, type FailureKind } from "./errors";
+/** Per-provider limits (requests per window, cool-down), re-exported for callers of the runtime. */
 export type { Limits } from "./ports";
 
 /**
@@ -20,6 +21,7 @@ const RETRYABLE: FailureKind[] = ["rate_limited", "timeout", "server", "network"
 
 /** Each provider's limits live on its adapter in the registry (catalog.ts). LIMITS is a live view of them by key. */
 export const limitsFor = (key: string): Limits => getAdapter(key)?.limits ?? DEFAULT_LIMITS;
+/** Every provider's limits by key, read live from the adapter registry, so a limit is defined once on its adapter. */
 export const LIMITS: Record<string, Limits> = new Proxy({} as Record<string, Limits>, { get: (_, k) => (typeof k === "string" ? getAdapter(k)?.limits : undefined) });
 
 /** Integration bookkeeping is platform work: nobody signed in, never a business. */
@@ -36,7 +38,9 @@ export function setRuntimeClock(c?: { sleep?: (ms: number) => Promise<void>; now
 /** Never log secrets or personal data: keep the provider's error code and message only, trimmed. */
 const clean = (s: string) => s.replace(/[A-Za-z0-9_-]{24,}/g, "[redacted]").replace(/[^\s@]+@[^\s@]+/g, "[email]").slice(0, 300);
 
+/** Who a provider call is for: the business and person (or null for platform work), for the ledger and rate limits. */
 export type CallCtx = { tenantId: string | null; userId: string | null };
+/** What a call cost: credits charged to the business and our cost in cents, so the ledger shows margin per call. */
 export type Bill = { credits: number; costCents: number };
 
 async function providerId(q: Queryable, key: string): Promise<string> {
@@ -84,6 +88,7 @@ async function admit(key: string, ctx: CallCtx, operation: string, payload: unkn
 
 /** What the super admin's incident names as affected, from the contracts the provider serves (never a business's words). */
 const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions" };
+/** The product areas (in plain words) that a provider's outage affects, for the alert the super admin reads. */
 export const affectedBy = (key: string): string[] => {
   const def = getAdapter(key);
   const areas = (Object.keys(def?.ports ?? {}) as Port[]).map((p) => AREA[p]);
@@ -184,6 +189,7 @@ export async function enqueue(q: Queryable, j: { providerKey: string; operation:
     [j.providerKey, j.operation, JSON.stringify(j.payload ?? {}), j.runAfter ?? new Date(now()), j.maxAttempts ?? 3]);
 }
 
+/** A background job handler for one kind of provider job. */
 export type Handler = (job: { id: number; providerKey: string; payload: Record<string, unknown> }) => Promise<void>;
 
 /** Takes due jobs one at a time (skip locked, so two schedulers never run the same job) and retries failures later. */

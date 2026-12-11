@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Page `/app/billing/plan`, the view part. Permission checked on the server by the page: `billing.manage`.
+ * The owner compares the published plans and changes plan; the server re-checks the plan and seats.
+ */
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -9,6 +13,10 @@ import * as A from "../../actions";
 
 type P = { key: string; name: string; fee: number; seats: number; credits: number };
 
+/**
+ * Change plan: the published plans, with the current one marked and seats in use shown so nobody picks a plan too
+ * small.
+ */
 export function PlanView({ current, seatsUsed, plans }: { current: string | null; seatsUsed: number; plans: P[] }) {
   const { run } = useRun();
   const toast = useToast();

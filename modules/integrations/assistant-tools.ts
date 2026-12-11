@@ -34,6 +34,7 @@ export type ToolPhase = "now" | "later";
  */
 export type ToolStatus = "license_checked" | "key_check_built" | "service_defined" | "wrapper_needed";
 
+/** One tool the personal assistant agents use: who hosts it, its licence, and how far its integration has got. */
 export type AssistantTool = {
   /** integrations.providers.key for vendor and self_hosted tools; a plain id for libraries (no provider row). */
   key: string;
@@ -67,6 +68,7 @@ export const RED_LIST = ["n8n", "Dify", "Windmill", "TEN Framework", "Fish Speec
 
 const svc = (name: string, healthPath: string) => ({ urlEnv: `ASSISTANT_${name}_URL`, healthPath, healthEnv: `ASSISTANT_${name}_HEALTH_PATH` });
 
+/** Every tool from the agents blueprint, listed even when not built yet, so the console shows what is still owed. */
 export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   // ── Vendor-hosted: key on the console ──────────────────────────────────────────────────────────────────────────
   {

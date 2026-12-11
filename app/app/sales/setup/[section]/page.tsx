@@ -17,6 +17,7 @@ import { CompanyMailCard, COMPANY_CONNECT_ERRORS } from "@/components/sales/Comp
 
 type P = { params: Promise<{ section: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
+/** The browser tab title for each sales setup section. */
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   return { title: sectionOf((await params).section)?.nav ?? "Sales setup" };
 }

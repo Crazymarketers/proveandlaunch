@@ -13,6 +13,7 @@ import type { Sync } from "./data";
 
 /** The kinds of place a post can come from, as businesses see them. */
 export const DISCUSSION_PLACES = ["forum", "q_and_a", "video_comments", "social", "community"] as const;
+/** One place public discussion can come from (each behind its own official access). */
 export type Place = (typeof DISCUSSION_PLACES)[number];
 /** Business-facing words for each place. */
 export const PLACE_LABELS: Record<Place, string> = { forum: "forums", q_and_a: "Q&A sites", video_comments: "video comments", social: "social posts", community: "communities" };

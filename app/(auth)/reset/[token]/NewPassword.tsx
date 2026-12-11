@@ -1,10 +1,15 @@
 "use client";
+/**
+ * Page `/reset/[token]`, the form part: choose a new password after following a reset email. The link is checked on
+ * the server; this form only collects the password.
+ */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { setNewPassword } from "./actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
+/** The set-a-new-password form reached from a reset email. */
 export function NewPassword({ token, email }: { token: string; email: string }) {
   const [p, setP] = useState(""); const [err, setErr] = useState("");
   const [busy, go] = useTransition();

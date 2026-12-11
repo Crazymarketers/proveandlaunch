@@ -23,6 +23,7 @@ export type OutgoingEmail = {
   listUnsubscribe?: string[];
 };
 
+/** What a mailbox provider returns after sending: its own ids, so replies can be matched to the email. */
 export type SentEmail = {
   /** The provider's own id for the sent message (Gmail id, Graph id), or null for SMTP. */
   providerMessageId: string | null;
@@ -45,6 +46,10 @@ export type IncomingReply = {
   snippet: string;
 };
 
+/**
+ * The contract every mailbox provider (Gmail, Outlook, IMAP/SMTP, company mail, demo) meets: send, find replies,
+ * verify.
+ */
 export interface MailboxProvider {
   send(m: OutgoingEmail, o: CallOpts): Promise<SentEmail>;
   /** Replies received since `since` in the given threads only. */

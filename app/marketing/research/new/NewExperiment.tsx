@@ -30,6 +30,10 @@ const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean
 /** Whether the person still has to accept the AI simulation notice (checked on the server when the page loads). */
 export type Consent = { required: boolean; version: number; changed: boolean };
 
+/**
+ * The new experiment wizard: choose a model, write the brief, add inputs, accept the AI notice if needed, review the
+ * focus group and cost, then run.
+ */
 export function NewExperiment({ model: start, models, limits, consent, canApprove, start: again }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean;
   /** "Start again with this brief": an earlier experiment's brief, audience and inputs to begin from. */
   start?: Saved }) {

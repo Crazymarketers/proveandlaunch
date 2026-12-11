@@ -38,6 +38,7 @@ const NOTE: Record<string, string> = {
   Microsoft365Mail: "A Microsoft 365 admin signs in and approves our app for your organisation. We send email and see replies from your leads.",
 };
 
+/** The owner's company mail card: connect Google Workspace or Microsoft 365 once so everyone sends as themselves. */
 export function CompanyMailCard({ company, error, justConnected }: { company: CompanyMailView; error: string | null; justConnected: "pending" | "active" | null }) {
   const router = useRouter();
   const { fire, run, pending } = useRun();

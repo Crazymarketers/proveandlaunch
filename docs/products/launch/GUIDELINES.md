@@ -1,0 +1,99 @@
+# Launch (Sales): guidelines
+
+Read `docs/products/shared-rules.md` first. This file adds the rules for Launch.
+
+## What Launch does
+
+The sales workspace for a business that already has revenue. Salespeople find prospects, build lists, work leads
+through a pipeline, call and text from their own or a platform number (with recordings and transcripts), send email
+from their own mailbox or through sequences, book meetings, send invoices, and log every outcome with a tag. The AI
+sales assistant prepares calls, drafts follow-ups and summarises calls. Autopilot and review queues automate the
+routine steps under the owner's policy. The owner runs sales setup: outcomes, routing, rep continuity, numbers,
+signals and automation.
+
+Product switch: `launch` on `tenants.products`, plus the optional `sms` add-on for texting (needs Launch or Run).
+Permissions: `sales.*`, `payments.invoice`, `texting.send` / `texting.manage`.
+
+## Where the code lives
+
+| Path | What |
+| --- | --- |
+| `modules/sales/` | Prospects, lists, leads, pipeline, activity and outcome tags, meetings, calls and texts, sequences, imports, signals, autopilot, owner setup |
+| `modules/ai/` | The AI sales assistant (guarded prompts, checked answers, drafts only) |
+| `modules/payments/` | The business's own Stripe connection and invoices sent from a lead |
+| `modules/integrations/` (shared) | Data (Apollo, Lusha, Treg, TheirStack), calling and texting (Telnyx, RingCentral), sequences (Saleshandy), calendars, mailboxes |
+| `app/sales/`, `app/app/sales/`, `components/sales/` | Screens for reps and the owner |
+
+## Rules for Launch
+
+1. **A rep works their own leads.** Reps see only their leads, calls and texts (rep-level RLS); the owner and sales
+   managers see the team. Marketing roles are blocked from sales data by a restrictive policy.
+2. **Contact rules come before every call, text or email:** the shared opt-out list, do-not-contact, the Do Not Call
+   registry, calling hours in the lead's own time zone, carrier (10DLC) registration for texts, and credits.
+3. **Recording** only where the business has turned it on and the announcement is confirmed. Recordings, transcripts
+   and texts are encrypted per business; playing a recording is audited.
+4. **Nothing is sent without a person.** AI drafts wait for the rep's approval (decision of 2026-12-06: auto-send
+   stays off). Autopilot proposes; the owner's policy and review queues decide.
+5. **The AI assistant sees only this business's data**, never contact emails or phone numbers; imported text is fenced
+   against prompt injection and every answer must cite a real source (`modules/ai/README.md`).
+6. **Provider names never show.** Reps see "your data", "your number", never Apollo, Telnyx or the like.
+7. **Data providers under their terms.** Apollo is for the owner's own business only until a reseller agreement is
+   signed. Lookups go cache first, then the provider in the super admin's routing order, then the demo adapter. Each
+   provider is off until `*_ADAPTER=live`, and limited to listed businesses with `*_TENANTS` during roll-out.
+8. **Every paid lookup, call and text is in the cost ledger and priced so no operation runs at a loss** (price book,
+   PR 55).
+9. **Email** goes from the person's own mailbox or company mail, from a verified send address. Platform email
+   (Resend) is never used for outreach.
+
+## Checks for every Launch change
+
+On top of the shared checks:
+
+- `npx vitest run tests/sales tests/ai tests/payments tests/integrations`.
+- **Compliance review:** opt-out, do-not-contact, calling hours, consent and recording announcement still checked on
+  the server before the action, not only in the screen?
+- **Security:** rep-level isolation holds (a rep can't open another rep's lead, call or recording by id); webhooks
+  verified; tokens per business and per person stay encrypted.
+- **Proofreading:** no provider names; outcome tags and buttons use the drawn labels.
+
+## Standards, accountability, optimisation, learning loop and data safety
+
+These add to sections 7 to 11 of the shared rules.
+
+- **Development:** every new provider sits behind one port in `modules/integrations/ports/` with a mock, a timeout,
+  retries and a circuit breaker, and is checked against `docs/integration-rulebook.md` before it goes live.
+- **Accountability:** every call, text, email, recording play, lead hand-over and AI draft approval is tied to the
+  person who did it. Rep actions are audited; contact-rule refusals are recorded with their reason, so we can show a
+  regulator why a call or text did or didn't go out.
+- **Optimisation:** lead and company lookups go cache first, so the same paid lookup is never bought twice. Lists are
+  paged in SQL. Bulk work (imports, sequences, enrichment) runs as background jobs.
+- **Learning loop:** a failed send, a refused provider key or a run-out of credits goes on the problem list and is
+  sorted as "needs you", which alerts at once. Outcome tags on calls feed Learning so scripts and lists improve.
+- **Data safety:** sales, AI and payments data are in every backup. Recordings and texts are encrypted per business,
+  and deleted on the business's retention setting or the 30-day deletion rule, never by hand.
+
+## History
+
+What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.
+
+| Date | What | Why | PR |
+| --- | --- | --- | --- |
+| 2026-12-02 | Phase 3 sales app: my day, find prospects, lists, pipeline, leads with outcome-tagged logging; owner sales setup (ten screens) | The brief's build order: super admin, then business, then sales | 4 |
+| 2026-12-02 | Apollo adapter behind the prospect contract, switched off | Real prospect data, but only for the owner's own use until an agreement is signed | 5 |
+| 2026-12-02 | AI sales assistant: call prep, follow-ups, summaries, hot leads | Help reps without ever sending on their behalf | 8 |
+| 2026-12-02 | Shared opt-out list and 30-day deletion on request | Integration Rulebook rule 2: one opt-out for every business | 10 |
+| 2026-12-03 | Pilot feedback: faster prospect search, reveal price shown | First pilot found search slow and credit cost unclear | 14 |
+| 2026-12-03 | Integrations foundation: contracts, registry, tokens, webhooks, store, ledger | One safe path for every provider | 17 |
+| 2026-12-03 | Lusha backup source, Apollo v2, TheirStack hiring signals, Treg as last source and company filler | More than one data source, so a provider outage or limit doesn't stop sales | 18-21 |
+| 2026-12-04 | Saleshandy sequences, Google and Microsoft calendar booking, RingCentral calling, Telnyx calling and texting, Stripe billing | Reps need email, meetings, calls and texts in one place | 22-26, landed via 28 |
+| 2026-12-04 | Integration Rulebook check of every provider; rep-level RLS security review | Fix every go-live fail before real data | 28, 29 |
+| 2026-12-05 | Research hand-off: buyer profile, draft lists and playbook panel in sales | Research results should change who reps call and what they say | 32, 40 |
+| 2026-12-05 | Businesses connect their own Stripe; reps send invoices from a lead | Close the sale where the rep works | 49 |
+| 2026-12-05 | Personal mailboxes: Gmail (send only), Outlook, IMAP/SMTP | Reps send as themselves | 54 |
+| 2026-12-06 | Pricing review: no operation runs at a loss | Provider costs had moved past some prices | 55 |
+| 2026-12-06 | Every missing sales page from the 62-screen handoff: sales floor, autopilot, meetings, owner setup tabs, listening wizard | Build only what's on the canvas, all of it | 59 |
+| 2026-12-06 | Import your own leads; company email (Google Workspace or Microsoft 365 connected once) | Businesses already have leads and a company mailbox | 61, 63 |
+| 2026-12-06 | Decision: a person approves every send (auto-send off) | Trust and compliance come before speed | - |
+| 2026-12-07 | Speed sweep: RLS checked once per query; verified send address | Pages were slow; sending from an unverified address is a spoofing risk | 67 |
+| 2026-12-08 | SMS as an add-on switch (`sms`), not a separate app; platform default routing | The person chose "a switch that adds texting" | 78, landed via 91 |
+| 2026-12-11 | Extended roles (sales manager, front desk, co-admins) enforced in the database; all live | Owners delegate sales work without sharing their login | 76, 91 |

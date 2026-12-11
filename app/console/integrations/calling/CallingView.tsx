@@ -11,6 +11,10 @@ import { importDoNotCall, setCallingWebhookKey, submitTextingRegistration } from
  * carriers. Submitting costs the platform money, so the cost is shown and the business's legal name must be typed.
  */
 type Reg = { tenantId: string; business: string; status: string; legalName: string; displayName: string; useCase: string; einMasked: string; note: string | null; updated: string; submitted: string | null; carrier: string | null };
+/**
+ * What the console's calling page shows: whether calling is live, the webhook key, the Do Not Call list, costs and
+ * texting registrations to submit.
+ */
 export type CallingProps = {
   live: boolean; webhookKey: boolean;
   dnc: { refreshed: string | null; fresh: boolean; listed: number; areaCodes: number; days: number };
@@ -20,6 +24,10 @@ export type CallingProps = {
 const REG: Record<string, [string, string]> = { draft: ["Ready to submit", "tag lime"], rejected: ["Rejected: business to fix", "tag alert"], submitted: ["Submitted", "tag"], pending: ["With the carriers", "tag"], approved: ["Approved", "tag ok"] };
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
+/**
+ * Console → Calls and texts: the platform voice account's webhook key, the Do Not Call list and businesses' texting
+ * registrations.
+ */
 export function CallingView({ live, webhookKey, dnc, cost, registrations }: CallingProps) {
   const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();

@@ -15,6 +15,7 @@ assert biz.startswith(pc), "business screens no longer extend the console block"
 bx = biz[len(pc):].strip()
 
 def fonts(css: str) -> str:
+    """Swaps the design's literal font stacks for the app's font variables, so the ported CSS keeps Anton, Inter and JetBrains Mono."""
     css = re.sub(r"'JetBrains Mono',\s*(ui-)?monospace", "var(--mono)", css)
     css = re.sub(r"Inter,\s*Arial,\s*sans-serif", "var(--ui)", css)
     css = re.sub(r"Anton,\s*Impact,\s*sans-serif", "var(--display)", css)

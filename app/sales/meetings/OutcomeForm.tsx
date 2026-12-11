@@ -8,6 +8,7 @@ import { logMeetingOutcome } from "../workspace-actions";
 const HOW: [string, string][] = [["went_well", "Went well"], ["needs_follow_up", "Needs follow-up"], ["not_a_fit", "Not a fit"], ["no_show", "No-show"]];
 const BUYER: [string, string][] = [["interested", "Interested"], ["too_expensive", "Too expensive"], ["not_now", "Not now"], ["wrong_fit", "Wrong fit"]];
 
+/** Records a meeting's outcome once it has started. Outcomes feed Learning. */
 export function OutcomeForm({ meetingId, started, readOnly, onSaved }: { meetingId: string; started: boolean; readOnly?: boolean; onSaved?: () => void }) {
   const { run, pending } = useRun();
   const [how, setHow] = useState<string | null>(null);

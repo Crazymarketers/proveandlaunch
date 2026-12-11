@@ -8,6 +8,7 @@ import time
 
 
 def emit(event: str, **fields) -> None:
+    """Writes one usage event as a JSON line to stdout, for the service's logs. Never prompts or answers."""
     line = {"event": event, "ts": round(time.time(), 3), **fields}
     sys.stdout.write(json.dumps(line, default=str) + "\n")
     sys.stdout.flush()

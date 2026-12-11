@@ -7,6 +7,7 @@ import { SIGNUP_COOKIE } from "../cookie";
 
 /** The step a field error belongs to, so the form goes back to it. */
 type Step = "here" | "biz" | "agents" | "size" | "invite";
+/** The answer to finishing business sign-up. */
 export type OnboardResult =
   | { ok: true; name: string; invited: boolean }
   | { ok: false; step: Step; eh?: string; en?: string; ei?: string; eri?: string; err?: string; es?: string; ee?: string; gone?: boolean };

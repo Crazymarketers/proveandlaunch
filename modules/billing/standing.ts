@@ -16,8 +16,10 @@ import { getAccount, type BillingAccount } from "./accounts";
 export const PAYMENT_GRACE_DAYS = 7;
 const DAY = 86_400_000;
 
+/** A business's payment standing: active, in its grace period after a failed payment, or read-only after it. */
 export type Standing = { state: "active" | "grace" | "read_only"; failedAt: Date | null; graceEndsAt: Date | null; amountCents: number | null };
 
+/** Works out the standing from the billing account. Pure, so it can be tested with any date. */
 export function standingOf(acct: Pick<BillingAccount, "paymentFailedAt" | "failedAmountCents" | "subscriptionStatus">, now = new Date()): Standing {
   const failedAt = acct.paymentFailedAt;
   const graceEndsAt = failedAt ? new Date(failedAt.getTime() + PAYMENT_GRACE_DAYS * DAY) : null;
@@ -27,6 +29,7 @@ export function standingOf(acct: Pick<BillingAccount, "paymentFailedAt" | "faile
   return { state: now >= graceEndsAt ? "read_only" : "grace", failedAt, graceEndsAt, amountCents };
 }
 
+/** The business's standing now, read from its billing account. */
 export async function standing(q: Queryable, tenantId: string): Promise<Standing> {
   return standingOf(await getAccount(q, tenantId));
 }

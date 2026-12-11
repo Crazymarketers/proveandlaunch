@@ -45,9 +45,16 @@ import {
  */
 
 export const COMPANY_MAIL_KEYS = [GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY] as const;
+/** A company mail account a business can connect once: Google Workspace or Microsoft 365. */
 export type CompanyMailKey = (typeof COMPANY_MAIL_KEYS)[number];
+/** True for a company mail provider key. */
 export const isCompanyMailKey = (k: string): k is CompanyMailKey => (COMPANY_MAIL_KEYS as readonly string[]).includes(k);
+/**
+ * Cookie that carries the company sign-in attempt (state and verifier) between the start and the callback. __Host-
+ * so it can't be set by a subdomain.
+ */
 export const COMPANY_OAUTH_COOKIE = "__Host-pl_company_oauth";
+/** How long a company sign-in attempt stays valid (10 minutes), to limit replay of an old callback. */
 export const COMPANY_STATE_TTL_MS = 600_000;
 const LABEL: Record<CompanyMailKey, string> = { GoogleWorkspaceMail: "Google Workspace", Microsoft365Mail: "Microsoft 365" };
 const CLIENT: Record<CompanyMailKey, { vaultKey: string; idEnv: string }> = {
@@ -62,7 +69,9 @@ const timeout = (ms: number) => { const ac = new AbortController(); const t = se
 
 /** Why connecting failed, as ?company_error= codes the owner's page explains. */
 export type CompanyConnectError = "denied" | "expired" | "mismatch" | "personal" | "not_admin" | "taken" | "failed" | "unavailable";
+/** One company mail provider, for the owner's choice list. */
 export type CompanyMailChoice = { key: CompanyMailKey; label: string };
+/** What the owner's company mail card shows: off, waiting for the admin's consent, or connected with its domain. */
 export type CompanyMail =
   | { state: "off" }
   | { state: "not_connected"; choices: CompanyMailChoice[] }
@@ -150,6 +159,10 @@ async function claim(q: Queryable, actor: Actor, key: CompanyMailKey, directory:
   return "ok";
 }
 
+/**
+ * The result of the company sign-in callback: connected (or pending admin consent), one more sign-in step, or a
+ * plain error.
+ */
 export type CompanyFinish = { ok: true; status: "pending" | "active" } | { ok: true; next: { url: string; cookie: string } } | { ok: false; error: CompanyConnectError };
 
 /**

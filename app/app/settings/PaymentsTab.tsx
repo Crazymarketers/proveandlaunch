@@ -19,6 +19,7 @@ export type PaymentsView = {
 
 const CURRENCIES: [string, string][] = [["usd", "USD"], ["cad", "CAD"], ["gbp", "GBP"], ["eur", "EUR"], ["aud", "AUD"]];
 
+/** Settings → Payments: connect the business's own Stripe and manage the products the team invoices for. */
 export function PaymentsTab({ data }: { data: PaymentsView }) {
   if (data === null) {
     return <section className="panel pad" style={{ maxWidth: 720 }}><p className="ferr" role="alert" style={{ margin: 0 }}>We couldn’t load your payments. Nothing was changed. Reload the page to try again.</p></section>;

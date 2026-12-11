@@ -12,6 +12,10 @@ let probe: Probe = realProbe;
 /** Tests swap the database probe; null restores the real one. */
 export function setHealthProbe(fn: Probe | null) { probe = fn ?? realProbe; }
 
+/**
+ * Asks the database for `select 1` within a time limit, so a hung database reads as down instead of hanging the
+ * check.
+ */
 export async function checkHealth(opts: { timeoutMs?: number } = {}): Promise<Health> {
   const timeoutMs = opts.timeoutMs ?? 3000;
   let timer: ReturnType<typeof setTimeout> | undefined;

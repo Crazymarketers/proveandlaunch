@@ -30,6 +30,7 @@ export type Result<T = undefined> = { ok: true; message: string; data: T } | { o
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };
 export { SEED_TEMPLATES, describeRules };
+/** Hiring pack types, re-exported for screens. */
 export type { Spec, Evaluation, Outcome, GroupRate, Impact };
 
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });

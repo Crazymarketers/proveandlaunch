@@ -6,6 +6,7 @@
 import type { CompanyFilters, CompanyHit, ContactHit, SignalKind } from "../contract";
 import type { CallOpts, Metered } from "./common";
 
+/** The data contract's shapes, re-exported for adapters. */
 export type { CompanyFilters, CompanyHit, ContactHit, SignalKind } from "../contract";
 
 /** A buying signal on a company. */

@@ -22,6 +22,7 @@ import type { BusinessResult, Stance } from "./types";
  */
 
 export const BIAS_KINDS = ["status_quo", "price_anchor", "loss_aversion", "social_proof", "new_vendor_distrust", "authority"] as const;
+/** One kind of bias the focus group can show. */
 export type BiasKind = (typeof BIAS_KINDS)[number];
 
 /** Business-facing names for each bias. */
@@ -64,6 +65,10 @@ const ANSWERS: Record<BiasKind, RegExp> = {
 
 /** A bias the group shows. share is 0 to 1 of everyone in the group. */
 export type Leaning = { kind: BiasKind; label: string; means: string; n: number; of: number; share: number; example: { personaId: string; text: string } };
+/**
+ * Kinds of limit the research itself can have (thin evidence, one country, an agreeable group), each said plainly
+ * with what we did about it.
+ */
 export const LIMIT_KINDS = ["no_discussion", "thin", "few_voices", "complaint_skew", "online_skew", "basic_reading", "one_country", "no_country", "agreeable"] as const;
 /** A limit of the research itself, and what we did about it. */
 export type Limit = { kind: (typeof LIMIT_KINDS)[number]; text: string; didWhat: string };
@@ -71,12 +76,17 @@ export type Limit = { kind: (typeof LIMIT_KINDS)[number]; text: string; didWhat:
 export type Calibration = { factor: number; runs: number };
 /** An estimate made before running. Percentages are whole numbers 0 to 100 of the positive share. */
 export type Forecast = { metric: "positive_share"; now: number; expected: number; low: number; high: number; moves: string[]; basis: "estimate" | "calibrated" };
+/**
+ * One suggested change, ranked, with why, what it answers and an estimate of what it would do. An estimate, never a
+ * promise.
+ */
 export type Improvement = {
   rank: number; change: string; why: string; lever: BusinessResult["recommendations"][number]["lever"] | null; proposal: string | null;
   /** The bias or objection it answers, in business words, or null when it doesn't answer anything people said. */
   answers: string | null;
   forecast: Forecast;
 };
+/** What the results page shows beyond the scores: biases, limits of the research, and up to three improvements. */
 export type Insights = { leanings: Leaning[]; limits: Limit[]; improvements: Improvement[] };
 /** What the insights are built from besides the result. */
 export type InsightContext = { discussion: DiscussionSummary | null; calibration: Calibration | null };

@@ -10,6 +10,7 @@ import { bookMeeting, cancelMeeting, disconnectCalendar, freeTimes, moveMeeting 
  * calendar app come back on their own (two-way sync). Uses the existing card, segmented control and chip styles.
  */
 export type MeetingView = { id: string; title: string; when: string; startsAt: string; durationMin: number; joinUrl: string | null; status: "scheduled" | "cancelled"; response: string; mine: boolean; demo: boolean; upcoming: boolean };
+/** The rep's calendar connection as the meeting panel needs it: demo, not connected, or connected. */
 export type CalendarView =
   | { state: "demo" }
   | { state: "connected"; account: string; label: string; key: string }
@@ -31,6 +32,7 @@ const CONNECT_ERROR: Record<string, string> = {
   unavailable: "Calendar connections aren’t switched on yet. Ask Prove and Launch support.",
 };
 
+/** The meetings panel on a lead: book, move or cancel a meeting on the rep's own calendar. */
 export function MeetingPanel({ leadId, leadName, contactEmail, calendar, meetings, blocked, connectError }: {
   leadId: string; leadName: string; contactEmail: string | null; calendar: CalendarView; meetings: MeetingView[]; blocked: string | null; connectError: string | null;
 }) {

@@ -17,6 +17,7 @@ function allowed(req: Request): boolean {
 const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE });
 
+/** The automatic fixer reads its queue of problems (cleaned fields only). */
 export async function GET(req: Request) {
   if (!allowed(req)) return new Response("Not allowed", { status: 401, headers: NO_STORE });
   try {
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
   }
 }
 
+/** The automatic fixer reports the next step of one fix (size-capped body). */
 export async function POST(req: Request) {
   if (!allowed(req)) return new Response("Not allowed", { status: 401, headers: NO_STORE });
   const text = await readCapped(req, 4096);

@@ -17,6 +17,7 @@ def _encoder():
 
 
 def estimate(text: str) -> int:
+    """Estimates tokens in a text (for limits before the model answers)."""
     if not text:
         return 0
     enc = _encoder()
@@ -24,6 +25,7 @@ def estimate(text: str) -> int:
 
 
 def messages_text(messages) -> str:
+    """The text of chat messages, for token estimates."""
     parts = []
     for m in messages or []:
         content = m.get("content") if isinstance(m, dict) else None

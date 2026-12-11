@@ -14,6 +14,7 @@ import { newSequence } from "../workspace-actions";
 
 type Props = { canCreate: boolean; readOnly: boolean; me: string; afu: { presets: AfuPreset[]; maxTouches: number; canManage: boolean; running: number } };
 
+/** Actions on the sequences list: create, duplicate, pause. */
 export function SequenceActions(p: Props) {
   const router = useRouter();
   const { run, pending } = useRun();

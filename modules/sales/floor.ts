@@ -11,6 +11,7 @@ import { teamSellers, workLeads, type WorkLead } from "./workspace";
 
 /** Which queue tab a lead belongs to (a lead can be in several). */
 export type FloorTab = "ready" | "new" | "enriching" | "review" | "follow" | "mine" | "unassigned";
+/** The Sales Floor's tabs, in the order drawn. */
 export const FLOOR_TABS: [FloorTab, string][] = [["ready", "Ready to Call"], ["new", "New Signals"], ["enriching", "Enriching"], ["review", "Needs Review"], ["follow", "Follow-ups Due"], ["mine", "My Leads"], ["unassigned", "Unassigned"]];
 
 /** One lead in the queue, with its score and the reasons for it. */

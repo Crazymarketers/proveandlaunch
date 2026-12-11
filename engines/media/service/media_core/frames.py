@@ -20,6 +20,7 @@ _PTS = re.compile(rb"pts_time:\s*([0-9.]+)")
 
 @dataclass(frozen=True)
 class Pick:
+    """One frame chosen from a video, with why (the hook, a cut, the end)."""
     t: float
     why: str  # hook | cut | end | fill | frame (animated image)
 

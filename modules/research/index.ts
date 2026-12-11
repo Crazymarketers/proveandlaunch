@@ -208,12 +208,12 @@ export function uploadAdImage(actor: Actor, meta: Meta, file: { bytes: Uint8Arra
   });
 }
 
-/** Scheduled: clears ad images past their 90-day keep-until date. */
 /** Scheduled job: deletes raw public posts gathered for experiments once they are 30 days old. Summaries and personas stay. */
 export function purgeDiscussions(): Promise<number> {
   return asPlatform((q) => L.purgeExpiredDiscussion(q));
 }
 
+/** Scheduled: clears ad images past their 90-day keep-until date. */
 export function purgeAdImages(): Promise<number> {
   return asPlatform((q) => purgeExpiredAdImages(q));
 }

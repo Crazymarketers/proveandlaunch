@@ -58,9 +58,12 @@ export async function priceBook(q: Queryable): Promise<PriceBook> {
   };
 }
 
+/** One provider price line on the console's cost page: expected and worst cost, and whether a miss is still charged. */
 export type ProviderCostRow = { provider: string; item: string; label: string; unit: string; expected: number; worst: number; chargedOnMiss: boolean; source: string; checked: string };
+/** The expected cost of one lookup route (a waterfall of providers), per lookup and per successful answer. */
 export type WaterfallRoute = { route: string; name: string; opKey: string; successRate: number; steps: WaterfallStep[];
   perLookup: { expected: number; worst: number }; perSuccess: { expected: number; worst: number } };
+/** Everything the provider costs page shows. Console only. */
 export type ProviderCosts = { providers: { name: string; items: ProviderCostRow[] }[]; routes: WaterfallRoute[] };
 
 /**

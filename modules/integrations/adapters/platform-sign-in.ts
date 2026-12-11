@@ -56,6 +56,10 @@ export type PlatformSignInSpec = {
   setup: string;
 };
 
+/**
+ * The partners the super admin can connect by signing in (instead of pasting a key), with each one's endpoints and
+ * rules.
+ */
 export const PLATFORM_SIGN_IN: Record<string, PlatformSignInSpec> = {
   Resend: {
     name: "Resend", clientIdEnv: "RESEND_OAUTH_CLIENT_ID", clientSecretEnv: "RESEND_OAUTH_CLIENT_SECRET",

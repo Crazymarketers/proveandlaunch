@@ -14,6 +14,7 @@ MAX_RESULT_BYTES = 1_000_000
 
 @dataclass(frozen=True)
 class Asset:
+    """One file sent with a run (an ad image, for example)."""
     n: int
     path: Path
     content_type: str
@@ -21,6 +22,7 @@ class Asset:
 
 @dataclass(frozen=True)
 class ScenarioSpec:
+    """One scenario an engine offers: the function that runs it and its input schema."""
     run: Callable[[BaseModel, "RunContext"], dict]
     inputs: type[BaseModel]
 
@@ -40,6 +42,7 @@ def check_result(result: Any) -> dict:
 
 @dataclass
 class RunContext:
+    """What a scenario gets for one run: the business, a work folder, assets and the model address (our own metering gateway, never the provider's)."""
     run_id: str
     tenant_id: str
     llm_base_url: str  # the service's own metering gateway, never the provider

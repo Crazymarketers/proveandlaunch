@@ -32,6 +32,7 @@ ASSET_TYPES = {"image/png": ("png", (b"\x89PNG\r\n\x1a\n",)),
 
 
 class Limits(BaseModel):
+    """Per-run limits the app sets: most tokens and seconds a run may use."""
     max_tokens: int | None = Field(default=None, ge=1, le=5_000_000)
     max_seconds: int = Field(default=600, ge=1, le=6 * 3600)
 
@@ -57,6 +58,7 @@ class LlmCredentials(BaseModel):
 
 
 class RunCreate(BaseModel):
+    """A request to start a run: the business, the scenario, its inputs and limits. The business id is required so every run is tied to one business."""
     tenant_id: uuid.UUID
     scenario: str = Field(min_length=1, max_length=100)
     inputs: dict = Field(default_factory=dict)
@@ -80,6 +82,7 @@ def _magic_ok(content_type: str, data: bytes) -> bool:
 
 
 def read_pinned(path: Path) -> dict[str, str]:
+    """Reads the PINNED file (upstream source and commit), so results say exactly which engine version ran."""
     pairs = (line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
     return {k.strip(): v.strip() for k, v in pairs}
 
@@ -88,6 +91,7 @@ def create_app(engine_id: str, scenarios: dict[str, ScenarioSpec], pinned_file: 
                health_checks: Callable[[Settings], list[str]] = lambda s: [], *, settings: Settings | None = None,
                gateway_port: int = 8099, clock: Callable[[], float] = time.time,
                stop_grace_seconds: float = 10.0) -> FastAPI:
+    """Builds an engine service: token auth, run lifecycle, limits, metering gateway and health. Every engine uses this so they all behave the same."""
     settings = settings or Settings.from_env()
     harden_service_process()
     commit = read_pinned(pinned_file).get("commit", "unknown")

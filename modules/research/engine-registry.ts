@@ -14,10 +14,14 @@ import type { ModelType } from "./types";
  */
 
 export const PRODUCTS = ["ad", "idea", "reaction", "market"] as const;
+/** The research product an engine serves (ad, idea, reaction, market). */
 export type Product = (typeof PRODUCTS)[number];
+/** How far an engine's integration has got, in the brief's order. A mock response never counts as tested. */
 export const STATUS = ["discovered", "license_verified", "acquired", "adapter_built", "smoke_tested", "e2e_tested", "benchmarked", "blocked"] as const;
+/** One step of the status ladder. */
 export type EngineStatus = (typeof STATUS)[number];
 
+/** One engine in the registry: where it comes from, its licence, the product it serves and its status. */
 export type EngineEntry = {
   /** Internal key, also the adapter key in ENGINE_FACTORIES and research.engines (when it has an adapter). */
   id: string;
@@ -45,6 +49,10 @@ export type EngineEntry = {
 
 const CHECKED = "2026-12-05";
 
+/**
+ * Every engine the simulation brief names, including blocked ones with their blocker, so none is forgotten. Console
+ * only.
+ */
 export const ENGINE_REGISTRY: readonly EngineEntry[] = [
   {
     id: "tinytroupe", name: "TinyTroupe", upstream: { url: "https://github.com/microsoft/TinyTroupe", ref: "v0.7.0", commit: "a6244b358a1fe1c71bf751f7ba0f8dfa368ec5a4", checked: "2026-12-04" },
@@ -158,6 +166,7 @@ export const ENGINE_REGISTRY: readonly EngineEntry[] = [
   },
 ];
 
+/** One engine's registry entry by id, or null. */
 export const registryEntry = (id: string) => ENGINE_REGISTRY.find((e) => e.id === id) ?? null;
 
 /** Default engine per research model (brief: Ad → TinyTroupe, Idea → Concordia, Reaction → MiroFish, Market → AgentSociety). */

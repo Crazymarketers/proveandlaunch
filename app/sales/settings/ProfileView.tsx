@@ -22,6 +22,7 @@ type Props = {
 };
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
+/** The rep's own settings: profile, time zone, notifications and two-step sign-in. */
 export function ProfileView({ p, zones, topics, channels, readOnly, twoStep }: Props) {
   const { run, fire, pending } = useRun();
   const confirm = useConfirm();
