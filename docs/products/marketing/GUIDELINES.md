@@ -1,0 +1,68 @@
+# Marketing: guidelines
+
+Read `docs/products/shared-rules.md` first. This file adds the rules for Marketing.
+
+## What Marketing does
+
+Today: the Marketing department inside a business. Marketing leads and members run research within a monthly budget,
+submit work (ad copy, buyer profiles, campaigns) for approval, launch approved ads on the business's own ad accounts,
+record the real results, and see summarised sales insight.
+
+Next: marketing campaigns by **SMS first, then email**, sent to a business's own opted-in audience. An SMS gateway is
+being designed separately (research notes in the project files under `sms-gateway/`). Campaign sending is not built
+yet; when it is, it follows the rules below.
+
+Product switch: the Marketing workspace (`/marketing`) currently needs `prove` on `tenants.products`; texting needs the
+`sms` add-on. Permissions: `marketing.*`, `ads.launch`, `ads.report`, `playbooks.read`.
+
+## Where the code lives
+
+| Path | What |
+| --- | --- |
+| `modules/marketing/` | Approvals inbox, monthly research budget, notifications, summarised sales insight |
+| `modules/ads/` | Winning option → campaign draft → approval → launch on the business's own account → real results |
+| `app/marketing/`, `components/marketing/` | The Marketing workspace screens |
+| `modules/integrations/` (shared) | Texting through the calling contract (Telnyx), until the SMS gateway exists |
+
+## Rules for Marketing
+
+1. **Nobody approves their own work.** A member's submission needs a lead or the owner; a lead's own work needs
+   another lead or the owner. Enforced in code and by the database trigger `marketing.guard_approval_update`.
+2. **Everything that leaves marketing goes through the one approvals inbox**: ad copy, buyer profiles, campaigns.
+3. **Budget.** The owner sets the monthly research budget; members run within it. The owner's own runs are never
+   blocked by it.
+4. **Marketing never sees individual sales data.** Leads, calls, recordings, texts and AI suggestions are blocked by a
+   restrictive policy (`app.is_marketing()`). Sales insight is counts only, hidden below 5.
+5. **Ads publish on the business's own account.** Direct publishing to Meta and Google waits for the ads connection
+   (`PUBLISH_OFF`); a business records the launch and reports real results, which feed Learning.
+6. **Campaign messages (SMS and email, when built):** only to people who opted in; the shared opt-out list checked
+   before every send; STOP and unsubscribe honoured at once; quiet hours in the recipient's time zone; carrier
+   registration (10DLC and each country's rules) before any SMS; sender identified; costs held as credits before a
+   send. Platform email (Resend) is never used for campaigns.
+
+## Checks for every Marketing change
+
+On top of the shared checks:
+
+- `npx vitest run tests/marketing tests/ads`.
+- **Approval review:** can anyone approve their own submission, through any path (screen, action, event, database)?
+- **Privacy review:** does any marketing screen or export reveal a single lead, call or text?
+- **Messaging compliance** (once campaigns exist): consent, opt-out, quiet hours and registration checked on the server
+  for every recipient.
+- **Proofreading:** campaign and approval text in plain words; no provider names.
+
+## History
+
+What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.
+
+| Date | What | Why | PR |
+| --- | --- | --- | --- |
+| 2026-12-01 | Design canvas had a CMO role | Starting point from the chosen interface | - |
+| 2026-12-04 | Marketing department replaces CMO: marketing lead and member roles, approvals inbox, monthly budget (0036) | A real team needs submit-and-approve, not one CMO login | 37 |
+| 2026-12-04 | Decision: nobody decides their own submission; a lead's work needs another lead or the owner | Four-eyes on anything that leaves marketing | 37 |
+| 2026-12-05 | Owners' ad drafts go to the approvals inbox; budget checked before each research run | One inbox for everything; spend stays within budget | 43, 46 |
+| 2026-12-05 | Marketing workspace screens (research, experiments, personas, learning, consent) | Marketing runs research day to day | 40 |
+| 2026-12-06 | Run the ads: campaign draft from the winning option, launch on own account, report results | Close the loop from research to real ad results | 61 |
+| 2026-12-07 | `/marketing` needs the Prove switch | Marketing's work today is research and ads | 69 |
+| 2026-12-08 | SMS add-on switch for texting | Texting is sold as an add-on | 78, landed via 91 |
+| 2026-12-11 | Marketing named a product of its own (email and SMS, SMS first); SMS gateway designed in another thread | The person wants marketing messages as its own product | this file |

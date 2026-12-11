@@ -10,6 +10,8 @@ Read these before changing anything:
 - `docs/screens/`: one note per designed screen, plus the exact design source files.
 - `docs/integration-rulebook.md`: the go-live checklist for every integration. Not needed until launch.
 - `docs/product-build-plan.md` and `docs/design-brief.md`: the long-term product. These are background only.
+- `docs/products/`: one folder per product (Prove, Launch, Marketing, Run) with its rules, checks and history, plus
+  `shared-rules.md` for rules every product follows. Each product's code folders have a `CLAUDE.md` that loads them.
 
 ## Rules that block a merge
 
@@ -33,3 +35,10 @@ npm run dev
 ```
 
 Environment variables are listed in `.env.example`. Secrets never go in the repo.
+
+## Shared product rules
+
+Design, security, billing, module boundaries, code documentation (every file, export and non-obvious line explains
+why) and the checks every change must pass:
+
+@docs/products/shared-rules.md
