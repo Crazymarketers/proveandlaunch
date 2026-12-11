@@ -1,7 +1,8 @@
 /**
- * Demo sales data for one business, so the sales workspace (Autopilot, Sales Floor, Inbox, Conversations, Meetings) has
- * something to show and try. Everything is fictional and clearly marked: every company name ends in "(demo)", every
- * reference starts with "demo:", emails use .example domains, and meetings are flagged demo. Nothing here sends anything.
+ * Demo sales data for one business, so the sales workspace (Autopilot, Sales Floor, Inbox, Conversations, Meetings,
+ * Pipeline, Prospect lists) has something to show and try. Everything is fictional and clearly marked: every company name ends in "(demo)", every
+ * reference starts with "demo:", every list name ends in "(demo)", emails use .example domains and phone numbers the
+ * reserved +1 555 range, and meetings are flagged demo. Nothing here sends anything or spends credits.
  *
  * Runs as the migration owner (like the seed), inside the caller's transaction. Used by `npm run db:seed` for Northlake
  * Digital and by `npm run demo:sales -- "<business name>"` for any other business.
@@ -60,8 +61,34 @@ const ENROL: Record<string, [string, string, string, number]> = {
   northstar: ["demo-followup", "Follow-up after a call", "finished", 9],
 };
 
-/** Result of a load: how many leads and meetings were added, or why nothing was. */
-export type DemoResult = { leads: number; meetings: number; skipped?: string };
+/**
+ * Prospects that are not leads yet: found companies with one person each, already "revealed" so trying them never calls a
+ * paid data source. They fill the prospect lists and let people try "Add to my leads" without touching real data.
+ */
+type Prospect = { key: string; name: string; title: string; company: string; industry: string; city: string; staff: number; signal?: string };
+const PROSPECTS: Prospect[] = [
+  { key: "lakeside", name: "Hannah Price", title: "Clinic Director", company: "Lakeside Family Clinic", industry: "Healthcare", city: "Austin, TX", staff: 70, signal: "Hiring 2 receptionists" },
+  { key: "bluebonnet", name: "Victor Chen", title: "COO", company: "Bluebonnet Home Care", industry: "Healthcare", city: "Dallas, TX", staff: 310, signal: "Opened a new branch" },
+  { key: "riverbend", name: "Amara Okafor", title: "Practice Owner", company: "Riverbend Dental", industry: "Dental", city: "San Antonio, TX", staff: 35 },
+  { key: "copperline", name: "Jake Morrison", title: "VP Operations", company: "Copperline Logistics", industry: "Logistics", city: "Laredo, TX", staff: 480, signal: "Hiring 4 dispatchers" },
+  { key: "greenfield", name: "Rachel Stone", title: "Head of Sales", company: "Greenfield Software", industry: "Software", city: "Austin, TX", staff: 95, signal: "Raised a seed round" },
+  { key: "ironclad", name: "Luis Herrera", title: "Owner", company: "Ironclad Builders", industry: "Construction", city: "El Paso, TX", staff: 140 },
+  { key: "sunset", name: "Fatima Bello", title: "General Manager", company: "Sunset Suites", industry: "Hospitality", city: "Corpus Christi, TX", staff: 220, signal: "Hiring front-desk staff" },
+  { key: "keystone", name: "Noah Becker", title: "Managing Partner", company: "Keystone Accounting", industry: "Accounting", city: "Houston, TX", staff: 55 },
+];
+
+/** Demo prospect lists: name (always ends in "(demo)"), why it exists, who made it, and which demo companies are on it. */
+const LISTS: { name: string; why: string; source: "search" | "owner"; keys: string[] }[] = [
+  { name: "Texas healthcare clinics (demo)", why: "Clinics and care groups in Texas with 30 to 500 staff.", source: "search",
+    keys: ["brightpath", "redwood", "coastline", "lakeside", "bluebonnet", "riverbend"] },
+  { name: "Hiring this month (demo)", why: "Companies with a hiring signal in the last 30 days.", source: "search",
+    keys: ["brightpath", "redwood", "vela", "lakeside", "copperline", "sunset", "greenfield"] },
+  { name: "Owner's follow-up list (demo)", why: "Warm deals to push before the end of the month.", source: "owner",
+    keys: ["northstar", "harborview", "pinecrest", "lonestar", "summit"] },
+];
+
+/** Result of a load: how many leads, meetings and prospect lists were added, or why nothing was. */
+export type DemoResult = { leads: number; meetings: number; lists: number; skipped?: string };
 
 /**
  * Adds the demo leads to a business. Skips when the demo is already there, unless `reset` removes the old demo first.
@@ -69,13 +96,14 @@ export type DemoResult = { leads: number; meetings: number; skipped?: string };
  */
 export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: boolean } = {}): Promise<DemoResult> {
   const have = (await q.query("select 1 from sales.companies where tenant_id = $1 and ref like 'demo:%' limit 1", [tenantId])).rowCount;
-  if (have && !opts.reset) return { leads: 0, meetings: 0, skipped: "Demo data is already loaded for this business." };
+  if (have && !opts.reset) return { leads: 0, meetings: 0, lists: 0, skipped: "Demo data is already loaded for this business." };
   if (have) await removeSalesDemo(q, tenantId);
   const owner = (await q.query<{ id: string }>("select id from identity.users where tenant_id = $1 and role = 'owner' and status = 'active' order by created_at limit 1", [tenantId])).rows[0];
-  if (!owner) return { leads: 0, meetings: 0, skipped: "The business has no active owner yet." };
+  if (!owner) return { leads: 0, meetings: 0, lists: 0, skipped: "The business has no active owner yet." };
   const reps = (await q.query<{ id: string }>("select id from identity.users where tenant_id = $1 and role = 'sales' and status = 'active' order by name limit 2", [tenantId])).rows;
   const seller = (n: 0 | 1 | 2) => (n === 0 ? owner.id : reps[n - 1]?.id ?? reps[0]?.id ?? owner.id);
   let meetings = 0;
+  const found: Record<string, { co: string; ct: string }> = {};
   for (const l of LEADS) {
     const domain = l.company.toLowerCase().replace(/[^a-z]+/g, "") + ".example";
     const signals = l.signal ? JSON.stringify([{ kind: "hiring", text: l.signal, when: new Date(Date.now() - 3_600_000).toISOString().slice(0, 10) }]) : "[]";
@@ -87,6 +115,7 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
     const ct = (await q.query<{ id: string }>(`insert into sales.contacts(tenant_id, company_id, ref, name, title, email_masked, phone_masked, email, phone, verified, verified_at, revealed_at, revealed_by, phone_state, phone_revealed_at, phone_dnc, source)
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now(),now(),$10,'ok',now(),false,'demo') returning id`,
       [tenantId, co, `demo:${l.key}:1`, l.name, l.title, email.replace(/^(.).*@/, "$1•••@"), phone.slice(0, 5) + "•••" + phone.slice(-2), email, phone, owner.id])).rows[0].id;
+    found[l.key] = { co, ct };
     const who = seller(l.seller);
     const lead = (await q.query<{ id: string }>(`insert into sales.leads(tenant_id, contact_id, company_id, owner_id, stage, value_cents, last_outcome, lost_reason, source, created_at, updated_at, sms_consent_at, sms_consent_by)
       values ($1,$2,$3,$4,$5,$6,$7,$8,'demo',$9,$9,$10,$11) returning id`,
@@ -109,6 +138,14 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
       meetings++;
     }
   }
+  for (const [i, p] of PROSPECTS.entries()) found[p.key] = await demoCompany(q, tenantId, owner.id, p, LEADS.length + i);
+  for (const l of LISTS) {
+    const list = (await q.query<{ id: string }>("insert into sales.lists(tenant_id, name, why, source, created_by) values ($1,$2,$3,$4,$5) returning id",
+      [tenantId, l.name, l.why, l.source, owner.id])).rows[0].id;
+    for (const k of l.keys) {
+      await q.query("insert into sales.list_members(tenant_id, list_id, company_id, contact_id, added_by) values ($1,$2,$3,$4,$5)", [tenantId, list, found[k].co, found[k].ct, owner.id]);
+    }
+  }
   // Bring back the demo number from an earlier load, or add one, but only when the business has no real active number.
   await q.query("update integrations.phone_numbers set status = 'active', released_at = null where tenant_id = $1 and external_id = 'demo:number' and status = 'released' and not exists (select 1 from integrations.phone_numbers where tenant_id = $1 and status = 'active')", [tenantId]);
   const numbers = (await q.query("select 1 from integrations.phone_numbers where tenant_id = $1 and (status = 'active' or external_id = 'demo:number') limit 1", [tenantId])).rowCount;
@@ -116,7 +153,22 @@ export async function loadSalesDemo(q: Q, tenantId: string, opts: { reset?: bool
     await q.query(`insert into integrations.phone_numbers(tenant_id, provider_key, external_id, e164, locality, status, texting, monthly_credits, ordered_by)
       values ($1,'mock','demo:number','+15550100100','Demo','active','unregistered',0,$2)`, [tenantId, owner.id]);
   }
-  return { leads: LEADS.length, meetings };
+  return { leads: LEADS.length, meetings, lists: LISTS.length };
+}
+
+/** A found demo company with one already-revealed person, for prospects that are not leads yet. */
+async function demoCompany(q: Q, tenantId: string, ownerId: string, p: Prospect, n: number) {
+  const domain = p.company.toLowerCase().replace(/[^a-z]+/g, "") + ".example";
+  const signals = p.signal ? JSON.stringify([{ kind: "hiring", text: p.signal, when: new Date(Date.now() - 3_600_000).toISOString().slice(0, 10) }]) : "[]";
+  const co = (await q.query<{ id: string }>(`insert into sales.companies(tenant_id, ref, name, industry, city, staff, size_band, website, signals, people_found, source)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,1,'demo') returning id`,
+    [tenantId, `demo:${p.key}`, `${p.company} (demo)`, p.industry, p.city, p.staff, p.staff > 200 ? "201-500" : p.staff > 50 ? "51-200" : "11-50", `https://${domain}`, signals])).rows[0].id;
+  const email = `${p.name.split(" ")[0].toLowerCase()}@${domain}`;
+  const phone = `+1555${String(1000000 + n * 7919).slice(0, 7)}`;
+  const ct = (await q.query<{ id: string }>(`insert into sales.contacts(tenant_id, company_id, ref, name, title, email_masked, phone_masked, email, phone, verified, verified_at, revealed_at, revealed_by, phone_state, phone_revealed_at, phone_dnc, source)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now(),now(),$10,'ok',now(),false,'demo') returning id`,
+    [tenantId, co, `demo:${p.key}:1`, p.name, p.title, email.replace(/^(.).*@/, "$1•••@"), phone.slice(0, 5) + "•••" + phone.slice(-2), email, phone, ownerId])).rows[0].id;
+  return { co, ct };
 }
 
 /** Fictional call transcripts for the Conversations screens. */
@@ -138,13 +190,31 @@ async function demoCall(q: Q, tenantId: string, c: { lead: string; who: string; 
       c.talk ? new Date(+c.at + 20_000) : null, new Date(+c.at + 20_000 + c.talk * 1000), c.talk, c.talk ? "hangup" : "no_answer", transcript, transcript ? c.at : null]);
 }
 
-/** Removes the demo leads (and everything hanging off them) from a business. Real leads are never touched. */
-export async function removeSalesDemo(q: Q, tenantId: string): Promise<void> {
+/**
+ * The removal steps, in order. $1 is the business id, $2 the demo's list names. Kept as data so the SQL-editor script
+ * (demo-sql.ts) removes exactly what removeSalesDemo removes.
+ */
+const REMOVE_STEPS = [
+  // Only the demo's own list names; a real list is never removed, even if demo companies were added to it.
+  "delete from sales.lists where tenant_id = $1 and name = any($2::text[])",
   // Deleting a lead removes its activities, meetings, drafts and automatic follow-ups (foreign keys cascade);
   // deleting a company removes its contacts and list entries.
-  await q.query("delete from sales.leads where tenant_id = $1 and company_id in (select id from sales.companies where tenant_id = $1 and ref like 'demo:%')", [tenantId]);
-  await q.query("delete from sales.companies where tenant_id = $1 and ref like 'demo:%'", [tenantId]);
-  await q.query("delete from integrations.outreach_enrolments where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:seq:%'", [tenantId]);
-  await q.query("delete from integrations.calls where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:call:%'", [tenantId]);
-  await q.query("update integrations.phone_numbers set status = 'released', released_at = now() where tenant_id = $1 and external_id = 'demo:number' and status = 'active'", [tenantId]);
+  "delete from sales.leads where tenant_id = $1 and company_id in (select id from sales.companies where tenant_id = $1 and ref like 'demo:%')",
+  "delete from sales.companies where tenant_id = $1 and ref like 'demo:%'",
+  "delete from integrations.outreach_enrolments where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:seq:%'",
+  "delete from integrations.calls where tenant_id = $1 and provider_key = 'mock' and external_id like 'demo:call:%'",
+  "update integrations.phone_numbers set status = 'released', released_at = now() where tenant_id = $1 and external_id = 'demo:number' and status = 'active'",
+];
+
+/** Removes the demo leads, prospects and lists (and everything hanging off them) from a business. Real rows are never touched. */
+export async function removeSalesDemo(q: Q, tenantId: string): Promise<void> {
+  const names = LISTS.map((l) => l.name);
+  for (const step of REMOVE_STEPS) await q.query(step, step.includes("$2") ? [tenantId, names] : [tenantId]);
+}
+
+/** The same removal as plain SQL for one business, for the Supabase SQL editor. The id must already be checked as a uuid. */
+export function removeSalesDemoSql(tenantId: string): string {
+  if (!/^[0-9a-f-]{36}$/.test(tenantId)) throw new Error("Not a business id");
+  const names = "array[" + LISTS.map((l) => `'${l.name.replace(/'/g, "''")}'`).join(", ") + "]";
+  return REMOVE_STEPS.map((s) => s.replaceAll("$1", `'${tenantId}'`).replaceAll("$2", names) + ";").join("\n");
 }
