@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Page `/app/billing/credits`, the view part. Permission checked on the server by the page: `billing.manage`.
+ * Shows the balance and credit packs; buying goes through Stripe Checkout, so card details never reach us.
+ */
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -7,6 +11,7 @@ import { CheckoutReturn } from "@/components/business/CheckoutReturn";
 import { money, num } from "@/shared/format";
 import * as A from "../../actions";
 
+/** Buy credits: the balance, the credit packs (paid through Stripe Checkout) and what each kind of work costs. */
 export function CreditsView({ checkout, connected, balance, packs, ops }: {
   checkout: string | null; connected: boolean; balance: number; packs: { credits: number; dollars: number }[]; ops: { label: string; credits: number }[];
 }) {

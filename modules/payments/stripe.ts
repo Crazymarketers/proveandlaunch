@@ -11,6 +11,7 @@ type Opts = { stripeAccount: string; idempotencyKey?: string };
 type Acct = { id: string; charges_enabled: boolean; details_submitted: boolean; livemode?: boolean;
   business_profile?: { name?: string | null } | null; settings?: { dashboard?: { display_name?: string | null } | null } | null;
   requirements?: { currently_due?: string[] | null; past_due?: string[] | null } | null };
+/** The parts of a Stripe invoice this module reads. */
 export type ConnectInvoice = { id: string; number: string | null; status: string | null; hosted_invoice_url?: string | null; invoice_pdf?: string | null;
   amount_due: number; currency: string; metadata?: Stripe.Metadata | null };
 
@@ -42,6 +43,10 @@ let real: Stripe | null = null;
 /** Tests only: a stand-in client, or null for "not set up". Pass undefined to go back to the real one. */
 export function setConnectClient(c: ConnectLike | null | undefined) { override = c; }
 
+/**
+ * The Stripe Connect client for businesses' own accounts, or null when not set up. Separate from platform billing so
+ * the two never mix.
+ */
 export function connect(): ConnectLike | null {
   if (override !== undefined) return override ? guarded(override) : null;
   const key = process.env.STRIPE_SECRET_KEY;
@@ -85,4 +90,5 @@ export async function verifyConnectWebhook(body: string, signature: string | nul
   return Stripe.webhooks.constructEventAsync(body, signature, secret);
 }
 
+/** A business's connected Stripe account, as this module reads it. */
 export type { Acct as ConnectAccount };

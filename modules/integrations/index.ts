@@ -36,10 +36,15 @@ export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { assistantServiceToken } from "./assistant-secrets";
 export { lookupRegistry, checkExclusions, SOURCE_LABELS as CREDENTIAL_SOURCES, type RegistryCheck, type ExclusionCheck, type ListCheck, type CheckSource } from "./credentials";
+/**
+ * Credential check types (registries and exclusion lists) for the Hiring pack, re-exported so callers import this
+ * facade only.
+ */
 export type { PersonQuery, RegistryRecord, ExclusionMatch } from "./ports/credentials";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
 export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
+/** Sequence step types, re-exported for the sales module's sequence screens. */
 export type { SequenceReadiness, SequenceStep, SequenceStepChannel } from "./ports";
 
 /** The person asked not to be contacted (the shared opt-out list). Nothing was sent to any provider. */
@@ -59,6 +64,11 @@ async function refFor(q: Queryable, entity: "lead" | "call", ourId: string | nul
   return r;
 }
 
+/**
+ * The data contract: companies, people, contact reveals, phone status and signals. Every lookup goes cache first,
+ * then the providers in the routing order, then demo data, and is written to the lookup ledger; callers never learn
+ * which provider answered.
+ */
 export const data = {
   findCompanies: Prospects.findCompanies,
   findContacts: Prospects.findContacts,
@@ -119,6 +129,10 @@ export const data = {
   },
 };
 
+/**
+ * The outreach contract: email sequences in the business's own sequencer account. Every entry point checks the
+ * shared opt-out list before anything reaches the provider.
+ */
 export const outreach = {
   /** Adds the person to the business's email sequencer and links them to the lead. Refuses anyone on the opt-out list. */
   async upsertProspect(q: Queryable, p: { leadId: string; prospect: ProspectInput }): Promise<void> {
@@ -164,6 +178,10 @@ async function callRef(q: Queryable, callId: string) {
 }
 const currentUser = async (q: Queryable) => (await q.query<{ u: string | null }>("select app.current_user_id() u")).rows[0]?.u ?? null;
 
+/**
+ * The calling contract: calls, texts, numbers, recordings, carrier registration and the Do Not Call list. Opt-out is
+ * checked before any call or text leaves the platform.
+ */
 export const calling = {
   /** The generic contract (a provider that places the call itself). Refuses numbers on the opt-out list. Returns our call id. */
   async startCall(q: Queryable, p: { leadId: string; to: string; from: string; record: boolean }): Promise<{ callId: string }> {
@@ -226,6 +244,7 @@ export const calling = {
   importDnc: D.importDnc,
 };
 
+/** The calendar contract: free times, and events created, moved or cancelled on the person's own connected calendar. */
 export const calendar = {
   async listAvailability(q: Queryable, p: { from: string; to: string; durationMin: number }) {
     return (await invoke(q, "calendar", "listAvailability", [p])).value;
@@ -248,7 +267,15 @@ export { listUserConnections, myConnection, disconnectUserConnection, teamConnec
  * validates straight away). Each provider that needs one registers it here. "pending" = it will be retried later.
  */
 const AFTER_CONNECT: Record<string, (actor: import("@/modules/identity/permissions").Actor) => Promise<"ok" | "pending">> = {};
+/**
+ * Lets a module run its own step right after a person connects an account (for example: keep one mailbox per
+ * person), without this module importing that module.
+ */
 export function registerAfterConnect(providerKey: string, fn: (actor: import("@/modules/identity/permissions").Actor) => Promise<"ok" | "pending">) { AFTER_CONNECT[providerKey] = fn; }
+/**
+ * Runs the step registered for this provider after a person connects it. 'pending' means the screen should say the
+ * connection is still finishing.
+ */
 export async function afterUserConnect(actor: import("@/modules/identity/permissions").Actor, providerKey: string): Promise<"ok" | "pending"> {
   const fn = AFTER_CONNECT[providerKey];
   return fn ? fn(actor) : "ok";
@@ -301,6 +328,7 @@ export const companyMailbox = {
   status: CM.companyMail, start: CM.startCompanyConnect, finish: CM.finishCompanyConnect, check: CM.checkCompanyMail, disconnect: CM.disconnectCompanyMail,
   cookie: CM.COMPANY_OAUTH_COOKIE, ttlMs: CM.COMPANY_STATE_TTL_MS,
 };
+/** Company and personal mailbox types and errors, re-exported so screens import this facade only. */
 export type { CompanyMail, CompanyConnectError, CompanyFinish, CompanyMailChoice } from "./company-mail";
 export { MailboxRefused, type MailMessage, type MyMailbox, type MailboxChoice, type PresetChoice, type TeamMailbox, type PasswordConnectResult, type CompanyNote } from "./mailbox";
 /** After someone signs in to Gmail or Outlook: one mailbox per person, so any other mailbox they had is disconnected. */

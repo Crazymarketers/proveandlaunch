@@ -7,6 +7,7 @@ import { AutoFollowUpDialog, type AfuPreset } from "@/components/sales/AutoFollo
 
 type Props = { owner: boolean; me: string; afu: { presets: AfuPreset[]; maxTouches: number; canManage: boolean; running: number } };
 
+/** The sales overview's main actions: open the Sales Floor, AI follow-up presets, and team reports for the owner. */
 export function OverviewActions({ owner, me, afu }: Props) {
   const [open, setOpen] = useState(false);
   return (

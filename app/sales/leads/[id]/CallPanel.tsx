@@ -11,7 +11,12 @@ import { callLead } from "../../phone-actions";
  * recording and transcript, the assistant's call summary with a suggested outcome for the rep to confirm, and texts.
  */
 type Point = { text: string; sources: string[] };
+/** A call's AI summary, waiting for the rep or approved. */
 export type CallSummaryView = { id: string; status: "pending" | "draft" | "approved" | "rejected" | "ready"; points: Point[]; outcome: string | null; nextStep: string; when: string } | null;
+/**
+ * What the call panel needs for one lead: how the rep can call, whether calling or texting is blocked and why
+ * (already decided on the server), and the masked phone number.
+ */
 export type CallData = {
   via: "browser" | "own_line"; canCall: boolean; canText: boolean; blocked: string | null; textBlocked: string | null; phoneMasked: string | null; recordCalls: boolean; consentMessage: string; optOutLine: string;
   calls: { id: string; when: string; label: string; length: string; recorded: boolean; consent: boolean; recording: string; transcript: boolean; mine: boolean }[];
@@ -20,6 +25,10 @@ export type CallData = {
 
 const segments = (s: string) => { const n = [...s].length; const gsm = /^[\x20-\x7e\n\r£¥èéùìòÇØøÅå€]*$/.test(s); const [a, b] = gsm ? [160, 153] : [70, 67]; return n <= a ? 1 : Math.ceil(n / b); };
 
+/**
+ * The call and text panel on a lead: call from the browser or the rep's own line, text, see the transcript and
+ * approve the call summary.
+ */
 export function CallPanel({ leadId, name, data, summary, outcomes }: { leadId: string; name: string; data: CallData; summary: CallSummaryView; outcomes: [string, string][] }) {
   const router = useRouter();
   const { run, fire, pending } = useRun();

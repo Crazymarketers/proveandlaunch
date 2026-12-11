@@ -23,12 +23,21 @@ import { autopilotDraft, rejectSuggestion, type Meta, type Result } from "./inde
  */
 
 export const LEVELS = ["off", "suggest", "approve", "auto"] as const;
+/**
+ * How far Autopilot may go on its own for one kind of action: off, suggest, approve (a person approves each one) or
+ * auto.
+ */
 export type Level = (typeof LEVELS)[number];
+/** The words shown for each level. */
 export const LEVEL_LABEL: Record<Level, string> = { off: "Off", suggest: "Suggest", approve: "Approve", auto: "Auto" };
 const RANK: Record<Level, number> = { off: 0, suggest: 1, approve: 2, auto: 3 };
 
 /** One row of the autonomy table, as drawn. sends = it reaches a prospect, so it never goes past Approve. */
 export type ActionDef = { key: string; label: string; desc: string; opts: Level[]; def: Level; ceiling: Level; sends: boolean };
+/**
+ * Every action Autopilot can take, as drawn, with its allowed levels, default and ceiling. Anything that reaches a
+ * prospect (sends: true) has an Approve ceiling, because a person approves every send (decision of 2026-12-06).
+ */
 export const ACTIONS: ActionDef[] = [
   { key: "prep", label: "Prepare call briefs", desc: "Brief, opener and questions before each call", opts: ["off", "auto"], def: "auto", ceiling: "auto", sends: false },
   { key: "draft", label: "Draft follow-ups after calls", desc: "Writes the email from the transcript and approved knowledge", opts: ["off", "suggest", "auto"], def: "auto", ceiling: "auto", sends: false },
@@ -58,6 +67,7 @@ export const LIMITS = [
   { key: "startH", label: "Send window opens (prospect local)", unit: "h", min: 0, max: 23, def: 8 },
   { key: "endH", label: "Send window closes", unit: "h", min: 1, max: 24, def: 18 },
 ] as const;
+/** The key of one guardrail limit. */
 export type LimitKey = (typeof LIMITS)[number]["key"];
 
 /** Rules, as drawn. locked = always on. */
@@ -71,10 +81,12 @@ export const RULES = [
   { key: "smsOk", label: "SMS only to people who gave consent", desc: "Every first text includes “Reply STOP to opt out”", locked: true, def: true },
   { key: "won", label: "Never mark a deal won or change its value", desc: "Always a person", locked: true, def: true },
 ] as const;
+/** The key of one Autopilot rule. */
 export type RuleKey = (typeof RULES)[number]["key"];
 
 /** "AI auto follow-up" presets, as drawn: key, name, touches, days between, tone, channels, length, the steps. */
 export type Preset = { key: string; label: string; touches: number; gap: number; tone: string; channel: string; length: string; steps: string[]; team?: boolean };
+/** The AI auto follow-up presets a rep can start from, as drawn. */
 export const PRESETS: Preset[] = [
   { key: "nurture", label: "Post-call nurture", touches: 5, gap: 3, tone: "Friendly", channel: "Email + call tasks", length: "Short", steps: ["Recap of the call", "Relevant case study", "Quick check-in call", "Answer to their objection", "Polite break-up"] },
   { key: "book", label: "Book the meeting", touches: 3, gap: 1, tone: "Direct", channel: "Email only", length: "Short", steps: ["3 time slots", "Reminder with 2 new slots", "Last call to book"] },
@@ -82,8 +94,11 @@ export const PRESETS: Preset[] = [
   { key: "long", label: "Long-term nurture", touches: 6, gap: 30, tone: "Consultative", channel: "Email only", length: "Medium", steps: ["Industry insight", "Customer story", "Useful resource", "Quarter check-in", "New feature note", "Renewal timing ask"] },
   { key: "revive", label: "Revive a cold lead", touches: 3, gap: 7, tone: "Casual", channel: "Email + LinkedIn", length: "Short", steps: ["New trigger we spotted", "LinkedIn connect", "Worth a chat?"] },
 ];
+/** Tones a follow-up can be written in. */
 export const TONES = ["Friendly", "Professional", "Direct", "Consultative", "Casual"] as const;
+/** Channels a follow-up plan can use. */
 export const CHANNELS = ["Email only", "Email + call tasks", "Email + SMS", "Email + LinkedIn"] as const;
+/** How long each follow-up message may be. */
 export const LENGTHS = ["Short", "Medium"] as const;
 
 /** The business's Autopilot with defaults filled in, and this person's own choices. */

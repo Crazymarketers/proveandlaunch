@@ -66,6 +66,7 @@ class PlanInput(BaseModel):
 
 
 class Task(TypedDict):
+    """One task in an agent's plan: the skill, the action and its input."""
     skill: str
     action: str
     input: dict[str, Any]
@@ -73,6 +74,7 @@ class Task(TypedDict):
 
 
 class State(TypedDict):
+    """The planner graph's state: the plan and its tasks."""
     plan: dict[str, Any]
     tasks: list[Task]
 

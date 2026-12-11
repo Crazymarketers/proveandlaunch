@@ -15,6 +15,7 @@ const MSGID = /^<[A-Za-z0-9._%+=$#!&*/?^`{|}~-]{1,200}@[A-Za-z0-9.-]{1,200}>$/;
 export function isAddress(s: unknown): s is string {
   return typeof s === "string" && s.length <= 254 && EMAIL.test(s);
 }
+/** True for a well-formed Message-ID, so replies can be threaded without letting odd text into a mail header. */
 export const isMessageId = (s: unknown): s is string => typeof s === "string" && MSGID.test(s);
 
 /** A fresh Message-ID on the sender's own domain, so replies thread and nothing points at us. */

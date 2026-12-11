@@ -30,8 +30,14 @@ import type { Http } from "./apollo";
  */
 
 export const GOOGLE_WORKSPACE_MAIL_KEY = "GoogleWorkspaceMail";
+/** Registry key for a Microsoft 365 company connection. */
 export const MICROSOFT_365_MAIL_KEY = "Microsoft365Mail";
+/**
+ * Environment variable holding the Google Workspace service account, which sends as each person after the admin
+ * approves domain-wide delegation.
+ */
 export const GOOGLE_SA_ENV = "GOOGLE_WORKSPACE_SERVICE_ACCOUNT";
+/** Gmail send-only permission, the only mail permission a company connection asks for. */
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const DIRECTORY_SELF_SCOPE = "https://www.googleapis.com/auth/admin.directory.user.readonly";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -41,6 +47,10 @@ const GRAPH_DEFAULT = "https://graph.microsoft.com/.default";
 
 /** A Microsoft organisation id is a GUID; a Google Workspace domain is a plain DNS name. Anything else is refused. */
 export const isTenantId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+/**
+ * True for a plain DNS name. Domains come from sign-in tokens and are still checked, so nothing odd reaches a query
+ * or a URL.
+ */
 export const isDomain = (s: unknown): s is string => typeof s === "string" && s.length <= 253 && /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/i.test(s);
 /** The domain part of an address, lower-cased. */
 export const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();

@@ -9,6 +9,7 @@ import * as A from "../actions";
 type Inv = { id: string; number: string; date: string; amount: string; status: string; url: string | null };
 const NOT_CONNECTED = "Payments aren’t connected yet, so nothing can be charged.";
 
+/** Billing for the owner: plan, card, credit balance, a failed payment notice and recent invoices. */
 export function BillingView(p: {
   checkout: string | null; connected: boolean; failed: { title: string; text: string } | null; kpis: [string, string, string][]; invoices: Inv[]; noInvoices: string;
   seats: { used: number; limit: number }; credits: string; days: string; card: string; portal: boolean;

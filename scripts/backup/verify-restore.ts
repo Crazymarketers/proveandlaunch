@@ -31,8 +31,13 @@ function run(cmd: string, args: string[]): Promise<string> {
   });
 }
 
+/** What the restore check found: tables, rows, migrations and any differences from the manifest. */
 export type RestoreReport = { tables: number; rows: number; migrations: number; problems: string[] };
 
+/**
+ * Restores a backup into a throwaway database and checks it matches its manifest exactly. A backup that can't be
+ * restored isn't a backup.
+ */
 export async function verifyRestore(superuserUrl: string, dir: string): Promise<RestoreReport> {
   const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as Manifest;
   const dump = path.join(dir, "db.dump");

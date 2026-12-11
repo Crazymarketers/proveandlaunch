@@ -14,6 +14,10 @@ import { PART_BYTES } from "@/modules/research/media/formats";
 const NO_STORE = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE });
 
+/**
+ * Receives one part of a research file upload; the research module checks its size, hash and owner before storing it
+ * encrypted.
+ */
 export async function PUT(req: Request, { params }: { params: Promise<{ assetId: string; n: string }> }) {
   if (!sameOrigin(req)) return json({ ok: false, error: "Upload from the research screen." }, 403);
   const meta = await requestMeta();

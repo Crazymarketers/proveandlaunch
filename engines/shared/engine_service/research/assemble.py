@@ -64,6 +64,7 @@ def one_sentence(text: object, n: int = 300) -> str:
 
 
 def clamp(v: float, lo: float, hi: float) -> float:
+    """Keeps a number inside a range."""
     return max(lo, min(hi, float(v)))
 
 
@@ -86,6 +87,7 @@ def stance_from_intent(p: float) -> str:
 
 
 def counts(stances: Iterable[str]) -> dict:
+    """How many participants took each stance."""
     c = Counter(stances)
     return {s: int(c.get(s, 0)) for s in STANCES}
 
@@ -101,6 +103,7 @@ def cites(refs: Iterable[str], known: set[str], limit: int = 10) -> list[str]:
 
 
 def concern_label(text: str) -> str:
+    """Groups a concern under a theme by its words, so concern themes always have real quotes behind them."""
     low = text.lower()
     for label, words in CONCERNS:
         if any(w in low for w in words):
@@ -180,6 +183,7 @@ def engine_commit() -> str:
 
 
 def meta(model_type: str, llm_model: str, persona_count: int, rounds: int, started: float) -> dict:
+    """The run's metadata for the result. The app strips engine and model names before a business sees it."""
     return {"model_type": model_type, "engine_commit": engine_commit(), "llm_model": clean(llm_model, 80) or "unknown",
             "persona_count": int(persona_count), "rounds": int(max(1, rounds)), "duration_ms": int((time.time() - started) * 1000)}
 

@@ -13,6 +13,10 @@ import { cleanPartnerKey, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/se
 export type ConnectionView = { providerKey: string; providerName: string; connected: boolean; label: string; status: "active" | "needs_reconnect" | "disconnected" | "none";
   liveUpdates: boolean; lastEvent: string | null; switchedOn: boolean; lentPlatformAccount: boolean };
 
+/**
+ * Settings → Connections: the business's connected accounts (sequences, calendars, company mail), with connect and
+ * disconnect.
+ */
 export function ConnectionsTab({ connections }: { connections: ConnectionView[] | null }) {
   if (connections === null) {
     return <section className="panel pad" style={{ maxWidth: 720 }}><p className="ferr" role="alert" style={{ margin: 0 }}>We couldn’t load your connections. Nothing was changed. Reload the page to try again.</p></section>;

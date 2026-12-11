@@ -41,6 +41,10 @@ function smsLen(b: string) {
   return `${n} characters · ${k} ${k === 1 ? "text" : "texts"}`;
 }
 
+/**
+ * Autopilot settings (3.3): how far each action may go, the limits and rules, and the approval queue. Sends never go
+ * past Approve.
+ */
 export function AutopilotView(p: Props) {
   const router = useRouter();
   const path = usePathname();

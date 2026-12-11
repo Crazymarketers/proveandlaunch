@@ -24,6 +24,7 @@ function suggestions(now = new Date()) {
   ].map((x) => ({ ...x, v: local(x.d), l: x.d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) }));
 }
 
+/** Set a reminder to follow up with a lead. */
 export function RemindDialog({ open, onClose, lead }: { open: boolean; onClose: () => void; lead: { id: string; name: string } | null }) {
   const { run, pending } = useRun();
   const [what, setWhat] = useState(WHATS[0]);

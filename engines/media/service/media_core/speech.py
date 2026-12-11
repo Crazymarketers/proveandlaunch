@@ -11,6 +11,7 @@ from typing import Protocol
 
 
 class Transcriber(Protocol):
+    """The speech-to-text contract: a transcript, or None when there is no speech model."""
     name: str
 
     def transcribe(self, wav: Path, language: str | None) -> dict | None:
@@ -18,6 +19,7 @@ class Transcriber(Protocol):
 
 
 class FasterWhisper:
+    """Transcribes speech with a local faster-whisper model, so audio never leaves the service."""
     name = "faster-whisper"
 
     def __init__(self, model_dir: str, compute_type: str = "int8"):
@@ -34,6 +36,7 @@ class FasterWhisper:
 
 
 class Unavailable:
+    """Used when no speech model is installed: says so instead of failing the analysis."""
     name = "none"
 
     def transcribe(self, wav: Path, language: str | None) -> dict | None:
@@ -41,5 +44,6 @@ class Unavailable:
 
 
 def default_transcriber() -> Transcriber:
+    """faster-whisper when MEDIA_WHISPER_MODEL points at a model folder, otherwise Unavailable."""
     d = os.environ.get("MEDIA_WHISPER_MODEL", "")
     return FasterWhisper(d) if d and Path(d).is_dir() else Unavailable()

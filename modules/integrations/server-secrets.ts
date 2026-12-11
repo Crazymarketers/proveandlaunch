@@ -69,6 +69,10 @@ function failOn(status: number, name: string) {
   if (status < 200 || status >= 300) throw new ProviderError("server", `${name} answered ${status}`);
 }
 
+/**
+ * The partners whose key is a server secret (Stripe, the AI models): set on the console, checked like other keys,
+ * but read by the server only.
+ */
 export const SERVER_SECRETS: Record<string, ServerSecretDef> = {
   Stripe: {
     key: "Stripe", env: "STRIPE_SECRET_KEY", where: CLOUDFLARE, check: checkStripe,
@@ -84,11 +88,13 @@ export const SERVER_SECRETS: Record<string, ServerSecretDef> = {
   },
 };
 
+/** True when a partner's key is a server secret. */
 export const isServerSecret = (key: string): boolean => Object.hasOwn(SERVER_SECRETS, key);
 
 /** Known key prefixes we may show; anything else shows only the last four characters. */
 const PREFIXES = ["sk_test_", "sk_live_", "rk_test_", "rk_live_", "sk-ant-api03-", "sk-ant-"];
 
+/** Whether a server secret is set and how its last check went, for the console card (masked only). */
 export type ServerSecretStatus = {
   set: boolean;
   prefix: string;
@@ -122,6 +128,7 @@ export function serverSecretStatus(key: string, env: Record<string, string | und
 /** The key itself, for the check only. Server code; never returned to a caller outside this module. */
 const secretOf = (key: string, env: Record<string, string | undefined> = process.env) => (env[SERVER_SECRETS[key].env] ?? "").trim();
 
+/** The answer to checking a server secret: works, or refused (wrong key) versus couldn't be checked. */
 export type ServerSecretCheck = { ok: true; note: string } | { ok: false; refused: boolean; reason: string };
 const TIMEOUT_MS = 10_000;
 const clip = (s: string, n = 300) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -163,6 +170,7 @@ export async function recordServerSecretCheck(q: Queryable, key: string, r: Serv
     where key = $1`, [key, r.ok, clip(r.ok ? r.note : r.reason), last4.length === 4 ? last4 : null]);
 }
 
+/** The last saved check result, or null if never checked. */
 export type StoredServerCheck = { ok: boolean; note: string; at: Date } | null;
 
 /** The last recorded check, only if it was for the key set now. */

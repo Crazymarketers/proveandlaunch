@@ -29,6 +29,10 @@ export const APP_SCHEMAS = [
 const EXTENSIONS = ["citext", "pgcrypto", "vector"];
 const OWNER = "proveandlaunch_owner";
 
+/**
+ * What a backup records next to the dump: migrations applied, extensions and every table's row count and RLS flags,
+ * so a restore can be checked exactly.
+ */
 export type Manifest = {
   version: 1;
   createdAt: string;

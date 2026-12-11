@@ -10,6 +10,7 @@ import { LineConn, type Dialer } from "./mail-socket";
  */
 
 export type SmtpServer = { host: string; port: 465 | 587 };
+/** SMTP sign-in details (an app password, never the person's main password). */
 export type SmtpAuth = { username: string; password: string };
 
 type Reply = { code: number; lines: string[] };

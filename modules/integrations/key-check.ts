@@ -18,6 +18,10 @@ export type KeyCheck = { ok: true; note: string } | { ok: false; refused: boolea
 const TIMEOUT_MS = 10_000;
 const clip = (s: string, n = 300) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
+/**
+ * Checks a partner key with the partner using a free call (sign-in or balance read, never a paid lookup). Tells a
+ * refused key apart from one that couldn't be checked, so a busy partner never blocks saving a good key.
+ */
 export async function checkProviderKey(key: string, secret: string): Promise<KeyCheck> {
   const name = nameOf(key);
   const ac = new AbortController();

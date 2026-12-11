@@ -9,6 +9,7 @@ EMBEDDING_DIM = 1536
 
 
 def wants_json(body: dict) -> bool:
+    """True when the request asks for a JSON answer."""
     rf = body.get("response_format") or {}
     return isinstance(rf, dict) and rf.get("type") in ("json_object", "json_schema")
 
@@ -49,6 +50,7 @@ def _json_reply(body: dict) -> str:
 
 
 def chat(body: dict) -> dict:
+    """A fixed, offline chat answer, so engines can be tested with no model and no cost."""
     content = _json_reply(body) if wants_json(body) else "OK"
     return {"id": "mock-" + str(int(time.time() * 1000)), "object": "chat.completion", "created": int(time.time()),
             "model": body.get("model", "mock-model"),
@@ -57,6 +59,7 @@ def chat(body: dict) -> dict:
 
 
 def chat_stream(body: dict) -> str:
+    """The mock answer as a stream, for engine code that streams."""
     reply = chat(body)
     content = reply["choices"][0]["message"]["content"]
     chunks = [
@@ -71,6 +74,7 @@ def chat_stream(body: dict) -> str:
 
 
 def embeddings(body: dict) -> dict:
+    """Deterministic mock embeddings."""
     inputs = body.get("input")
     items = inputs if isinstance(inputs, list) else [inputs]
     return {"object": "list", "model": body.get("model", "mock-embedding"),

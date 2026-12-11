@@ -27,7 +27,15 @@ import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSec
 import type { AuditFilter } from "./audit-filter";
 import { ResearchSettingsSchema, researchSettings } from "./research-settings";
 
+/**
+ * Who made the request (client address and browser), copied onto every audit entry so each console change can be
+ * traced.
+ */
 export type Meta = { ip: string; userAgent: string };
+/**
+ * What every console command returns: a message to show, or a plain error. Commands never throw at the screen, so a
+ * refused change reads as a sentence, not a crash.
+ */
 export type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string };
 const ok = (message: string, data?: Record<string, unknown>): Result => ({ ok: true, message, data });
 const fail = (error: string): Result => ({ ok: false, error });
@@ -185,6 +193,10 @@ export function setPoweredBy(actor: Actor, meta: Meta, input: { tenantId: string
   });
 }
 
+/**
+ * Suspends a business (its people can't sign in or work) or lifts the suspension. A reason is required and audited,
+ * because suspending stops a paying customer. A business being deleted must be restored first.
+ */
 export function setSuspended(actor: Actor, meta: Meta, input: { tenantId: string; suspend: boolean; reason: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, suspend: z.boolean(), reason: Reason }).parse(input);
@@ -201,6 +213,10 @@ export function setSuspended(actor: Actor, meta: Meta, input: { tenantId: string
   });
 }
 
+/**
+ * Starts deleting a business. The name must be typed exactly, as a guard against the wrong row; data is kept until
+ * the deletion date so the change can still be undone with restoreBusiness.
+ */
 export function startDeletion(actor: Actor, meta: Meta, input: { tenantId: string; reason: string; typed: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, reason: Reason, typed: z.string() }).parse(input);
@@ -215,6 +231,10 @@ export function startDeletion(actor: Actor, meta: Meta, input: { tenantId: strin
   });
 }
 
+/**
+ * Undoes startDeletion while the business is still waiting to be deleted: it goes back to active and the deletion
+ * date is cleared.
+ */
 export function restoreBusiness(actor: Actor, meta: Meta, input: { tenantId: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const t = await tenant(q, input.tenantId);
@@ -226,6 +246,10 @@ export function restoreBusiness(actor: Actor, meta: Meta, input: { tenantId: str
   });
 }
 
+/**
+ * Moves a business to another plan from the published price book. The reason is audited because a plan change
+ * changes what the business pays.
+ */
 export function changePlan(actor: Actor, meta: Meta, input: { tenantId: string; planKey: string; reason: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, planKey: z.string().max(40), reason: Reason }).parse(input);
@@ -242,6 +266,10 @@ export function changePlan(actor: Actor, meta: Meta, input: { tenantId: string; 
   });
 }
 
+/**
+ * Sets how many seats a business pays for. Refuses a number below the seats already in use, so nobody loses access
+ * by accident.
+ */
 export function setSeats(actor: Actor, meta: Meta, input: { tenantId: string; seats: number }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, seats: z.number().int("Enter a number of seats, like 25.").min(1, "Enter a number of seats, like 25.").max(10000) }).parse(input);
@@ -259,6 +287,10 @@ export function setSeats(actor: Actor, meta: Meta, input: { tenantId: string; se
 const CREDIT_KIND = { add: ["purchase", "Credits added", "credits.added"], promo: ["promo", "Promotional credits added", "credits.promo_added"],
   fix: ["correction", "Credits corrected", "credits.corrected"], refund: ["refund", "Credits refunded", "credits.refunded"], undo: ["adjustment", "Undone", "action.undone"] } as const;
 
+/**
+ * Adds or takes away credits (add, promo, fix, refund, undo) as its own ledger line with a reason. Taking credits
+ * away, or adding more than 10,000, needs the business name typed, because credits are money.
+ */
 export function adjustCredits(actor: Actor, meta: Meta, input: { tenantId: string; kind: keyof typeof CREDIT_KIND; amount: number; reason: string; typed?: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, kind: z.enum(["add", "promo", "fix", "refund", "undo"]), amount: z.number().int().min(1, "Enter how many credits, like 5000.").max(10_000_000),
@@ -291,6 +323,10 @@ export function reverseCredits(actor: Actor, meta: Meta, input: { tenantId: stri
   });
 }
 
+/**
+ * Makes another person the owner. Only platform staff assign owners (nobody changes their own role), and the
+ * business name must be typed to confirm.
+ */
 export function changeOwner(actor: Actor, meta: Meta, input: { tenantId: string; newOwnerId: string; reason: string; typed: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, newOwnerId: z.string().uuid(), reason: Reason, typed: z.string() }).parse(input);
@@ -345,6 +381,10 @@ const NewBusiness = z.object({
   .refine((x) => !x.sms || x.launch || x.run, { message: "SMS texts from Launch or Run. Turn one of those on too." })
   .refine((x) => !x.run || !Object.keys(checkRunIntake({ industry: x.runIndustry, result: x.runResult })).length, { message: "Choose the industry and the result for Run." });
 
+/**
+ * Creates a business and its owner from the console on a published plan, for businesses the platform signs up by
+ * hand. Refuses an owner email that already has an account.
+ */
 export function createBusiness(actor: Actor, meta: Meta, input: z.input<typeof NewBusiness>) {
   return run(actor, "business.manage_all", async (q) => {
     const p = NewBusiness.parse(input);
@@ -456,6 +496,10 @@ const PriceChanges = z.object({
   /** The super admin saw which operations would lose money on which plan and publishes anyway. */
   acceptLosses: z.boolean().optional(),
 });
+/**
+ * Publishes a new price book version. The next version number must be typed, because a price change applies to every
+ * business at once.
+ */
 export function publishPrices(actor: Actor, meta: Meta, input: z.input<typeof PriceChanges>) {
   return run(actor, "plans.manage", async (q) => {
     const p = PriceChanges.parse(input);
@@ -508,6 +552,10 @@ async function provider(q: Queryable, key: string) {
   return { id: pr.id, key: pr.key, display_name: pr.name, paused: pr.paused, key_type: pr.keyType, spend_cap_cents: pr.spendCapCents };
 }
 
+/**
+ * Pauses or resumes a provider for every business. Pausing needs a reason; while paused, calls to it are refused at
+ * once (the circuit breaker treats it as open) so the routing order moves on to the next provider.
+ */
 export function setProviderPaused(actor: Actor, meta: Meta, input: { key: string; paused: boolean; reason?: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ key: z.string(), paused: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
@@ -753,6 +801,10 @@ export async function syncProviderNow(actor: Actor, meta: Meta, input: { key: st
   return r.ok ? ok(`${found.name} synced. ${r.balanceLabel}`) : fail(r.error);
 }
 
+/**
+ * Revokes the provider key in use (calls stop using it at once) or brings it back. Revoking needs a reason, for when
+ * a key may have leaked.
+ */
 export function setKeyRevoked(actor: Actor, meta: Meta, input: { key: string; revoke: boolean; reason?: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ key: z.string(), revoke: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
@@ -768,6 +820,7 @@ export function setKeyRevoked(actor: Actor, meta: Meta, input: { key: string; re
   });
 }
 
+/** Sets the most the platform may spend with a provider each month. Stops a runaway bill from a bug or abuse. */
 export function setSpendCap(actor: Actor, meta: Meta, input: { key: string; dollars: number }) {
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ key: z.string(), dollars: z.number().int("Enter a dollar amount, like 12000.").min(1, "Enter a dollar amount, like 12000.").max(100_000_000) }).parse(input);
@@ -780,6 +833,7 @@ export function setSpendCap(actor: Actor, meta: Meta, input: { key: string; doll
 
 // ---------- Background work ----------
 
+/** Re-sends failed webhook deliveries (one, or all failed ones) so a business's systems catch up after an outage. */
 export function resendDeliveries(actor: Actor, meta: Meta, input: { id?: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const id = z.string().max(80).optional().parse(input.id);
@@ -791,6 +845,7 @@ export function resendDeliveries(actor: Actor, meta: Meta, input: { id?: string 
   });
 }
 
+/** Puts failed background jobs (one, or all) back in the queue for another try, after the cause is fixed. */
 export function retryJobs(actor: Actor, meta: Meta, input: { id?: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const id = z.string().max(80).optional().parse(input.id);
@@ -802,6 +857,7 @@ export function retryJobs(actor: Actor, meta: Meta, input: { id?: string }) {
   });
 }
 
+/** Pauses or resumes one background queue. Pausing needs a reason; work waits in the queue rather than being lost. */
 export function setQueuePaused(actor: Actor, meta: Meta, input: { key: string; paused: boolean; reason?: string }) {
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ key: z.string().max(40), paused: z.boolean(), reason: z.string().max(500).optional() }).parse(input);
@@ -883,6 +939,7 @@ export function applyDefaultRouting(actor: Actor, meta: Meta, input: { reason: s
   });
 }
 
+/** Turns a platform routing switch on or off: automatic failover to the next provider, and the weekly rebalance. */
 export function setRoutingRule(actor: Actor, meta: Meta, input: { rule: "failover" | "weekly"; on: boolean }) {
   return run(actor, "integrations.manage", async (q) => {
     const p = z.object({ rule: z.enum(["failover", "weekly"]), on: z.boolean() }).parse(input);
@@ -922,6 +979,10 @@ export async function writeResearchSettings(q: Queryable, actor: Actor, meta: Me
 // ---------- Support access ----------
 
 const ACCESS_MINUTES = 60;
+/**
+ * Asks a business's owner for support access to its data. Staff can't see a business's data without the owner's
+ * approval, so the reason is shown to the owner.
+ */
 export function requestAccess(actor: Actor, meta: Meta, input: { tenantId: string; reason: string }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ tenantId: Id, reason: z.string().trim().min(8, "Say why in a few words. The owner reads this.").max(500) }).parse(input);
@@ -935,6 +996,10 @@ export function requestAccess(actor: Actor, meta: Meta, input: { tenantId: strin
   });
 }
 
+/**
+ * Moves a support access request along its allowed steps (waiting, approved, open, ended, or cancelled). Steps out
+ * of order are refused so access can't be reopened silently.
+ */
 export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: "cancelled" | "approved" | "open" | "ended" }) {
   return run(actor, "business.manage_all", async (q) => {
     const p = z.object({ id: z.string().uuid(), to: z.enum(["cancelled", "approved", "open", "ended"]) }).parse(input);
@@ -976,6 +1041,7 @@ export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to
   });
 }
 
+/** Signs a person out of every session from a security alert, when their account may be in the wrong hands. */
 export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string; reason: string }) {
   return run(actor, "platform.console", async (q) => {
     const p = z.object({ alertId: z.string().uuid(), reason: Reason }).parse(input);
@@ -992,6 +1058,7 @@ export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string
 // ---------- Incidents ----------
 
 const STAGES = ["investigating", "monitoring", "resolved"] as const;
+/** Adds a written update to an incident's timeline. */
 export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string; body: string }) {
   return run(actor, "platform.console", async (q) => {
     const p = z.object({ id: z.string().uuid(), body: z.string().trim().min(1, "Write what changed first").max(2000) }).parse(input);
@@ -1002,6 +1069,7 @@ export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string
     return ok("Update posted" + (inc.notify ? " to affected businesses" : ""));
   });
 }
+/** Chooses whether businesses are told about an incident's updates or they stay internal. */
 export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string; notify: boolean }) {
   return run(actor, "platform.console", async (q) => {
     const p = z.object({ id: z.string().uuid(), notify: z.boolean() }).parse(input);
@@ -1010,6 +1078,10 @@ export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string;
     return ok(p.notify ? "Businesses will be told about updates" : "Updates stay internal");
   });
 }
+/**
+ * Moves an incident to its next stage (investigating, identified, monitoring, resolved); a resolved incident can be
+ * reopened.
+ */
 export function advanceIncident(actor: Actor, meta: Meta, input: { id: string }) {
   return run(actor, "platform.console", async (q) => {
     const id = z.string().uuid().parse(input.id);

@@ -33,6 +33,10 @@ function allow(ip: string): boolean {
   return true;
 }
 
+/**
+ * Takes one browser error report from our own pages (size-capped, rate limited, cleaned) and adds it to the problem
+ * list.
+ */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return new Response(null, { status: 403 });
   if (!allow(clientIp(req.headers))) return new Response(null, { status: 429 });

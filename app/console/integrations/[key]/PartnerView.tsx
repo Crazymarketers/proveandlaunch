@@ -10,6 +10,7 @@ import { beginPartnerSignIn, checkPartnerSignIn, checkProviderKey, researchModel
 import { partnerCls } from "../../products/ProductsView";
 import { partnerHref } from "../IntegrationsView";
 
+/** Everything one partner's console page shows, shaped on the server. Keys appear masked only. */
 export type PartnerProps = {
   p: { key: string; name: string; pillar: string; usedFor: string; seenAs: string; paused: boolean; backup: string; status: string; platformKey: boolean; liveAdapter: boolean; appSecret: boolean; live: boolean; hasKey: boolean; capDollars: number | null; cost: number;
     /** The last check of the saved key with the provider. */
@@ -43,6 +44,10 @@ type ServerSecretProps = { envName: string; where: string; switchedOn: boolean |
 type Check = { state: "idle" } | { state: "checking"; value: string } | { state: "ok" | "bad" | "unknown"; value: string; note: string };
 type ResearchModelProps = { baseUrl: string; chatModel: string; embeddingModel: string; saved: boolean };
 
+/**
+ * Console → one partner: status, key (paste, check, rotate, revoke), usage, errors, which businesses use it, and its
+ * sign-in or webhook settings.
+ */
 export function PartnerView({ p, options, kpis, errors, businesses, keyInfo, mailHook, researchModel, serverSecret, signIn, appClient, assistantNext }: PartnerProps) {
   const router = useRouter();
   const { run, fire } = useRun();

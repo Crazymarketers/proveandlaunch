@@ -5,14 +5,19 @@ import { requestPasswordReset } from "@/modules/identity/password-reset";
 import { okEmail } from "@/modules/identity/signup";
 import { parseLogin } from "@/modules/identity/staff-logins";
 
+/** The sign-in form's step, shared with the staff page. */
 export type { Step } from "../flow";
 
+/** Business sign-in, step 1: a work email, or a username the owner or platform made for someone without email. */
 export async function submitPassword(email: string, password: string): Promise<Step> {
   // A work email, or the username someone made for you.
   return passwordStep("business", email, password, (em) => (okEmail(em) || parseLogin(em)?.kind === "username" ? undefined : "Enter your work email or username."));
 }
+/** Step 2: the authenticator code. */
 export async function submitCode(code: string, enrolling: boolean): Promise<Step> { return codeStep(code, enrolling); }
+/** Instead of step 2: a recovery code. */
 export async function submitRecovery(code: string): Promise<Step> { return recoveryStep(code); }
+/** Sets a new password when a temporary one must be changed at first sign-in. */
 export async function submitNewPassword(password: string): Promise<Step> { return newPasswordStep(password); }
 
 /** Always answers the same way, whether or not the email has an account. */

@@ -12,8 +12,13 @@ const replies: { key: string; snippet: string; from: string; at: string }[] = []
 export const demoSent = () => [...sent];
 /** For tests: a reply arriving in one of our threads. */
 export function demoReply(r: { key: string; snippet: string; from: string; at?: string }) { replies.push({ ...r, at: r.at ?? new Date().toISOString() }); }
+/** Tests only: empties the demo mailbox. */
 export function demoMailboxReset() { sent.length = 0; replies.length = 0; }
 
+/**
+ * The demo mailbox: keeps sent emails in memory and sends nothing, so demo accounts and tests never email a real
+ * person.
+ */
 export const mockMailbox: MailboxProvider = {
   async send(m) {
     sent.push(m);

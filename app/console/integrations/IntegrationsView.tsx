@@ -6,6 +6,7 @@ import { money } from "@/shared/format";
 import { resendDeliveries } from "../actions";
 import { partnerCls } from "../products/ProductsView";
 
+/** Everything the Integrations screen shows, already shaped on the server (keys appear masked only). */
 export type IntegrationsProps = {
   partners: { key: string; name: string; usedFor: string; status: string; balance: string; sync: string; errors: number; cost: number; mask: string }[];
   hooks: { id: string; title: string; line: string; delivered: boolean }[];
@@ -14,15 +15,25 @@ export type IntegrationsProps = {
   /** The personal assistant's tools (blueprint v1.1): every one, with licence, where it runs and its status. Console only. */
   assistant?: AssistantLine[];
 };
+/**
+ * One tool the personal assistant agents use (vendor, self-hosted or library), with whether it is needed now or
+ * later.
+ */
 export type AssistantLine = { key: string; name: string; role: string; kind: "vendor" | "self_hosted" | "library"; phase: "now" | "later"; licence: string; pinned: string;
   /** The partner status (status.ts), or null for a library, which has nothing to connect. */
   status: string | null; mask: string | null; hasPage: boolean; next: string };
 const RUNS_ON: Record<AssistantLine["kind"], string> = { vendor: "Vendor", self_hosted: "Our server", library: "In our app" };
+/** One simulation engine's line: on or off, health, version. */
 export type EngineLine = { key: string; name: string; enabled: boolean; health: "ok" | "down" | "not_connected"; detail: string; version: string; models: string[]; runs30d: number; failed30d: number };
 const engineState = (e: EngineLine): [string, string] => (!e.enabled ? ["Turned off", "st off"] : e.health === "ok" ? ["Healthy", "st ok"] : e.health === "down" ? ["Down", "st bad"] : ["Not connected", "st warn"]);
 type F = "All" | "Needs attention" | "Healthy";
+/** The address of one partner's detail page (the key is encoded, since keys come from data). */
 export const partnerHref = (key: string) => `/console/integrations/${encodeURIComponent(key)}`;
 
+/**
+ * Console → Integrations: every partner's status, balance and errors, the webhooks, the simulation engines and the
+ * assistant tools, with check and sync buttons.
+ */
 export function IntegrationsView({ partners, hooks, engines, assistant = [] }: IntegrationsProps) {
   const { fire } = useRun();
   const [f, setF] = useState<F>("All");

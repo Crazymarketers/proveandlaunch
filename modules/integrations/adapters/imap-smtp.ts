@@ -22,6 +22,7 @@ import { smtpSend, smtpSession } from "./smtp";
 
 export const IMAP_SMTP_KEY = "ImapSmtp";
 
+/** A known email provider's IMAP and SMTP servers, so a person only types their address and app password. */
 export type Preset = { key: string; label: string; imap: string; smtp: string; smtpPort: 465 | 587; help: string };
 /** Published server settings, checked 2026-12-05. Every one needs an app password (the normal password is refused). */
 export const PRESETS: readonly Preset[] = [
@@ -34,6 +35,7 @@ export const PRESETS: readonly Preset[] = [
   { key: "fastmail", label: "Fastmail", imap: "imap.fastmail.com", smtp: "smtp.fastmail.com", smtpPort: 465, help: "Fastmail Settings → Privacy & Security → App passwords (IMAP and SMTP access)." },
   { key: "gmx", label: "GMX Mail", imap: "imap.gmx.com", smtp: "mail.gmx.com", smtpPort: 465, help: "GMX settings → POP3 & IMAP: allow access, then use an app password if two-factor is on." },
 ];
+/** A preset by key, or null. */
 export const presetOf = (key: string) => PRESETS.find((p) => p.key === key) ?? null;
 
 const BLOCKED_SUFFIX = /\.(local|localhost|internal|intranet|lan|home|corp|private|localdomain|test|invalid|example|onion|arpa)$/;
@@ -61,6 +63,7 @@ export const Credentials = z.object({
   imap: z.object({ host: z.string().refine(isSafeHost, "not a public server name"), port: z.literal(993) }),
   smtp: z.object({ host: z.string().refine(isSafeHost, "not a public server name"), port: z.union([z.literal(465), z.literal(587)]) }),
 });
+/** Checked connection details for an IMAP/SMTP mailbox. */
 export type Credentials = z.infer<typeof Credentials>;
 
 function creds(token?: string): Credentials {
@@ -75,6 +78,10 @@ function creds(token?: string): Credentials {
 /** 7-day look-back cap for one IMAP search, whatever the caller asks. */
 const MAX_LOOKBACK_MS = 7 * 86_400_000;
 
+/**
+ * The IMAP/SMTP mailbox adapter, for providers without a sign-in we support. Sends by SMTP and reads replies by
+ * IMAP, over TLS only.
+ */
 export function imapSmtp(d: { dial?: Dialer } = {}): MailboxProvider {
   const dial = d.dial ?? defaultDialer;
   return {

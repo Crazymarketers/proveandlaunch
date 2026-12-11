@@ -30,10 +30,12 @@ def client(service_dir: Path, extra_env: dict | None = None):
 
 
 def headers() -> dict:
+    """Auth and business headers for contract tests."""
     return {"Authorization": f"Bearer {TOKEN}", "X-Tenant-Id": TENANT}
 
 
 def run(c, scenario: str, inputs: dict, timeout: float = 240.0) -> dict:
+    """Starts a run and waits for its result (contract tests)."""
     r = c.post("/runs", json={"tenant_id": TENANT, "scenario": scenario, "inputs": inputs,
                               "limits": {"max_tokens": 50000, "max_seconds": int(timeout)}}, headers=headers())
     assert r.status_code == 202, r.text
@@ -48,4 +50,5 @@ def run(c, scenario: str, inputs: dict, timeout: float = 240.0) -> dict:
 
 
 def pinned_commit(path: Path = Path("/app/PINNED")) -> str:
+    """The engine's pinned upstream commit, read from PINNED."""
     return next(line.split("=", 1)[1].strip() for line in path.read_text().splitlines() if line.startswith("commit="))

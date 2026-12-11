@@ -41,6 +41,7 @@ def _err(status: int, code: str) -> JSONResponse:
 
 
 def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
+    """The metering gateway between engine code and the model: counts every token per run, enforces the run's limits and holds the real key, so engine code never sees it."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     def caller(request: Request):

@@ -14,6 +14,10 @@ import { whenWithTime, time } from "@/shared/format";
  */
 export const PENDING = "__Host-mf_pending";
 
+/**
+ * Where the sign-in form is now, with any error per field: password, code, setting up the authenticator, recovery
+ * code, new password, or done.
+ */
 export type Step =
   | { step: "pw"; e1?: string; e2?: string }
   | { step: "code"; e3?: string }
@@ -24,12 +28,20 @@ export type Step =
   | { step: "newpw"; e4?: string; recoveryCodes?: string[] }
   | { step: "done"; last: string; recoveryCodes?: string[] };
 
+/**
+ * Remembers the half-finished sign-in (after the password, before the code) in a short-lived HttpOnly, Secure,
+ * SameSite=Strict cookie, so the code step can't be reached without the password step.
+ */
 export async function setPending(token: string) {
   (await cookies()).set(PENDING, token, { httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: SESSION.pendingMinutes * 60 });
 }
 async function pending() { return (await cookies()).get(PENDING)?.value; }
 async function clearPending() { (await cookies()).delete(PENDING); }
 
+/**
+ * Checks the email or username and password. The page passes its own email rule, so the staff page only takes staff
+ * addresses. Wrong details and unknown people get the same message, so the form doesn't reveal who has an account.
+ */
 export async function passwordStep(audience: "staff" | "business", email: string, password: string, emailError: (em: string) => string | undefined): Promise<Step> {
   const em = z.string().trim().max(320).parse(String(email ?? ""));
   const e1 = emailError(em);
@@ -89,6 +101,7 @@ async function afterCode(r: MfaResult, from: "code" | "setup" | "rec"): Promise<
   }
 }
 
+/** Checks the six-digit authenticator code (or confirms it while setting up two-step sign-in) and starts the session. */
 export async function codeStep(code: string, enrolling: boolean): Promise<Step> {
   const c = String(code).replace(/\D/g, "");
   if (c.length !== 6) return enrolling ? { step: "code", e3: "Enter all 6 digits from your app." } : { step: "code", e3: "Enter all 6 digits from your app." };
@@ -104,6 +117,7 @@ export async function codeStep(code: string, enrolling: boolean): Promise<Step> 
   return afterCode(await completeMfa(token, c, m), "code");
 }
 
+/** Signs in with a one-time recovery code when the authenticator is lost. The code is used up once accepted. */
 export async function recoveryStep(code: string): Promise<Step> {
   if (!/^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(String(code).trim())) return { step: "rec", e3: "Enter 8 letters or numbers, like 4f7k-92mq." };
   const token = await pending();

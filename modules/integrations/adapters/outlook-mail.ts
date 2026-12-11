@@ -26,7 +26,9 @@ import { cleanSnippet, isMessageId } from "./mime";
  */
 
 export const OUTLOOK_KEY = "Outlook";
+/** The Microsoft permissions asked for: send, and read for finding replies. */
 export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Mail.Read"];
+/** The permissions a connection must have been granted to count as connected. */
 export const OUTLOOK_REQUIRED = ["Mail.Send", "Mail.Read"];
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -42,6 +44,10 @@ export const AppOnlyToken = z.object({ v: z.literal(1), accessToken: z.string().
 /** Packs an app-only token for one mailbox (company-mail.ts). */
 export const appOnlyToken = (accessToken: string, user: string) => JSON.stringify({ v: 1, accessToken, user: user.toLowerCase() });
 
+/**
+ * The Outlook mailbox adapter (Microsoft Graph). appOnly is the company connection that sends as each person after
+ * the admin's consent.
+ */
 export function outlookMail(d: { http?: Http; appOnly?: boolean }): MailboxProvider {
   const http = d.http ?? defaultHttp;
   const g = (url: string, r: Parameters<typeof call>[3], signal: AbortSignal) => call(http, "Microsoft", url, r, signal);

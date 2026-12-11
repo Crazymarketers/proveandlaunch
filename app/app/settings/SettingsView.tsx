@@ -19,6 +19,10 @@ const TABS: [Tab, string][] = [["p", "Profile"], ["b", "Branding"], ["s", "Secur
 const TAB_OF: Partial<Record<string, Tab>> = { name: "p", website: "p", industry: "p", logo: "b", accent: "b", allowedDomain: "s", signOutAfter: "s", keepRecordings: "s" };
 const FOCUS: Partial<Record<string, string>> = { name: "sn", website: "sw", industry: "si", logo: "sl", accent: "sc", allowedDomain: "sd", signOutAfter: "so", keepRecordings: "sk" };
 
+/**
+ * Company settings for the owner, one tab at a time: profile, security, connections, phone, payments, branding,
+ * support access.
+ */
 export function SettingsView({ base, requireMfa, closing, options, connections, phone, payments = null, initialTab, ringCentral = null, support = null, app = null, twoStep = null }: {
   base: V; requireMfa: boolean; closing: string | null; options: { industries: string[]; signOut: string[]; keep: string[] };
   connections: ConnectionView[] | null; phone: PhoneView; payments?: PaymentsView; initialTab?: string;

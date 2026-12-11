@@ -12,4 +12,5 @@ const nextConfig: NextConfig = {
   },
 };
 
+/** The Next.js configuration above. Security headers and the CSP are set per request in proxy.ts, not here. */
 export default nextConfig;

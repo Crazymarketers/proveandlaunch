@@ -27,6 +27,7 @@ import * as R from "./repo";
  * - Imported text is cleaned and fenced (guard.ts), and answers are checked before anyone sees them (check.ts).
  */
 export type { Brief, FollowUp, Summary, HotLead };
+/** A cited point in an assistant answer, re-exported for screens. */
 export type { Point } from "./guard";
 export { setModelForTests } from "./model";
 /** What every assistant action returns: a message and data, or an error (with the field it belongs to). */

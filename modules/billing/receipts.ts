@@ -13,6 +13,10 @@ import { getTenant, listOwners, userEmails } from "@/modules/identity/directory"
 export const RECEIPTS_CONSUMER = "billing.receipts";
 const safeKey = (s: string) => s.replace(/[^A-Za-z0-9:_.-]/g, "_").slice(0, 200);
 
+/**
+ * Emails each owner a receipt for a paid invoice, once (fixed mail key per invoice and owner). Returns how many were
+ * sent.
+ */
 export async function sendReceipt(q: Queryable, e: DeliveredEvent<"billing.invoice_paid">): Promise<number> {
   if (!mailConfigured() || !e.tenantId) return 0;
   const p = e.payload;

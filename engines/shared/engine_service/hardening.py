@@ -20,6 +20,7 @@ SCRUBBED_ENV = ("LLM_API_KEY", "ENGINE_SERVICE_TOKEN", "OPENAI_API_KEY", "AZURE_
 
 
 def scrub_environ() -> None:
+    """Removes service secrets from the environment before engine code runs, so upstream code can't read or leak them."""
     for name in SCRUBBED_ENV:
         os.environ.pop(name, None)
 

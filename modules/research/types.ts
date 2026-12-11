@@ -246,6 +246,7 @@ export type ReactionInputs = z.output<typeof ReactionInputsSchema>;
 export type MarketInputs = z.output<typeof MarketInputsSchema>;
 /** Inputs as stored: the panel shape, or a model's own shape for models that have one (Idea test, Reaction, Market, Ad test). */
 export type ExperimentInputs = Inputs | IdeaTestInputs | ReactionInputs | MarketInputs | AdTestInputs;
+/** The Idea test's inputs and their check, re-exported so callers import research types from one place. */
 export type { IdeaTestInputs };
 export { isIdeaTestInputs };
 /** Whether stored inputs are the Reaction model's shape. */
@@ -259,6 +260,7 @@ export function mediaIdsOf(i: unknown): string[] {
   const own = Array.isArray(o.media) ? o.media.filter((x): x is string => typeof x === "string") : [];
   return [...new Set([...ads, ...own])];
 }
+/** True when stored inputs have the Ad test's shape. */
 export const isAdTestInputs = (i: unknown): i is AdTestInputs => !!i && typeof i === "object" && "ads" in i && "goal" in i;
 /** Whether stored inputs are the Market model's shape. */
 export const isMarketInputs = (i: unknown): i is MarketInputs => !!i && typeof i === "object" && "markets" in i && "product" in i;

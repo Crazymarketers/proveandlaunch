@@ -22,6 +22,7 @@ def _t(max_len: int, min_len: int = 0):
 
 
 class Demographics(BaseModel):
+    """A persona's broad demographics. No sensitive attribute is ever inferred."""
     model_config = _IGNORE
     age_band: str = Field(default="", max_length=40, alias="ageBand")
     location: str = Field(default="", max_length=80)
@@ -63,12 +64,14 @@ class Persona(BaseModel):
 
 
 class Group(BaseModel):
+    """One group in the approved focus group."""
     model_config = _IGNORE
     name: str = _t(120, 1)
     count: int = Field(ge=0, le=10_000)
 
 
 class FocusGroup(BaseModel):
+    """The focus group a person approved before the run."""
     model_config = _IGNORE
     groups: list[Group] = Field(default_factory=list, max_length=20)
     personas: list[Persona] = Field(min_length=1, max_length=1000)
@@ -85,6 +88,7 @@ class Evidence(BaseModel):
 
 
 class Phrase(BaseModel):
+    """A real customer phrase from Learning, used to ground personas in real language."""
     model_config = _IGNORE
     text: str = _t(300, 1)
     category: str = Field(default="", max_length=60)
@@ -92,12 +96,14 @@ class Phrase(BaseModel):
 
 
 class Grounding(BaseModel):
+    """Real customer phrases for one segment."""
     model_config = _IGNORE
     segment: str = _t(120, 1)
     phrases: list[Phrase] = Field(default_factory=list, max_length=20)
 
 
 class Protocol(BaseModel):
+    """The protocol stages and rounds this run must follow."""
     model_config = _IGNORE
     stages: list[str] = Field(default_factory=list, max_length=10)
     rounds: int = Field(default=1, ge=1, le=10)
@@ -106,6 +112,7 @@ class Protocol(BaseModel):
 
 
 class Figure(BaseModel):
+    """One figure for a market, from the app's own cached public data."""
     model_config = _IGNORE
     indicator: str = _t(40, 1)
     label: str = _t(80, 1)
@@ -115,6 +122,7 @@ class Figure(BaseModel):
 
 
 class MarketFigures(BaseModel):
+    """One market's figures. Engines may only cite these, never invent numbers."""
     model_config = _IGNORE
     name: str = _t(80, 1)
     country_code: str = Field(alias="countryCode", pattern=r"^[A-Z]{2}$")
@@ -124,12 +132,14 @@ class MarketFigures(BaseModel):
 
 
 class MarketContext(BaseModel):
+    """Every market's figures for a Market run."""
     model_config = _IGNORE
     yearly_usd: Optional[float] = Field(default=None, alias="yearlyUsd", ge=0)
     markets: list[MarketFigures] = Field(default_factory=list, max_length=10)
 
 
 class Audience(BaseModel):
+    """Who the brief is aimed at."""
     model_config = _IGNORE
     description: str = Field(default="", max_length=2000)
     job_titles: list[str] = Field(default_factory=list, alias="jobTitles", max_length=15)

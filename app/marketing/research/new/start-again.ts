@@ -13,6 +13,10 @@ export type Saved = { brief: string; audience: { description: string; industries
 
 const str = (x: unknown) => (typeof x === "string" ? x : "");
 
+/**
+ * Rebuilds the wizard's form from an earlier experiment ("Start again with this brief"), keeping only fields the
+ * chosen model accepts and within the plan's limits.
+ */
 export function fromSaved(saved: Saved, key: ResearchModel["key"], base: Inputs, maxPersonas: number, media: boolean): { form: BriefForm; inputs: Inputs } {
   const a = saved.audience;
   const p = { brief: saved.brief, audience: { description: a.description, industries: a.industries ?? [], companySizes: a.companySizes ?? [], locations: a.locations ?? [], jobTitles: a.jobTitles ?? [] },

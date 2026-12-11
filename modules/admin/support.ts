@@ -17,6 +17,7 @@ import { publish } from "@/shared/events/outbox";
  */
 
 export type Meta = { ip: string; userAgent: string };
+/** What a support access command returns: a message, or a plain error. */
 export type Result = { ok: true; message: string } | { ok: false; error: string };
 
 /** A request as the owner sees it. Staff are named only as "ProveAndLaunch support". */

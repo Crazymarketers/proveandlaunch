@@ -370,4 +370,5 @@ registerConsumer({ name: CONSUMER, types: TYPES, handle });
 
 export { MIN_GROUP, SCORE_CONTACTED, SCORE_IMPRESSIONS } from "./aggregate";
 export { CATEGORIES, CATEGORY_LABEL, type Category } from "./categories";
+/** Calibration dimension and label types, re-exported for screens. */
 export type { Dimension, Label } from "./calibrate";

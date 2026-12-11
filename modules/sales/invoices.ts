@@ -33,6 +33,10 @@ function guard<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * The invoice panel on a lead: products, sent invoices and whether the business's Stripe is ready
+ * (payments.invoice).
+ */
 export function invoicePanel(actor: Actor, leadId: string): Promise<Result<InvoicePanel | null>> {
   return run(actor, "payments.invoice", async (c) => {
     const l = await ownLead(c, leadId);
@@ -53,6 +57,7 @@ export function invoicePanel(actor: Actor, leadId: string): Promise<Result<Invoi
   });
 }
 
+/** Sends an invoice from a lead through the business's own Stripe. Audited; Stripe holds the card details, never us. */
 export function sendInvoice(actor: Actor, meta: Meta, input: { leadId: string; email: string; items: { productId: string; quantity: number }[]; dueDays?: number; note?: string }):
   Promise<Result<{ invoiceId: string; payUrl: string | null }>> {
   return run(actor, "payments.invoice", async (c) => {
@@ -73,6 +78,7 @@ export function sendInvoice(actor: Actor, meta: Meta, input: { leadId: string; e
   });
 }
 
+/** Voids an unpaid invoice. Audited. */
 export function voidInvoice(actor: Actor, meta: Meta, input: { invoiceId: string }): Promise<Result<undefined>> {
   return run(actor, "payments.invoice", async (c) => {
     const inv = await guard(() => P.voidInvoice(c.q, actor, meta, String(input?.invoiceId ?? "")));

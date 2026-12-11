@@ -25,6 +25,7 @@ type Props = {
 };
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
+/** Meetings (3.12): the board by tab and week, with reminders and no-shows. */
 export function MeetingsView(p: Props) {
   const router = useRouter();
   const path = usePathname();

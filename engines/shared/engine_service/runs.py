@@ -29,6 +29,7 @@ ACTIVE = ("queued", "running")
 
 @dataclass
 class UsageTotals:
+    """Tokens used by one run, from the metering gateway, so the app can charge the real cost."""
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
@@ -42,6 +43,7 @@ class UsageTotals:
 
 @dataclass
 class Run:
+    """One run's state, limits and usage."""
     run_id: str
     tenant_id: str
     scenario: str
@@ -83,6 +85,7 @@ def _child_main(spec: ScenarioSpec, inputs: dict, ctx: RunContext) -> None:
 
 
 class RunRegistry:
+    """Keeps every run: starts it in its own process group, enforces time limits and stops it cleanly on cancel."""
     def __init__(self, engine_id: str, scenarios: dict[str, ScenarioSpec], clock: Callable[[], float],
                  stop_grace_seconds: float = 10.0):
         self.engine_id = engine_id
