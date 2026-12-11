@@ -39,6 +39,7 @@ function ActionRow({ a, leadId, fire, pending }: { a: ReplyAction; leadId: strin
   );
 }
 
+/** The inbox: replies to the rep's emails and texts, with the selected thread and a reply box. */
 export function InboxView(p: Props) {
   const router = useRouter();
   const path = usePathname();

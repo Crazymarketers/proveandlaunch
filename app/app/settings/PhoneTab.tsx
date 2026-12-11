@@ -13,6 +13,10 @@ import * as A from "../actions";
 type Num = { id: string; e164: string; display: string; status: "ordering" | "active" | "suspended" | "released" | "failed"; texting: string; monthlyCredits: number; nextCharge: string | null };
 type Choice = { e164: string; locality: string; region: string; texting: boolean; credits: number };
 type RegStatus = "none" | "draft" | "submitted" | "pending" | "approved" | "rejected";
+/**
+ * Everything the Phone tab shows: the business's numbers, recording, price in credits and the texting registration.
+ * Null when the settings could not be loaded (the tab then shows its error state).
+ */
 export type PhoneView = {
   numbers: Num[]; recordCalls: boolean; price: number; credits: number; consentMessage: string;
   registration: { status: RegStatus; note: string | null; summary: { legalName: string; displayName: string; useCase: string; einMasked: string; vertical: string } | null;
@@ -27,6 +31,10 @@ const STATUS: Record<Num["status"], [string, string]> = { active: ["Active", "ta
 const TEXTING: Record<string, string> = { approved: "Texting on", pending: "Texting pending", failed: "Texting couldn’t be switched on", unregistered: "Calls only until texting is approved" };
 const REG: Record<RegStatus, [string, string]> = { none: ["Not started", "tag"], draft: ["Waiting for review", "tag"], submitted: ["With the carriers", "tag"], pending: ["With the carriers", "tag"], approved: ["Approved", "tag ok"], rejected: ["Needs changes", "tag alert"] };
 
+/**
+ * Settings → Phone for the owner: buy and release numbers, turn call recording on or off, and fill in the texting
+ * registration.
+ */
 export function PhoneTab({ phone }: { phone: PhoneView }) {
   if (phone === null) {
     return <section className="panel pad" style={{ maxWidth: 720 }}><p className="ferr" role="alert" style={{ margin: 0 }}>We couldn’t load your phone settings. Nothing was changed. Reload the page to try again.</p></section>;

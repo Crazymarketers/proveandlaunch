@@ -130,6 +130,7 @@ const RerunSchema = z.object({
   /** The credits the person saw and said yes to (0 for a new focus group: nothing is charged until it's approved and run). */
   acceptedCredits: z.number().int().min(0),
 }).strict().refine((x) => x.group !== "saved" || !!x.savedFrom, { message: "Pick the saved focus group to use", path: ["savedFrom"] });
+/** What the person chooses when starting a rerun (checked by RerunSchema). */
 export type RerunInput = z.input<typeof RerunSchema>;
 
 /** What the chosen reruns cost now, in credits (0 for a new focus group). Null when the group can't be used. */

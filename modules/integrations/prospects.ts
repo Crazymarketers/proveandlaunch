@@ -17,6 +17,7 @@ import { planSearches, rankCompanies, type BuyerProfile } from "./profile-search
 import { parseRoute } from "./call";
 
 export { ProviderUnavailable, isSignalSearch } from "./contract";
+/** The data contract's shapes, re-exported for callers of this module. */
 export type { CompanyFilters, CompanyHit, ContactHit, EnrichedContact } from "./contract";
 
 /**
@@ -172,6 +173,7 @@ export async function findContacts(q: Queryable, companyRef: string): Promise<So
 
 /** A revealed contact with provenance and when it was verified. */
 export type Enriched = EnrichedContact & Provenance & { verifiedAt: string | null; name?: string | null };
+/** Who a contact lookup is for, re-exported for callers. */
 export type { ContactWho } from "./ports";
 
 /** One provider call made for a lookup: written to the lookup ledger once the final answer (and charge) is known. */

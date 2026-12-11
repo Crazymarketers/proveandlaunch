@@ -8,6 +8,7 @@ import { completeMediaUploadAction, startMediaUploadAction } from "./actions";
  */
 
 export type MediaKind = "image" | "video" | "audio";
+/** The answer to uploading a research file: its id, or a plain error. */
 export type Uploaded = { ok: true; assetId: string } | { ok: false; error: string };
 
 /** The kind of a chosen file from its browser type (the server checks the real bytes). */

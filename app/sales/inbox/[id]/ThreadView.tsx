@@ -13,6 +13,7 @@ import { ReplyBox } from "../ReplyBox";
 
 const OUTCOMES: [string, string][] = [["interested", "Interested"], ["too_expensive", "Too expensive"], ["not_now", "Not now"], ["wrong_fit", "Wrong fit"]];
 
+/** One email or text thread with its reply box. */
 export function ThreadView({ sel: s, readOnly, others }: { sel: ReplySel; readOnly: boolean; others: { id: number; label: string }[] }) {
   const router = useRouter();
   const { fire, pending } = useRun();

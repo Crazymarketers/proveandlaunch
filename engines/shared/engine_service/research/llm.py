@@ -26,6 +26,7 @@ class ModelUnusable(RuntimeError):
 
 
 class Chat(Protocol):
+    """The model contract research scenarios use, so tests can swap in a fake."""
     def complete(self, system: str, user: str, *, max_tokens: int = 600, temperature: float = 0.7,
                  seed: Optional[int] = None, json_mode: bool = False) -> str: ...
 

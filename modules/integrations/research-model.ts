@@ -15,6 +15,7 @@ import type { Http } from "./adapters/apollo";
  */
 
 export const RESEARCH_MODEL_KEY = "research_llm";
+/** Settings used until the super admin saves their own. */
 export const RESEARCH_MODEL_DEFAULTS = { baseUrl: "https://api.openai.com/v1", chatModel: "gpt-4o-mini", embeddingModel: "text-embedding-3-small" } as const;
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
@@ -27,6 +28,7 @@ const httpsAddress = (v: string) => {
   }
 };
 
+/** The research model settings form, checked on the server: an https address and safe model names. */
 export const ResearchModelSettings = z.object({
   baseUrl: z.string().trim().max(300, "That address is too long.")
     .refine(httpsAddress, "Use the provider’s https address, like https://api.openai.com/v1, with nothing after a ? or #.")
@@ -36,6 +38,7 @@ export const ResearchModelSettings = z.object({
   embeddingModel: z.string().trim().max(100, "That model name is too long.")
     .refine((v) => v === "" || MODEL.test(v), "Model names only use letters, numbers, dots, dashes, colons, slashes and underscores."),
 });
+/** Saved research model settings. */
 export type ResearchModelSettings = z.infer<typeof ResearchModelSettings>;
 
 /** The saved address and model names (not secret), or null before the first save. Platform transaction only. */
@@ -45,6 +48,7 @@ export async function getResearchModelSettings(q: Queryable): Promise<(ResearchM
   return r ? { baseUrl: r.base_url, chatModel: r.chat_model, embeddingModel: r.embedding_model, updatedAt: r.updated_at } : null;
 }
 
+/** Saves the research model's address and model names (the key goes to the vault separately). */
 export async function saveResearchModelSettings(q: Queryable, s: ResearchModelSettings, userId: string): Promise<void> {
   await q.query(`insert into integrations.research_model_settings(id, base_url, chat_model, embedding_model, updated_at, updated_by)
     values (true, $1, $2, $3, now(), $4)
@@ -53,6 +57,10 @@ export async function saveResearchModelSettings(q: Queryable, s: ResearchModelSe
   [s.baseUrl, s.chatModel, s.embeddingModel, userId]);
 }
 
+/**
+ * What a research run sends its engine: address, key and model names. Built on the server per run; engines never
+ * store it.
+ */
 export type ResearchModelCredentials = { base_url: string; api_key: string; model: string; embedding_model: string };
 
 /**

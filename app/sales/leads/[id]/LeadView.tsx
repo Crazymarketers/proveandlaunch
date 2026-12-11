@@ -1,4 +1,9 @@
 "use client";
+/**
+ * Page `/sales/leads/[id]`, the view part. Permission checked on the server by the page: `sales.workspace` via
+ * salesPage. A rep sees only their own leads; the owner, sales co-admins and sales managers see the team's. Brings the
+ * lead's panels together; every action is checked again on the server.
+ */
 import Link from "next/link";
 import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
 import type { PanelPlaybook } from "@/modules/sales";
@@ -18,6 +23,10 @@ type Lead = { id: string; name: string; title: string; company: string; city: st
   nextStep: string; nextAt: string; overdue: boolean; owner: string; ownerId: string; lastOutcome: string; size: string; signals: string[]; website: string | null; insight: string; hot: string; optedOut: boolean };
 const KINDS: [string, string][] = [["call", "Call"], ["email", "Email"], ["meeting", "Meeting"], ["text", "Text"], ["note", "Note"]];
 
+/**
+ * One lead: details, history with outcome tags, and the panels for calls, email, sequences, meetings, invoices, the
+ * AI assistant and the playbook.
+ */
 export function LeadView({ lead, history, outcomes, team, assistant, sequences, email, calls, callSummary, isOwner, meeting, playbooks, invoices = null }: { playbooks: PanelPlaybook[] | null; invoices?: InvoiceData; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; email: EmailData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
   meeting: { calendar: CalendarView; meetings: MeetingView[]; blocked: string | null; connectError: string | null } }) {
   const { run, fire, pending } = useRun();

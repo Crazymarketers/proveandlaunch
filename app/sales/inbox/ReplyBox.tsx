@@ -20,6 +20,7 @@ type Slot = { start: string; end: string };
 /** Formats a free slot in the person's own time zone, e.g. "Tue 1 Dec 10:00". */
 const fmt = (iso: string) => new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }).format(new Date(iso));
 
+/** Reply box for a thread. Nothing is sent until the rep presses the approve-and-send button. */
 export function ReplyBox({ s, readOnly, label = "Approve & send", children, onSent }: { s: NonNullable<ReplySel>; readOnly?: boolean; label?: string; children?: React.ReactNode; onSent?: () => void }) {
   const toast = useToast();
   const { run, fire, pending } = useRun();

@@ -18,6 +18,7 @@ class ScanUnavailable(Exception):
 
 
 class Scanner(Protocol):
+    """The virus scanner contract: returns a finding, or None when the file is clean."""
     name: str
 
     def scan(self, path: Path) -> str | None:
@@ -25,6 +26,7 @@ class Scanner(Protocol):
 
 
 class Clamd:
+    """Scans files with ClamAV over its network socket."""
     name = "clamav"
 
     def __init__(self, host: str, port: int, timeout: float = 120.0):
@@ -62,6 +64,7 @@ class Off:
 
 
 def default_scanner() -> Scanner:
+    """ClamAV unless MEDIA_SCAN=off (local testing only; health checks then report it)."""
     if os.environ.get("MEDIA_SCAN", "required") == "off":
         return Off()
     host, _, port = os.environ.get("MEDIA_CLAMD", "clamav:3310").partition(":")

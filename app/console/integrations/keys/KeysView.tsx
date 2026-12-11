@@ -1,4 +1,8 @@
 "use client";
+/**
+ * Page `/console/integrations/keys`, the view part. Permission checked on the server by the page:
+ * `integrations.manage`. Keys are only ever shown masked; rotate and revoke run as audited server actions.
+ */
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -6,6 +10,7 @@ import { useRun } from "@/components/console/useRun";
 import { resendDeliveries, rotateKey, setKeyRevoked } from "../../actions";
 import { partnerHref } from "../IntegrationsView";
 
+/** Every partner key (masked), webhook and sign-in connection for the Keys page. */
 export type KeysProps = {
   keys: { key: string; name: string; mask: string; rotates: string; revoked: boolean; backup: string }[];
   hooks: { id: string; event: string; target: string; problem: string; when: string; delivered: boolean }[];
@@ -13,6 +18,7 @@ export type KeysProps = {
 };
 type Tab = "keys" | "hooks" | "own";
 
+/** Console → Keys and webhooks: rotate or revoke keys and check webhooks, with masked values only. */
 export function KeysView({ keys, hooks, signIns }: KeysProps) {
   const { run, fire } = useRun();
   const { ask, dialog } = useConfirm();

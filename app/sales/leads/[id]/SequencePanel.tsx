@@ -17,6 +17,7 @@ export type SequenceData = {
   enrolments: { sequenceId: string; sequenceName: string; status: string; label: string; started: string }[];
 } | null;
 
+/** Start, pause, resume or remove a lead from an email sequence. */
 export function SequencePanel({ leadId, name, data, isOwner }: { leadId: string; name: string; data: SequenceData; isOwner: boolean }) {
   const { run, fire, pending } = useRun();
   const { ask, dialog } = useConfirm();

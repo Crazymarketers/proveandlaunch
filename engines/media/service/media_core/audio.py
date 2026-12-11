@@ -17,6 +17,7 @@ CLIP = 32700  # of 32767
 
 @dataclass
 class Sound:
+    """What was measured about a sound track: length, loudness and silences."""
     seconds: float
     loudness_lufs: float | None
     loudness_range_lu: float | None
@@ -48,6 +49,7 @@ def _num(pattern: str, text: str) -> float | None:
 
 
 def measure(wav: Path) -> Sound:
+    """Measures loudness and silences with ffmpeg, so results can say whether an ad is too quiet or has dead air."""
     p = run_tool("ffmpeg", ["-i", wav.name, "-af", "ebur128=peak=true,silencedetect=n=-45dB:d=0.4", "-f", "null", "-"], cwd=wav.parent)
     err = p.stderr.decode("utf-8", "replace")
     summary = err[err.rfind("Summary:"):] if "Summary:" in err else ""

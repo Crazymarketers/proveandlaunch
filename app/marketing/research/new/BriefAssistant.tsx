@@ -34,6 +34,10 @@ const MAX_RECORDING_MS = 115_000;
 /** The first recording type this browser can make that we accept. */
 const recordingType = () => ["audio/mp4", "audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"].find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t));
 
+/**
+ * The brief helper: fill the brief from a website or name, or by answering spoken questions. Every suggestion shows
+ * its source and the person chooses what to keep.
+ */
 export function BriefAssistant({ modelType, onUse, onPickTest, media = true, brief, setBrief, children }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState({ description: "", url: "", audience: "" });

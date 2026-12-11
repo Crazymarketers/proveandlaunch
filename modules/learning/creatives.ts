@@ -14,6 +14,10 @@ export type CreativeRow = Creative & { impressions: number; clicks: number; ctr:
 /** The table and whether the test (and the expert review) picked the real winner. */
 export type CreativeTable = { rows: CreativeRow[]; summary: { counted: number; winner: string | null; testPicked: boolean | null; expertPicked: boolean | null } };
 
+/**
+ * Lines up each ad the research ranked with its real impressions and clicks, and says whether the test (and the
+ * expert review) picked the real winner. This is how ad research earns, or loses, trust.
+ */
 export function creativeTable(creatives: Creative[], ads: AdStat[]): CreativeTable {
   const byLabel = new Map(ads.map((a) => [a.optionLabel, a]));
   const counted = ads.filter((a) => a.impressions >= SCORE_IMPRESSIONS && creatives.some((c) => c.label === a.optionLabel)).sort((a, b) => b.ctr - a.ctr);

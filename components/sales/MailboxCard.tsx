@@ -47,6 +47,7 @@ const SIGN_IN_NOTE: Record<string, string> = {
   Outlook: "You sign in on Microsoft’s own page. We ask to send email as you and to see replies from your leads; we never see your password.",
 };
 
+/** A person's own mailbox card: connect Gmail, Outlook or another provider, see today's sends, disconnect. */
 export function MailboxCard({ mailbox, returnTo, error, justConnected, frame, dailyLimit }: {
   mailbox: MailboxView; returnTo: string; error: string | null; justConnected: boolean; frame: "card" | "panel"; dailyLimit: number;
 }) {

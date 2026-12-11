@@ -20,7 +20,9 @@ import type { Audience } from "./types";
  */
 
 export const SWITCH_RISKS = ["low", "medium", "high"] as const;
+/** How the offer is priced, as read from the brief. */
 export const PRICE_LEVELS = ["low", "mid", "high", "unknown"] as const;
+/** Who the business sells to. */
 export const MARKETS = ["b2b", "b2c", "unknown"] as const;
 
 /** What we understood about a business. Every list holds short phrases in the business's terms. */
@@ -191,4 +193,5 @@ export function viewUseCase(u: UseCase | null) {
   if (!u) return null;
   return { ...u, basisLabel: u.basis === "ai" ? "Read by AI from your brief and the research" : "Basic mode: read from your brief. Turn on AI research for a fuller read." };
 }
+/** The use case as shown above the focus group ("What we understood about your business"). */
 export type UseCaseView = NonNullable<ReturnType<typeof viewUseCase>>;

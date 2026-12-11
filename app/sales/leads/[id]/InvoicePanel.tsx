@@ -23,6 +23,7 @@ export type InvoiceData = {
 const DUE: [number, string][] = [[1, "Tomorrow"], [7, "In 7 days"], [14, "In 14 days"], [30, "In 30 days"]];
 type Line = { productId: string; quantity: string };
 
+/** Send and void invoices from a lead through the business's own Stripe. */
 export function InvoicePanel({ leadId, name, data, isOwner }: { leadId: string; name: string; data: InvoiceData; isOwner: boolean }) {
   const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();

@@ -17,6 +17,7 @@ import mesa
 
 @dataclass(frozen=True)
 class Assumptions:
+    """The adoption model's assumptions, each with its source, so results can say what they rest on."""
     population: int = 1000            # simulated people per market (not the real market size)
     intent_discount: float = 0.3      # share of stated yearly intent that turns into buying on one's own
     imitation_per_year: float = 0.38  # Bass q, the average across published diffusion studies
@@ -26,6 +27,7 @@ class Assumptions:
 
 
 class Person(mesa.Agent):
+    """One simulated person who may buy on their own or after hearing from others (Bass-style)."""
     def __init__(self, model: "AdoptionModel", own_rate: float, reachable: bool):
         super().__init__(model)
         self.own_rate = own_rate      # quarterly chance of buying unprompted

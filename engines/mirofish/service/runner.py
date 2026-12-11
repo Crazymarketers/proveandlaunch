@@ -17,6 +17,7 @@ BACKEND = os.environ.get("MIROFISH_BACKEND_DIR", "/app/upstream/backend")
 
 
 class OntologyInputs(BaseModel):
+    """Inputs for building the situation's knowledge graph: the seed text and the goal."""
     seed_text: str = Field(min_length=1, max_length=20000)
     goal: str = Field(min_length=1, max_length=500)
 
@@ -151,6 +152,7 @@ def _memory_ready() -> bool:
 
 
 def health_checks(settings) -> list[str]:
+    """Reports memory_not_configured until our own memory is set up, because Reaction must not run without it."""
     return [] if _memory_ready() else ["memory_not_configured"]
 
 

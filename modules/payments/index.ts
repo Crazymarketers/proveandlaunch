@@ -27,8 +27,14 @@ export type Meta = { ip: string; userAgent: string };
 export class PaymentsError extends Error { constructor(msg: string, public field?: string) { super(msg); this.name = "PaymentsError"; } }
 const refuse = (msg: string, field?: string): never => { throw new PaymentsError(msg, field); };
 
+/** Currencies a business can invoice in. */
 export const CURRENCIES = ["usd", "cad", "gbp", "eur", "aud"] as const;
+/** One of the invoice currencies. */
 export type Currency = (typeof CURRENCIES)[number];
+/**
+ * Where the business's own Stripe account stands: still being set up, ready to take payments, restricted until
+ * Stripe gets more details, or disconnected.
+ */
 export type AccountStatus = "onboarding" | "ready" | "restricted" | "disconnected";
 
 /** $1,234.50 in the invoice's own currency. */
@@ -151,6 +157,7 @@ export type Product = { id: string; name: string; description: string; unitAmoun
 type ProductRow = { id: string; tenant_id: string; name: string; description: string; unit_amount_cents: number; currency: Currency; active: boolean; stripe_product_id: string | null; stripe_price_id: string | null };
 const product = (r: ProductRow): Product => ({ id: r.id, name: r.name, description: r.description, unitAmountCents: r.unit_amount_cents, currency: r.currency, active: r.active });
 
+/** The products the team invoices for (optionally active ones only), from this business's own table. */
 export async function products(q: Queryable, opts: { activeOnly?: boolean } = {}): Promise<Product[]> {
   const r = await q.query<ProductRow>(`select * from payments.products ${opts.activeOnly ? "where active" : ""} order by active desc, lower(name), id`);
   return r.rows.map(product);
@@ -197,6 +204,10 @@ export async function setProductActive(q: Queryable, actor: Actor, meta: Meta, i
 // ---------- Invoices ----------
 
 export type InvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible" | "failed";
+/**
+ * One invoice sent from a lead, as the screens show it. Card and bank details never come here; they stay with
+ * Stripe.
+ */
 export type Invoice = { id: string; leadId: string | null; customerName: string; customerEmail: string; amountCents: number; currency: string; status: InvoiceStatus;
   number: string | null; payUrl: string | null; pdfUrl: string | null; createdBy: string; createdAt: Date; paidAt: Date | null; dueDays: number; note: string;
   lines: { productId: string; name: string; quantity: number; unitCents: number }[]; lastPaymentError: string | null };
@@ -207,6 +218,7 @@ const invoice = (r: InvoiceRow): Invoice => ({ id: r.id, leadId: r.lead_id, cust
   status: r.status, number: r.number, payUrl: r.status === "open" ? r.hosted_url : null, pdfUrl: r.pdf_url, createdBy: r.created_by, createdAt: r.created_at, paidAt: r.paid_at,
   dueDays: r.due_days, note: r.note, lines: r.lines, lastPaymentError: r.last_payment_error });
 
+/** The words shown for each invoice status. */
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = { draft: "Draft", open: "Sent", paid: "Paid", void: "Void", uncollectible: "Uncollectible", failed: "Not sent" };
 
 const InvoiceInput = z.object({
@@ -218,6 +230,7 @@ const InvoiceInput = z.object({
   dueDays: z.number().int().min(1).max(90).default(14),
   note: z.string().trim().max(500, "Keep the note under 500 characters.").default(""),
 });
+/** What a rep fills in to send an invoice (checked by the InvoiceInput schema). */
 export type InvoiceInput = z.input<typeof InvoiceInput>;
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
@@ -312,6 +325,10 @@ export async function voidInvoice(q: Queryable, actor: Actor, meta: Meta, invoic
   return invoice(v);
 }
 
+/**
+ * The invoices sent from one lead, for the lead page. An invalid id returns an empty list instead of a database
+ * error.
+ */
 export async function invoicesForLead(q: Queryable, leadId: string): Promise<Invoice[]> {
   if (!z.string().uuid().safeParse(leadId).success) return [];
   return (await q.query<InvoiceRow>("select * from payments.invoices where lead_id = $1 and status <> 'draft' order by created_at desc limit 50", [leadId])).rows.map(invoice);

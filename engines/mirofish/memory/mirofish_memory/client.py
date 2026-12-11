@@ -78,6 +78,7 @@ def _edge(d: dict) -> EntityEdge:
 
 @dataclass
 class RawResponse:
+    """A response shaped like the client library expects, so our memory can stand in for Zep Cloud."""
     data: list
     headers: dict
 

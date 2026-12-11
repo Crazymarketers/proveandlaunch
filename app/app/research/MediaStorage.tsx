@@ -13,6 +13,7 @@ const KIND = { image: "Picture", video: "Video", audio: "Sound file" } as const;
 const size = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${num(Math.max(1, b / 1024))} KB`);
 const date = (d: Date) => new Date(d).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+/** The owner's research files and how much of the storage quota they use. */
 export function MediaStorage({ files, quotaBytes }: { files: StoredFile[]; quotaBytes: number }) {
   const used = files.reduce((a, f) => a + f.bytes, 0);
   const share = Math.min(100, (used / quotaBytes) * 100);

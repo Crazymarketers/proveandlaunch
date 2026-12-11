@@ -26,6 +26,7 @@ function count(b: string) {
   return { n, k };
 }
 
+/** Text a lead. Without consent on record the rep records it first; the server checks it again and adds the opt-out line. */
 export function TextDialog({ open, onClose, lead, consent, me, business }: {
   open: boolean; onClose: () => void; lead: { id: string; name: string; company: string } | null; consent: boolean; me: string; business: string;
 }) {

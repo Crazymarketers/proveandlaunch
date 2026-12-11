@@ -13,6 +13,7 @@ from . import mock_model
 
 
 class Handler(BaseHTTPRequestHandler):
+    """HTTP handler for the standalone mock model (OpenAI-shaped endpoints)."""
     def log_message(self, *args):
         pass
 
@@ -38,6 +39,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    """Runs the mock model server on its own, for engine images that need an address to call."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8099)

@@ -230,6 +230,7 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
 
 /** One line of the live preparation log. */
 export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "personas" | "ready";
+/** One line of the live preparation log. */
 export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;

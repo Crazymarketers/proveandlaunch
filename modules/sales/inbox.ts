@@ -39,6 +39,7 @@ export const REPLY_KIND: Record<ReplyKind, { label: string; tag: string; why: st
 
 /** Inbox tabs, in the design's order. */
 export type InboxTab = "need" | "interested" | "questions" | "referral" | "ooo" | "optout" | "handled" | "all";
+/** The inbox tabs, in the order drawn. Opt-outs and bounces get their own tab so nobody misses one. */
 export const INBOX_TABS: [InboxTab, string][] = [["need", "Needs a person"], ["interested", "Interested"], ["questions", "Questions & objections"], ["referral", "Referrals"],
   ["ooo", "Out of office"], ["optout", "Opt-outs & bounces"], ["handled", "Handled"], ["all", "All"]];
 

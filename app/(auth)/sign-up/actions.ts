@@ -1,10 +1,15 @@
 "use server";
+/**
+ * Server actions for self-serve business sign-up: details, then a code emailed to prove the address. The pending
+ * sign-up lives in an HttpOnly cookie so the page never holds the token.
+ */
 import { cookies } from "next/headers";
 import { startSignup, verifySignupCode, resendSignupCode, signupState, SIGNUP } from "@/modules/identity/signup";
 import { requestMeta } from "@/shared/security/request-context";
 
 import { SIGNUP_COOKIE } from "./cookie";
 
+/** Where the sign-up form is: the form (with field errors), the email code, expired, or done. */
 export type SignupStep =
   | { step: "f"; en?: string; ee?: string; ep?: string }
   | { step: "c"; email: string; ec?: string; sentT?: string }
@@ -13,6 +18,7 @@ export type SignupStep =
 
 async function token() { return (await cookies()).get(SIGNUP_COOKIE)?.value; }
 
+/** Starts a business sign-up and emails a code. The pending sign-up is kept in an HttpOnly cookie, not in the page. */
 export async function submitSignup(name: string, email: string, password: string): Promise<SignupStep> {
   const meta = await requestMeta();
   const r = await startSignup({ name: String(name ?? ""), email: String(email ?? ""), password: String(password ?? "").slice(0, 1024), ip: meta.ip });
@@ -29,6 +35,7 @@ export async function submitSignup(name: string, email: string, password: string
 
 const gone: SignupStep = { step: "f", ee: "That took too long, so we stopped for safety. Start again." };
 
+/** Checks the emailed code and creates the account. */
 export async function submitCode(code: string): Promise<SignupStep> {
   const t = await token();
   const st = await signupState(t);
@@ -43,6 +50,7 @@ export async function submitCode(code: string): Promise<SignupStep> {
   }
 }
 
+/** Sends a new code (rate limited by the identity module). */
 export async function sendNewCode(): Promise<SignupStep> {
   const t = await token();
   const st = await signupState(t);

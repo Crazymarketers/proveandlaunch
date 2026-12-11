@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // E2E runs against the local dev server by default, or against staging with E2E_BASE_URL.
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3100";
 
+/** End-to-end test settings: the role journeys in e2e/ against a running app. */
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,

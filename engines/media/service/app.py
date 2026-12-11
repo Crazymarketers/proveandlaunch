@@ -52,6 +52,7 @@ UPLOADS = {"analyse": lambda kind: LIMITS.get(kind, (0, None))[0], "transcribe":
 
 
 def health_checks(settings: Settings) -> list[str]:
+    """Problems the health endpoint reports, so a media service with the virus scan off is never mistaken for production-ready."""
     issues = []
     if os.environ.get("MEDIA_SCAN", "required") == "off":
         issues.append("virus scan is off (MEDIA_SCAN=off): local testing only")
@@ -62,6 +63,7 @@ def health_checks(settings: Settings) -> list[str]:
 
 
 def build(settings: Settings | None = None, **kw):
+    """Builds the media service app on the shared engine service (same auth, limits and run lifecycle as the research engines)."""
     settings = settings or Settings.from_env()
     app = create_app("media", SCENARIOS, Path(os.environ.get("ENGINE_PINNED_FILE", "/app/PINNED")), SOURCE_URL,
                      health_checks, settings=settings, **kw)

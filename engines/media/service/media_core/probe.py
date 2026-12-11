@@ -14,6 +14,7 @@ AUDIO_CODECS = {"aac", "mp3", "opus", "vorbis", "flac", "alac"} | {f"pcm_{x}" fo
 
 @dataclass(frozen=True)
 class Probe:
+    """Basic facts about a media file from ffprobe: length, size, streams."""
     duration: float
     width: int | None
     height: int | None

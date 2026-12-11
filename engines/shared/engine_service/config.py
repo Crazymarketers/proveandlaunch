@@ -12,11 +12,13 @@ DEFAULT_LOCAL_MODEL = "qwen2.5:0.5b"
 
 
 class ConfigError(Exception):
+    """Raised at start-up when the settings are missing or unsafe, so a misconfigured engine never starts."""
     pass
 
 
 @dataclass(frozen=True, kw_only=True)
 class Settings:
+    """The engine service's settings from its environment. Secrets are kept out of repr so they never reach logs."""
     service_token: str = field(repr=False)
     llm_mode: str = "mock"
     llm_api_key: str = field(default="", repr=False)

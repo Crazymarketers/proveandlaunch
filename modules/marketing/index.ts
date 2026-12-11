@@ -18,6 +18,7 @@ import * as R from "./repo";
  * (submitForApproval, isApproved, checkRunBudget, recordResearchSpend, onApproved, registerApprovalSource).
  */
 export { KINDS, type ApprovalRow, type SourceRef, type Status } from "./repo";
+/** What can be submitted for approval, re-exported from the event contracts. */
 export type { ApprovalKind } from "@/shared/events/contracts";
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };

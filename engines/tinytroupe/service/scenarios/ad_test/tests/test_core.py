@@ -1,3 +1,4 @@
+"""Ad test core: scoring, goal weights, group splits and the ad-text fence, on deterministic fakes (no model, no network)."""
 import json
 from pathlib import Path
 

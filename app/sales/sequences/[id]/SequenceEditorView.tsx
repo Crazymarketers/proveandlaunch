@@ -16,6 +16,7 @@ import { saveSequence, setSequenceActive } from "../../workspace-actions";
 type Step = { day: number | ""; channel: "email" | "call" | "text"; message: string };
 type Props = { ed: SequenceEditor; readOnly: boolean; stopRules: { l: string; d: string }[]; channels: [string, string][] };
 
+/** The sequence editor: steps, timing, channels and stop rules. */
 export function SequenceEditorView({ ed, readOnly, stopRules, channels }: Props) {
   const router = useRouter();
   const confirm = useConfirm();

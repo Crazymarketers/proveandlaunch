@@ -62,4 +62,8 @@ const worker = {
   },
 };
 
+/**
+ * The Cloudflare Worker: requests go to the app (after the edge rate limits) and the Cron Trigger runs the jobs
+ * route.
+ */
 export default worker;

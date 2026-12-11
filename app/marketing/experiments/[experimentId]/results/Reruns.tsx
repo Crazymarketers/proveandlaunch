@@ -13,6 +13,10 @@ import { decideRerun, startRerun } from "../actions";
 
 type Group = "same" | "new" | "saved";
 
+/**
+ * The rerun panel on results: try an improvement on the same, a new or a saved focus group, with the estimate shown
+ * first.
+ */
 export function Reruns({ experimentId, panel }: { experimentId: string; panel: RerunPanel }) {
   const router = useRouter();
   const [ranks, setRanks] = useState<number[]>(panel.improvements.map((x) => x.rank));

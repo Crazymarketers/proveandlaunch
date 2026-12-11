@@ -10,6 +10,7 @@
 
 /** Stripe's card fee: 2.9% + 30¢ per payment. */
 export const STRIPE_PERCENT = 0.029;
+/** Stripe's fixed fee per card payment, in cents. */
 export const STRIPE_FIXED_CENTS = 30;
 /** Stripe Billing's fee on subscription invoices. */
 export const STRIPE_BILLING_PERCENT = 0.007;
@@ -18,7 +19,9 @@ export const SMALLEST_PACK = 1000;
 /** Below this margin an operation is shown amber in the console. Below 0 it is a loss and publishing asks for consent. */
 export const THIN_MARGIN = 0.3;
 
+/** A plan as the margin check needs it: monthly fee and included credits. */
 export type PlanForMargin = { key: string; name: string; fee: number; credits: number };
+/** An operation as the margin check needs it: credits charged and our cost in dollars. */
 export type OpForMargin = { key: string; name: string; credits: number; cost: number };
 /** One way a business gets credits, and what one credit nets us after Stripe, in dollars. */
 export type CreditSource = { key: string; name: string; net: number };
@@ -46,6 +49,10 @@ export function margin(op: Pick<OpForMargin, "credits" | "cost">, source: Pick<C
   return (earned - op.cost) / earned;
 }
 
+/**
+ * An operation that loses money for one way of buying credits, so the console can refuse a price book that runs at a
+ * loss.
+ */
 export type Loss = { op: string; opName: string; source: string; sourceName: string; margin: number };
 
 /** Every operation and credit source that would lose money (margin below 0), worst first. */
@@ -61,6 +68,10 @@ export function losses(unit: number, plans: PlanForMargin[], ops: OpForMargin[])
 /** "Phone lookup on Enterprise (−12%)" for messages and the audit log. */
 export const describeLoss = (l: Loss) => `${l.opName} on ${l.sourceName} (${Math.round(l.margin * 100)}%)`;
 
+/**
+ * One provider in a lookup waterfall: how often it is asked, how often it charges, and its expected and worst-case
+ * cost.
+ */
 export type WaterfallStep = { provider: string; item: string; label: string; asked: number; charged: number; expected: number; worst: number };
 
 /**

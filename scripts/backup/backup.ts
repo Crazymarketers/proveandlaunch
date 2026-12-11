@@ -15,9 +15,18 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+/**
+ * The schemas the backup dumps (the app's own, not Supabase's). Note for go-live: schemas added since this list was
+ * written (ads, agents, disclaimer, hiring, learning, marketing, ops, payments, research) are not in it yet, so they
+ * are not backed up; add them before relying on these backups.
+ */
 export const APP_SCHEMAS = ["app", "identity", "platform", "admin", "billing", "integrations", "business", "sales", "ai", "privacy", "public"];
 const OWNER = "proveandlaunch_owner";
 
+/**
+ * What a backup records next to the dump: migrations applied, extensions and every table's row count and RLS flags,
+ * so a restore can be checked exactly.
+ */
 export type Manifest = {
   version: 1;
   createdAt: string;
@@ -38,6 +47,7 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv): Promise<void>
   });
 }
 
+/** Takes one backup: the dump and its manifest from the same snapshot. Returns the manifest. */
 export async function backup(url: string, outDir: string): Promise<Manifest> {
   mkdirSync(outDir, { recursive: true });
   const c = new Client({ connectionString: url });

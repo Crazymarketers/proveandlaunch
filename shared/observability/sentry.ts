@@ -29,8 +29,13 @@ export function setSentryHttp(fn: Http | null) { http = fn ?? realHttp; }
 /** At most this many events per minute per Worker isolate, so an error loop can't burn the monthly quota. */
 const MAX_PER_MINUTE = 20;
 let windowStart = 0, sentInWindow = 0;
+/** Tests only: clears the per-minute send limit. */
 export function resetSentryLimiter() { windowStart = 0; sentInWindow = 0; }
 
+/**
+ * Reads a Sentry DSN into its parts, or null when missing or malformed, so a bad setting turns error reporting off
+ * instead of crashing.
+ */
 export function parseDsn(dsn: string | undefined): Dsn | null {
   if (!dsn) return null;
   try {
@@ -44,6 +49,7 @@ export function parseDsn(dsn: string | undefined): Dsn | null {
   }
 }
 
+/** True when error reporting is configured. */
 export function sentryConfigured(): boolean { return parseDsn(process.env.SENTRY_DSN) !== null; }
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -85,6 +91,10 @@ function frames(stack: string | undefined): Frame[] {
 
 function eventId(): string { return crypto.randomUUID().replace(/-/g, ""); }
 
+/**
+ * Builds the error event Sentry receives. Only the error and safe context are sent: no request bodies, cookies or
+ * personal data.
+ */
 export function buildEvent(err: unknown, ctx: ErrorContext) {
   const e = err instanceof Error ? err : new Error(typeof err === "string" ? err : "Non-error thrown");
   const digest = ctx.digest ?? (e as Error & { digest?: string }).digest;

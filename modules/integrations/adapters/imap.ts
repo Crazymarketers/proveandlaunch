@@ -10,6 +10,7 @@ import { LineConn, type Dialer } from "./mail-socket";
  */
 
 export type ImapServer = { host: string; port: 993 };
+/** IMAP sign-in details (an app password, never the person's main password). */
 export type ImapAuth = { username: string; password: string };
 /** One fetched message: its UID, the requested header lines and the start of its body, as the server sent them. */
 export type Fetched = { uid: number; headers: string; body: string; internalDate: string | null };

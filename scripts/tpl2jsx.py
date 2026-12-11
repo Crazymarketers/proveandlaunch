@@ -16,6 +16,7 @@ HOLE = re.compile(r"\{\{\s*(.*?)\s*\}\}")
 def camel(p): return re.sub(r"-([a-z])", lambda m: m.group(1).upper(), p.strip())
 
 def style_obj(s):
+    """Turns an inline style string into a JSX style object."""
     parts = []
     for decl in [d for d in s.split(";") if d.strip()]:
         k, _, v = decl.partition(":")
@@ -30,6 +31,7 @@ def style_obj(s):
     return "{{ " + ", ".join(parts) + " }}"
 
 def attr_val(name, v):
+    """Turns one HTML attribute value into its JSX form."""
     if v is None: return ""
     if name == "style": return "=" + style_obj(v)
     m = HOLE.fullmatch(v.strip())
@@ -40,6 +42,7 @@ def attr_val(name, v):
     return '="' + v.replace('"', "&quot;") + '"'
 
 class P(HTMLParser):
+    """HTML parser that writes the design templates out as JSX."""
     def __init__(self):
         super().__init__(convert_charrefs=False); self.out = []; self.stack = []
     def emit(self, s): self.out.append(s)

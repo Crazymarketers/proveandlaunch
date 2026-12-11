@@ -15,6 +15,7 @@ export type EmailData = {
   blocked: string | null; dailyLimit: number; needsFooter: boolean; thread: { at: string; replied: boolean } | null;
 } | null;
 
+/** Email a lead from the rep's own mailbox. The server adds the footer and checks every rule first. */
 export function EmailPanel({ leadId, name, email, data, isOwner }: { leadId: string; name: string; email: string | null; data: EmailData; isOwner: boolean }) {
   const { run, pending } = useRun();
   const [subject, setSubject] = useState("");
