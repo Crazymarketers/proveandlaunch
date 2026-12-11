@@ -127,6 +127,35 @@ scraping service. Reddit needs its commercial agreement; Instagram hashtag searc
   request, and someone other than the requester decides it. Credits, budget, the active-run limit and consent are
   checked the same way as for any run. Every action is audited.
 
+## Who is in the room, local news, editing people, the living table (2026-12-11)
+
+- **Typed names are suggestions** (`panel-plan.ts`). Typing "CEO" used to make every person a CEO. Now the panel is planned
+  from the use case: who decides and pays, who uses it every day, who can block or sway it (finance, IT or operations;
+  a partner at home for consumer offers) and who is most likely to say no ("Happy with spreadsheets"). Suggestions are
+  kept in the person's own words and keep 40% of the seats (60% for two or more); a suggestion that names a planned
+  role ("CEO" for "Decision maker") takes that seat. Each group carries a one-sentence reason, shown as "Who's in the
+  room and why". The research AI model plans it when set up (checked by `checkPlan`: unsafe text removed, a dropped
+  suggestion put back); otherwise the rules do. Market and Reaction groups stay as named (engines report on them).
+- **Different, critical people** (`personas.ts`, `persona-live.ts`). Each person gets a mindset (needs proof, sceptic,
+  early adopter, price-conscious, happy with today) ordered by their group's part. With the AI model set up, each
+  group's people are written in one call as realistic local people, checked with `PersonaFieldsSchema` like a person's
+  edit; anything unusable is written by the demo writer. Writers run outside any transaction.
+- **Local intelligence** (`local.ts`). After reading the business, up to 3 short searches read this month's local news
+  in its country (data facade `local_news`, never named): the subject, its industry there, and the money mood. Fresh,
+  https, distinct headlines are kept (local outlets first), themes found (rising prices, the currency, jobs, rules,
+  power, security...). Headlines become cited evidence ("local news"), feed each person (a local worry, a local news
+  item), and show as "What's in the local news". No country we can tell → nothing read, said plainly. Income is shown
+  relative to the country ("Top 10% of earners in Nigeria"); dollar bands only for the United States.
+- **Editing people** (`editFocusGroupPersona`, `reopenFocusGroup`, owner and marketing lead via `research.approve`).
+  While the group waits for approval, each person can be edited (saved to the library as "edited", audited
+  `research.persona_edited`) or taken out; an approved group goes back for approval. From the cost step, "Change the
+  focus group" reopens it (audited `research.focus_group_reopened`); once run, change the room with a rerun.
+- **The living table** (`app/marketing/experiments/LivingTable.tsx`). Seats fill from the preparation log, people think
+  alone, then talk in turn with their own objections and needs (speaker in lime, a thread to the middle), a critic
+  pushes back, and it's pulled together. Reduced motion: the same table, still.
+- Migration `0081_research_panel_plan.sql`: `experiments.panel_plan`, `experiments.local_context`, prepare steps `local`
+  and `plan`.
+
 ## Access
 
 `research.workspace` (owner, marketing lead and member) to view, prepare and run within budget; `research.approve` to

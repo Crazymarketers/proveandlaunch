@@ -11,6 +11,7 @@ import { ago } from "@/shared/format";
 import { cancelExperiment, experimentProgress } from "../../research/actions";
 import { PrepareAndRun, type Phase } from "../PrepareAndRun";
 import { WhatsHappening } from "../WhatsHappening";
+import { LivingTable } from "../LivingTable";
 import { statusTag } from "../status";
 
 const POLL_MS = 5000;
@@ -74,6 +75,7 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
 
       <section className="panel pad stack s16" aria-labelledby="pr-h">
         <div className="row between"><h2 className="h2" id="pr-h">Progress</h2>{statusTag(p.status, p.label)}</div>
+        {active && <LivingTable id={p.id} status={p.status} />}
         <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} aria-label="Experiment progress"
           style={{ height: 8, background: "#EFEEE9", borderRadius: 4, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${p.percent}%`, background: "#111" }} /></div>
         <ol className="list" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-live="polite">

@@ -10,8 +10,11 @@ import { useCallback, useEffect, useState } from "react";
 import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 import { num } from "@/shared/format";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { WhatsHappening } from "./WhatsHappening";
-import { approveGroup, costEstimate, experimentStatus, focusGroup, prepareExperiment, runExperiment } from "../research/actions";
+import { LivingTable } from "./LivingTable";
+import { PersonaEditor } from "./PersonaEditor";
+import { approveGroup, costEstimate, experimentStatus, focusGroup, prepareExperiment, removeGroupPersona, reopenGroup, runExperiment } from "../research/actions";
 
 /** Which preparation step the experiment is on. */
 export type Phase = "build" | "preparing" | "review" | "cost";
@@ -34,6 +37,8 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
   const [est, setEst] = useState<CostEstimate | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { ask, dialog } = useConfirm();
 
   const phase: Phase = status === "preparing" ? "preparing" : status === "awaiting_approval" ? (group?.status === "approved" ? "cost" : "review") : "build";
   useEffect(() => { onPhase?.(phase); }, [phase, onPhase]);
@@ -74,6 +79,10 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
   };
   const build = () => act(() => prepareExperiment(id), () => setStatus("preparing"));
   const approve = () => act(() => approveGroup(id), load);
+  /** Back from the cost step to the review, to change who is in the room before the run. */
+  const reopen = () => act(() => reopenGroup(id), async () => { setEst(null); await load(); });
+  const remove = (personaId: string, label: string) => ask({ title: `Take ${label} out of the focus group?`, description: "They stay in your persona library, so you can use them again later.", verb: "Take out", danger: true },
+    async () => { const r = await removeGroupPersona(id, personaId).catch(() => ({ ok: false as const, error: FAILED })); if (!r.ok) return r.error; await load(); });
   const runIt = () => act(async () => {
     const r = await runExperiment(id, est!.estimateId);
     if (!r.ok) await load(); // the cost may have changed: show the new estimate
@@ -90,14 +99,18 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
 
       {phase === "preparing" && <>
         <h2 className="h2">Building the focus group</h2>
-        <p role="status" style={{ margin: 0 }}>Reading your business, gathering evidence and writing each simulated person. Every step shows in What’s happening as it happens. You can leave this page; the group waits for approval in Experiments.</p>
+        <p role="status" style={{ margin: 0 }}>Reading your business, the local news and what people say online, then writing each simulated person. Every step shows in What’s happening as it happens. You can leave this page; the group waits for approval in Experiments.</p>
+        <LivingTable id={id} status={status} />
       </>}
 
       {phase === "review" && <>
         <h2 className="h2">Review the focus group</h2>
         {!group ? <p role="status" className="small muted" style={{ margin: 0 }}>Loading the focus group…</p> : <>
           <p style={{ margin: 0 }}><b>{group.personas.length}</b> simulated people in {group.groups.length} {group.groups.length === 1 ? "group" : "groups"}: {group.groups.map((g) => `${g.name} (${g.count})`).join(", ")}.</p>
+          <LivingTable id={id} status={status} />
+          {group.plan && <PlanBox p={group.plan} />}
           {group.useCase && <UnderstoodBox u={group.useCase} id={id} />}
+          {group.local && <LocalBox l={group.local} />}
           {group.discussion && <HeardBox d={group.discussion} />}
           <div className="panel">{group.personas.map((p, i) => (
             <details key={p.id} style={{ borderTop: i ? "1px solid #E4E2DB" : undefined }}>
@@ -110,6 +123,12 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
                 {p.habits.length > 0 && <span><b>Habits:</b> {p.habits.join("; ")}</span>}
                 {p.objections.length > 0 && <span><b>Likely objections:</b> {p.objections.join("; ")}</span>}
                 {p.evidence.length > 0 && <span><b>Based on:</b> {p.evidence.slice(0, 4).map((e, k) => <span key={k}>{k ? "; " : ""}{e.url ? <a href={e.url} target="_blank" rel="noreferrer noopener">{e.title}</a> : e.title}{e.publishedAt ? ` (${e.publishedAt})` : ""}</span>)}</span>}
+                {p.origin === "edited" && <span className="muted">Edited by your team.</span>}
+                {canApprove && editing !== p.id && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" className="btn" onClick={() => setEditing(p.id)}>Edit this person</button>
+                  <button type="button" className="btn ghost" disabled={busy || group.personas.length <= group.limits.min} onClick={() => remove(p.id, p.label)}>Take out of the group</button>
+                </div>}
+                {canApprove && editing === p.id && <PersonaEditor experimentId={id} persona={p} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
               </div>
             </details>))}</div>
           {canApprove
@@ -127,14 +146,43 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
             <div className="kpi"><span className="eyebrow">Discussion</span><b className="num">{est.rounds}</b><span className="delta">{est.rounds === 1 ? "round" : "rounds"}</span></div>
           </div>
           <p className="small muted" style={{ margin: 0 }}>Credits it doesn’t use come back when it finishes, and all of them if it fails. Results come from a simulated audience: a guide to test with real customers, not a promise of what they’ll do.</p>
-          <div className="row"><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={runIt}>{busy ? "Starting…" : "Run experiment"}</button></div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{canApprove && <button type="button" className="btn ghost" disabled={busy} onClick={reopen}>Change the focus group</button>}<span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={runIt}>{busy ? "Starting…" : "Run experiment"}</button></div>
         </>}
       </>}
 
       {err && <p className="ferr" role="alert">{err}</p>}
       {/* Behind the scenes, live: files, each step, the background worker's turn. Looks again when the screen moves on or an action fails. */}
       <WhatsHappening id={id} refreshKey={`${status}:${group?.status ?? ""}:${err}`} />
+      {dialog}
     </div>
+  );
+}
+
+/** "Who's in the room and why": each group's part in the decision and the reason it's there. */
+function PlanBox({ p }: { p: NonNullable<FocusGroupView["plan"]> }) {
+  return (
+    <section className="panel pad stack s8 small" aria-labelledby="plan-h">
+      <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><h3 className="h3" id="plan-h" style={{ margin: 0 }}>Who’s in the room and why</h3><span className="muted">{p.basisLabel}</span></div>
+      {p.note && <span role="note">{p.note}</span>}
+      {p.groups.map((g) => (
+        <div key={g.name} className="row" style={{ gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+          <span className="eyebrow" style={{ minWidth: 150 }}>{g.kindLabel}</span>
+          <span className="grow" style={{ minWidth: 0 }}><b>{g.name}</b> ({g.count}). {g.why}</span>
+        </div>))}
+    </section>
+  );
+}
+
+/** "What's in the local news": the country, what it keeps coming back to, and a few headlines with links. */
+function LocalBox({ l }: { l: NonNullable<FocusGroupView["local"]> }) {
+  return (
+    <section className="panel pad stack s8 small" aria-labelledby="local-h">
+      <h3 className="h3" id="local-h" style={{ margin: 0 }}>What’s in the local news in {l.country}</h3>
+      {l.themes.length > 0 && <span>People there are reading about <b>{l.themes.join(", ")}</b>, so the simulated people carry those worries.</span>}
+      <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+        {l.headlines.map((h) => <li key={h.url}><a href={h.url} target="_blank" rel="noreferrer noopener">{h.title}</a>{h.publishedAt ? <span className="muted"> ({h.publishedAt})</span> : null}</li>)}
+      </ul>
+    </section>
   );
 }
 
