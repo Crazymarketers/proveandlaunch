@@ -37,14 +37,24 @@ A provider circuit breaker tripping (repeated failures, or a rejected key) opens
 "Apollo is failing" every time it trips, one open incident per failure, so the admin hears about it within one
 cron run (5 minutes). Add the same webhook as the GitHub secret `ALERT_SLACK_WEBHOOK_URL` for backup and uptime alerts.
 
-## Daily backups with a tested restore
+## Backups with a tested restore (hourly and daily)
 
-`.github/workflows/backup.yml`, daily at 07:17 UTC and on demand:
+`.github/workflows/backup.yml` takes two kinds of backup, so we can go back to any of these points:
 
-1. `scripts/backup/backup.ts` dumps the app's schemas (not Supabase's own) and writes a manifest from the same
-   snapshot: migrations, and every table's row count and RLS flags.
+| Tier | When | Kept | R2 folder |
+| --- | --- | --- | --- |
+| Hourly | every hour at :47 | 72 hours | `hourly/` |
+| Daily | 07:17 UTC, on demand, and before a deploy | 35 days | `daily/` |
+
+The keep times and the "go back to" choice are in `scripts/backup/retention.ts` (tested).
+
+1. `scripts/backup/backup.ts` dumps every app schema (not Supabase's own) and writes a manifest from the same
+   snapshot: migrations, and every table's row count and RLS flags. It refuses to run if any schema that holds app
+   tables is missing from its list, so a new module can't be left out of the backups without the run failing and
+   alerting. (Until 2026-12-11, nine areas were missing: ads, agents, disclaimer, hiring, learning, marketing, ops,
+   payments and research.)
 2. The dump is encrypted on the runner with `BACKUP_PASSPHRASE` (AES-256) and uploaded to a private R2 bucket.
-   Backups older than 35 days are deleted.
+   Backups past their keep time are deleted.
 3. A second job downloads that same file back, decrypts it, restores it into a throwaway Postgres and checks it
    against the manifest (`scripts/backup/verify-restore.ts`): same migrations, same rows in every table, RLS still
    enabled and forced, and the app role sees no business rows without a signed context.
@@ -71,9 +81,16 @@ Until the secrets exist the workflow passes with a warning that backups aren't s
 
 Run Actions → Backup → Run workflow and wait for the restore check to pass, then migrate.
 
+### Going back to a date
+
+Actions → Backup → Run workflow, and set **restore_at** to the moment you want, in UTC (for example
+`2026-12-11T09:00Z`). The run takes no new backup: it picks the newest backup taken at or before that time, restores
+it into a throwaway database, checks it, and prints its key ("Going back to hourly/2026-12-11T0847Z.tar.gpg"). If
+that check passes, use that file in the steps below. Hourly points go back 72 hours; daily points go back 35 days.
+
 ### Restoring for real
 
-1. Download the file you want from the R2 bucket (`daily/<date>.tar.gpg`).
+1. Download the file you want from the R2 bucket (`hourly/<time>.tar.gpg` or `daily/<time>.tar.gpg`).
 2. `gpg --decrypt --output backup.tar <file>` (asks for the passphrase), then `tar -xf backup.tar`.
 3. Restore into a new database first and check it:
    `RESTORE_SUPERUSER_URL=postgres://postgres@localhost:5432/postgres npx tsx scripts/backup/verify-restore.ts <dir>`.
@@ -99,3 +116,10 @@ Pages and API responses: `proxy.ts` sets a nonce-based CSP, HSTS (2 years, prelo
 `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
 Static files: `public/_headers` adds `nosniff`, HSTS, referrer policy and frame denial, and a year's caching for
 hashed build files. The uptime check fails if the main headers go missing.
+
+## How much data each business holds
+
+Console → Businesses has a **Data held** column (and "Most data held" in Sort by): each business's database rows plus
+its stored files (ad images, uploaded research files, call recordings). It comes from `platform.tenant_storage()`
+(migration 0082), which returns numbers only and only to the super admin. Row sizes are table data without indexes,
+so treat the figure as "about".

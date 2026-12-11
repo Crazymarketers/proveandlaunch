@@ -13,6 +13,7 @@ incidents, support access, platform settings and alerts sent outside the console
 | `research-settings.ts` | Platform-wide research settings (prepare fee, focus group caps per plan) |
 | `notify.ts` | Sends new alerts and incidents to Slack and/or email once, without personal detail |
 | `alerts.ts` | Opens an incident when a system part fails on its own (for example a provider breaker opening) |
+| `storage.ts` | How much data each business holds (rows, size, stored files) for Console → Businesses, through `platform.tenant_storage()` (migration 0082, numbers only, platform only) |
 
 ## Tables (`admin` schema)
 
