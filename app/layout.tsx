@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Anton, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { NewVersionReload } from "@/components/ui/NewVersionReload";
 
 const anton = Anton({ weight: "400", subsets: ["latin"], variable: "--f-anton", display: "swap" });
 const inter = Inter({ weight: ["400", "500", "600", "700", "800"], subsets: ["latin"], variable: "--f-inter", display: "swap" });
@@ -22,7 +23,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   await connection();
   return (
     <html lang="en" className={`${anton.variable} ${inter.variable} ${jbm.variable}`}>
-      <body>{children}</body>
+      <body>{children}<NewVersionReload /></body>
     </html>
   );
 }
