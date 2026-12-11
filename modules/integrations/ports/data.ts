@@ -33,7 +33,9 @@ export type CompanyExtra = { staff: number; city: string; founded: number | null
 /** Research a later workspace can ask for: a company's news, its social posts, or search interest in some keywords. */
 export type ResearchAsk = { kind: "news"; domain: string } | { kind: "social"; linkedinUrl: string } | { kind: "trends"; keywords: string[] }
   /** Market data from the open web, and academic papers: evidence for research runs (shared research layer). */
-  | { kind: "web"; query: string } | { kind: "papers"; query: string };
+  | { kind: "web"; query: string } | { kind: "papers"; query: string }
+  /** Recent local news about a subject in one country (research "local intelligence"): the country's name joins the query. */
+  | { kind: "local_news"; query: string; country: string };
 /** One plain row of research: an article or post (title, link, date) or a point of a trends series (date, value). */
 export type ResearchItem = { kind: ResearchAsk["kind"]; title: string; url: string | null; at: string | null; value: number | null; snippet?: string };
 /** A provider's credit balance and rate-limit use. */

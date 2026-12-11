@@ -26,11 +26,14 @@ import { mediaBelongs, mediaReadiness, touchMedia } from "./media/store";
 import { mediaConf } from "./media/client";
 import "./media/evidence-source"; // registers what was seen and heard in the business's files as evidence
 import { gather, sourceLabel } from "./evidence";
-import { fitNote, understand, viewUseCase, type UseCaseView } from "./use-case";
+import { fitNote, understand, viewUseCase, type UseCase, type UseCaseView } from "./use-case";
 import { listen, placesText, THEME_LABELS, type DiscussionSummary } from "./discussions";
 import { MAX_EVIDENCE, type EvidenceDraft } from "./evidence";
 import { PLACE_LABELS } from "@/modules/integrations";
 import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence } from "./personas";
+import { liveWriter } from "./persona-live";
+import { planPanel, KIND_LABELS, type PanelPlan } from "./panel-plan";
+import { localPulse, LOCAL_THEME_LABELS, type LocalContext } from "./local";
 import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
 import { checkTranscript, traceClaims } from "./protocol";
@@ -431,7 +434,27 @@ export type FocusGroupView = {
   useCase: UseCaseView | null;
   /** Where we listened and what we heard. Null for experiments prepared before listening existed. */
   discussion: DiscussionView | null;
+  /** Who is in the room and why (panel-plan.ts). Null for experiments prepared before planning existed. */
+  plan: PlanView | null;
+  /** This month's local news in the business's country (local.ts). Null when none was read. */
+  local: LocalView | null;
 };
+/** The planned mix as the screens show it: each group's part in the decision and why it's in the room. */
+export type PlanView = { note: string | null; basisLabel: string; groups: { name: string; kind: string; kindLabel: string; why: string; count: number; suggested: boolean }[] };
+/** The local news read, in business words: the country, what it keeps coming back to, and a few headlines with links. */
+export type LocalView = { country: string; themes: string[]; headlines: { title: string; url: string; publishedAt: string | null }[] };
+
+/** The planned mix as the screens show it. */
+export function viewPlan(p: PanelPlan | null): PlanView | null {
+  if (!p) return null;
+  return { note: p.note, basisLabel: p.basis === "ai" ? "Planned by AI from your brief" : "Planned from your brief with simple rules",
+    groups: p.groups.map((g) => ({ name: g.name, kind: g.kind, kindLabel: KIND_LABELS[g.kind] ?? "In the room", why: g.why, count: g.count, suggested: g.suggested })) };
+}
+/** The local news as the screens show it (null when there was no country or nothing was read). */
+export function viewLocal(l: LocalContext | null): LocalView | null {
+  if (!l?.country || !l.headlines.length) return null;
+  return { country: l.country, themes: l.themes.map((t) => LOCAL_THEME_LABELS[t] ?? t), headlines: l.headlines.slice(0, 5).map((h) => ({ title: h.title, url: h.url, publishedAt: h.publishedAt })) };
+}
 /** The real voice a persona was written from: who they are, what they praise and criticise, and a few of their words. */
 export type VoiceView = { label: string; share: number; praises: string[]; criticises: string[]; quotes: { text: string; url: string; place: string; publishedAt: string | null }[] };
 /** Where we listened, in business words (never a platform or provider name). */
@@ -468,6 +491,7 @@ export async function focusGroupFor(actor: Actor, experimentId: string): Promise
 async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSettings): Promise<FocusGroupView> {
   const uc = await L.storedUseCase(c.q, c.tenantId, e.id);
   const heard = await L.storedDiscussion(c.q, c.tenantId, e.id);
+  const { plan, local } = await L.storedPlanAndLocal(c.q, c.tenantId, e.id);
   const quotes = heard && Object.keys(heard.personaVoices).length ? await L.voiceQuotes(c.q, c.tenantId, e.id) : new Map();
   const voiceOf = (personaId: string): VoiceView | null => {
     const k = heard?.personaVoices[personaId], v = k === undefined ? undefined : heard!.voices[k];
@@ -483,6 +507,8 @@ async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSe
     limits: { min: prof.panel.min, max: Math.min(prof.panel.max, cap.maxPersonas), step: stepFor(e.modelType, e.inputs) > 1 ? stepFor(e.modelType, e.inputs) : null, planMax: cap.maxPersonas, maxRounds: Math.min(prof.maxRounds, cap.maxRounds) },
     useCase: viewUseCase(uc),
     discussion: viewDiscussion(heard),
+    plan: viewPlan(plan),
+    local: viewLocal(local),
   };
 }
 
@@ -513,6 +539,44 @@ export function updatePersona(actor: Actor, meta: Meta, personaId: string, patch
     for (const g of await L.groupsWithPersona(c.q, c.tenantId, personaId)) await L.unapprove(c.q, c.tenantId, g);
     await audit(c.q, { action: "research.persona_edited", targetType: "research_persona", targetId: personaId, ip: meta.ip, userAgent: meta.userAgent, metadata: { fields: Object.keys(p) } });
     return ok((await L.getPersona(c.q, c.tenantId, personaId))!, "Persona saved");
+  }, "research.approve");
+}
+
+/**
+ * Edits one person in an experiment's focus group, while it waits for approval: the name, role, age, place, income,
+ * needs, habits and objections. The edit is saved to the business's library too (the person is marked "edited"), and a
+ * group that was already approved goes back for approval, because what the engine receives has changed.
+ */
+export function editFocusGroupPersona(actor: Actor, meta: Meta, experimentId: string, personaId: string, patch: z.input<typeof PersonaPatchSchema>): Promise<Result<Persona>> {
+  return tx(actor, async (c) => {
+    if (!R.isId(personaId)) refuse(NO_PERSONA);
+    const p = PersonaPatchSchema.parse(patch);
+    if (!Object.keys(p).length) refuse("Change something before saving.");
+    const { e, g } = await editableGroup(c, experimentId);
+    if (!g.members.some((m) => m.personaId === personaId)) refuse("That persona isn’t in this focus group.");
+    const cur = (await L.getPersona(c.q, c.tenantId, personaId)) ?? refuse(NO_PERSONA);
+    if (cur.status !== "active") refuse(NO_PERSONA);
+    await L.updatePersona(c.q, c.tenantId, personaId, { ...p, origin: cur.origin === "added" ? "added" : "edited" });
+    // Any other group waiting for approval that includes this person goes back for approval too.
+    for (const other of await L.groupsWithPersona(c.q, c.tenantId, personaId)) await L.unapprove(c.q, c.tenantId, other);
+    await audit(c.q, { action: "research.persona_edited", targetType: "research_persona", targetId: personaId, ip: meta.ip, userAgent: meta.userAgent, metadata: { fields: Object.keys(p), experimentId: e.id } });
+    return ok((await L.getPersona(c.q, c.tenantId, personaId))!, "Person saved. Approve the focus group again when you’re ready.");
+  }, "research.approve");
+}
+
+/**
+ * Takes an approved focus group back to review so people can be edited, added or removed before the run. The cost
+ * estimate is dropped (it was for the old group); nothing has run, so nothing is charged.
+ */
+export function reopenFocusGroup(actor: Actor, meta: Meta, experimentId: string): Promise<Result<undefined>> {
+  return tx(actor, async (c) => {
+    const e = await mustGet(c, experimentId, true);
+    if (e.status !== "awaiting_approval") refuse(e.status === "preparing" ? "The focus group is still being built." : "This focus group can’t be changed now: the experiment has already run. Use “Run again” on the results to change who is in the room.");
+    const g = (await L.focusGroup(c.q, c.tenantId, e.id, true)) ?? refuse("This experiment doesn’t have a focus group yet. Prepare it first.");
+    if (g.status !== "approved") return ok(undefined, "The focus group is open for changes");
+    await editableGroup(c, experimentId);
+    await audit(c.q, { action: "research.focus_group_reopened", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: {} });
+    return ok(undefined, "The focus group is open for changes");
   }, "research.approve");
 }
 
@@ -1089,57 +1153,121 @@ async function prep(e: R.Experiment): Promise<Again> {
   await note(e, { step: "understand", text: `Understood: ${useCase.offer.length > 150 ? useCase.offer.slice(0, 149).trimEnd() + "…" : useCase.offer}` });
   // Listen to what real people say, in the business's own country (outside any transaction: platforms are called).
   const heard = await hear(e, useCase);
-  const evidenceItems = [...voiceEvidence(heard), ...found.items].slice(0, MAX_EVIDENCE);
-  await withSystem(e.tenantId, async (q) => {
+  // Read this month's local news in the business's country (outside any transaction: the data source is called).
+  const local = await readLocal(e, useCase);
+  const evidenceItems = [...voiceEvidence(heard), ...localEvidence(local), ...found.items].slice(0, MAX_EVIDENCE);
+  // Save what was read and gather what the writers need, in one short transaction.
+  const ready = await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
-    if (!cur || cur.status !== "preparing") return;
+    if (!cur || cur.status !== "preparing") return null;
     await L.replaceEvidence(q, e.tenantId, e.id, evidenceItems);
     await L.setUseCase(q, e.tenantId, e.id, useCase);
     await L.replaceDiscussion(q, e.tenantId, e.id, heard?.posts ?? [], (i) => heard?.memberOf[i] ?? null, heard?.summary.country ?? null);
-    const voices = heard?.summary.voices ?? [];
-    const personaVoices: Record<string, number> = {};
-    let written = 0;
-    const evidence = await L.evidenceFor(q, e.tenantId, e.id);
-    const facts = await audienceFacts(q).catch(() => null);
-    const grounding = await L.groundingFor(q, e.tenantId, e.modelType);
     const prof = profileFor(e.modelType), cap = capFor(s, (await getTenant(q, e.tenantId))?.planKey ?? null);
     let n = Math.max(prof.panel.min, Math.min(panelView(e.inputs).personaCount, cap.maxPersonas, prof.panel.max));
     const step = stepFor(e.modelType, e.inputs);
     if (step > 1) n = Math.max(step, n - (n % step));
+    return { n, evidence: await L.evidenceFor(q, e.tenantId, e.id), facts: await audienceFacts(q).catch(() => null), grounding: await L.groundingFor(q, e.tenantId, e.modelType) };
+  });
+  if (!ready) return;
+  const { n, evidence, facts, grounding } = ready;
+  // Who should be in the room: typed group names are suggestions; the brief decides the rest (outside any transaction).
+  const plan = await planGroups(e, useCase, local, n);
+  const voices = heard?.summary.voices ?? [];
+  let written = 0, made = 0;
+  type Seat = { groupName: string; reuse: Persona | null; draft: Awaited<ReturnType<ReturnType<typeof personaWriter>["write"]>> | null; voice: number | null };
+  const seats: Seat[] = [];
+  for (const grp of plan.groups) {
+    const reuse = (await withSystem(e.tenantId, (q) => L.activePersonas(q, e.tenantId, grp.name))).slice(0, grp.count);
+    for (const p of reuse) {
+      await note(e, { step: "personas", text: `Bringing back person ${made + 1} of ${n} from your library: ${p.label}`, done: made, total: n });
+      seats.push({ groupName: grp.name, reuse: p, draft: null, voice: null }); made++;
+    }
+    const need = grp.count - reuse.length;
+    if (need <= 0) continue;
+    await note(e, { step: "personas", text: need === 1 ? `Writing person ${made + 1} of ${n}: ${grp.name}` : `Writing ${need} people for ${grp.name} (${made + 1}–${made + need} of ${n})`, done: made, total: n });
+    const v = voices.length ? written % voices.length : null;
+    const input = { tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: reuse.length, facts, evidence,
+      grounding: grounding.find((x) => x.segment.toLowerCase() === grp.name.toLowerCase())?.phrases ?? [], useCase, local, group: { kind: grp.kind, why: grp.why },
+      voice: v === null ? null : { ...voices[v], quotes: voices[v].sample.map((k) => heard!.posts[k]).filter(Boolean) } };
+    const w = personaWriter(liveWriter);
+    const drafts = w.writeGroup ? await w.writeGroup(input, need) : await Promise.all(Array.from({ length: need }, (_, k) => w.write({ ...input, index: reuse.length + k })));
+    for (const d of drafts.slice(0, need)) { seats.push({ groupName: grp.name, reuse: null, draft: d, voice: v }); made++; }
+    written++;
+  }
+  await withSystem(e.tenantId, async (q) => {
+    const cur = await R.get(q, e.tenantId, e.id, true);
+    if (!cur || cur.status !== "preparing") return;
+    const personaVoices: Record<string, number> = {};
     const members: { personaId: string; groupName: string }[] = [];
-    const groups = spread(n, segmentsFor(e.audience, panelView(e.inputs)));
-    for (const grp of groups) {
-      const said = grounding.find((x) => x.segment.toLowerCase() === grp.name.toLowerCase());
-      const reuse = (await L.activePersonas(q, e.tenantId, grp.name)).slice(0, grp.count);
-      const refreshed: string[] = [];
-      for (const p of reuse) {
+    const refreshedBy = new Map<string, { ids: string[]; version: number }>();
+    for (const st of seats) {
+      const said = grounding.find((x) => x.segment.toLowerCase() === st.groupName.toLowerCase());
+      if (st.reuse) {
+        const p = st.reuse;
         if (said && p.groundingVersion < said.version) {
           await L.updatePersona(q, e.tenantId, p.id, { ...withGrounding(p, said.phrases), groundingVersion: said.version });
-          refreshed.push(p.id);
+          const r = refreshedBy.get(st.groupName) ?? { ids: [], version: said.version };
+          r.ids.push(p.id); refreshedBy.set(st.groupName, r);
         }
-        await note(e, { step: "personas", text: `Bringing back person ${members.length + 1} of ${n} from your library: ${p.label}`, done: members.length, total: n });
-        members.push({ personaId: p.id, groupName: grp.name });
+        members.push({ personaId: p.id, groupName: st.groupName });
+        continue;
       }
-      if (refreshed.length) await publish(q, { type: "research.personas_refreshed", payload: { segment: grp.name, personaIds: refreshed, groundingVersion: said!.version } });
-      for (let i = reuse.length; i < grp.count; i++) {
-        await note(e, { step: "personas", text: `Writing person ${members.length + 1} of ${n} for ${grp.name}`, done: members.length, total: n });
-        const v = voices.length ? written % voices.length : null;
-        const d = await personaWriter().write({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: i, facts, evidence,
-          grounding: said?.phrases ?? [], useCase, voice: v === null ? null : { ...voices[v], quotes: voices[v].sample.map((k) => heard!.posts[k]).filter(Boolean) } });
-        written++;
-        const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
-        const id = await L.insertPersona(q, e.tenantId, { ...fields, evidence: d.evidence, origin: "built", groundingVersion: said?.version ?? 0, createdBy: null });
-        if (v !== null) personaVoices[id] = v;
-        members.push({ personaId: id, groupName: grp.name });
-      }
+      const d = st.draft!;
+      const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
+      const id = await L.insertPersona(q, e.tenantId, { ...fields, evidence: d.evidence, origin: "built", groundingVersion: said?.version ?? 0, createdBy: null });
+      if (st.voice !== null) personaVoices[id] = st.voice;
+      members.push({ personaId: id, groupName: st.groupName });
     }
+    for (const [segment, r] of refreshedBy) await publish(q, { type: "research.personas_refreshed", payload: { segment, personaIds: r.ids, groundingVersion: r.version } });
     if (heard) await L.setDiscussion(q, e.tenantId, e.id, { ...heard.summary, personaVoices });
+    await L.setPlanAndLocal(q, e.tenantId, e.id, plan, local);
     await L.proposeFocusGroup(q, e.tenantId, e.id, members);
     await L.setStatus(q, e.tenantId, e.id, "awaiting_approval", ["preparing"]);
+    const groups = new Set(members.map((m) => m.groupName)).size;
     // Inside the transaction: the line shows only if the focus group really was saved.
-    await L.addPrepareLine(q, e.tenantId, e.id, { step: "ready", text: `Focus group ready: ${members.length} simulated ${members.length === 1 ? "person" : "people"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`, done: n, total: n });
+    await L.addPrepareLine(q, e.tenantId, e.id, { step: "ready", text: `Focus group ready: ${members.length} simulated ${members.length === 1 ? "person" : "people"} in ${groups} ${groups === 1 ? "group" : "groups"}`, done: n, total: n });
     await publish(q, { type: "research.focus_group_proposed", payload: { experimentId: e.id, personas: members.length } });
   });
+}
+
+/**
+ * Reads recent local news in the business's country (local.ts), logging each step. Never throws: with the data source
+ * off or nothing found, it says so and the people are written from the other evidence.
+ */
+async function readLocal(e: R.Experiment, useCase: UseCase): Promise<LocalContext | null> {
+  let l: Awaited<ReturnType<typeof localPulse>>;
+  try { l = await withSystem(e.tenantId, (q) => localPulse(q, useCase, e.audience.locations, e.audience.industries)); }
+  catch (err) { log("research local news failed", { experimentId: e.id, error: clean(err) }); return null; }
+  if (!l.country) { await note(e, { step: "local", text: "We couldn’t tell which country you sell in, so we didn’t read local news. Add a location to your audience next time." }); return null; }
+  await note(e, { step: "local", text: `Reading this month’s local news in ${l.country}` });
+  if (!l.headlines.length) { await note(e, { step: "local", text: l.failed ? "Local news couldn’t be reached this time, so we went ahead without it" : `No recent local news found for this in ${l.country}` }); }
+  else await note(e, { step: "local", text: `Read ${l.headlines.length} local ${l.headlines.length === 1 ? "story" : "stories"}${l.themes.length ? `: people there are talking about ${l.themes.map((t) => LOCAL_THEME_LABELS[t]).join(", ")}` : ""}` });
+  const { failed, ...rest } = l; void failed;
+  return rest;
+}
+
+/** Local headlines as evidence items the engines can cite (source "local_news", shown as "local news"). */
+function localEvidence(l: LocalContext | null): EvidenceDraft[] {
+  return (l?.headlines ?? []).map((h) => ({ source: "local_news", kind: "web" as const, title: `Local news in ${l!.country}: ${h.title}`.slice(0, 300), url: h.url, snippet: h.snippet, publishedAt: h.publishedAt }));
+}
+
+/**
+ * Plans who sits in the room. Market focus groups stay one group per market and Reaction groups stay the stakeholder
+ * groups the business named (the engines report on exactly those). Every other model treats typed names as suggestions
+ * and adds the roles the brief says are missing.
+ */
+async function planGroups(e: R.Experiment, useCase: UseCase, local: LocalContext | null, n: number): Promise<PanelPlan> {
+  const view = panelView(e.inputs);
+  if (e.modelType === "market" || e.modelType === "reaction") {
+    const fixed = spread(n, segmentsFor(e.audience, view)).map((g) => ({ name: g.name, kind: "suggested" as const, why: e.modelType === "market" ? "One group per market you chose." : "A stakeholder group you named.", count: g.count, suggested: true }));
+    return { groups: fixed, note: null, basis: "basic" };
+  }
+  await note(e, { step: "plan", text: "Working out who should be in the room" });
+  const plan = await planPanel({ useCase, hints: view.segments, audienceDescription: e.audience.description, n, local });
+  await note(e, { step: "plan", text: `${plan.groups.length} groups: ${plan.groups.map((g) => `${g.name} (${g.count})`).join(", ")}` });
+  if (plan.note) await note(e, { step: "plan", text: plan.note });
+  return plan;
 }
 
 async function planFor(q: Queryable, e: R.Experiment): Promise<RunPlan> {

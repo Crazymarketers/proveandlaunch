@@ -250,4 +250,14 @@ describe("evidence for research runs (market web search and academic papers)", (
     expect(calls[1].body).toEqual({ q: "missed calls dental", limit: 8 });
     expect(await adapter().research!({ kind: "web", query: "x" }, { signal: sig() })).toEqual({ value: [], units: 0 });
   });
+  it("asks Treg's routed news search for local news, with the country's name in a capped query", async () => {
+    script = [ok(WEB, 1000)];
+    const r = await adapter().research!({ kind: "local_news", query: "dental clinic receptionist ".repeat(8), country: "Nigeria" }, { signal: sig() });
+    expect(calls[0].url).toMatch(/\/call\/treg\.web\.search\.news$/);
+    expect(calls[0].body!.q as string).toMatch(/Nigeria$/);
+    expect((calls[0].body!.q as string).length).toBeLessThanOrEqual(130);
+    expect(calls[0].body!.limit).toBe(10);
+    expect(r.value[0]).toMatchObject({ kind: "local_news", url: "https://market.example/dental", at: "2026-09-01" });
+    expect(await adapter().research!({ kind: "local_news", query: "x", country: "Nigeria" }, { signal: sig() })).toEqual({ value: [], units: 0 });
+  });
 });

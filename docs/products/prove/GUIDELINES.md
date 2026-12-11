@@ -122,4 +122,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-08 | Flow fixes: brief kept after the AI notice, files never block, "What's happening" panel, Start again, live progress | The person's live test showed a static screen and lost briefs | 84-87 |
 | 2026-12-10 | Grounded personas from online discussion in the business's own country, biases, up to three improvements with estimates, reruns (0080) | Personas should sound like real buyers, and a result should say how to do better | 90 |
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
-| 2026-12-11 | Open: typed personas as suggestions, local news, edit people, living table (0081) | Typing "CEO" made every persona a CEO | 92 (open) |
+| 2026-12-11 | Typed personas as suggestions, local news, edit people, living table (0081) | Typing "CEO" made every persona a CEO | 92 |

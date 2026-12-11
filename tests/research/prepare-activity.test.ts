@@ -127,10 +127,13 @@ describe("the live log", () => {
     expect(lines).toContain("Looked through market news and data: 2 found");
     expect(lines).toContain("Looked through other sources: 1 found");
     expect(lines).toContain("One source didn’t answer, so we went ahead without it");
-    expect(lines.filter((l) => /^Writing person \d of 6/.test(l))).toHaveLength(6);
-    expect(lines.at(-1)).toBe("Focus group ready: 6 simulated people in 2 groups");
+    expect(lines).toContain("Working out who should be in the room");
+    const writing = a.log.filter((l) => /^Writing (person \d of 6|\d people for )/.test(l.text));
+    expect(writing.length).toBeGreaterThan(1);
+    expect(lines.at(-1)).toMatch(/^Focus group ready: 6 simulated people in \d groups$/);
     // Steps carry counts the screen turns into a progress bar.
-    expect(a.log.find((l) => l.text.startsWith("Writing person 3 of 6"))).toMatchObject({ step: "personas", done: 2, total: 6 });
+    expect(writing[0]).toMatchObject({ step: "personas", done: 0, total: 6 });
+    expect(writing.at(-1)!.done).toBeGreaterThan(0);
     expect(a.log.every((l) => typeof l.at === "string")).toBe(true);
   });
 
@@ -174,7 +177,7 @@ describe("the live log", () => {
     try { await Research.prepareNow(t, id); } finally { P.setPersonaWriterForTests(null); }
     // Mid-way, the screen already shows what has been done so far (written outside the preparing transaction).
     expect(seen).toContain("Looked through market news and data: 2 found");
-    expect(seen.some((l) => /^Writing person 2 of 6/.test(l))).toBe(true);
+    expect(seen.some((l) => /^Writing /.test(l))).toBe(true);
   });
 
   it("is kept to each business (row-level security)", async () => {

@@ -1,4 +1,6 @@
 import type { Queryable } from "@/shared/db/client";
+import type { PanelPlan } from "./panel-plan";
+import type { LocalContext } from "./local";
 import type { EvidenceDraft } from "./evidence";
 import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
@@ -228,8 +230,8 @@ export async function validationsFor(q: Queryable, tenantId: string, experimentI
 
 // ---------- Live activity while a focus group is built ----------
 
-/** One line of the live preparation log. */
-export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "personas" | "ready";
+/** The steps of the live preparation log, in the order they run. */
+export type PrepareStep = "start" | "evidence" | "understand" | "listen" | "local" | "plan" | "personas" | "ready";
 /** One line of the live preparation log. */
 export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: number | null; total: number | null };
 /** Most lines kept per experiment: a long log is cut from the start. */
@@ -279,6 +281,16 @@ export async function replaceDiscussion(q: Queryable, tenantId: string, experime
 /** Stores the summary of what people are saying for an experiment. */
 export async function setDiscussion(q: Queryable, tenantId: string, id: string, d: DiscussionSummary): Promise<void> {
   await q.query("update research.experiments set discussion = $3::jsonb, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, JSON.stringify(d)]);
+}
+/** Saves the planned focus group mix and the local news read for an experiment (migration 0081). */
+export async function setPlanAndLocal(q: Queryable, tenantId: string, id: string, plan: PanelPlan, local: LocalContext | null): Promise<void> {
+  await q.query("update research.experiments set panel_plan = $3::jsonb, local_context = $4::jsonb, updated_at = now() where tenant_id = $1 and id = $2",
+    [tenantId, id, JSON.stringify(plan), local ? JSON.stringify(local) : null]);
+}
+/** The planned mix and the local news for an experiment (nulls before it has been prepared, or for older experiments). */
+export async function storedPlanAndLocal(q: Queryable, tenantId: string, id: string): Promise<{ plan: PanelPlan | null; local: LocalContext | null }> {
+  const r = await q.query<{ panel_plan: PanelPlan | null; local_context: LocalContext | null }>("select panel_plan, local_context from research.experiments where tenant_id = $1 and id = $2", [tenantId, id]);
+  return { plan: r.rows[0]?.panel_plan ?? null, local: r.rows[0]?.local_context ?? null };
 }
 /** The summary of what people are saying for an experiment, or null. */
 export async function storedDiscussion(q: Queryable, tenantId: string, id: string): Promise<DiscussionSummary | null> {

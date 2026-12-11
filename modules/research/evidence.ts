@@ -124,7 +124,7 @@ const day = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null
  */
 export const SOURCE_LABELS: Record<string, string> = {
   market: "market news and data", academic: "research papers", competitor: "competitor news", business_data: "your own sales history",
-  public_figures: "public figures", media: "your files",
+  public_figures: "public figures", media: "your files", local_news: "local news",
 };
 /** The business-facing name of an evidence source. */
 export const sourceLabel = (key: string) => SOURCE_LABELS[key] ?? "other sources";
