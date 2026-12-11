@@ -167,7 +167,11 @@ describe("2. evidence-backed personas, stored per business and reused", () => {
     const g = ok(await Research.focusGroupFor(bizOwner, id));
     expect(g.status).toBe("proposed");
     expect(g.personas).toHaveLength(10);
-    expect(g.groups).toEqual(expect.arrayContaining([{ name: "Practice owner", count: 5 }, { name: "Office manager", count: 5 }]));
+    // The audience's job titles become who pays and who uses it; the brief adds who can block it and who is likely to say no.
+    const names = g.groups.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(["Practice owner", "Office manager"]));
+    expect(g.groups.length).toBeGreaterThan(2);
+    expect(g.groups.reduce((s, x) => s + x.count, 0)).toBe(10);
     const p = g.personas[0];
     expect(p).toMatchObject({ role: expect.any(String), income: expect.any(String), origin: "built" });
     expect(p.demographics).toMatchObject({ ageBand: expect.any(String), location: "Texas", industry: "Dental clinics" });

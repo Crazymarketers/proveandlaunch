@@ -18,7 +18,8 @@ import type { Http, HttpResponse } from "./apollo";
  *  - pollPhone     → GET  /calls/{call_id}/result         then the archived answer is read once it is stored.
  *  - fillCompany   → POST /call/treg.companies.enrich     head count, city, founded year and website Apollo leaves out.
  *  - research      → POST /call/treg.companies.news, treg.linkedin.company.posts, treg.google.keywords.trends,
- *                    treg.web.search (market evidence), treg.web.search.publications (academic evidence)
+ *                    treg.web.search (market evidence), treg.web.search.publications (academic evidence),
+ *                    treg.web.search.news (local news in the business's country)
  *  - sync          → GET  /auth/me (key check) and GET /orgs/{TREG_ORG}/balance (prepaid balance)
  * Every call leaves Apollo and Lusha out of Treg's waterfall (X-Treg-Route-Exclude): their terms allow internal use only,
  * so their data must never reach a business through Treg. Each call has a dollar ceiling (X-Treg-Route-Max-Cost) and an
@@ -144,6 +145,7 @@ const firstOf = (r: Record<string, unknown>, keys: string[]) => keys.map((k) => 
 export function readResearch(kind: ResearchAsk["kind"], raw: unknown): ResearchItem[] {
   const p = Envelope.safeParse(raw);
   const list = p.success ? p.data.output?.[kind === "news" ? "articles" : kind === "social" ? "posts" : kind === "trends" ? "series" : "results"] : null;
+  // News search (local_news) answers in `results` like web search.
   if (!Array.isArray(list)) return [];
   return list.slice(0, 50).flatMap((x): ResearchItem[] => {
     if (!x || typeof x !== "object") return [];
@@ -154,7 +156,7 @@ export function readResearch(kind: ResearchAsk["kind"], raw: unknown): ResearchI
       return at && Number.isFinite(value) ? [{ kind, title: at, url: null, at, value }] : [];
     }
     const title = clean(String(firstOf(r, ["title", "headline", "name", "text", "content", "summary"]) ?? ""), 300);
-    if (kind === "web" || kind === "papers") {
+    if (kind === "web" || kind === "papers" || kind === "local_news") {
       // Provider-native rows (web.search, web.search.publications): only rows with a link are evidence.
       const url = safeUrl(firstOf(r, ["url", "link", "pdf_url", "source_url"]));
       const day = at ?? isoDay(firstOf(r, ["publication_date", "publishedDate", "published", "year"]));
@@ -261,6 +263,7 @@ export function tregClient(o: { apiKey: () => Promise<string>; http?: Http }) {
       if (ask.kind === "news") { name = "treg.companies.news"; const d = domainOf(ask.domain); if (d) body = { domain: d, limit: 10 }; }
       else if (ask.kind === "social") { name = "treg.linkedin.company.posts"; const u = linkedin(ask.linkedinUrl, "company"); if (u) body = { linkedin_url: u, limit: 10 }; }
       else if (ask.kind === "trends") { name = "treg.google.keywords.trends"; const k = ask.keywords.map((s) => clean(s, 80)).filter(Boolean).slice(0, 5); if (k.length) body = { keywords: k, country: "us" }; }
+      else if (ask.kind === "local_news") { name = "treg.web.search.news"; const qy = clean(`${clean(ask.query, 90)} ${clean(ask.country, 40)}`, 130); if (clean(ask.query, 90).length >= 3) body = { q: qy, limit: 10 }; }
       else { name = ask.kind === "web" ? "treg.web.search" : "treg.web.search.publications"; const qy = clean(ask.query, 120); if (qy.length >= 3) body = { q: qy, limit: 8 }; }
       if (!body) return { value: [], units: 0 };
       const r = await tool(name, body, CAPS.research(), signal);

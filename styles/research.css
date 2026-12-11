@@ -25,3 +25,27 @@
 
 /* Live feed while a focus group is built: each new line slides in (motion is off for people who ask; see .pc reduced-motion). */
 .pc .feed li{animation:pcin .2s ease-out}
+
+/* The living table (2026-12-11): simulated people meeting around a table while a focus group is built and run.
+   Ink seats on the off-white page, the speaker in lime, a lime thread to the middle of the table. Motion stops for
+   people who ask for less (the .pc reduced-motion rule), and the turn-taking timer doesn't start. */
+.pc .lt-box{position:relative;width:100%;aspect-ratio:2.2/1;min-height:220px;background:var(--bg);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.pc .lt-table{position:absolute;left:18%;right:18%;top:22%;bottom:22%;border:2px solid var(--ink);border-radius:50%;background:var(--surface)}
+.pc .lt-seat{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px dashed var(--line2);display:grid;place-items:center;
+  font:600 12px/1 var(--mono);color:var(--ink);background:transparent;transition:transform .25s ease,background-color .25s ease}
+.pc .lt-seat.in{border:2px solid var(--ink);background:var(--ink);color:#fff;animation:ltin .45s cubic-bezier(.2,.8,.3,1.2) both}
+.pc .lt-seat.on{background:var(--lime);color:var(--ink);transform:scale(1.18);box-shadow:0 0 0 4px rgba(213,245,0,.35)}
+.pc .lt-dots{position:absolute;top:-6px;left:calc(100% + 2px);font-style:normal;font-size:10px;letter-spacing:1px;color:var(--ink);animation:blink 1.4s ease-in-out infinite}
+.pc .lt-thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pc .lt-thread path{fill:none;stroke:var(--lime-ink);stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:200;stroke-dashoffset:0;animation:ltdraw .7s ease-out}
+.pc .lt-thread path{stroke-width:2.5px}
+.pc .lt-floor{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(56%,340px);z-index:1;background:var(--surface);border-radius:12px;padding:6px 8px;text-align:center;display:grid;gap:4px;font-size:13px;line-height:1.35;color:var(--ink);animation:pcin .3s ease-out}
+.pc .lt-floor b{font:600 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.pc .lt-critic{position:absolute;right:4%;top:8%;padding:4px 10px;border-radius:999px;border:2px solid var(--ink);background:var(--lime);font:600 11px/1 var(--mono);text-transform:uppercase;animation:pulse 1.6s infinite}
+.pc .lt-gathering .lt-table{animation:ltbreathe 2.4s ease-in-out infinite}
+.pc .lt-concluding .lt-seat.in{animation:ltlean 1.8s ease-in-out infinite}
+@keyframes ltin{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes ltdraw{from{stroke-dashoffset:200}to{stroke-dashoffset:0}}
+@keyframes ltbreathe{50%{box-shadow:0 0 0 10px rgba(213,245,0,.35)}}
+@keyframes ltlean{50%{transform:scale(.9) translateY(3px)}}
+@media (max-width:640px){.pc .lt-box{aspect-ratio:1.05/1}.pc .lt-seat{width:34px;height:34px;margin:-17px 0 0 -17px;font-size:11px}.pc .lt-floor{width:58%;font-size:12px}.pc .lt-table{left:14%;right:14%}}

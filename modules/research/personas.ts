@@ -5,6 +5,8 @@ import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence,
 import type { UseCase } from "./use-case";
 import type { ReadPost, Voice } from "./discussions";
 import { PLACE_LABELS } from "@/modules/integrations";
+import type { GroupKind } from "./panel-plan";
+import { moodObjection, type LocalContext } from "./local";
 
 /**
  * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
@@ -26,11 +28,57 @@ export type WriterInput = {
   useCase?: UseCase | null;
   /** The group of real speakers online this persona is written from (discussions.ts), with a few of their posts. */
   voice?: (Voice & { quotes: ReadPost[] }) | null;
+  /** The part this persona's group plays in the decision and why it's in the room (panel-plan.ts). */
+  group?: { kind: GroupKind; why: string } | null;
+  /** Recent local news in the business's country and the money mood it shows (local.ts). */
+  local?: LocalContext | null;
 };
 /** A drafted persona with the evidence it rests on. */
 export type DraftPersona = PersonaFields & { evidence: PersonaEvidence[] };
 /** Writes personas from evidence: the demo writer or a live model. */
-export interface PersonaWriter { readonly engine: "demo" | "live"; write(i: WriterInput): Promise<DraftPersona> }
+export interface PersonaWriter {
+  readonly engine: "demo" | "live";
+  write(i: WriterInput): Promise<DraftPersona>;
+  /** Writes `count` different people for one group in one go (a live model does this in a single call). Optional. */
+  writeGroup?(i: WriterInput, count: number): Promise<DraftPersona[]>;
+}
+
+/**
+ * How a person approaches a purchase. Two people in the same role are never the same person: each gets a mindset, and the
+ * group's part in the decision sets which mindsets come first (the people likely to say no start with a sceptic).
+ */
+export const MINDSETS = [
+  { key: "pragmatist", label: "Needs proof", habit: "Wants numbers and a customer like them before saying yes", objection: "Wants proof from a business like theirs before committing" },
+  { key: "sceptic", label: "Sceptic", habit: "Assumes claims are exaggerated until shown otherwise", objection: "Doesn’t believe the claims yet" },
+  { key: "early", label: "Early adopter", habit: "Likes trying new things first and tells peers about them", objection: "Will drop it quickly if the first week disappoints" },
+  { key: "price", label: "Price-conscious", habit: "Compares prices line by line and asks for a discount", objection: "Will push back on price and ask what’s cheaper" },
+  { key: "status_quo", label: "Happy with today", habit: "Sticks with what works and avoids change", objection: "Doesn’t see why to change what already works" },
+] as const;
+export type Mindset = (typeof MINDSETS)[number];
+const MINDSET_ORDER: Record<GroupKind, Mindset["key"][]> = {
+  decides: ["pragmatist", "price", "sceptic", "early", "status_quo"],
+  uses: ["early", "pragmatist", "status_quo", "sceptic", "price"],
+  influences: ["price", "sceptic", "pragmatist", "status_quo", "early"],
+  doubts: ["sceptic", "status_quo", "price", "pragmatist", "early"],
+  suggested: ["pragmatist", "sceptic", "early", "price", "status_quo"],
+};
+/** The mindset of the index-th person in a group that plays this part. */
+export function mindsetFor(kind: GroupKind | null | undefined, index: number): Mindset {
+  const key = MINDSET_ORDER[kind ?? "suggested"][index % MINDSETS.length];
+  return MINDSETS.find((m) => m.key === key)!;
+}
+
+/**
+ * Income as a band people in that country would recognise. US dollar figures are only used for the United States:
+ * elsewhere the band is relative to the country, so we don't invent local salaries.
+ */
+export function incomeFor(level: "senior" | "manager" | "staff", country: string | null): string {
+  if (!country || /^(united states|usa|us)$/i.test(country)) {
+    if (!country) return level === "senior" ? "Senior-level income" : level === "manager" ? "Manager-level income" : "Staff-level income";
+    return level === "senior" ? "$120k–$200k a year" : level === "manager" ? "$70k–$110k a year" : "$45k–$70k a year";
+  }
+  return level === "senior" ? `Top 10% of earners in ${country}` : level === "manager" ? `Upper-middle income in ${country}` : `Middle income in ${country}`;
+}
 
 /** Learning categories (price, timing, fit, trust, competitor, authority, need, other): all but "other" are objections. */
 export const isObjection = (category: string) => category.trim().toLowerCase() !== "other";
@@ -65,17 +113,19 @@ export const demoWriter: PersonaWriter = {
     const role = cap(matched ?? (a.jobTitles.length && !a.jobTitles.some((t) => t.toLowerCase() === seg) ? at(a.jobTitles, i.index, "Decision maker") : i.segment), 120);
     const typed = "segments" in i.inputs && Array.isArray(i.inputs.segments) && i.inputs.segments.some((x) => x.toLowerCase() === seg) && seg !== role.toLowerCase();
     const senior = SENIOR.test(role), manager = !senior && MANAGER.test(role);
+    const mind = mindsetFor(i.group?.kind, i.index);
+    const local = i.local ?? null;
     const topWonIndustry = i.facts?.wonBy.industry[0]?.label, topWonSize = i.facts?.wonBy.sizeBand[0]?.label;
     // Market focus groups are one group per market: those personas live in that market.
     const market = "markets" in i.inputs ? marketGroups(i.inputs).find((g) => g.name.toLowerCase() === i.segment.toLowerCase()) : undefined;
-    const location = cap(market ? market.market.name : at(a.locations, i.index, uc?.country ?? "Not specified"), 80);
+    const location = cap(market ? market.market.name : at(a.locations, i.index, uc?.country ?? local?.country ?? "Not specified"), 80);
     const demographics = {
       ageBand: senior ? "45–60" : manager ? "35–50" : "25–40",
       location,
       companySize: cap(at(a.companySizes, i.index + Math.floor(rnd() * 3), topWonSize ?? "11–50"), 40),
       industry: cap(at(a.industries, i.index, topWonIndustry ?? "General"), 80),
     };
-    const income = senior ? "$120k–$200k a year" : manager ? "$70k–$110k a year" : "$45k–$70k a year";
+    const income = incomeFor(senior ? "senior" : manager ? "manager" : "staff", market ? market.market.name : local?.country ?? uc?.country ?? (a.locations[0] || null));
     const kw = keywords(i.brief, 3);
     const job = uc?.jobs[i.index % Math.max(1, uc.jobs.length)];
     const needs = [
@@ -86,13 +136,19 @@ export const demoWriter: PersonaWriter = {
     // What this persona's voice praises becomes a need; what it criticises becomes an objection.
     const vc = i.voice ?? null;
     if (vc?.praises[0]) needs.splice(1, 0, `Wants ${vc.praises[0]}`);
-    const habits = senior
+    const baseHabits = senior
       ? ["Asks peers and industry groups before buying", "Decides quickly when the numbers are clear"]
       : manager ? ["Compares options side by side before recommending one", "Reads reviews and watches short demos"]
         : ["Searches online for how-to answers", "Tries free versions before asking for budget"];
+    const habits = [mind.habit, ...baseHabits];
 
     const evidence: PersonaEvidence[] = [];
-    const objections: string[] = [];
+    const objections: string[] = [mind.objection];
+    // The money mood in their country, from this month's local news.
+    const mood = moodObjection(local, uc?.market ?? "unknown");
+    if (mood) objections.push(cap(mood, 200));
+    const news = local?.headlines ?? [];
+    if (news.length) { const h = news[i.index % news.length]; evidence.push({ title: cap(`Local news in ${local!.country}: ${h.title}`, 300), url: h.url, publishedAt: h.publishedAt, kind: "web", note: "What people there are reading about right now" }); }
     // Real customer words first (Learning), then the business's own outcome tags and lost reasons, then a default.
     for (const c of vc?.criticises.slice(0, 2) ?? []) objections.push(cap(`Has seen people complain about ${c}`, 200));
     for (const q of vc?.quotes.slice(0, 2) ?? []) {
@@ -113,7 +169,6 @@ export const demoWriter: PersonaWriter = {
     if (uc?.replaces[0]) objections.push(cap(`Not sure it beats ${uc.replaces[0]}`, 200));
     if (uc?.switchRisk === "high") objections.push("Worried switching will disrupt how things work today");
     if (uc?.priceLevel === "high") objections.push(uc.market === "b2c" ? "Price feels high for something to try" : "Price feels high for a business this size");
-    if (!objections.length) objections.push("Needs proof it works for a business like theirs");
     const history = i.evidence.find((e) => e.source === "business_data" && /who you win/i.test(e.title));
     if (history) evidence.push(ev(history, "Company size and industry follow the deals this business wins"));
     // One or two outside sources per persona, spread across the panel.
@@ -122,7 +177,7 @@ export const demoWriter: PersonaWriter = {
 
     return {
       segment: cap(i.segment, 120),
-      label: cap(typed ? i.segment : `${role}, ${location}`, 120),
+      label: cap(`${typed ? i.segment : `${role}, ${location}`} · ${mind.label}`, 120),
       role,
       demographics,
       income,
@@ -134,11 +189,11 @@ export const demoWriter: PersonaWriter = {
   },
 };
 
-let writer: PersonaWriter = demoWriter;
-/** The persona writer in use. */
-export const personaWriter = () => writer;
-/** Tests only (null puts the demo writer back). */
-export function setPersonaWriterForTests(w: PersonaWriter | null) { writer = w ?? demoWriter; }
+let writer: PersonaWriter | null = null;
+/** The persona writer in use: a test override, else `normal` (the live writer, which falls back to the demo one). */
+export const personaWriter = (normal: PersonaWriter = demoWriter) => writer ?? normal;
+/** Tests only (null puts the normal writer back). */
+export function setPersonaWriterForTests(w: PersonaWriter | null) { writer = w; }
 
 /** Market groups: one per market, named by the market (with its country code when two markets share a name). */
 export function marketGroups(inputs: MarketInputs): { name: string; market: MarketInputs["markets"][number] }[] {
