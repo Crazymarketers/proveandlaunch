@@ -103,3 +103,86 @@ Run these before saying a change is done, and fix failures first.
    - Docs updated: module README, product History line, decision record if needed?
 4. **Product checks:** each product's guidelines add their own (research standards for Prove, consent and calling
    rules for Launch, approvals for Marketing, autonomy and evidence rules for Run).
+
+## 7. Development standards
+
+The standards every change is built to. Detail and reference repositories are in `docs/STANDARDS.md`.
+
+- **Tests first.** Write the failing test, then the code. Tenant isolation and permission tests come before the feature.
+- **Small, reviewable pull requests**, one goal each, on a `claude/…` branch. Nothing is pushed straight to `main`.
+- **Twelve-Factor**: configuration from environment variables, no state on the web server, logs as events, the same
+  build for every environment.
+- **One way to do each thing.** Use the existing helper (`withTenant`, `assertCan`, `audit`, the ledger, the ports in
+  `modules/integrations`) rather than writing a second one.
+- **Migrations** are numbered after the last one on `main`, can be undone, run inside a transaction, and are applied to
+  the live database only after a fresh backup (section 11) has passed its restore check.
+- **Dependencies** are pinned, licence-checked (`docs/engine-licenses.md`) and added only when the platform can't
+  reasonably do the job itself.
+
+## 8. Accountability
+
+Every change and every action can be traced to who did it, when and why.
+
+- **Code:** every change goes through a pull request that says what changed and why, with its tests and its migration
+  listed. The product's History table gets a line (section 5.7). Hard-to-undo choices get a decision record.
+- **People:** every sensitive action writes an audit entry in the same transaction (`shared/security/audit.ts`). The
+  audit log is append-only: the app can add and read rows but can never change or delete them. The actor comes from the
+  signed session, so nobody can record an action in someone else's name.
+- **AI:** anything an AI model or agent writes is labelled as AI and logged with its evidence (Run's evidence log,
+  Prove's research record). An AI never approves its own work; a person or a stated rule does.
+- **Findings:** problems found by people, tests, reviews or the fixer go in `docs/findings.md` or the problem list
+  (section 10) with an owner and a status, and are closed only when fixed and re-tested.
+
+## 9. Code and database optimisation
+
+Fast enough for a phone on a slow network, and cheap enough to run at scale.
+
+- **Measure before optimising.** Fix a slow page or query with a number before and after, not a guess.
+- **Database:** every query filters on an indexed column; every foreign key and every `tenant_id` used in a filter has
+  an index. No query inside a loop when one query can do it. Lists are paged in SQL (`limit` / `offset` or keyset),
+  never by loading everything. Row-level security is set once per transaction, not per query
+  (`docs/speed-and-security-review-2026-12-07.md`). Check new queries with `explain analyze` on realistic data.
+- **Cache first:** paid provider data is stored and reused before a new paid call is made (build brief rule).
+- **Server:** pages render on the server; heavy work (research runs, bulk lookups, sends) goes to the job queue, not the
+  request. Every outside call has a timeout.
+- **Browser:** no new client library when the platform already has one; images are resized before upload.
+- **Cost:** every paid call goes through the credit ledger, so its cost is visible per business (section 3).
+
+## 10. Learning loop: find problems before a client does
+
+When anything breaks or doesn't work the way it should, the platform notices it, prepares a fix and tells us before a
+client has to complain. Every fix is approved, recorded and turned into a test so the same problem can't come back.
+
+1. **Catch.** Every uncaught server error, failed background job step and error screen in a browser goes on the private
+   problem list (`modules/ops`, `docs/auto-fixer.md`). Personal data is blanked before it is stored. Health checks
+   (`/api/health`, the uptime workflow) catch an app that is down; the backup workflow catches a backup that failed.
+2. **Sort.** Each problem is sorted: a code bug (the fixer takes it), something that needs a person (a missing key,
+   credits, a card), or a blip to watch.
+3. **Alert.** Anything that needs a person, a burst of one error, every live fix and every rollback raises an alert
+   (Console → Security, plus Slack or email when the alert webhook is set).
+4. **Fix.** The automatic bug fixer runs every 3 hours. It writes a test that fails, fixes the code, and runs every
+   check. Only small, safe fixes that pass the safety gate (`modules/ops/gate.ts`) go live on their own; anything that
+   touches the database, sign-in, permissions, billing, payments, keys or security waits for a person to approve.
+   Larger findings from the review agents (`docs/IMPROVE-LOOP.md`) follow the same rule: Critical and Major items are
+   fixed only after the owner approves them.
+5. **Check.** After a fix goes live the fixer checks health and whether the error came back, and rolls its own change
+   back if either fails.
+6. **Record.** The fix's pull request says what broke and why; the product's History table gets a line; the problem is
+   closed on the problem list; the new test stays in the suite for good.
+
+## 11. Data safety: nothing is lost
+
+- **Every action leaves a trace.** Sensitive actions are in the append-only audit log; changes between modules go through
+  the transactional event outbox (`shared/events`), which keeps a record of every event. Together they show what happened,
+  who did it and when.
+- **Nothing is deleted by accident.** Businesses and people are marked deleted first and removed only by the 30-day
+  deletion rule (`modules/privacy`). A migration never drops a column or table that still holds data without a backup
+  taken and checked first, and the pull request says so.
+- **Backups we can go back to.** The database is backed up on a schedule, encrypted, stored in a private R2 bucket and
+  restored into a throwaway database to prove the backup is complete (`docs/operations.md`). Every app schema is
+  included; a new schema must be added to `scripts/backup/backup.ts`, and a test fails if one is missing. Frequent
+  backups are kept for 72 hours and daily backups for 35 days, so we can go back to any of those points.
+- **Before risky work,** such as applying a migration to the live database, take a backup by hand and wait for its restore
+  check to pass.
+- **Storage is visible.** The super admin can see how much data each business holds, so growth and cost are never a
+  surprise.

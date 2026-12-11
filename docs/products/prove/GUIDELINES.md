@@ -78,6 +78,25 @@ On top of the shared checks:
   business's run, persona or memory graph.
 - **Proofreading:** results speak plain business language; no engine, model or provider names; AI labels present.
 
+## Standards, accountability, optimisation, learning loop and data safety
+
+These add to sections 7 to 11 of the shared rules.
+
+- **Development:** engine changes are made in the engine's own service (`engines/`) behind the `ResearchEngine`
+  contract, with the engine's Python tests and the smoke test. A new research model needs a mock engine first, so the
+  app can be tested without it.
+- **Accountability:** every run keeps its research record: the brief, the approved focus group and who approved it,
+  the evidence ids, the protocol steps, the cost estimate and the settled cost. Persona edits and reruns are audited.
+- **Optimisation:** runs and preparation are background jobs, never part of a page request. Evidence and discussion
+  results are cached and reused within their keep-until date before anything is fetched again. Unused credits are returned
+  when a run settles, so the estimate shown before a run must stay honest; rerun forecasts are corrected from past
+  runs (`calibrationFrom`).
+- **Learning loop:** a failed run or preparation step goes on the problem list and is shown to the business as a plain
+  "this run didn't finish, your credits were returned" message, never a silent stop. Prediction versus real result is
+  tracked in Learning, so the models are judged on what actually happened.
+- **Data safety:** research tables (`research`, `learning`, `disclaimer` schemas) are in every backup. Uploaded files
+  are kept 90 days, then deleted on schedule; deletion is logged.
+
 ## History
 
 What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.

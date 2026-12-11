@@ -56,6 +56,22 @@ On top of the shared checks:
   verified; tokens per business and per person stay encrypted.
 - **Proofreading:** no provider names; outcome tags and buttons use the drawn labels.
 
+## Standards, accountability, optimisation, learning loop and data safety
+
+These add to sections 7 to 11 of the shared rules.
+
+- **Development:** every new provider sits behind one port in `modules/integrations/ports/` with a mock, a timeout,
+  retries and a circuit breaker, and is checked against `docs/integration-rulebook.md` before it goes live.
+- **Accountability:** every call, text, email, recording play, lead hand-over and AI draft approval is tied to the
+  person who did it. Rep actions are audited; contact-rule refusals are recorded with their reason, so we can show a
+  regulator why a call or text did or didn't go out.
+- **Optimisation:** lead and company lookups go cache first, so the same paid lookup is never bought twice. Lists are
+  paged in SQL. Bulk work (imports, sequences, enrichment) runs as background jobs.
+- **Learning loop:** a failed send, a refused provider key or a run-out of credits goes on the problem list and is
+  sorted as "needs you", which alerts at once. Outcome tags on calls feed Learning so scripts and lists improve.
+- **Data safety:** sales, AI and payments data are in every backup. Recordings and texts are encrypted per business,
+  and deleted on the business's retention setting or the 30-day deletion rule, never by hand.
+
 ## History
 
 What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.

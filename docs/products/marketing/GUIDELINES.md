@@ -51,6 +51,21 @@ On top of the shared checks:
   for every recipient.
 - **Proofreading:** campaign and approval text in plain words; no provider names.
 
+## Standards, accountability, optimisation, learning loop and data safety
+
+These add to sections 7 to 11 of the shared rules.
+
+- **Development:** campaign sending (SMS first, then email) is built behind a port like every other provider, with a
+  mock, so it can be tested without sending a real message.
+- **Accountability:** every submission, approval, rejection and budget change records who did it and why. Each campaign
+  message keeps who approved it, who it went to, and the consent and opt-out check that let it go.
+- **Optimisation (once campaigns exist):** sends are queued and batched within each carrier's rate limits, never sent from a page request.
+  Costs are held as credits before a send and settled after.
+- **Learning loop:** a failed or bounced send, a carrier rejection or a spike in opt-outs goes on the problem list and
+  alerts. Real ad and campaign results feed Learning, next to the research prediction.
+- **Data safety:** marketing and ads data are in every backup. Opt-outs are never deleted, so a person who said stop is
+  never messaged again, even after a restore.
+
 ## History
 
 What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.

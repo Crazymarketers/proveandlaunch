@@ -57,6 +57,21 @@ On top of the shared checks:
   business, masking before outside models, BAA rule for health and legal data.
 - **Proofreading:** agents always shown as "AI agent"; "why" explanations in plain words.
 
+## Standards, accountability, optimisation, learning loop and data safety
+
+These add to sections 7 to 11 of the shared rules.
+
+- **Development:** every agent tool is added with its policy check, its autonomy cap and its injection test before it
+  can be called. The planner service (`services/agents-orchestrator`) stays stateless and has a built-in fallback.
+- **Accountability:** the append-only evidence log records every step: what the agent recommended, the evidence, the
+  policy result, who approved it and what happened. An agent never approves its own work.
+- **Optimisation:** agent steps run as background jobs with timeouts; model calls go through the credit ledger so each
+  business's agent cost is visible; memory is kept only for its retention period.
+- **Learning loop:** a failed step, a refused policy check or a complaint drops the agent one autonomy level at once and
+  goes on the problem list; the owner sees why in plain words before anything runs again.
+- **Data safety:** agents and hiring data are in every backup, and the restore check covers the `vector` column used for
+  agent memory. Evidence rows are never changed or deleted by the app.
+
 ## History
 
 What was built, when and why. Newest last. Add a line with every change that adds or changes a feature.

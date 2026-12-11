@@ -39,6 +39,7 @@ Environment variables are listed in `.env.example`. Secrets never go in the repo
 ## Shared product rules
 
 Design, security, billing, module boundaries, code documentation (every file, export and non-obvious line explains
-why) and the checks every change must pass:
+why), the checks every change must pass, development standards, accountability, code and database optimisation, the
+learning loop (problems found and fixed before a client complains) and data safety (nothing lost, backups to go back to):
 
 @docs/products/shared-rules.md
