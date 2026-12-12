@@ -12,7 +12,8 @@ block a merge are in the root `CLAUDE.md` and are not repeated in full here.
 | Run | AI agents | AI agents that do work for a business, with approvals and an evidence log | [run/GUIDELINES.md](run/GUIDELINES.md) |
 
 The super admin console, identity, billing, integrations, privacy and ops are shared by all four products and follow
-this file only.
+this file only. The AI layer (every model call, whichever product makes it) is shared too and adds its own rules in
+[ai-layer/GUIDELINES.md](ai-layer/GUIDELINES.md).
 
 ## 1. Design
 

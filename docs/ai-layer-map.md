@@ -1,7 +1,7 @@
 # How the AI layer connects every product: map and recommendations
 
-Written 2026-12-12 from a read of `main` at `dcac75d`. **Status: proposal.** Nothing in the code changes until the owner
-approves the recommendations in Part 4; this page and the proposed guideline file are the only additions.
+Written 2026-12-12 from a read of `main` at `dcac75d`. **Status: approved by the owner 2026-12-12 (whole plan, in
+order).** R4 (gateway, ledger, keys) and R9 (job queue) still wait for the owner's OK before they go live.
 
 Why this page exists: the owner asked (1) whether the AI that drafts texts, summarises calls, writes reports and runs
 on autopilot has its own rules file, (2) whether research, marketing and sales all feed it and listen to it, and (3) for
@@ -12,8 +12,8 @@ one map of how every part talks to every other part, with the best-practice stru
 1. **There is no rules file for the AI layer.** The four product guideline files cover Prove, Launch, Marketing and Run,
    and `shared-rules.md` has five AI bullets spread across Design, Security and Accountability. The sales assistant and
    sales Autopilot (`modules/ai`) are filed under Launch; the agents (`modules/agents`) under Run; the research model
-   calls under Prove. Nobody owns "the AI" as one thing. A proposed file is in
-   [`docs/products/ai-layer/GUIDELINES.md`](products/ai-layer/GUIDELINES.md) (not yet loaded by any `CLAUDE.md`).
+   calls under Prove. Nobody owns "the AI" as one thing. The file is now
+   [`docs/products/ai-layer/GUIDELINES.md`](products/ai-layer/GUIDELINES.md), loaded by the AI folders' `CLAUDE.md`.
 2. **Partly. Today there are three separate AI stacks, and they don't listen to each other.** Research feeds sales
    through events and sales feeds learning, which feeds research back. But the sales AI never reads the approved
    research playbook, learning never hears whether a person accepted or rejected an AI draft, nothing listens to the

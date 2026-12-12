@@ -1,8 +1,7 @@
-# AI layer: guidelines (proposed)
+# AI layer: guidelines
 
-**Status: proposed 2026-12-12, waiting for the owner's approval.** Until approved, no `CLAUDE.md` loads this file and
-the rules below that describe future structure (marked *target*) are not yet true in the code. The map and the
-reasons are in [`docs/ai-layer-map.md`](../../ai-layer-map.md).
+**Status: approved by the owner 2026-12-12.** Rules marked *target* describe the structure being built in the order of
+[`docs/ai-layer-map.md`](../../ai-layer-map.md) Part 4; until each step lands, they are not yet true in the code.
 
 Read `docs/products/shared-rules.md` first. This file adds the rules for every piece of AI in the platform, whichever
 product uses it. Where a product's guidelines say something stricter, the stricter rule wins.
@@ -64,4 +63,4 @@ On top of shared rules section 6:
 
 | Date | What changed | Why | PR |
 | --- | --- | --- | --- |
-| 2026-12-12 | Proposed this file and the AI layer map | The owner asked whether the AI that works across the app had its own rules and how every product talks to it | this PR |
+| 2026-12-12 | Added this file and the AI layer map; approved the same day with the whole plan (R1–R10) | The owner asked whether the AI that works across the app had its own rules and how every product talks to it | 98 |
