@@ -97,3 +97,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-07 | Speed sweep: RLS checked once per query; verified send address | Pages were slow; sending from an unverified address is a spoofing risk | 67 |
 | 2026-12-08 | SMS as an add-on switch (`sms`), not a separate app; platform default routing | The person chose "a switch that adds texting" | 78, landed via 91 |
 | 2026-12-11 | Extended roles (sales manager, front desk, co-admins) enforced in the database; all live | Owners delegate sales work without sharing their login | 76, 91 |
+| 2026-12-12 | The AI assistant and Autopilot read the approved research playbook for a lead from a research list (fenced, cited) | Research findings reached the rep but not the drafts the AI wrote for them (AI layer map R5) | 98 |

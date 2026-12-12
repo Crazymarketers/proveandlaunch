@@ -4,7 +4,9 @@ The AI sales assistant: call prep, follow-up drafts, meeting and call summaries,
 
 ## How it stays safe
 
-- **Only this business's data.** Facts are read through the sales module inside one RLS transaction (`context.ts`).
+- **Only this business's data.** Facts are read through the sales module inside one RLS transaction (`context.ts`),
+  including the approved research playbook when the lead came from a research list (objections, approved answers and
+  messaging; never the research itself).
   Contact emails and phone numbers are never sent to the model.
 - **Prompt-injection guard** (`shared/security/prompt-guard.ts`, shared by every product): imported text is cleaned, instruction-like text is removed, and what is left
   is fenced in a randomly named tag the model is told never to obey.

@@ -12,8 +12,13 @@ import { meetingsForLead, type Meeting } from "./meetings";
  * only for leads this person may work: their own, or anyone's for the owner. The ai module never queries sales tables.
  */
 export type Who = { q: Queryable; tenantId: string; userId: string; isOwner: boolean; seesTeam: boolean };
-/** One lead with its company, activity, meetings and whether they opted out: what the AI assistant may read. */
-export type LeadFacts = { lead: LeadRow; company: CompanyRow | null; activity: ActivityRow[]; optedOut: boolean; meetings?: Meeting[] };
+/**
+ * The approved playbook for a lead that came from a research list: the objections with their approved answers and the
+ * approved messaging lines. Only what marketing approved for sales; nothing about the research itself.
+ */
+export type LeadPlaybook = { title: string; objections: { objection: string; answer: string }[]; messaging: string[] };
+/** One lead with its company, activity, meetings, whether they opted out and its approved playbook: what the AI assistant may read. */
+export type LeadFacts = { lead: LeadRow; company: CompanyRow | null; activity: ActivityRow[]; optedOut: boolean; meetings?: Meeting[]; playbook?: LeadPlaybook | null };
 /** What hot-lead scoring reads for one lead: the lead, company signals and recent activity. */
 export type HotInput = { lead: LeadRow; signals: Signal[]; recent: { kind: string; outcome: string | null; at: Date }[] };
 
@@ -23,11 +28,26 @@ export async function leadFacts(c: Who, leadId: string): Promise<LeadFacts | { e
     const lead = (await ownLead(c, leadId, { forWrite: true }))!;
     const found = await R.getCompany(c.q, c.tenantId, lead.companyId);
     return { lead, company: found && R.publicCompany(found), activity: await R.activityFor(c.q, c.tenantId, lead.id, 12), optedOut: await isOptedOut(c.q, { email: lead.email, phone: lead.phone }),
-      meetings: await meetingsForLead(c.q, c.tenantId, lead.id) };
+      meetings: await meetingsForLead(c.q, c.tenantId, lead.id), playbook: await playbookForLead(c.q, c.tenantId, lead.id) };
   } catch (e) {
     if (e instanceof UserError) return { error: e.message };
     throw e;
   }
+}
+
+/**
+ * Research reaches the sales AI (docs/ai-layer-map.md R5): the newest approved playbook of the research list this lead
+ * came from, so drafts use the objections and messaging marketing approved. Draft playbooks and lists never count,
+ * because only an approved list reaches sales (marketing approves it first).
+ */
+async function playbookForLead(q: Queryable, tenantId: string, leadId: string): Promise<LeadPlaybook | null> {
+  const r = (await q.query<{ title: string; objections: { objection: string; answer: string }[]; messaging: string[] }>(`
+    select p.title, p.objections, p.messaging from sales.leads l
+    join sales.playbooks p on p.tenant_id = l.tenant_id and p.experiment_id = l.experiment_id
+    join sales.lists li on li.id = p.list_id
+    where l.tenant_id = $1 and l.id = $2 and l.experiment_id is not null and p.status = 'approved' and li.status = 'approved'
+    order by p.approved_at desc nulls last limit 1`, [tenantId, leadId])).rows[0];
+  return r ? { title: r.title, objections: r.objections.slice(0, 6), messaging: r.messaging.slice(0, 6) } : null;
 }
 
 /** Open leads this person works, with their company signals and the last 14 days of activity, for hot-lead flags. */
