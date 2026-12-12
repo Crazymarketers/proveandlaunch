@@ -1,7 +1,7 @@
 import { runLlm } from "./llm";
 import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { guardAdInputs } from "../ad-guard";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import { isAdTestInputs, type AdFormat, type AdGoal, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
 import { mapAdResult } from "./tinytroupe-map";
 import { engineMediaFacts, videoPicture } from "../media/facts";

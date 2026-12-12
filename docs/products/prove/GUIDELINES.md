@@ -54,7 +54,7 @@ switches to demo data.
 5. **A person approves the focus group** (owner or marketing lead) before anything runs. A typed persona is a
    suggestion, not the whole group. No sensitive attribute is ever inferred.
 6. **Prompt-injection guards** on everything that reaches an engine: briefs, ad copy, website text, uploaded files,
-   online discussions (`ad-guard.ts`, `modules/ai/guard.ts`, `media/facts.ts`).
+   online discussions (`ad-guard.ts`, `shared/security/prompt-guard.ts`, `media/facts.ts`).
 7. **Online sources only through proper access.** Use official APIs under their terms (Hacker News, YouTube Data API,
    Bluesky, Reddit's commercial Data API once signed). No scraping services. Research uses the business's own country
    and language, not only US sources. Each discussion source is off until its key and flag are set on the console.

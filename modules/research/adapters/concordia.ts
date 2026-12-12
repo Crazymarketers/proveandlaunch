@@ -1,6 +1,6 @@
 import { runLlm } from "./llm";
 import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import { PROTOCOL, type ModelType, type RunPlan, type Stage, type TranscriptInput } from "../types";
 import { isIdeaTestInputs, type IdeaTestInputs } from "../models/idea-test/inputs";
 import { contactsIn, mapIdeaTestAnswer } from "../models/idea-test/map";

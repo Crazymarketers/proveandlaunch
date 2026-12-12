@@ -6,7 +6,7 @@ The AI sales assistant: call prep, follow-up drafts, meeting and call summaries,
 
 - **Only this business's data.** Facts are read through the sales module inside one RLS transaction (`context.ts`).
   Contact emails and phone numbers are never sent to the model.
-- **Prompt-injection guard** (`guard.ts`): imported text is cleaned, instruction-like text is removed, and what is left
+- **Prompt-injection guard** (`shared/security/prompt-guard.ts`, shared by every product): imported text is cleaned, instruction-like text is removed, and what is left
   is fenced in a randomly named tag the model is told never to obey.
 - **Answers are checked** (`check.ts`): schema first, every point must cite a real source, lengths are capped, and
   contact details or links that aren't in the lead's own data are removed. Nothing usable left means "try again".

@@ -18,7 +18,8 @@ It is shared by all four products like billing and identity, so it follows this 
 
 | Path | What |
 | --- | --- |
-| `modules/ai/` | Sales assistant, Autopilot, the guard (`guard.ts`, `check.ts`), the assistant's model port. *Target:* the one gateway, guard, autonomy ladder and approvals inbox for every product |
+| `shared/security/prompt-guard.ts` | The prompt-injection guard every product uses (clean, neutralise, fence, keep cited, scrub drafts) |
+| `modules/ai/` | Sales assistant, Autopilot, the answer check (`check.ts`), the assistant's model port. *Target:* the one gateway, guard, autonomy ladder and approvals inbox for every product |
 | `modules/research/llm-json.ts`, `modules/integrations/research-model.ts` | Research model client and its console settings. *Target:* a caller of the gateway |
 | `modules/agents/` (`policy.ts`, `masking.ts`, `planner.ts`, `orchestrator.ts`) | Agents' policy check, Presidio masking, planner and job runner |
 | `engines/`, `engines/media`, `services/agents-orchestrator` | Model work that runs outside the Worker |

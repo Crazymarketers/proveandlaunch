@@ -1,4 +1,4 @@
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import type { CreativeEvidence } from "./analysis";
 
 /**

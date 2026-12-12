@@ -16,6 +16,7 @@ the database, publish events, check access, encrypt, send platform email and for
 | `security/guard.ts` | Resolves a session to an actor, checks a permission and runs work in the right context. |
 | `security/audit.ts` | `audit()`: appends to the audit log in the caller's transaction. |
 | `security/crypto.ts` | AES-256-GCM per purpose (MFA, vault, connections, per-business recordings/texts/images), tokens and hashes. |
+| `security/prompt-guard.ts` | The prompt-injection guard for every AI call: cleans text, removes instruction-like lines, fences sources in a random tag, keeps only cited points, scrubs contact details from drafts. Shared so every product fences text the same way (`docs/ai-layer-map.md` R3). |
 | `security/rate-limit.ts` | Database-backed sign-in throttling and lockout. |
 | `security/webhook-signature.ts` | Constant-time HMAC check with a replay window. |
 | `security/body.ts`, `security/client-ip.ts`, `security/home.ts` | Size-capped body reads, trusted client IP, landing page per role. |

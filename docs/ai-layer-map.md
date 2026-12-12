@@ -174,9 +174,9 @@ It stays a module inside the same app (a modular monolith is right at this size)
 
 | # | Recommendation | Fixes | Size |
 | --- | --- | --- | --- |
-| R1 | Add `marketing`, `agents`, `hiring` to the boundary test | G11 | Tiny, test only |
-| R2 | Adopt the AI layer guideline (`docs/products/ai-layer/GUIDELINES.md`), load it from `modules/ai`, `modules/agents`, `modules/research` and `engines` `CLAUDE.md` files, refresh `docs/architecture.md` | G1, G13 | Docs only |
-| R3 | Move the guard to the AI layer's public API (`modules/ai` exports `guard`; later the agents' masking joins it) so research stops reaching into a sales file | G3 | Small refactor, no behaviour change |
+| R1 | Add `marketing`, `agents`, `hiring` to the boundary test. **Done 2026-12-12** | G11 | Tiny, test only |
+| R2 | **Done 2026-12-12.** Adopt the AI layer guideline (`docs/products/ai-layer/GUIDELINES.md`), load it from `modules/ai`, `modules/agents`, `modules/research` and `engines` `CLAUDE.md` files, refresh `docs/architecture.md` | G1, G13 | Docs only |
+| R3 | Move the guard to `shared/security/prompt-guard.ts`, one security helper every product imports (later the agents' masking sits beside it), so research stops reaching into a sales file. **Done 2026-12-12**, with an architecture test | G3 | Small refactor, no behaviour change |
 | R4 | One model gateway: `modules/ai/gateway.ts` with `generate({ purpose, tenantId, prompt, schema })`; adapters for Anthropic and the OpenAI-compatible research endpoint behind it, both keys in the vault; per-purpose model choice on the console; timeout, retry, breaker, mock and a fallback model in one place; ledger hold → settle on every call; per-business monthly AI budget. Research's `askJson` and the sales writer become callers. Engines keep receiving the key per run from the gateway | G2, G10 | Medium; one PR per caller |
 | R5 | Feed research into sales AI: pass the approved playbook for the lead's list into `LeadFacts` as fenced, cited sources | G4 | Small |
 | R6 | Close the feedback loop: publish `ai.draft_decided { suggestionId, purpose, decision, edited }` from Autopilot, the assistant, marketing and agents; learning consumes it and counts accept / edit / reject per purpose and segment; agents' earned autonomy reads the same counts | G5 | Small–medium |

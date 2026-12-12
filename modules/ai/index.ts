@@ -14,7 +14,7 @@ import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { buildContext, type Flag } from "./context";
 import { checkAnswer, type Brief, type FollowUp, type Summary } from "./check";
-import { scrubDraft, type Allowed } from "./guard";
+import { scrubDraft, type Allowed } from "@/shared/security/prompt-guard";
 import { hotList, scoreLead, HOT_THRESHOLD, type HotLead } from "./hot";
 import { currentModel } from "./model";
 import * as R from "./repo";
@@ -28,7 +28,7 @@ import * as R from "./repo";
  */
 export type { Brief, FollowUp, Summary, HotLead };
 /** A cited point in an assistant answer, re-exported for screens. */
-export type { Point } from "./guard";
+export type { Point } from "@/shared/security/prompt-guard";
 export { setModelForTests } from "./model";
 /** What every assistant action returns: a message and data, or an error (with the field it belongs to). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

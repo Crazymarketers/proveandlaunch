@@ -1,5 +1,5 @@
 import "server-only";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import { runLlm } from "../adapters/llm";

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { data as Data, ProviderUnavailable, ProviderError } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import { keywords } from "./evidence";
 import { localeFor } from "./discussions";
 import type { UseCase } from "./use-case";

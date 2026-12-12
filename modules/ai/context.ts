@@ -1,6 +1,6 @@
 import type { LeadFacts } from "@/modules/sales";
 import { OUTCOME_LABEL, STAGE_LABEL, KIND_LABEL, RESPONSE_LABEL, meetingTime } from "@/modules/sales";
-import { cleanText, fenceSources, neutralize } from "./guard";
+import { cleanText, fenceSources, neutralize } from "@/shared/security/prompt-guard";
 import type { Task } from "./schemas";
 
 /**

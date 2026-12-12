@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanText, neutralize, fenceSources, keepCited, scrubDraft } from "@/modules/ai/guard";
+import { cleanText, neutralize, fenceSources, keepCited, scrubDraft } from "@/shared/security/prompt-guard";
 
 describe("prompt-injection guard: input", () => {
   it("strips control, zero-width and direction characters and caps length", () => {

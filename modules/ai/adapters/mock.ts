@@ -1,6 +1,6 @@
 import type { AssistantModel, ModelRequest } from "../model";
 import type { Source } from "../context";
-import { REDACTED } from "../guard";
+import { REDACTED } from "@/shared/security/prompt-guard";
 import type { RawAnswer } from "../schemas";
 
 /**

@@ -1,4 +1,4 @@
-import { cleanText, neutralize, REDACTED } from "@/modules/ai/guard";
+import { cleanText, neutralize, REDACTED } from "@/shared/security/prompt-guard";
 import { COUNTRIES } from "@/shared/countries";
 import { FIELD_VALUES, type BriefField, type BriefValues } from "./fields";
 
