@@ -104,8 +104,8 @@ describe("learning hears every decision on AI work", () => {
   });
 
   it("works for an owner with any product, not only research (it covers sales, marketing and agents)", async () => {
-    await db("update identity.tenants set products = '[\"launch\"]'::jsonb where id = $1", [other]);
-    expect(ok(await Learning.aiFeedback(otherOwner))).toEqual([]);
+    const salesOnly: Actor = { ...otherOwner, products: { prove: false, launch: true, run: false, sms: false } };
+    expect(ok(await Learning.aiFeedback(salesOnly))).toEqual([]);
   });
 
   it("keeps each business's counts to itself", async () => {
