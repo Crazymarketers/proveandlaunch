@@ -103,6 +103,11 @@ describe("learning hears every decision on AI work", () => {
     expect(seen).toBe(0);
   });
 
+  it("works for an owner with any product, not only research (it covers sales, marketing and agents)", async () => {
+    await db("update identity.tenants set products = '[\"launch\"]'::jsonb where id = $1", [other]);
+    expect(ok(await Learning.aiFeedback(otherOwner))).toEqual([]);
+  });
+
   it("keeps each business's counts to itself", async () => {
     expect(ok(await Learning.aiFeedback(otherOwner))).toEqual([]);
   });

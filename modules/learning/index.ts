@@ -264,7 +264,8 @@ export type AiFeedbackRow = { source: AiDecision["source"]; purpose: string; app
  * acceptRate counts edited approvals as accepted: the work was used. Owner only; counts only, never a lead or wording.
  */
 export function aiFeedback(actor: Actor): Promise<Result<AiFeedbackRow[]>> {
-  return tx(actor, "research.owner_summary", async (q, t) => (await q.query<{ source: AiDecision["source"]; purpose: string; approved: number; edited: number; rejected: number }>(`
+  // audit.read_own: owner only and tied to no product, because this covers sales, marketing and agents, not just research.
+  return tx(actor, "audit.read_own", async (q, t) => (await q.query<{ source: AiDecision["source"]; purpose: string; approved: number; edited: number; rejected: number }>(`
     select source, purpose, count(*) filter (where decision = 'approved')::int approved, count(*) filter (where decision = 'edited')::int edited,
       count(*) filter (where decision = 'rejected')::int rejected
     from learning.ai_decisions where tenant_id = $1 and at > now() - make_interval(days => $2)
