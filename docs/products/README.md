@@ -10,6 +10,7 @@ rules, the checks every change must pass, and a History table of what was built,
 | [`launch/`](launch/GUIDELINES.md) | Launch: sales (prospects, calls, texts, numbers, recordings, sequences, automation, AI assistant) |
 | [`marketing/`](marketing/GUIDELINES.md) | Marketing: the Marketing department today; SMS and email campaigns next |
 | [`run/`](run/GUIDELINES.md) | Run: AI agents |
+| [`ai-layer/`](ai-layer/GUIDELINES.md) | Proposed (2026-12-12), not yet loaded: the AI every product uses. Map: [`docs/ai-layer-map.md`](../ai-layer-map.md) |
 
 ## How Claude picks these up
 

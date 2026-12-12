@@ -1,0 +1,67 @@
+# AI layer: guidelines (proposed)
+
+**Status: proposed 2026-12-12, waiting for the owner's approval.** Until approved, no `CLAUDE.md` loads this file and
+the rules below that describe future structure (marked *target*) are not yet true in the code. The map and the
+reasons are in [`docs/ai-layer-map.md`](../../ai-layer-map.md).
+
+Read `docs/products/shared-rules.md` first. This file adds the rules for every piece of AI in the platform, whichever
+product uses it. Where a product's guidelines say something stricter, the stricter rule wins.
+
+## What the AI layer is
+
+Everything that asks a model to write, read or decide: the sales assistant (call prep, follow-ups, replies, meeting and
+call summaries), sales Autopilot (follow-up emails and texts, SMS replies, meeting proposals, stage changes), the
+research model calls (brief autofill, use-case reader, panel plan, discussions, personas, persona chat) and the research
+engines and media service, the agents in Run (planning, skills, reports), and, later, Marketing's SMS and email drafting.
+It is shared by all four products like billing and identity, so it follows this file, not one product's file.
+
+## Where the code lives
+
+| Path | What |
+| --- | --- |
+| `modules/ai/` | Sales assistant, Autopilot, the guard (`guard.ts`, `check.ts`), the assistant's model port. *Target:* the one gateway, guard, autonomy ladder and approvals inbox for every product |
+| `modules/research/llm-json.ts`, `modules/integrations/research-model.ts` | Research model client and its console settings. *Target:* a caller of the gateway |
+| `modules/agents/` (`policy.ts`, `masking.ts`, `planner.ts`, `orchestrator.ts`) | Agents' policy check, Presidio masking, planner and job runner |
+| `engines/`, `engines/media`, `services/agents-orchestrator` | Model work that runs outside the Worker |
+
+## Rules
+
+1. **One way in.** *Target:* every model call goes through the AI layer's gateway, which picks the adapter, holds and
+   settles credits in the ledger, applies the business's AI budget, times out, retries, breaks the circuit and falls
+   back to a second model or the demo writer. No module adds its own model client.
+2. **Keys stay in the vault.** Model keys are entered on the super admin console, stored encrypted and shown masked.
+   Engines and services get a key per run, never their own copy.
+3. **Only this business's data.** A prompt is built inside one RLS transaction from data the caller may read. Contact
+   details are never sent to a model; personal data goes to an outside model only after masking, and health or legal
+   data only to a BAA-signed or self-hosted model.
+4. **Untrusted text is fenced.** Anything a person, page, email, transcript or document wrote is cleaned,
+   instruction-like text is removed, and the rest is fenced in a randomly named tag the model is told never to obey.
+5. **Answers are checked before anyone sees them.** Fixed schema, every claim cites a real source, lengths capped,
+   contact details and links not in the source data removed. Nothing usable means "try again", never a raw answer.
+6. **A person approves every send.** Auto-send is off (owner's decision, 2026-12-06). Drafts wait in an approvals
+   queue; money, legal, clinical and hiring actions never go above Recommend. *Target:* one approvals inbox and one
+   autonomy ladder for every product.
+7. **Labelled as AI.** Every AI output says so to the person who reads it. Businesses never see a model or provider
+   name; only the super admin console does.
+8. **Everything is recorded.** Who asked, the purpose, the model, the sources cited, the credits, and who approved or
+   rejected it. Events carry ids only. *Target:* `ai.draft_decided` from every product so learning can see what works.
+9. **Learning closes the loop.** Research findings reach sales prompts (approved playbooks), outcomes and AI decisions
+   reach learning, and learning grounds research personas. A new AI feature names which events it publishes and reads.
+10. **Heavy work is a job.** Model calls run in background jobs, never while a person's request waits, except a single
+    draft a person asked for.
+
+## Checks every change must pass
+
+On top of shared rules section 6:
+
+- A prompt-injection test with instruction-like text in every untrusted field the change adds.
+- A test that the answer check rejects an uncited claim and a contact detail not in the data.
+- A tenant-isolation test: one business's data never appears in another's prompt.
+- A cost test: the ledger entry is written in the same transaction as the saved answer.
+- The `security-officer` agent or `/security-review` for any change to the guard, the gateway, keys or autonomy.
+
+## History
+
+| Date | What changed | Why | PR |
+| --- | --- | --- | --- |
+| 2026-12-12 | Proposed this file and the AI layer map | The owner asked whether the AI that works across the app had its own rules and how every product talks to it | this PR |
