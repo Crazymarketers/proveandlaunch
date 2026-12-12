@@ -123,3 +123,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-10 | Grounded personas from online discussion in the business's own country, biases, up to three improvements with estimates, reruns (0080) | Personas should sound like real buyers, and a result should say how to do better | 90 |
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
 | 2026-12-11 | Typed personas as suggestions, local news, edit people, living table (0081) | Typing "CEO" made every persona a CEO | 92 |
+| 2026-12-12 | Learning counts every approve / edit / reject on AI work from sales, marketing and agents (`learning.ai_decisions`, migration 0083, `aiFeedback()`) | Nothing listened to AI decisions, so nobody could see which AI work people trust (AI layer map R6) | 98 |

@@ -68,6 +68,13 @@ async function tx<T>(actor: Actor, fn: (c: Ctx) => Promise<Result<T>>): Promise<
   }
 }
 
+/** Autopilot always says why it prepared a draft; a draft the rep asked the assistant for has no reason. Learning tells them apart. */
+const viaOf = (r: R.Row): "assistant" | "autopilot" => (r.why ? "autopilot" : "assistant");
+/** Whether the person changed a summary before saving it: the screen pre-fills the points, one per line. */
+const summaryEdited = (content: unknown, saved: string) => {
+  const points = (content as { points?: { text: string }[] }).points ?? [];
+  return points.map((x) => x.text).join("\n").trim() !== saved.trim();
+};
 const toSuggestion = (r: R.Row): Suggestion => ({ id: r.id, leadId: r.leadId, kind: r.kind, status: r.status, content: r.content as Suggestion["content"], sources: r.sources,
   flags: r.flags, engine: r.engine, createdAt: r.createdAt });
 const allowedFor = (f: S.LeadFacts): Allowed => ({ emails: f.lead.email ? [f.lead.email] : [], urls: f.company?.website ? [f.company.website] : [], phones: f.lead.phone ? [f.lead.phone] : [] });
@@ -197,9 +204,10 @@ export function approveFollowUp(actor: Actor, meta: Meta, input: z.input<typeof 
     const body = scrubDraft(p.data.body, allowed).text;
     await S.logActivityIn(c, { leadId: row.leadId, kind: "email", notes: `Follow-up email approved: ${subject}\n\n${body}`.slice(0, 2000) });
     if (!(await R.decide(c.q, c.tenantId, row.id, "approved", c.userId, { ...row.content, approved: { subject, body } }))) refuse("That draft was already approved.");
-    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind } });
+    const edited = subject !== (row.content as FollowUp).subject || body !== (row.content as FollowUp).body;
+    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind, via: viaOf(row), edited } });
     await audit(c.q, { action: "ai.draft_approved", targetType: "ai_suggestion", targetId: row.id, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { label: `Approved a follow-up email to ${f.lead.name}`, lead: row.leadId, edited: subject !== (row.content as FollowUp).subject || body !== (row.content as FollowUp).body } });
+      metadata: { label: `Approved a follow-up email to ${f.lead.name}`, lead: row.leadId, edited } });
     const enc = encodeURIComponent;
     return ok({ mailto: `mailto:${f.lead.email ? enc(f.lead.email) : ""}?subject=${enc(subject)}&body=${enc(body)}` }, "Approved and logged. Your email app opens with it ready to send.");
   });
@@ -221,7 +229,7 @@ export function approveSummary(actor: Actor, meta: Meta, input: z.input<typeof A
     if (!p.success) { const i = p.error.issues[0]; return refuse(i.message, String(i.path[0])); }
     const message = await S.logActivityIn(c, { leadId: row.leadId, kind: "meeting", outcome: p.data.outcome ?? null, notes: p.data.summary, nextStep: p.data.nextStep || undefined });
     if (!(await R.decide(c.q, c.tenantId, row.id, "approved", c.userId, { ...row.content, approved: p.data }))) refuse("That draft was already approved.");
-    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind } });
+    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind, via: viaOf(row), edited: summaryEdited(row.content, p.data.summary) } });
     await audit(c.q, { action: "ai.draft_approved", targetType: "ai_suggestion", targetId: row.id, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { label: "Approved a meeting summary", lead: row.leadId } });
     return ok(undefined, message);
@@ -236,7 +244,7 @@ export function rejectSuggestion(actor: Actor, meta: Meta, input: { suggestionId
     if (!row || row.kind === "brief") return refuse("That draft no longer exists.");
     const draft = await draftFor(c, row.id, row.kind);
     if (!(await R.decide(c.q, c.tenantId, draft.id, "rejected", c.userId))) refuse("That draft was already decided.");
-    await publish(c.q, { type: "ai.draft_rejected", payload: { suggestionId: draft.id, leadId: draft.leadId, kind: draft.kind } });
+    await publish(c.q, { type: "ai.draft_rejected", payload: { suggestionId: draft.id, leadId: draft.leadId, kind: draft.kind, via: viaOf(draft) } });
     await audit(c.q, { action: "ai.draft_rejected", targetType: "ai_suggestion", targetId: draft.id, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { label: `Rejected an assistant ${KIND_LABEL[draft.kind]}`, lead: draft.leadId } });
     return ok(undefined, "Draft rejected");
@@ -353,7 +361,7 @@ export function approveCallSummary(actor: Actor, meta: Meta, input: z.input<type
     if (!p.success) { const i = p.error.issues[0]; return refuse(i.message, String(i.path[0])); }
     const message = await S.logActivityIn(c, { leadId: row.leadId, kind: "note", outcome: p.data.outcome ?? null, notes: `Call summary: ${p.data.summary}`.slice(0, 2000), nextStep: p.data.nextStep || undefined });
     if (!(await R.decide(c.q, c.tenantId, row.id, "approved", c.userId, { ...row.content, approved: p.data }))) refuse("That summary was already confirmed.");
-    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind } });
+    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind, via: viaOf(row), edited: summaryEdited(row.content, p.data.summary) } });
     await audit(c.q, { action: "ai.draft_approved", targetType: "ai_suggestion", targetId: row.id, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { label: "Confirmed a call summary", lead: row.leadId, outcome: p.data.outcome ?? "none" } });
     return ok(undefined, message.replace(/^Note logged/, "Call summary saved"));

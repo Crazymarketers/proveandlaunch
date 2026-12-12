@@ -44,7 +44,8 @@ It is shared by all four products like billing and identity, so it follows this 
 7. **Labelled as AI.** Every AI output says so to the person who reads it. Businesses never see a model or provider
    name; only the super admin console does.
 8. **Everything is recorded.** Who asked, the purpose, the model, the sources cited, the credits, and who approved or
-   rejected it. Events carry ids only. *Target:* `ai.draft_decided` from every product so learning can see what works.
+   rejected it. Events carry ids only. Every decision a person makes on AI work reaches learning
+   (`learning.ai_decisions`, read with `aiFeedback()`), so a new kind of AI draft must publish its approve / edit / reject.
 9. **Learning closes the loop.** Research findings reach sales prompts (approved playbooks), outcomes and AI decisions
    reach learning, and learning grounds research personas. A new AI feature names which events it publishes and reads.
 10. **Heavy work is a job.** Model calls run in background jobs, never while a person's request waits, except a single

@@ -27,7 +27,8 @@ The AI sales assistant: call prep, follow-up drafts, meeting and call summaries,
 
 ## Events
 
-Publishes `ai.suggestion_created`, `ai.draft_approved`, `ai.draft_rejected`.
+Publishes `ai.suggestion_created`, `ai.draft_approved`, `ai.draft_rejected` (with `via`: assistant or Autopilot, and
+`edited` when the person changed the wording; learning counts them).
 Consumes `call.transcribed` (`ai.call-summaries`) to queue a call summary for the rep.
 
 ## Access
