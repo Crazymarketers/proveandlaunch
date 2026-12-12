@@ -1,0 +1,110 @@
+# SMS gateway (our own SMPP server)
+
+The server businesses connect to when they send SMS through Prove and Launch over SMPP, the protocol bulk-SMS
+software already speaks. It checks the login, applies every sending rule, charges when it accepts a message, queues it
+in priority lanes and sends delivery reports back. It belongs to the **Marketing** product (SMS first).
+
+It is a separate service (Kotlin on Java 21, [jSMPP](https://github.com/opentelecoms-org/jsmpp) 3.0.2 for the
+protocol) because SMPP needs long-lived TCP connections, which Cloudflare Workers can't hold. The design and every
+decision behind it are in `/mnt/project-files/sms-gateway/reports/SMS gateway build research.md` and
+`docs/decisions/0002-own-sms-gateway.md`.
+
+## What this first step does
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| Logins | `bind_transmitter`, `bind_receiver`, `bind_transceiver` with Argon2id passwords (same hash format the app writes), a **required** IP allow-list, failed-bind lockout (5 in 15 minutes per address; 10 per login from its allowed addresses), a cap on connections per login, per address and in total, idle sockets closed after 10 seconds without a bind | `auth/`, `smpp/SmppFrontDoor.kt` |
+| TLS | Optional TLS 1.2/1.3 on the SMPP port from a PKCS#12 keystore | `smpp/Tls.kt` |
+| Speed limit | Messages per second per login across all its connections (token bucket); over the limit gets `ESME_RTHROTTLED` | `policy/TokenBucket.kt` |
+| Reading messages | GSM-7, ASCII, Latin-1 and UCS-2; `short_message` or `message_payload`; client-split parts (UDH) | `text/SmsText.kt` |
+| Acceptance rules | Message class, approved sender ID, length (10 parts max), number and country, price, blocked words and links, DND, queue room, then the charge | `accept/AcceptPipeline.kt` |
+| Charging | Per part, in the business's own currency, at acceptance, no automatic refunds (decided 2026-12-11) | `billing/` |
+| Queue | Lanes: one-time codes, then transactional, then marketing. Marketing outside 08:00–20:00 Lagos time waits until 08:00. Promotional wording on the transactional route is held for review | `queue/LaneQueue.kt`, `policy/PromoHours.kt` |
+| Delivery reports | `deliver_sm` receipts (standard text plus `receipted_message_id` and `message_state`) on the login's receiver connections; kept (up to 10,000 per login) until one binds. The message text is never repeated in a report | `smpp/ReportDispatcher.kt` |
+| Event log | One JSON line per event on stdout: binds, refusals and why, drops. Never passwords, message text or phone numbers | `ops/Audit.kt` |
+| Health | `GET /health` on 127.0.0.1:8275 with counts only | `ops/HealthServer.kt` |
+
+## Not in this step (next steps, in order)
+
+1. **Postgres store**: SMPP logins, prices, DND list and content rules in a `messaging` schema with row-level
+   security; every accepted message written before its id is returned, so a restart loses nothing. Until then
+   `Main` runs only with `SMSGW_MODE=dev` and refuses to start otherwise.
+2. **Console screens**: super admin issues SMPP logins (password shown once), sets IPs, limits and rules; the
+   business sees its credentials under Marketing → SMS → Developers.
+3. **Routes out**: SMPP client binds to licensed partners, ordered provider lists per network and class, failover
+   before acceptance, one re-send through another provider for transactional messages, inbound DLRs and replies.
+4. **HTTP API** with keys, using the same acceptance rules (`SubmitRequest` is already protocol-neutral).
+5. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
+
+## Run it (development)
+
+```bash
+cd services/sms-gateway
+./gradlew installDist
+echo 'Ab3dEf9h' | build/install/sms-gateway/bin/sms-gateway hash-password   # copy the hash
+cp dev-accounts.example.properties dev-accounts.properties                  # git-ignored; paste the hash
+SMSGW_MODE=dev SMSGW_DEV_ACCOUNTS=dev-accounts.properties build/install/sms-gateway/bin/sms-gateway
+```
+
+Dev mode gives every login ₦1,000,000 of pretend credit, prices every Nigerian message at ₦4.00 a part and "delivers"
+every message at once without it leaving the server. Settings are listed in `.env.example`.
+
+## Test it
+
+```bash
+./gradlew test
+```
+
+74 tests: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
+and part counting, number cleaning and Nigerian networks, blocked words, the acceptance rules and charging, lane order
+and promo hours, and end-to-end SMPP over TCP and TLS with a real jSMPP client (bind answers, throttling, delivery
+reports on the same or a later receiver connection, long messages, refused operations, oversized PDUs, strangers'
+addresses, client-split parts).
+
+## For customers: what the server answers
+
+`service_type` picks the message class: blank = the login's default, `OTP`, `TXN` (transactional) or `MKT`
+(marketing). Anything else is refused, so a typo never sends a promotion down the transactional route.
+
+| command_status | Meaning | What to do |
+| --- | --- | --- |
+| `0x00000000` | Accepted and charged; the message id is in the response | Wait for the delivery report |
+| `0x00000001` | Empty, or longer than 10 parts | Shorten the message |
+| `0x00000004` | This connection can't send (receiver only) | Send on a transmitter or transceiver connection |
+| `0x0000000A` | Sender ID not approved for your login | Ask us to register it |
+| `0x0000000B` | Not a phone number, or a country your login can't send to | Check the number |
+| `0x0000000D` | Too many connections open for your login | Close one, or ask for a higher limit |
+| `0x0000000E` | Login refused (wrong details, address not allowed, login off or locked after failures) | Check details and IP; wait 15 minutes after repeated failures |
+| `0x00000014` | Your queue is full | Retry later |
+| `0x00000015` | `service_type` not recognised or not allowed for your login | Use blank, `OTP`, `TXN` or `MKT` |
+| `0x00000045` | Text can't be read (unsupported `data_coding`, non-GSM bytes with coding 0) | Send UCS-2 (`data_coding` 8) |
+| `0x00000058` | Sending faster than your limit | Slow down and retry |
+| `0x00000401` | Marketing to a Do-Not-Disturb number | Not charged; send transactional only if it really is |
+| `0x00000402` | Blocked words or links | Change the text |
+| `0x00000403` | Not enough credit | Top up |
+
+## Security notes
+
+- SMPP 3.4 passwords are at most 8 characters, so the IP allow-list is required (an empty list lets nobody in),
+  failed binds lock out, and TLS is available. We generate passwords; customers don't choose them.
+- Every login failure gets the same answer and runs the same password check, so nobody can learn which logins exist
+  or which addresses are allowed. The reason is in our log only.
+- Connections from addresses that no login allows are closed before any SMPP or password work. Limits count IPv6
+  clients per /64, so one network can't pose as many addresses.
+- Every PDU's claimed length is checked before memory is reserved (16 to 512 bytes before bind, up to 70 KiB after).
+- Password checks use 19 MiB each, so only two run at once, a check that can't start within 2 seconds fails, and a
+  locked address costs no password work. Failures from addresses a login doesn't allow never lock that login.
+- A part the client split itself must fit in one SMS, its part numbers must make sense, the 10-part limit still
+  applies, and split parts are checked together against the blocked words.
+- Unknown system_ids are logged only as a keyed fingerprint, because people sometimes type a password there.
+- `system_id` longer than 16 characters is refused, never cut down to match a real login.
+- Message ids are 64 random bits, so ids can't be guessed.
+- The audit log and health check never contain passwords, message text or phone numbers.
+
+Open security findings for this service are S-020 to S-022 in `docs/findings.md` (TLS required in production,
+supply-chain pinning in CI, log rate limits).
+
+## Boundaries
+
+The gateway never reads the app's tables directly. In the next step it reads its own `messaging` schema and books
+charges through the platform ledger's exported function (shared rules, sections 3 and 4).

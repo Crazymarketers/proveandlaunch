@@ -1,0 +1,112 @@
+// Every rule a message passes before we accept it. Acceptance is when we charge, so every refusal happens here.
+package com.proveandlaunch.smsgateway.accept
+
+import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.SmppAccount
+import com.proveandlaunch.smsgateway.SmppStatus
+import com.proveandlaunch.smsgateway.billing.Ledger
+import com.proveandlaunch.smsgateway.billing.Money
+import com.proveandlaunch.smsgateway.billing.PriceBook
+import com.proveandlaunch.smsgateway.policy.ContentFilter
+import com.proveandlaunch.smsgateway.policy.DndRegistry
+import com.proveandlaunch.smsgateway.policy.PromoHours
+import com.proveandlaunch.smsgateway.policy.RuleLevel
+import com.proveandlaunch.smsgateway.queue.LaneQueue
+import com.proveandlaunch.smsgateway.queue.QueuedMessage
+import com.proveandlaunch.smsgateway.text.Countries
+import com.proveandlaunch.smsgateway.text.Msisdn
+import com.proveandlaunch.smsgateway.text.NigeriaNetworks
+import com.proveandlaunch.smsgateway.text.SmsMessage
+import java.security.SecureRandom
+import java.time.Clock
+import java.time.Instant
+
+/** One message as a client submitted it, before any checks. Same shape for SMPP and (later) the HTTP API. */
+data class SubmitRequest(
+    val source: String,
+    val destination: String,
+    val serviceType: String,
+    val message: SmsMessage,
+    val wantsReceipt: Boolean,
+)
+
+/** Accepted (charged and queued) or refused with an SMPP status the client understands. */
+sealed interface AcceptResult {
+    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean) : AcceptResult
+    data class Rejected(val status: Int, val reason: String) : AcceptResult
+}
+
+/**
+ * The acceptance rules, in order: class, sender ID, length, number and country, price, content, DND, queue room,
+ * then the charge. Checks that cost nothing run first; the charge runs last so nothing refused is ever paid for.
+ */
+class AcceptPipeline(
+    private val prices: PriceBook,
+    private val ledger: Ledger,
+    private val dnd: DndRegistry,
+    private val filter: ContentFilter,
+    private val queue: LaneQueue,
+    private val clock: Clock,
+    private val promoHours: PromoHours = PromoHours(),
+    private val maxParts: Int = 10,
+    private val defaultCountry: String = "234",
+    /** Runs after the charge and before the message can be sent, so a delivery report can never race ahead of it. */
+    private val onAccepted: (QueuedMessage) -> Unit = {},
+) {
+    private val random = SecureRandom()
+    private val parts = PartTracker()
+
+    fun accept(account: SmppAccount, req: SubmitRequest): AcceptResult {
+        val cls = MessageClass.fromServiceType(req.serviceType, account.defaultClass)
+        if (cls == null || cls !in account.classes) return reject(SmppStatus.ESME_RINVSERTYP, "message class not allowed")
+
+        // Sender IDs are registered per business; an exact match (ignoring case) stops one business using another's name.
+        if (account.senders.none { it.equals(req.source.trim(), ignoreCase = true) }) return reject(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
+
+        if (req.message.text.isEmpty()) return reject(SmppStatus.ESME_RINVMSGLEN, "empty message")
+        if (req.message.parts > maxParts) return reject(SmppStatus.ESME_RINVMSGLEN, "more than $maxParts parts")
+        // A message the client split itself is still limited to the same number of parts.
+        if ((req.message.concat?.total ?: 0) > maxParts) return reject(SmppStatus.ESME_RINVMSGLEN, "more than $maxParts parts")
+
+        val msisdn = Msisdn.normalise(req.destination, defaultCountry) ?: return reject(SmppStatus.ESME_RINVDSTADR, "not a phone number")
+        val country = Countries.of(msisdn) ?: return reject(SmppStatus.ESME_RINVDSTADR, "unknown country")
+        if (country.iso !in account.countries) return reject(SmppStatus.ESME_RINVDSTADR, "country not allowed for this login")
+        val network = if (country.iso == "NG") NigeriaNetworks.of(msisdn) else null
+        val price = prices.pricePerPart(country.iso, network, cls, account.currency)
+            ?: return reject(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
+
+        // Parts the client split itself are checked together with the parts already seen, so a blocked word cut
+        // in two still matches (finding S-016). Earlier parts were already accepted; this stops the rest.
+        val textToCheck = req.message.concat?.let { parts.textWith(account.id, msisdn, it, req.message.text, clock.instant()) } ?: req.message.text
+        val content = filter.check(textToCheck, cls)
+        if (content.level == RuleLevel.BLOCK) return reject(SmppStatus.VENDOR_BLOCKED_CONTENT, "blocked content")
+
+        // DND blocks promotions only; bank alerts and other transactional messages still reach DND numbers.
+        if (cls == MessageClass.MARKETING && dnd.isDnd(msisdn)) return reject(SmppStatus.VENDOR_DND, "number is on DND")
+
+        if (!queue.tryReserve(account.id, account.maxQueued)) return reject(SmppStatus.ESME_RMSGQFUL, "queue full")
+
+        val id = newMessageId()
+        val charge = Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency)
+        if (!ledger.tryCharge(account.tenantId, charge, id)) {
+            queue.unreserve(account.id)
+            return reject(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
+        }
+
+        val now = clock.instant()
+        val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(now, country.iso) else now
+        val held = content.level == RuleLevel.HOLD
+        val queued = QueuedMessage(id, account.id, account.tenantId, cls, req.source.trim(), msisdn, country.iso, network, req.message, charge, now, releaseAt, req.wantsReceipt)
+        onAccepted(queued)
+        queue.add(queued, hold = held)
+        return AcceptResult.Accepted(id, charge, releaseAt, held)
+    }
+
+    /**
+     * 64 random bits as 16 hex characters. Random rather than a counter so ids can't be guessed to query or
+     * cancel someone else's message, and short enough for every SMPP client (message_id is at most 64 characters).
+     */
+    private fun newMessageId(): String = "%016x".format(random.nextLong())
+
+    private fun reject(status: Int, reason: String) = AcceptResult.Rejected(status, reason)
+}
