@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { Client } from "pg";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import * as M from "@/modules/messaging";
 import { ForbiddenError } from "@/modules/identity/permissions";
 import { SYSTEM_USER_ID, withPlatform, withTenant } from "@/shared/db/tenant";
@@ -192,6 +192,44 @@ describe("automatic demotion", () => {
     ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "active" }));
     await system("select * from messaging.demote_weak_partners()");
     expect((await statusOf(weak)).status).toBe("active");
+  });
+
+  it("doesn't demote a partner whose failures come from one business's messages (S-102)", async () => {
+    const SMS = { prove: true, launch: true, run: false, sms: true };
+    const gw = async (sql: string, args: unknown[]) => {
+      const c = new Client({ connectionString: process.env.SMSGW_TEST_DATABASE_URL });
+      await c.connect();
+      try { return (await c.query(sql, args)).rows; } finally { await c.end(); }
+    };
+    /** [n] messages from a new business through [via], answered [status], submitted 3 whole hours back. */
+    const traffic = async (n: number, via: string, status: string) => {
+      const t = await makeTenant();
+      await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
+      await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'ShopNG', 'NG', 'approved')", [t]);
+      await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000)", [t]);
+      await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 10, 'test top-up', 'purchase', null)", [t]);
+      const key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
+        [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
+      const items = Array.from({ length: n }, (_, i) => ({ ref: randomBytes(8).toString("hex"), msisdn: `23480314${String(i).padStart(5, "0")}`,
+        country: "NG", network: "mtn", class: "marketing", sender: "ShopNG", parts: 1, encoding: "gsm7",
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(), text_enc: "v1.aa.bb.cc" }));
+      const [{ r }] = await gw("select messaging.gw_accept('http', $1, $2::jsonb) r", [key, JSON.stringify(items)]);
+      const ids = (r as { ids: string[] }).ids.map(Number);
+      await gw("select messaging.gw_mark($1::jsonb)", [JSON.stringify(ids.map((id) => ({ id, status: "submitted", partner_id: via, partner_ref: `d${id}` })))]);
+      await gw("select messaging.gw_mark($1::jsonb)", [JSON.stringify(ids.map((id) => ({ id, status })))]);
+      await asOwner("update messaging.messages set submitted_at = date_trunc('hour', now(), 'UTC') - interval '170 minutes' where id = any($1)", [ids]);
+    };
+    await figures(good, 3, 100_000, 97);
+    await figures(weak, 3, 550, 45);
+    await traffic(300, weak, "failed");     // one business's dead list
+    await traffic(250, weak, "delivered");  // everyone else's messages arrive
+    const rows = await system<{ action: string; partner_id: string }>("select action, partner_id::text from messaging.demote_weak_partners()");
+    expect(rows.filter((x) => x.partner_id === weak).map((x) => x.action)).toEqual(["one_business"]);
+    expect((await statusOf(weak)).status).toBe("active");
+    // A second business failing the same way: the partner is weak on more than one business's messages, so it goes.
+    await traffic(300, weak, "failed");
+    const again = await system<{ action: string; partner_id: string }>("select action, partner_id::text from messaging.demote_weak_partners()");
+    expect(again.filter((x) => x.partner_id === weak).map((x) => x.action)).toEqual(["demoted"]);
   });
 
   it("does nothing when switched off", async () => {

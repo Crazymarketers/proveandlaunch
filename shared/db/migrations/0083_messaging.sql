@@ -1484,6 +1484,7 @@ create or replace function messaging.demote_weak_partners()
 returns table (action text, partner_id uuid, partner_name text, delivered_pct numeric, answered bigint, demoted_at timestamptz)
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare st messaging.demotion_settings; v_from timestamptz; v_to timestamptz; c record; v_done boolean := false;
+        t record; v_a bigint; v_d bigint;
 begin
   if not (select app.is_platform()) or (select app.is_staff()) then
     raise exception 'demote_weak_partners is for the scheduled check' using errcode = 'insufficient_privilege';
@@ -1522,6 +1523,32 @@ begin
       continue;
     end if;
     if v_done or c.own > c.peers - 15 then continue; end if;
+    -- One business's numbers must not decide for everyone (finding S-102): a business can send to dead numbers, or
+    -- with an expiry it knows will lapse, and those failures land on the partner. The partner is judged again
+    -- without the business with the most failures on it; demoted only if it is still weak on everyone else's
+    -- messages, with enough of them to judge. Otherwise a notice, so the super admin can look at that business.
+    select m.tenant_id, count(*) a, count(*) filter (where m.status = 'delivered') d,
+           count(*) filter (where m.status <> 'delivered') f
+      into t
+      from messaging.message_routes r join messaging.messages m on m.id = r.message_id
+     where r.partner_id = c.pid and r.partner_ref is not null
+       and m.submitted_at >= v_from and m.submitted_at < v_to
+       and m.status in ('delivered','failed','expired','unknown')
+       and not exists (select 1 from messaging.message_resends s where s.message_id = m.id)
+     group by m.tenant_id order by 4 desc, 2 desc limit 1;
+    if t.tenant_id is not null then
+      select count(*), count(*) filter (where m.status = 'delivered') into v_a, v_d
+        from messaging.message_routes r join messaging.messages m on m.id = r.message_id
+       where r.partner_id = c.pid and r.partner_ref is not null
+         and m.submitted_at >= v_from and m.submitted_at < v_to
+         and m.status in ('delivered','failed','expired','unknown')
+         and m.tenant_id <> t.tenant_id
+         and not exists (select 1 from messaging.message_resends s where s.message_id = m.id);
+      if v_a < st.min_answered or 100.0 * v_d / nullif(v_a, 0) >= st.bar_pct or 100.0 * v_d / nullif(v_a, 0) > c.peers - 15 then
+        return query select 'one_business'::text, c.pid, c.name, c.own, c.a::bigint, null::timestamptz;
+        continue;
+      end if;
+    end if;
     -- Never the last healthy partner on a route (any business's or the platform's).
     if exists (select 1 from messaging.routes r where c.pid = any(r.partner_ids)
                 and not exists (select 1 from messaging.partners o where o.id = any(r.partner_ids) and o.id <> c.pid and o.status = 'active')) then

@@ -1135,7 +1135,7 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
  * trickle"). Returns how many partners were demoted.
  */
 async function demoteWeakPartners(q: Queryable): Promise<number> {
-  const rows = (await q.query<{ action: "demoted" | "recovered" | "all_low"; partner_id: string | null; partner_name: string | null;
+  const rows = (await q.query<{ action: "demoted" | "recovered" | "all_low" | "one_business"; partner_id: string | null; partner_name: string | null;
     delivered_pct: string; answered: string; demoted_at: Date | null }>(
     "select action, partner_id, partner_name, delivered_pct::text, answered::text, demoted_at from messaging.demote_weak_partners()")).rows;
   let demoted = 0;
@@ -1150,6 +1150,11 @@ async function demoteWeakPartners(q: Queryable): Promise<number> {
     } else if (r.action === "recovered") {
       await raiseAlert(q, { kind: "sms", severity: "medium", ref: `partner-recovered:${r.partner_id}:${r.demoted_at!.getTime()}`, label: "SMS partner recovered",
         summary: `Demoted SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages in the last hour, above the bar. Put it back on the partner's settings if you're happy it is fixed.` });
+    } else if (r.action === "one_business") {
+      // Once a day per partner: the figures are hourly, and the cause (one business's list) rarely changes by the hour.
+      await raiseAlert(q, { kind: "sms", severity: "medium", ref: `partner-one-business:${r.partner_id}:${new Date().toISOString().slice(0, 10)}`,
+        label: "SMS partner low because of one business",
+        summary: `SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages, but most failures came from one business's messages, so it wasn't demoted. Check route failures and that business's lists.` });
     } else {
       await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-all-partners-low", label: "SMS delivery low everywhere",
         summary: `SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages, but the other partners on the same networks are below the bar too. That points at a network or our own side, so no partner was demoted. Check the gateway and the networks.` });
