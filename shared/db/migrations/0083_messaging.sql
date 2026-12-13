@@ -329,6 +329,17 @@ create table messaging.routes (
   class text not null check (class in ('otp','transactional','marketing','*')),
   partner_ids uuid[] not null check (cardinality(partner_ids) between 1 and 10),
   weights int[] check (weights is null or cardinality(weights) = cardinality(partner_ids)),
+  -- Cost-plus pricing (owner, 13 Dec 2026): a markup for each partner on the route, in the same order as partner_ids,
+  -- as a percent of that partner's buying price plus a fixed µcr amount. Null on both = the route is priced from the
+  -- rate cards only. The sell price follows the partner that will carry the message, so when a backup partner takes
+  -- over, the price is that partner's buying price plus its own markup (messaging.markup_price). A markup is never
+  -- negative, so a cost-plus price is never below the buying price.
+  markup_pct numeric(7,2)[],
+  markup_ucr bigint[],
+  check ((markup_pct is null) = (markup_ucr is null)),
+  check (markup_pct is null or (cardinality(markup_pct) = cardinality(partner_ids) and cardinality(markup_ucr) = cardinality(partner_ids)
+         and array_position(markup_pct, null) is null and array_position(markup_ucr, null) is null
+         and 0 <= all(markup_pct) and 1000 >= all(markup_pct) and 0 <= all(markup_ucr) and 1000000000 >= all(markup_ucr))),
   updated_by uuid,
   updated_at timestamptz not null default now()
 );
@@ -414,6 +425,17 @@ create table messaging.fx_rates (
   primary key (day, base, quote)
 );
 
+-- What one credit is worth to us, in one currency, so a partner's buying price can be turned into credits for
+-- cost-plus prices. Set it to what a credit nets after card fees (modules/admin/pricing-math.ts), not its list price,
+-- or a small markup can still lose money. One row; no row = no cost-plus prices (rate cards only), never a free send.
+create table messaging.credit_value (
+  id boolean primary key default true check (id),
+  currency text not null check (currency ~ '^[A-Z]{3}$'),
+  minor_per_credit numeric(20,6) not null check (minor_per_credit > 0),   -- e.g. 8.5 = 8.5 cents a credit
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+
 create table messaging.content_rules (
   id uuid primary key default gen_random_uuid(),
   country text check (country ~ '^[A-Z]{2}$'),            -- null = everywhere
@@ -483,7 +505,7 @@ begin
       using (not (select app.is_staff()) or app.support_open(tenant_id)) with check (not (select app.is_staff()))$p$, t);
   end loop;
   -- Platform only: partners, routes, costs and rules. A business never sees a partner, a route or a cost.
-  foreach t in array array['partners','routes','partner_prices','rate_cards','price_plans','tenant_price_plans','fx_rates','content_rules','protected_senders',
+  foreach t in array array['partners','routes','partner_prices','rate_cards','price_plans','tenant_price_plans','fx_rates','credit_value','content_rules','protected_senders',
                            'dnd_fingerprints','message_routes'] loop
     execute format('alter table messaging.%I enable row level security', t);
     execute format('alter table messaging.%I force row level security', t);
@@ -508,6 +530,7 @@ grant insert, update (name, kind, host, port, tls, private_link, report_id_forma
   currency, status, demoted_at, demoted_by_hand, restored_at, updated_at)
   on messaging.partners to proveandlaunch_app;
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
+grant select, insert, update (currency, minor_per_credit, updated_by, updated_at) on messaging.credit_value to proveandlaunch_app;
 grant select, insert, update (name, note, archived_at, updated_at) on messaging.price_plans to proveandlaunch_app;
 grant select, insert, update (plan_id, set_by, set_at), delete on messaging.tenant_price_plans to proveandlaunch_app;
 -- Campaigns: the business makes and edits drafts and adds numbers; starting, pausing and stopping go through the
@@ -738,24 +761,120 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
 $$;
 revoke all on function messaging.sender_ok(uuid, text, text) from public;
 
+-- ---------- Cost-plus prices (buying price + markup per route partner) ----------
+
+-- Digits after the decimal point in a currency's minor unit (ISO 4217), so a cost in one currency's minor units can be
+-- turned into another's. Most currencies use 2; these are the common exceptions.
+create or replace function messaging.minor_digits(p_currency text) returns int
+language sql immutable set search_path = pg_catalog, pg_temp as $$
+  select case when p_currency in ('JPY','KRW','VND','CLP','ISK','PYG','UGX','RWF','BIF','DJF','GNF','KMF','XAF','XOF','XPF','VUV') then 0
+              when p_currency in ('BHD','IQD','JOD','KWD','LYD','OMR','TND') then 3 else 2 end
+$$;
+
+-- How many units of p_to one unit of p_from buys, from the newest rate in the last 7 days (either direction). Null
+-- when there is none: an old rate could sell below cost after a devaluation, so the slot is skipped instead.
+create or replace function messaging.fx(p_from text, p_to text) returns numeric
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select case when p_from = p_to then 1::numeric else (
+    select x.rate from (
+      select f.rate, f.day from messaging.fx_rates f where f.base = p_from and f.quote = p_to and f.day between current_date - 7 and current_date
+      union all
+      select 1 / f.rate, f.day from messaging.fx_rates f where f.base = p_to and f.quote = p_from and f.day between current_date - 7 and current_date
+    ) x order by x.day desc limit 1) end
+$$;
+
+-- One partner's buying price for a destination, turned into µcr (not rounded): its most specific price in force
+-- (exact network, then exact class, as the gateway picks it), converted with messaging.fx into the credit's currency
+-- and divided by what a credit is worth. Security invoker: the super admin's console reads it under row-level
+-- security, a business sees nothing, and messaging.markup_price (security definer) reads it for the charge.
+create or replace function messaging.partner_cost_ucr(p_partner uuid, p_country text, p_network text, p_class text)
+returns table (cost_milli_minor bigint, currency text, cost_ucr numeric)
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select c.cost_milli_minor, p.currency,
+         c.cost_milli_minor * messaging.fx(p.currency, v.currency) * power(10::numeric, messaging.minor_digits(v.currency) - messaging.minor_digits(p.currency))
+           * 1000 / v.minor_per_credit
+  from messaging.partners p
+  cross join messaging.credit_value v
+  cross join lateral (select pp.cost_milli_minor from messaging.partner_prices pp
+                      where pp.partner_id = p.id and pp.country = p_country and pp.network in (p_network, '*')
+                        and pp.class in (p_class, '*') and pp.starts_at <= now()
+                      order by (pp.network = '*'), (pp.class = '*'), pp.starts_at desc, pp.id desc limit 1) c
+  where p.id = p_partner
+$$;
+grant execute on function messaging.partner_cost_ucr(uuid, text, text, text) to proveandlaunch_app;
+
+-- The route that carries a business's message: its own route first, then the platform's; exact network, then exact
+-- class, before '*' (the same order as the gateway's RouteTable.candidates).
+-- Security invoker: the console reads it under row-level security (a business finds no route).
+create or replace function messaging.route_for_message(p_tenant uuid, p_country text, p_network text, p_class text) returns uuid
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select r.id from messaging.routes r
+  where r.country = p_country and r.network in (p_network, '*') and r.class in (p_class, '*')
+    and (r.tenant_id = p_tenant or r.tenant_id is null)
+  order by (r.tenant_id is null), (r.network = '*'), (r.class = '*') limit 1
+$$;
+grant execute on function messaging.route_for_message(uuid, text, text, text) to proveandlaunch_app;
+
+-- The cost-plus price per part in µcr: the buying price of the partner the gateway will try first, plus that partner's
+-- markup on the route. Active partners come before demoted ones (paused partners carry nothing), as in the gateway;
+-- a partner with no buying price or no recent exchange rate is skipped. Null when the route has no markups or no
+-- partner can be priced: the next price level applies, or the message is refused. Never free.
+-- Charged at acceptance (no refunds): if a later failover moves the message to another partner, the charge stands;
+-- the console shows what each backup leaves us so the super admin can set its markup (sms/design/money.md).
+create or replace function messaging.markup_price(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  r messaging.routes;
+  v_status text;
+  v_cost numeric;
+begin
+  select * into r from messaging.routes x where x.id = messaging.route_for_message(p_tenant, p_country, p_network, p_class);
+  if not found or r.markup_pct is null then return null; end if;
+  foreach v_status in array array['active', 'demoted'] loop
+    for i in 1 .. cardinality(r.partner_ids) loop
+      continue when not exists (select 1 from messaging.partners p where p.id = r.partner_ids[i] and p.status = v_status);
+      select c.cost_ucr into v_cost from messaging.partner_cost_ucr(r.partner_ids[i], p_country, p_network, p_class) c;
+      continue when v_cost is null;
+      return ceil(v_cost * (1 + r.markup_pct[i] / 100) + r.markup_ucr[i])::bigint;
+    end loop;
+  end loop;
+  return null;
+end $$;
+revoke all on function messaging.markup_price(uuid, text, text, text) from public;
+
 -- ---------- The gateway's functions ----------
 
--- A price per part in µcr, in three levels: the business's own price (an override), then its plan's, then the
--- platform's; within a level an exact network and class before '*', then the newest that has started. A level wins
--- over the next whatever its detail, so an override of '*' covers everything for that business. Null when nothing
--- matches (the message is refused, never sent free). gw_prices and the gateway's PgPriceBook keep this same order.
+-- A price per part in µcr, in four levels: the business's own price (an override), then its plan's, then the cost-plus
+-- price of its route (buying price + markup, messaging.markup_price), then the platform's list price. Within a rate
+-- card level an exact network and class before '*', then the newest that has started. A level wins over the next
+-- whatever its detail, so an override of '*' covers everything for that business. Null when nothing matches (the
+-- message is refused, never sent free). gw_prices, gw_markup_prices and the gateway's PgPriceBook keep this order.
 create or replace function messaging.price_for(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select r.price_ucr from messaging.rate_cards r
-  where r.country = p_country and r.network in (p_network, '*') and r.class in (p_class, '*') and r.starts_at <= now()
-    and (r.tenant_id = p_tenant
-         or r.plan_id = (select tp.plan_id from messaging.tenant_price_plans tp where tp.tenant_id = p_tenant)
-         or (r.tenant_id is null and r.plan_id is null))
-  order by case when r.tenant_id is not null then 0 when r.plan_id is not null then 1 else 2 end,
-           (r.network = '*'), (r.class = '*'), r.starts_at desc, r.id desc   -- id: the later of two lines from the same moment (S-125)
-  limit 1
+  select coalesce(
+    (select r.price_ucr from messaging.rate_cards r
+     where r.country = p_country and r.network in (p_network, '*') and r.class in (p_class, '*') and r.starts_at <= now()
+       and (r.tenant_id = p_tenant
+            or r.plan_id = (select tp.plan_id from messaging.tenant_price_plans tp where tp.tenant_id = p_tenant))
+     order by case when r.tenant_id is not null then 0 else 1 end,
+              (r.network = '*'), (r.class = '*'), r.starts_at desc, r.id desc   -- id: the later of two lines from the same moment (S-125)
+     limit 1),
+    messaging.markup_price(p_tenant, p_country, p_network, p_class),
+    (select r.price_ucr from messaging.rate_cards r
+     where r.country = p_country and r.network in (p_network, '*') and r.class in (p_class, '*') and r.starts_at <= now()
+       and r.tenant_id is null and r.plan_id is null
+     order by (r.network = '*'), (r.class = '*'), r.starts_at desc, r.id desc
+     limit 1))
 $$;
 revoke all on function messaging.price_for(uuid, text, text, text) from public;
+
+-- Any business's price, for the super admin's price screens only (a business asks with messaging.my_price).
+create or replace function messaging.platform_price_for(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select messaging.price_for(p_tenant, p_country, p_network, p_class) where app.is_platform()
+$$;
+revoke all on function messaging.platform_price_for(uuid, text, text, text) from public;
+grant execute on function messaging.platform_price_for(uuid, text, text, text) to proveandlaunch_app;
 
 -- The calling business's own price (the app's estimate), so the app can never ask about another business's price.
 create or replace function messaging.my_price(p_country text, p_network text, p_class text) returns bigint
@@ -800,6 +919,28 @@ $$;
 create or replace function messaging.gw_tenant_plans() returns table (tenant_id uuid, plan_id uuid)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select tp.tenant_id, tp.plan_id from messaging.tenant_price_plans tp
+$$;
+
+-- Cost-plus prices in force now, for the gateway's early "no price" check and expected charge (gw_accept prices each
+-- message itself through messaging.price_for, so a stale or rough line here never mischarges). One line per route
+-- owner (a business or the platform) and each network and class the route can carry: its own, or for a '*' route
+-- every network its partners have a buying price for, and '*'.
+create or replace function messaging.gw_markup_prices()
+returns table (tenant_id uuid, country text, network text, class text, price_ucr bigint)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select distinct on (k.tenant_id, k.country, k.network, k.class) k.tenant_id, k.country, k.network, k.class, k.price
+  from (
+    select r.tenant_id, r.country, n.network, c.class, messaging.markup_price(r.tenant_id, r.country, n.network, c.class) price
+    from messaging.routes r
+    cross join lateral (select r.network where r.network <> '*'
+                        union select '*' where r.network = '*'
+                        union select pp.network from messaging.partner_prices pp
+                              where r.network = '*' and pp.country = r.country and pp.partner_id = any(r.partner_ids) and pp.network <> '*') n(network)
+    cross join lateral (select r.class where r.class <> '*'
+                        union select x from unnest(array['otp','transactional','marketing','*']) x where r.class = '*') c(class)
+    where r.markup_pct is not null
+  ) k where k.price is not null
+  order by k.tenant_id, k.country, k.network, k.class
 $$;
 
 -- Every allowed range of every active login: the front door closes connections from anywhere else before a bind.
@@ -2431,7 +2572,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)','messaging.gw_markup_prices()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -2453,7 +2594,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
     'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
-    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)'] loop
+    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)','messaging.gw_markup_prices()'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

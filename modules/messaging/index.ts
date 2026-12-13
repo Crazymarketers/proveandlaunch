@@ -992,7 +992,17 @@ const RouteIn = z.object({
   class: z.enum([...CLASSES, "*"]),
   partnerIds: z.array(uuid).min(1, "Pick at least one partner.").max(10),
   weights: z.array(z.number().int().min(0).max(100)).optional(),
+  /**
+   * Cost-plus pricing (owner, 13 Dec 2026): one markup per partner, in route order, as a percent of that partner's
+   * buying price plus a fixed µcr amount. Left out, the route is priced from the rate cards only. Never negative, so a
+   * cost-plus price is never below the buying price.
+   */
+  markups: z.array(z.object({
+    pct: z.number().min(0, "A markup can't be negative.").max(1000).multipleOf(0.01, "Use at most two decimals."),
+    ucr: z.number().int().min(0, "A markup can't be negative.").max(1_000_000_000),
+  }).strict()).optional(),
 }).strict().refine((r) => !r.weights || r.weights.length === r.partnerIds.length, { message: "Give one weight per partner.", path: ["weights"] })
+  .refine((r) => !r.markups || r.markups.length === r.partnerIds.length, { message: "Give one markup per partner.", path: ["markups"] })
   .refine((r) => new Set(r.partnerIds).size === r.partnerIds.length, { message: "A partner can be on a route once.", path: ["partnerIds"] });
 
 /**
@@ -1006,13 +1016,16 @@ export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Res
     const d = p.data;
     const known = (await q.query<{ n: number }>("select count(*)::int n from messaging.partners where id = any($1)", [d.partnerIds])).rows[0].n;
     if (known !== d.partnerIds.length) return fail("One of those partners wasn't found.", "partnerIds");
-    const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, updated_by)
-      values ($1,$2,$3,$4,$5,$6,$7)
+    // Saved with the partner list in one statement, so a markup can never sit against the wrong partner.
+    const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, markup_pct, markup_ucr, updated_by)
+      values ($1,$2,$3,$4,$5,$6,$7::numeric[],$8::bigint[],$9)
       on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class)
-      do update set partner_ids = excluded.partner_ids, weights = excluded.weights, updated_by = excluded.updated_by, updated_at = now()
-      returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null, actor.userId])).rows[0];
+      do update set partner_ids = excluded.partner_ids, weights = excluded.weights, markup_pct = excluded.markup_pct,
+                    markup_ucr = excluded.markup_ucr, updated_by = excluded.updated_by, updated_at = now()
+      returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null,
+        d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId])).rows[0];
     await audit(q, { tenantId: d.tenantId ?? null, action: "sms.route_saved", targetType: "sms_route", targetId: row.id, ...meta4(meta),
-      metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds } });
+      metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds, markups: d.markups ?? null } });
     return done("Route saved.", { id: row.id });
   });
 }
@@ -1031,6 +1044,110 @@ export function publishPartnerPrice(actor: Actor, meta: Meta, input: unknown): P
     await audit(q, { action: "sms.partner_price_published", targetType: "sms_partner", targetId: d.partnerId, ...meta4(meta),
       metadata: { country: d.country, network: d.network, class: d.class, costMilliMinor: d.costMilliMinor } });
     return done("Cost saved.", { id: row.id });
+  });
+}
+
+// ---------- Cost-plus prices (owner, 13 Dec 2026) ----------
+
+const Currency = z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like USD.");
+
+/**
+ * Sets what one credit is worth to us in one currency, which turns partner buying prices into credits for cost-plus
+ * prices (super admin). Use what a credit nets after card fees, not its list price, or a small markup can lose money.
+ */
+export function setCreditValue(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ currency: Currency, minorPerCredit: z.number().positive("Enter a value above zero.").max(1_000_000) }).strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the value.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const was = (await q.query<{ currency: string; minor: string }>("select currency, minor_per_credit::text minor from messaging.credit_value")).rows[0] ?? null;
+    await q.query(`insert into messaging.credit_value(id, currency, minor_per_credit, updated_by) values (true, $1, $2, $3)
+      on conflict (id) do update set currency = excluded.currency, minor_per_credit = excluded.minor_per_credit,
+        updated_by = excluded.updated_by, updated_at = now()`, [d.currency, String(d.minorPerCredit), actor.userId]);
+    await audit(q, { action: "sms.credit_value_set", targetType: "sms_settings", targetId: "credit_value", ...meta4(meta),
+      metadata: { was, now: { currency: d.currency, minor: d.minorPerCredit } } });
+    return done("Credit value saved.", undefined);
+  });
+}
+
+/** What one credit is worth for cost-plus prices, or null when it hasn't been set (super admin). */
+export function creditValue(actor: Actor): Promise<{ currency: string; minorPerCredit: number } | null> {
+  return asPlatform(actor, async (q) => {
+    const r = (await q.query<{ currency: string; minor: string }>("select currency, minor_per_credit::text minor from messaging.credit_value")).rows[0];
+    return r ? { currency: r.currency, minorPerCredit: Number(r.minor) } : null;
+  });
+}
+
+/**
+ * Records a day's exchange rate: how many units of `quote` one unit of `base` buys (super admin). Cost-plus prices
+ * use the newest rate from the last 7 days and skip a partner that has none, so a stale rate never sets a price.
+ * A day's rate is fixed once saved: prices already charged were worked out from it.
+ */
+export function publishFxRate(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-14."), base: Currency, quote: Currency,
+      rate: z.number().positive("Enter a rate above zero.").max(1e10) }).strict()
+      .refine((r) => r.base !== r.quote, { message: "Pick two different currencies.", path: ["quote"] }).safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the rate.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    if (d.day > new Date().toISOString().slice(0, 10)) return fail("A rate can't be for a day that hasn't come yet.", "day");
+    const saved = (await q.query("insert into messaging.fx_rates(day, base, quote, rate) values ($1,$2,$3,$4) on conflict do nothing",
+      [d.day, d.base, d.quote, String(d.rate)])).rowCount;
+    if (!saved) return fail("That day already has a rate for these currencies.", "day");
+    await audit(q, { action: "sms.fx_rate_published", targetType: "sms_settings", targetId: "fx_rates", ...meta4(meta), metadata: d });
+    return done("Rate saved.", undefined);
+  });
+}
+
+/** One partner on a route, as the price screen shows it. Money in µcr; buying price also in the partner's currency. */
+export type RouteSlotPrice = {
+  position: number; partnerId: string; partner: string; status: string;
+  costMilliMinor: number | null; currency: string | null; costUcr: number | null;
+  markupPct: number | null; markupUcr: number | null;
+  /** This partner's buying price plus its markup: the price while it is the first partner that can carry. */
+  sellUcr: number | null;
+  /** What we keep per part if a message charged at today's price is carried by this partner instead. */
+  keepUcr: number | null;
+};
+
+/**
+ * Every partner on the route a business's message would take, with its buying price, markup and sell price, and what
+ * we keep if a message fails over to it at today's charge (super admin). This is what lets the super admin set a
+ * markup for each backup partner so failover never runs at a loss.
+ */
+export function routePrices(actor: Actor, input: unknown): Promise<{ routeId: string | null; chargedUcr: number | null; slots: RouteSlotPrice[] }> {
+  return asPlatform(actor, async (q) => {
+    const d = z.object({ tenantId: uuid.optional(), country: z.string().regex(/^[A-Z]{2}$/), network: z.string().regex(/^[a-z0-9_]{1,20}$/),
+      class: z.enum(CLASSES) }).strict().parse(input);
+    const t = d.tenantId ?? null;
+    const route = (await q.query<{ id: string | null; charged: string | null }>(
+      "select messaging.route_for_message($1,$2,$3,$4)::text id, messaging.platform_price_for($1,$2,$3,$4)::text charged", [t, d.country, d.network, d.class])).rows[0];
+    if (!route.id) return { routeId: null, chargedUcr: route.charged === null ? null : Number(route.charged), slots: [] };
+    const rows = (await q.query<{ pos: number; id: string; name: string; status: string; cost: string | null; currency: string | null;
+      ucr: string | null; pct: string | null; fixed: string | null; sell: string | null }>(`
+      select s.pos::int, p.id::text, p.name, p.status, c.cost_milli_minor::text cost, c.currency, ceil(c.cost_ucr)::bigint::text ucr,
+             r.markup_pct[s.pos]::text pct, r.markup_ucr[s.pos]::text fixed,
+             -- The same sum and rounding as messaging.markup_price, so the screen shows exactly what would be charged.
+             ceil(c.cost_ucr * (1 + r.markup_pct[s.pos] / 100) + r.markup_ucr[s.pos])::bigint::text sell
+      from messaging.routes r
+      cross join lateral unnest(r.partner_ids) with ordinality s(pid, pos)
+      join messaging.partners p on p.id = s.pid
+      left join lateral messaging.partner_cost_ucr(p.id, $2, $3, $4) c on true
+      where r.id = $1 order by s.pos`, [route.id, d.country, d.network, d.class])).rows;
+    const charged = route.charged === null ? null : Number(route.charged);
+    return {
+      routeId: route.id, chargedUcr: charged,
+      slots: rows.map((r) => {
+        const n = (v: string | null) => (v === null ? null : Number(v));
+        const cost = n(r.ucr);
+        return {
+          position: r.pos, partnerId: r.id, partner: r.name, status: r.status,
+          costMilliMinor: n(r.cost), currency: r.currency, costUcr: cost,
+          markupPct: n(r.pct), markupUcr: n(r.fixed), sellUcr: n(r.sell),
+          keepUcr: cost !== null && charged !== null ? charged - cost : null,
+        };
+      }),
+    };
   });
 }
 

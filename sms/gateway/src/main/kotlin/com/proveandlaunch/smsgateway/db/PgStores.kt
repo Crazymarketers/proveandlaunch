@@ -105,7 +105,8 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
 class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(60)) : PriceBook {
     /** A price line's owner: a business ([tenant]), a shared plan ([plan]) or the platform (both null). */
     private data class Key(val tenant: String?, val plan: String?, val country: String, val network: String, val cls: String)
-    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>)
+    /** [markup]: cost-plus lines from messaging.gw_markup_prices, keyed by route owner (a business or the platform). */
+    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>, val markup: Map<Key, Long> = emptyMap())
     @Volatile private var loaded: Pair<Book, Instant>? = null
 
     private fun book(): Book {
@@ -118,7 +119,9 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
                     ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)), rs.getLong(6)) } } }
                 val plans = c.prepareStatement("select tenant_id::text, plan_id::text from messaging.gw_tenant_plans()").use { ps ->
                     ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }
-                Book(prices, plans)
+                val markup = c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_markup_prices()").use { ps ->
+                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), null, rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } }
+                Book(prices, plans, markup)
             }
             loaded = fresh to now
             fresh
@@ -132,11 +135,14 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
         val b = book()
         val n = networkKey(network)
         val c = classKey(messageClass)
-        // The same order as messaging.price_for: the business's own price, then its plan's, then the platform's; within
-        // each, exact network before '*', then exact class before '*'.
-        val levels = listOfNotNull(tenantId to null, b.plans[tenantId]?.let { null to it }, null to null)
-        for ((t, pl) in levels) for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) b.prices[Key(t, pl, countryIso, nn, cc)]?.let { return it }
-        return null
+        // The same order as messaging.price_for: the business's own price, then its plan's, then the cost-plus price of
+        // its route (its own route before the platform's), then the platform's list price; within each, exact network
+        // before '*', then exact class before '*'.
+        val keys = { t: String?, pl: String? -> sequence { for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) yield(Key(t, pl, countryIso, nn, cc)) } }
+        for ((t, pl) in listOfNotNull(tenantId to null, b.plans[tenantId]?.let { null to it }))
+            keys(t, pl).firstNotNullOfOrNull { b.prices[it] }?.let { return it }
+        for (t in listOf(tenantId, null)) keys(t, null).firstNotNullOfOrNull { b.markup[it] }?.let { return it }
+        return keys(null, null).firstNotNullOfOrNull { b.prices[it] }
     }
 }
 

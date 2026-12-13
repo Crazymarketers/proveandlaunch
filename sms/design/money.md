@@ -27,6 +27,24 @@ fraction of a credit, so SMS prices are kept in **micro-credits** (1 credit = 1,
   margin per message, partner, network and country can be checked later even after prices change.
 - Money is always integers (µcr, minor units). No floating point anywhere money is computed.
 
+## Cost-plus prices (buying price + markup per route partner)
+
+Decided by the owner on 13 Dec 2026: a route has a buying price and a markup for each of its 2 or 3 failover partners,
+and more partners can be added (up to 10).
+
+- `routes.markup_pct[]` and `routes.markup_ucr[]` hold one markup per partner, in route order: a percent of that
+  partner's buying price plus a fixed µcr amount. Never negative, so a cost-plus price is never below cost.
+- `messaging.credit_value` says what one credit is worth to us in one currency (set it to what a credit nets after card
+  fees). `fx_rates` turns a partner's currency into it; only a rate from the last 7 days counts.
+- `messaging.markup_price()` charges the buying price of the partner the gateway will try first (active before
+  demoted, paused never) plus that partner's markup. A partner with no buying price or no recent rate is skipped.
+  So when the main partner is paused, the backup's buying price plus the backup's own markup is charged.
+- Levels, first match wins: the business's own price → its plan's → the cost-plus price of its route (its own route
+  before the platform's) → the platform's list price. No match: the message is refused, never sent free.
+- We charge at acceptance (no refunds), so a message that fails over after acceptance keeps its charge. The console's
+  route price view (`routePrices`) shows each partner's sell price and what we keep if a message charged today fails
+  over to it, so the super admin can set backup markups that never run at a loss.
+
 ## Price changes
 
 A new rate card starts at a set time. Messages accepted before it keep their price. Campaigns show the price at the

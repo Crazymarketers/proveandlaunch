@@ -138,6 +138,25 @@ class PgGatewayIT {
         }
     }
 
+    @Test fun `a route with markups prices from the buying price, under the business's own price and over the list price`() {
+        seed(10)
+        val partner = one("""insert into messaging.partners(name, kind, host, port, tls, system_id, currency, status)
+            values ('IT markup ' || gen_random_uuid(), 'smpp', 'smsc.example.test', 2775, true, 'plgw', 'USD', 'active') returning id::text""")!!
+        exec("insert into messaging.partner_prices(partner_id, country, network, class, cost_milli_minor) values (?::uuid, 'SZ', '*', '*', 400)", partner)
+        exec("insert into messaging.credit_value(currency, minor_per_credit) values ('USD', 10) on conflict do nothing")
+        exec("insert into messaging.rate_cards(country, network, class, price_ucr) values ('SZ', '*', '*', 7000000)")
+        exec("""insert into messaging.routes(country, network, class, partner_ids, markup_pct, markup_ucr) values ('SZ', '*', '*', array[?::uuid], '{25}', '{0}')
+            on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class)
+            do update set partner_ids = excluded.partner_ids, markup_pct = excluded.markup_pct, markup_ucr = excluded.markup_ucr""", partner)
+        withDb { db ->
+            val book = PgPriceBook(db, Clock.systemUTC())
+            val dbPrice = one("select messaging.price_for(?::uuid, 'SZ', 'other', 'marketing')::text", tenant)!!.toLong()
+            // The cost-plus price, not the 7-credit list price, and the gateway's estimate matches the database.
+            assertTrue(dbPrice < 7_000_000L)
+            assertEquals(dbPrice, book.pricePerPart(tenant, "SZ", null, MessageClass.MARKETING, "NGN"))
+        }
+    }
+
     @Test fun `a submit over SMPP is saved, charged, sent and tracked in the database`() {
         seed(credits = 6)
         withDb { db ->

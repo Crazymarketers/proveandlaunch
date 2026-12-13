@@ -45,7 +45,10 @@ records each failed message retried once (`retryFailedMessages`, into a sealed r
 summary day; `route_failures(from, to)` and `failure_bursts()` (scheduled check only) feed `checkSmsFailures` and the
 super admin's `routeFailures`. `price_plans` and `tenant_price_plans` (platform only) are shared price plans and who is on
 which; plan lines are `rate_cards` rows with `plan_id`, and `price_for` prices a business's override, then its plan,
-then the platform. Platform only: `partners`, `routes`,
+then the cost-plus price of its route, then the platform's list price. Cost-plus (owner, 13 Dec 2026): `routes.markup_pct[]`
+and `markup_ucr[]` hold one markup per route partner; `credit_value` (one platform row) and `fx_rates` turn a partner's
+buying price into µcr; `markup_price` charges the first partner that can carry plus its markup, and `routePrices` shows the
+super admin each partner's sell price and what a failover leaves us. Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 
@@ -60,7 +63,7 @@ member). The business ones need the `sms` add-on switched on.
 `sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
 `sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
-`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business).
+`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups are in `sms.route_saved`.
 
 ## Events
 
