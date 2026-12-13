@@ -1035,10 +1035,12 @@ begin
         partner_ref = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.partner_ref
                            else coalesce(messaging.message_routes.partner_ref, excluded.partner_ref) end,
         -- A new partner brings its own cost and currency (or none): never one partner's cost in another's currency (S-112).
-        cost_milli_minor = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.cost_milli_minor
-                                else coalesce(excluded.cost_milli_minor, messaging.message_routes.cost_milli_minor) end,
-        cost_currency = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.cost_currency
-                             else coalesce(excluded.cost_currency, messaging.message_routes.cost_currency) end,
+        -- Amount and currency always move together, so an amount is never labelled with another partner's currency
+        -- (finding S-112): a new partner brings both (or neither); the same partner keeps both unless it sends an amount.
+        cost_milli_minor = case when excluded.partner_id <> messaging.message_routes.partner_id or excluded.cost_milli_minor is not null
+                                then excluded.cost_milli_minor else messaging.message_routes.cost_milli_minor end,
+        cost_currency = case when excluded.partner_id <> messaging.message_routes.partner_id or excluded.cost_milli_minor is not null
+                             then excluded.cost_currency else messaging.message_routes.cost_currency end,
         attempts = least(messaging.message_routes.attempts + case when excluded.partner_id <> messaging.message_routes.partner_id then 1 else 0 end, 5),
         updated_at = now();
     end if;
@@ -1847,7 +1849,9 @@ language sql stable set search_path = pg_catalog, pg_temp as $$
   select m.id, m.accepted_at, m.status,
          (to_jsonb(m) - 'report_url') || jsonb_build_object('route', (select to_jsonb(r) - 'message_id' from messaging.message_routes r where r.message_id = m.id),
            -- The first partner of a re-sent message, with what it cost us (S-112).
-           'resend', (select to_jsonb(s) - 'message_id' from messaging.message_resends s where s.message_id = m.id))
+           'resend', (select to_jsonb(s) - 'message_id' from messaging.message_resends s where s.message_id = m.id),
+           -- The retry draft a failed message went into, if any (step 10b), so the record says it was sent again.
+           'retried', (select to_jsonb(x) - 'message_id' - 'tenant_id' from messaging.message_retries x where x.message_id = m.id))
     from messaging.messages m
    where m.accepted_at >= p_month and m.accepted_at < (p_month + interval '1 month')
      and (m.accepted_at, m.id) > (p_after_at, p_after_id)

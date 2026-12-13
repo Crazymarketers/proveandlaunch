@@ -123,6 +123,17 @@ describe("one re-send through another partner", () => {
     expect((await asGateway<{ ok: boolean }>("select messaging.gw_resend_still_due(-1) ok"))[0].ok).toBe(false);
   });
 
+  it("keeps a cost and its currency together (S-112)", async () => {
+    const id = await sent("transactional", 15);
+    const cost = async () => (await asOwner<{ c: string | null; cur: string | null }>("select cost_milli_minor::text c, cost_currency cur from messaging.message_routes where message_id = $1", [id]))[0];
+    // The same partner says its currency but no amount: the stored pair stays as it was.
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: first, cost_currency: "USD" }])]);
+    expect(await cost()).toEqual({ c: "2000", cur: "NGN" });
+    // A second partner with no price for the route: neither the old amount nor a stray currency is kept.
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: second, partner_ref: `s${id}`, cost_currency: "USD" }])]);
+    expect(await cost()).toEqual({ c: null, cur: "USD" });
+  });
+
   it("stops when switched off or at the hourly limit (S-110)", async () => {
     const id = await sent("transactional", 20);
     await asOwner("update messaging.resend_settings set enabled = false");
