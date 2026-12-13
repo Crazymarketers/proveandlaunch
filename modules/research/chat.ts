@@ -64,7 +64,7 @@ export function askPersonas(actor: Actor, meta: Meta, experimentId: string, inpu
     if (p.acceptedCredits !== credits) refuse(`This question costs ${credits} credit${credits === 1 ? "" : "s"}. Check the cost and send it again.`, "acceptedCredits");
     if ((await O.chatsSince(c.q, c.tenantId, e.id, new Date(Date.now() - 86_400_000))) >= DAILY_QUESTIONS)
       refuse(`You’ve asked ${DAILY_QUESTIONS} questions about this run today. Try again tomorrow.`);
-    if ((await Ledger.balance(c.q, c.tenantId)) < credits) refuse("Your business doesn’t have enough credits for this question. Top up and try again.");
+    if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) refuse("Your business doesn’t have enough credits for this question. Top up and try again.");
     const chatId = await O.insertChat(c.q, c.tenantId, { experimentId: e.id, askedBy: c.userId, personaIds: p.personaIds === "all" ? null : p.personaIds, question: p.question, credits });
     await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -credits, reason: "Research: follow-up question", kind: "usage", actorUserId: c.userId, op: CHAT_OP, units: credits });
     await O.enqueueAsk(c.q, c.tenantId, e.id, chatId);

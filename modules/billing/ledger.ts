@@ -12,6 +12,16 @@ export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "re
 export async function balance(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ b: number }>("select coalesce(sum(delta),0)::int b from billing.credit_ledger where tenant_id = $1", [tenantId])).rows[0].b;
 }
+/**
+ * The balance to check before spending: first takes the business's spend lock for the rest of the transaction, so two
+ * charges (any product, and the SMS gateway's messaging.gw_accept, which takes the same lock through
+ * billing.sms_balance_ucr) can't both pass the check and spend the same last credits (finding S-025). Call it inside
+ * the transaction that will write the usage line. Read-only screens use {@link balance}.
+ */
+export async function spendableBalance(q: Queryable, tenantId: string): Promise<number> {
+  await q.query("select pg_advisory_xact_lock(hashtextextended('billing.spend:' || $1::text, 0))", [tenantId]);
+  return balance(q, tenantId);
+}
 /** Every business's balance, for the super admin console. */
 export async function balances(q: Queryable): Promise<Map<string, number>> {
   const r = await q.query<{ tenant_id: string; b: number }>("select tenant_id, sum(delta)::int b from billing.credit_ledger group by tenant_id");

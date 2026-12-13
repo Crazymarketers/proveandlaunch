@@ -34,10 +34,14 @@ $$;
 revoke all on function identity.can_text(uuid) from public;
 
 -- billing: a business's balance in µcr (ledger credits × 1,000,000). The SMS carry is subtracted by the caller.
+-- Takes the business's spend lock first, the same one every product's charge takes (modules/billing/ledger.ts
+-- spendableBalance), so an SMS batch and, say, an AI draft can't both spend the last credits (finding S-025).
 create or replace function billing.sms_balance_ucr(t uuid) returns bigint
-language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select coalesce(sum(delta), 0)::bigint * 1000000 from billing.credit_ledger where tenant_id = t
-$$;
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('billing.spend:' || t::text, 0));
+  return (select coalesce(sum(delta), 0)::bigint * 1000000 from billing.credit_ledger where tenant_id = t);
+end $$;
 revoke all on function billing.sms_balance_ucr(uuid) from public;
 
 -- billing: one SMS usage line (whole credits, op 'sms', units = parts). Only ever called from messaging.gw_accept.
