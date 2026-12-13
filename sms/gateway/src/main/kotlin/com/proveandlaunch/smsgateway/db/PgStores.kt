@@ -181,6 +181,9 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
         "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")
         "no_login" -> SaveResult.Refused(SmppStatus.ESME_RBINDFAIL, "login no longer active")
+        // The id was already used by another message (a 1 in 2^64 collision, or a campaign number's id that
+        // belongs elsewhere): refused for this message only, never retried forever (finding S-073).
+        "not_found" -> SaveResult.Refused(SmppStatus.ESME_RSUBMITFAIL, "message id already used")
         else -> SaveResult.Refused(SmppStatus.ESME_RSYSERR, "could not save (${code ?: "unknown"})")
     }
 }

@@ -42,6 +42,11 @@ data class SubmitRequest(
      * the database refuses it as a duplicate and hands back the first, never charging or sending twice.
      */
     val ref: String? = null,
+    /**
+     * The super admin already reviewed this text and sender (a campaign released after a hold, finding S-069), so a
+     * HOLD rule doesn't hold it again. BLOCK rules still refuse it.
+     */
+    val reviewed: Boolean = false,
 )
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
@@ -76,6 +81,16 @@ class AcceptPipeline(
 
     private val random = SecureRandom()
     private val parts = PartTracker()
+
+    /**
+     * The content and sender rules for one text from one sender, checked once for a whole campaign before its first
+     * number (finding S-069), so a held text pauses the campaign for review instead of charging and holding every
+     * number one by one. Returns BLOCK, HOLD or null when neither applies.
+     */
+    fun reviewText(source: String, text: String, cls: MessageClass): RuleLevel? {
+        val levels = listOf(filter.check(text, cls).level, filter.checkSender(source.trim(), cls).level)
+        return when { RuleLevel.BLOCK in levels -> RuleLevel.BLOCK; RuleLevel.HOLD in levels -> RuleLevel.HOLD; else -> null }
+    }
 
     fun accept(account: SmppAccount, req: SubmitRequest): AcceptResult {
         val cls = MessageClass.fromServiceType(req.serviceType, account.defaultClass)
@@ -117,7 +132,7 @@ class AcceptPipeline(
         val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(wanted, country.iso) else wanted
         // The customer may ask for a shorter life, never a longer one than the class allows.
         val life = req.validity?.takeIf { !it.isNegative && !it.isZero && it < validity(cls) } ?: validity(cls)
-        val held = content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD
+        val held = !req.reviewed && (content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD)
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
             Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(life),
             held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)

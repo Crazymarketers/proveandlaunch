@@ -77,13 +77,14 @@ through the same `AcceptPipeline` as an SMPP submit, so rules, prices and refusa
 | Input | JSON only, strict (no duplicate or unknown fields, depth 6, 512 KB, exact `\u` escapes); body checked before and while it is read | `http/JsonReader.kt` |
 | Limits | Requests a second and numbers a second per key; 10 failed sign-ins from one address or /64 lock it out for 15 minutes; requests in flight capped (503 beyond); 60 s per send | `http/HttpApi.kt` |
 | TLS | Same keystore as the SMPP port. Required in production; without it the API listens only on a loopback or private address | `Main.kt` |
+| Campaigns from the web app | The feeder releases running campaigns each second at their speed (capped by the platform), interleaved by business, through the same acceptance rules as SMPP; marketing only in promo hours; the text is checked once (blocked pauses, held waits for the super admin); per-number refusals are counted, campaign-wide ones pause it with the number still waiting; numbers accepted before a restart are never charged twice | `campaign/CampaignFeeder.kt`, `gw_campaigns_due`, `gw_campaign_take`, `gw_campaign_mark` |
 | Delivery reports to webhooks | When an HTTP message ends, a report is queued in the database (trigger) for its `report_url` or the business's webhook, signed with a per-business secret derived from `SMSGW_WEBHOOK_KEY`, posted to the checked address only (no private addresses, no redirects, 15 s per post, at most 2 per business at once) and retried for 24 hours. Off while `SMSGW_WEBHOOK_KEY` is unset | `http/Webhooks.kt`, `gw_webhooks_due` |
 
 ## Not built yet (next steps, in order)
 
 1. **From step 5, later:** one re-send through another partner for transactional and OTP messages, automatic
    demotion by delivery rate, storing replies from phones.
-2. **Campaign feeder** for the web app's composer and campaigns, alerts, archive.
+2. Alerts, reconciliation, archive to R2 (step 8).
 3. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
 4. Screens, when the owner says (sms/design/build-plan.md).
 
@@ -111,7 +112,7 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-136 tests (8 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
+146 tests (9 need the database and are skipped without it). A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
 delivered; an HTTP send saved, charged, read back by its own key only and replayed by Idempotency-Key; a message sent through a partner from the database with its cost recorded, and its report matched after a
 restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption

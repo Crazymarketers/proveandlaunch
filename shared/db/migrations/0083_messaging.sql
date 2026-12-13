@@ -134,10 +134,15 @@ create table messaging.campaigns (
   recipients int not null default 0 check (recipients between 0 and 1000000),
   accepted int not null default 0,
   refused int not null default 0,
+  -- Set only by the super admin when releasing a campaign a content or sender rule held for review (finding S-069):
+  -- its messages then go out without being held one by one.
+  reviewed boolean not null default false,
   created_by uuid,
   created_at timestamptz not null default now(),
   started_at timestamptz,
-  finished_at timestamptz
+  finished_at timestamptz,
+  -- Lets campaign_recipients tie its tenant_id to the campaign's (finding S-074).
+  unique (id, tenant_id)
 );
 create index on messaging.campaigns(tenant_id, created_at desc);
 create index campaigns_running on messaging.campaigns(start_at) where status = 'running';
@@ -145,16 +150,38 @@ create index campaigns_running on messaging.campaigns(start_at) where status = '
 -- The numbers of a campaign, one row each (about 40 bytes, so a million fit in about 40 MB), in upload order. state:
 -- 0 waiting, 1 accepted (now a message), 2 refused (its reason counted on the campaign).
 create table messaging.campaign_recipients (
-  campaign_id uuid not null references messaging.campaigns(id),
+  campaign_id uuid not null,
   seq int not null,
   tenant_id uuid not null references identity.tenants(id),
   msisdn bigint not null check (msisdn between 1000000 and 999999999999999),
   state smallint not null default 0 check (state in (0, 1, 2)),
+  -- The message id this number will get: 64 random bits drawn when the number is added (finding S-073), so ids can't
+  -- be guessed or counted, yet a number taken again after a restart gets the same id and is refused as a duplicate.
+  -- Taken from a random UUID without its fixed version and variant bits; shown as 16 hex digits (messages.ref).
+  ref_id bigint not null default (('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)
+                                       || substr(replace(gen_random_uuid()::text, '-', ''), 18, 4))::bit(64)::bigint),
   primary key (campaign_id, seq),
-  unique (campaign_id, msisdn)
+  unique (campaign_id, msisdn),
+  -- A number always belongs to its campaign's business: no adding numbers to another business's campaign.
+  foreign key (campaign_id, tenant_id) references messaging.campaigns(id, tenant_id)
 );
 create index campaign_recipients_waiting on messaging.campaign_recipients(campaign_id, seq) where state = 0;
 create index on messaging.campaign_recipients(tenant_id);
+
+-- The platform's limits on one business's campaigns (finding S-070, S-071). No row means the defaults in
+-- messaging.campaign_limit(); only the super admin writes here, the business can read its own.
+create table messaging.campaign_limits (
+  tenant_id uuid primary key references identity.tenants(id),
+  -- The fastest any of its campaigns may go, whatever speed it picks.
+  per_minute int not null default 6000 check (per_minute between 1 and 60000),
+  -- Campaigns running or paused at once: a business can't take every slot of the feeder.
+  max_running int not null default 5 check (max_running between 0 and 100),
+  -- Drafts kept at once, and numbers waiting across all its campaigns, so one business can't fill the database.
+  max_drafts int not null default 20 check (max_drafts between 0 and 1000),
+  max_waiting int not null default 2000000 check (max_waiting between 0 and 50000000),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
 
 -- One row per accepted message (all its parts). No partner or cost here: that is platform-only (message_routes).
 create table messaging.messages (
@@ -393,10 +420,29 @@ grant insert, update (name, kind, host, port, tls, private_link, report_id_forma
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
 -- Campaigns: the business makes and edits drafts and adds numbers; starting, pausing and stopping go through the
 -- functions below, which check the state change (a running campaign's text or list can't be changed under it).
-grant select, insert on messaging.campaigns, messaging.campaign_recipients to proveandlaunch_app;
+-- Inserts name their columns (finding S-074): the app can't write a recipient's state or a campaign's counters.
+grant select on messaging.campaigns, messaging.campaign_recipients to proveandlaunch_app;
+grant insert (id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, start_at, created_by) on messaging.campaigns to proveandlaunch_app;
+grant insert (campaign_id, seq, tenant_id, msisdn) on messaging.campaign_recipients to proveandlaunch_app;
 grant update (name, sender, class, text_enc, parts, encoding, per_minute, start_at, recipients, platform_cap_per_minute)
   on messaging.campaigns to proveandlaunch_app;
 grant delete on messaging.campaign_recipients to proveandlaunch_app;
+alter table messaging.campaign_limits enable row level security;
+alter table messaging.campaign_limits force row level security;
+create policy read_own on messaging.campaign_limits for select using (tenant_id = (select app.current_tenant()) or (select app.is_platform()));
+create policy platform_write on messaging.campaign_limits for all using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, insert, update on messaging.campaign_limits to proveandlaunch_app;
+
+-- One of the platform's limits for a business: its campaign_limits row, or the default when it has none.
+create or replace function messaging.campaign_limit(p_tenant uuid, p_key text) returns int
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select case p_key when 'per_minute' then coalesce(l.per_minute, 6000) when 'max_running' then coalesce(l.max_running, 5)
+                    when 'max_drafts' then coalesce(l.max_drafts, 20) when 'max_waiting' then coalesce(l.max_waiting, 2000000) end
+  from (select 1) one left join messaging.campaign_limits l on l.tenant_id = p_tenant
+$$;
+revoke all on function messaging.campaign_limit(uuid, text) from public;
+-- The app's guards (invoker) call it; it only returns the business's limits, which the business may read anyway.
+grant execute on function messaging.campaign_limit(uuid, text) to proveandlaunch_app;
 grant select on messaging.messages, messaging.message_texts, messaging.charge_carry, messaging.message_routes,
   messaging.dnd_fingerprints to proveandlaunch_app;
 -- No update on messages for the app (finding S-023): a status change could resend a message without a new charge.
@@ -449,14 +495,28 @@ begin
   if tg_op = 'INSERT' then
     if not app.is_platform() then
       new.status := 'draft'; new.platform_cap_per_minute := null; new.accepted := 0; new.refused := 0; new.recipients := 0;
+      new.status_reason := null; new.started_at := null; new.finished_at := null; new.reviewed := false;
+      -- Who made it comes from the signed session, never from the insert (accountability rule).
+      new.created_by := app.current_user_id();
+      -- Drafts are capped per business (finding S-071); the lock stops two inserts both counting 19.
+      perform pg_advisory_xact_lock(hashtextextended('sms-campaign-drafts:' || new.tenant_id::text, 0));
+      if (select count(*) from messaging.campaigns c where c.tenant_id = new.tenant_id and c.status = 'draft')
+           >= messaging.campaign_limit(new.tenant_id, 'max_drafts') then
+        raise exception 'too many draft campaigns' using errcode = 'check_violation', hint = 'campaign_drafts';
+      end if;
     end if;
     return new;
   end if;
   if not app.is_platform() and new.platform_cap_per_minute is distinct from old.platform_cap_per_minute then
     raise exception 'only the platform sets a campaign''s ceiling' using errcode = 'insufficient_privilege';
   end if;
+  if not app.is_platform() and (new.reviewed is distinct from old.reviewed or new.created_by is distinct from old.created_by) then
+    raise exception 'only the platform marks a campaign reviewed' using errcode = 'insufficient_privilege';
+  end if;
+  -- The owner (the definer functions: the 90-day purge blanks a finished campaign's text) is the only exception.
   if old.status <> 'draft' and (new.text_enc, new.sender, new.class, new.parts, new.encoding, new.recipients)
-       is distinct from (old.text_enc, old.sender, old.class, old.parts, old.encoding, old.recipients) then
+       is distinct from (old.text_enc, old.sender, old.class, old.parts, old.encoding, old.recipients)
+     and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaigns') then
     raise exception 'only a draft campaign can be changed' using errcode = 'check_violation';
   end if;
   return new;
@@ -476,43 +536,85 @@ begin
   end if;
   return coalesce(new, old);
 end $$;
-create trigger guard_campaign_recipients before insert or update or delete on messaging.campaign_recipients
+create trigger guard_campaign_recipients before update or delete on messaging.campaign_recipients
   for each row execute function messaging.guard_campaign_recipients();
 
+-- Inserts are checked once per statement, not per number (finding S-071: a 50,000-number upload ran two lookups for
+-- every row): every campaign written to must be a draft, and the business's waiting numbers stay under its limit.
+-- Invoker, like the row guard; the count reads only the caller's own rows through RLS, which is all it needs.
+create or replace function messaging.guard_campaign_recipients_insert() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+declare v_tenant uuid;
+begin
+  if exists (select 1 from (select distinct campaign_id from new_rows) n
+               left join messaging.campaigns c on c.id = n.campaign_id where c.status is distinct from 'draft') then
+    raise exception 'numbers can be changed only while the campaign is a draft' using errcode = 'check_violation';
+  end if;
+  for v_tenant in select distinct tenant_id from new_rows loop
+    if (select count(*) from messaging.campaign_recipients r where r.tenant_id = v_tenant and r.state = 0)
+         > messaging.campaign_limit(v_tenant, 'max_waiting') then
+      raise exception 'too many numbers waiting' using errcode = 'check_violation', hint = 'campaign_waiting';
+    end if;
+  end loop;
+  return null;
+end $$;
+create trigger guard_campaign_recipients_insert after insert on messaging.campaign_recipients
+  referencing new table as new_rows for each statement execute function messaging.guard_campaign_recipients_insert();
+
 /*
- * Starts, pauses, resumes or stops one of the caller's campaigns. Start: a draft with numbers becomes running (from
- * p_start_at or now). Stop: queued and scheduled messages it made are cancelled (their charges stand, owner's rule);
- * numbers not yet released are never sent. Returns false when the change isn't allowed from the current state.
+ * Starts, pauses, resumes or stops a campaign. Start: a draft with numbers becomes running (from p_start_at or now).
+ * Stop: its scheduled, queued and held messages are cancelled (charges stand, owner's rule); numbers not yet released
+ * are never sent. A business acts on its own campaigns, within its limit of running ones (finding S-070); it can't
+ * resume one the platform paused or one held for review. The super admin can pause, resume or stop any campaign
+ * (finding S-075); resuming one held for review marks it reviewed. Returns false when the change isn't allowed.
  */
 create or replace function messaging.set_campaign_state(p_id uuid, p_action text, p_start_at timestamptz default null) returns boolean
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
-declare v record; n int;
+declare v record; n int; v_platform boolean := app.is_platform();
 begin
-  if app.current_tenant() is null or app.current_role() not in ('owner','marketing_lead','marketing_member','system') then
+  if not v_platform and (app.current_tenant() is null or app.current_role() not in ('owner','marketing_lead','marketing_member','system')) then
     raise exception 'set_campaign_state needs a business context' using errcode = 'insufficient_privilege';
   end if;
-  select * into v from messaging.campaigns c where c.id = p_id and c.tenant_id = app.current_tenant() for update;
+  -- The owner role bypasses RLS, so the business's own campaigns are picked out here.
+  select * into v from messaging.campaigns c where c.id = p_id and (v_platform or c.tenant_id = app.current_tenant()) for update;
   if v.id is null then return false; end if;
-  if p_action = 'start' and v.status = 'draft' then
+  if p_action in ('start','resume') and not v_platform then
+    -- Serialised per business, so two starts can't both see 4 running.
+    perform pg_advisory_xact_lock(hashtextextended('sms-campaign-running:' || v.tenant_id::text, 0));
+    if (select count(*) from messaging.campaigns c where c.tenant_id = v.tenant_id and c.status in ('running','paused') and c.id <> p_id)
+         >= messaging.campaign_limit(v.tenant_id, 'max_running') then
+      raise exception 'too many running campaigns' using errcode = 'check_violation', hint = 'campaign_running';
+    end if;
+  end if;
+  if p_action = 'start' and v.status = 'draft' and not v_platform then
     if p_start_at is not null and (p_start_at > now() + interval '30 days') then return false; end if;
     -- Counted here, not taken from the row, so the number shown and charged against is the real list.
     select count(*) into n from messaging.campaign_recipients r where r.campaign_id = p_id;
     if n = 0 then return false; end if;
     update messaging.campaigns set status = 'running', status_reason = null, recipients = n, start_at = coalesce(p_start_at, now()), started_at = now() where id = p_id;
   elsif p_action = 'pause' and v.status = 'running' then
-    update messaging.campaigns set status = 'paused', status_reason = 'by_business' where id = p_id;
-  elsif p_action = 'resume' and v.status = 'paused' then
-    update messaging.campaigns set status = 'running', status_reason = null where id = p_id;
+    update messaging.campaigns set status = 'paused', status_reason = case when v_platform then 'by_platform' else 'by_business' end where id = p_id;
+  elsif p_action = 'resume' and v.status = 'paused' and (v_platform or coalesce(v.status_reason, '') not in ('by_platform','review','blocked')) then
+    update messaging.campaigns set status = 'running', status_reason = null,
+           reviewed = reviewed or (v_platform and v.status_reason = 'review') where id = p_id;
   elsif p_action = 'stop' and v.status in ('draft','running','paused') then
-    update messaging.campaigns set status = 'stopped', status_reason = 'by_business', finished_at = now() where id = p_id;
+    update messaging.campaigns set status = 'stopped', status_reason = case when v_platform then 'by_platform' else 'by_business' end, finished_at = now() where id = p_id;
     update messaging.messages set status = 'cancelled', done_at = now()
-     where campaign_id = p_id and tenant_id = v.tenant_id and status in ('scheduled','queued');
+     where campaign_id = p_id and tenant_id = v.tenant_id and status in ('scheduled','queued','held');
   else
     return false;
   end if;
   return true;
 end $$;
 revoke all on function messaging.set_campaign_state(uuid, text, timestamptz) from public;
+-- Which business a campaign belongs to and why it is paused, for the super admin's stop and resume (the audit entry
+-- names the business). Campaign rows sit behind the support gate, which a stop for abuse must not need opening.
+create or replace function messaging.platform_campaign_info(p_id uuid) returns table (tenant_id uuid, status_reason text)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select c.tenant_id, c.status_reason from messaging.campaigns c where c.id = p_id and app.is_platform()
+$$;
+revoke all on function messaging.platform_campaign_info(uuid) from public;
+grant execute on function messaging.platform_campaign_info(uuid) to proveandlaunch_app;
 grant execute on function messaging.set_campaign_state(uuid, text, timestamptz) to proveandlaunch_app;
 
 -- Whether a business may send from this name in this country (finding S-027): approved for it, and not a protected
@@ -893,6 +995,13 @@ begin
   -- Reports are kept a week (so a business can see what reached it), then deleted whatever their state: one still
   -- pending then (webhooks switched off) is long past its 24 hours (finding S-064).
   delete from messaging.webhook_deliveries where created_at < now() - interval '7 days';
+  -- Campaigns (finding S-072): drafts nobody started go after 30 days; a finished campaign keeps its counts, but its
+  -- number list and text go after 90 days, like message texts.
+  delete from messaging.campaign_recipients r using messaging.campaigns c
+   where c.id = r.campaign_id and ((c.status = 'draft' and c.created_at < now() - interval '30 days')
+      or (c.status in ('done','stopped') and c.finished_at < now() - interval '90 days'));
+  delete from messaging.campaigns c where c.status = 'draft' and c.created_at < now() - interval '30 days';
+  update messaging.campaigns c set text_enc = '' where c.status in ('done','stopped') and c.finished_at < now() - interval '90 days' and c.text_enc <> '';
   return n;
 end $$;
 
@@ -1014,22 +1123,33 @@ $$;
 -- Running campaigns whose start has come, with what the feeder needs: sender names the business may use, its speed
 -- (the lower of the business's and the platform's), and whether it may text at all.
 create or replace function messaging.gw_campaigns_due()
-returns table (id uuid, tenant_id uuid, sender text, class text, text_enc text, per_minute int, can_text boolean, senders text[])
+returns table (id uuid, tenant_id uuid, sender text, class text, text_enc text, per_minute int, can_text boolean, senders text[], reviewed boolean)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select c.id, c.tenant_id, c.sender, c.class, c.text_enc, least(c.per_minute, coalesce(c.platform_cap_per_minute, c.per_minute)),
-         identity.can_text(c.tenant_id),
-         coalesce((select array_agg(distinct s.sender) from messaging.sender_ids s where s.tenant_id = c.tenant_id and s.status = 'approved'), '{}')
-  from messaging.campaigns c where c.status = 'running' and c.start_at <= now()
-  order by c.start_at limit 200
+  -- Fair across businesses (finding S-070): each business's oldest campaigns first, interleaved, so one business's
+  -- many campaigns never push another's out. The speed is the lowest of the business's choice, the campaign's own
+  -- ceiling and the business's platform ceiling (6,000 a minute unless the super admin sets another).
+  select d.id, d.tenant_id, d.sender, d.class, d.text_enc, d.per_minute, d.can_text, d.senders, d.reviewed from (
+    select c.id, c.tenant_id, c.sender, c.class, c.text_enc, c.start_at, c.reviewed,
+           least(c.per_minute, coalesce(c.platform_cap_per_minute, c.per_minute), messaging.campaign_limit(c.tenant_id, 'per_minute')) per_minute,
+           identity.can_text(c.tenant_id) can_text,
+           coalesce((select array_agg(distinct s.sender) from messaging.sender_ids s where s.tenant_id = c.tenant_id and s.status = 'approved'), '{}') senders,
+           row_number() over (partition by c.tenant_id order by c.start_at, c.id) rn
+    from messaging.campaigns c where c.status = 'running' and c.start_at <= now()) d
+  where d.rn <= 10
+  order by d.rn, d.start_at limit 2000
 $$;
 
 -- The next p_limit waiting numbers of a running campaign, in upload order. Nothing changes until gw_campaign_mark,
--- so a gateway that stops mid-batch simply takes the same numbers again: their refs are fixed (campaign + seq), so gw_accept
--- refuses them as duplicates and gw_accepted returns the first acceptance, with no second charge.
+-- so a gateway that stops mid-batch simply takes the same numbers again: each keeps its ref (ref_id), so the ones already
+-- accepted come back marked accepted and are never charged or sent twice.
 create or replace function messaging.gw_campaign_take(p_campaign uuid, p_limit int)
-returns table (seq int, msisdn bigint)
+returns table (seq int, msisdn bigint, ref text, accepted boolean)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select r.seq, r.msisdn from messaging.campaign_recipients r join messaging.campaigns c on c.id = r.campaign_id
+  -- accepted: this number already became a message before a restart (finding S-068). The feeder marks it done
+  -- without running it through the checks again, which a newly added DND entry or rule could fail.
+  select r.seq, r.msisdn, lpad(to_hex(r.ref_id), 16, '0'),
+         exists (select 1 from messaging.messages m where m.ref = lpad(to_hex(r.ref_id), 16, '0') and m.campaign_id = p_campaign)
+    from messaging.campaign_recipients r join messaging.campaigns c on c.id = r.campaign_id
    where r.campaign_id = p_campaign and r.state = 0 and c.status = 'running'
    order by r.seq limit least(greatest(p_limit, 0), 1000)
 $$;
@@ -1218,7 +1338,8 @@ begin
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
-    'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()'] loop
+    'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
+    'messaging.guard_campaign_recipients_insert()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;

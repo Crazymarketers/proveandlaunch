@@ -43,8 +43,18 @@ alert so the agreed rate can be checked.
   platform can set a lower ceiling per business, per network or for everyone. Both are honoured; the lower wins.
 - **Promo hours**: marketing outside 08:00–20:00 Lagos time waits until 08:00. A campaign that would run past 20:00
   pauses and resumes the next morning, unless the business stops it.
-- The feeder loads only the next few minutes of a campaign into memory, so a million-number campaign costs little
-  memory.
+- The feeder loads only the next second's numbers of a campaign into memory, so a million-number campaign costs little
+  memory (`sms/gateway/.../campaign/CampaignFeeder.kt`).
+- **Fair between businesses** (built, step 7): the database lists running campaigns interleaved by business, each
+  business shares one round's allowance over all its campaigns, and the super admin's per-business limits
+  (`messaging.campaign_limits`: top speed 6,000 a minute, 5 campaigns running, 20 drafts, 2 million numbers waiting by
+  default) cap what one business can take.
+- **Checked once per campaign**: the text and sender go through the content and sender rules before the first number.
+  A blocked one pauses the campaign; a held one pauses it for the super admin, who releases it as reviewed.
+- **Nothing lost**: a refusal about one number (not a number, no price, DND) is counted; one about the whole campaign
+  (paused meanwhile, sender or class no longer allowed, out of credit) pauses it with the number still waiting. Each
+  number has a random message id fixed when it was added, so after a restart a number already accepted is marked done,
+  never charged or sent twice.
 
 ## Expiry
 

@@ -9,6 +9,7 @@ import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
 import { encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
+import { optedOutPeople } from "@/modules/privacy";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -293,6 +294,21 @@ const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as 
   statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
   recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, createdAt: r.created_at as Date });
 
+/**
+ * The database's per-business campaign limits (campaign_limits, findings S-070 and S-071) are raised as errors with a
+ * hint; this turns them into a message the business can act on. The transaction has already rolled back, so nothing
+ * was saved and no audit entry was written. Anything else is rethrown.
+ */
+async function withLimits<T>(work: Promise<Result<T>>): Promise<Result<T>> {
+  try { return await work; } catch (e) {
+    const hint = (e as { hint?: string }).hint;
+    if (hint === "campaign_drafts") return fail("You have too many draft campaigns. Start or stop some, then try again.");
+    if (hint === "campaign_waiting") return fail("Your campaigns have too many numbers waiting to be sent. Let some finish, then add more.", "numbers");
+    if (hint === "campaign_running") return fail("You have as many campaigns running as your account allows. Let one finish or stop it first.");
+    throw e;
+  }
+}
+
 /** Most numbers in one campaign, and in one upload call (bigger lists are sent in pieces). */
 export const CAMPAIGN_MAX_NUMBERS = 1_000_000;
 export const CAMPAIGN_UPLOAD_CHUNK = 50_000;
@@ -306,7 +322,7 @@ const NewCampaign = z.object({
 
 /** Makes a draft campaign: a text from one of the business's approved sender names. Numbers are added next. */
 export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ campaign: CampaignView }>> {
-  return asBusiness(actor, "sms.send", async (q, tenantId) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = NewCampaign.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
     const approved = (await q.query("select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved'", [p.data.sender])).rowCount;
@@ -320,23 +336,31 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
     await audit(q, { action: "sms.campaign_created", targetType: "sms_campaign", targetId: id, ...meta4(meta),
       metadata: { class: p.data.class, parts } });
     return done("Campaign saved as a draft. Add the numbers next.", { campaign: toCampaign(row) });
-  });
+  }));
 }
 
 /**
  * Adds numbers to a draft campaign, up to [CAMPAIGN_UPLOAD_CHUNK] per call and [CAMPAIGN_MAX_NUMBERS] in all. Numbers
- * are cleaned up (local 080… forms become 234…), and invalid ones and repeats are counted, not added.
+ * are cleaned up (local 080… forms become 234…), and invalid ones and repeats are counted, not added. People on the
+ * shared opt-out list are left out (finding S-066, marketing rule 6), and the person uploading confirms the people on
+ * the list agreed to get texts; that confirmation is kept in the audit log with the upload.
  */
-export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ added: number; invalid: number; repeated: number; total: number }>> {
-  return asBusiness(actor, "sms.send", async (q, tenantId) => {
-    const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK) }).strict().safeParse(input);
+export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ added: number; invalid: number; repeated: number; optedOut: number; total: number }>> {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK), consent: z.boolean().optional() }).strict().safeParse(input);
     if (!p.success) return fail(`Send 1 to ${CAMPAIGN_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
+    if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
     const c = (await q.query<{ status: string }>("select status from messaging.campaigns where id = $1 for update", [p.data.campaignId])).rows[0];
     if (!c) return fail("That campaign wasn't found.");
     if (c.status !== "draft") return fail("Numbers can be added only before the campaign starts.");
     const clean = new Set<string>();
     let invalid = 0;
     for (const raw of p.data.numbers) { const n = normaliseMsisdn(raw); if (n) clean.add(n); else invalid++; }
+    // The shared opt-out list, checked by fingerprint in batches of 500 (the privacy module's own check).
+    const list = [...clean];
+    const out = await optedOutPeople(q, list.map((phone) => ({ phone })));
+    for (const i of out) clean.delete(list[i]);
+    const optedOut = out.size;
     const before = (await q.query<{ n: number; next: number }>(
       "select count(*)::int n, coalesce(max(seq), 0)::int next from messaging.campaign_recipients where campaign_id = $1", [p.data.campaignId])).rows[0];
     if (before.n + clean.size > CAMPAIGN_MAX_NUMBERS) return fail(`A campaign can have at most ${CAMPAIGN_MAX_NUMBERS.toLocaleString("en")} numbers.`, "numbers");
@@ -347,9 +371,9 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     const total = before.n + added;
     await q.query("update messaging.campaigns set recipients = $2 where id = $1", [p.data.campaignId, total]);
     await audit(q, { action: "sms.campaign_numbers_added", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
-      metadata: { added, invalid, total } });
-    return done(`${added.toLocaleString("en")} numbers added.`, { added, invalid, repeated: p.data.numbers.length - invalid - added, total });
-  });
+      metadata: { added, invalid, optedOut, total, consentConfirmed: true } });
+    return done(`${added.toLocaleString("en")} numbers added.`, { added, invalid, repeated: p.data.numbers.length - invalid - optedOut - added, optedOut, total });
+  }));
 }
 
 /** One line of the breakdown shown before Send: numbers and cost on one network. */
@@ -399,7 +423,7 @@ const StartCampaign = z.object({
 
 /** Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message as it is accepted. */
 export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return asBusiness(actor, "sms.send", async (q) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q) => {
     const p = StartCampaign.safeParse(input);
     if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
@@ -410,12 +434,12 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
       metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null } });
     return done("Campaign started. Messages go out at the speed you chose.", undefined);
-  });
+  }));
 }
 
 /** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
 export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return asBusiness(actor, "sms.send", async (q) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q) => {
     const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]) }).strict().safeParse(input);
     if (!p.success) return fail("That campaign wasn't found.");
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, $2) ok", [p.data.campaignId, p.data.action])).rows[0].ok;
@@ -424,6 +448,48 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
       targetId: p.data.campaignId, ...meta4(meta) });
     return done(p.data.action === "pause" ? "Campaign paused." : p.data.action === "resume" ? "Campaign resumed." :
       "Campaign stopped. Messages not yet sent are cancelled.", undefined);
+  }));
+}
+
+/**
+ * The super admin pauses, resumes or stops any business's campaign (finding S-075), for example one sending
+ * something it shouldn't. A business can't resume a campaign the platform paused. Resuming a campaign a content or
+ * sender rule held for review releases it as reviewed (finding S-069): its messages then go out without being held.
+ */
+export function platformCampaignState(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]), reason: z.string().trim().min(1).max(300) }).strict().safeParse(input);
+    if (!p.success) return fail("Say why, so the business can be told.", "reason");
+    const c = (await q.query<{ tenant_id: string; status_reason: string | null }>("select tenant_id, status_reason from messaging.platform_campaign_info($1)", [p.data.campaignId])).rows[0];
+    if (!c) return fail("That campaign wasn't found.");
+    const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, $2) ok", [p.data.campaignId, p.data.action])).rows[0].ok;
+    if (!ok1) return fail("The campaign can't be changed that way now. Refresh to see its state.");
+    await audit(q, { tenantId: c.tenant_id, action: `sms.campaign_platform_${p.data.action}`, targetType: "sms_campaign", targetId: p.data.campaignId,
+      reason: p.data.reason, ...meta4(meta), metadata: { reviewed: p.data.action === "resume" && c.status_reason === "review" } });
+    return done(p.data.action === "pause" ? "Campaign paused." : p.data.action === "resume" ? "Campaign resumed." : "Campaign stopped.", undefined);
+  });
+}
+
+const Limits = z.object({
+  tenantId: uuid,
+  perMinute: z.number().int().min(1).max(60_000),
+  maxRunning: z.number().int().min(0).max(100),
+  maxDrafts: z.number().int().min(0).max(1000),
+  maxWaiting: z.number().int().min(0).max(50_000_000),
+}).strict();
+
+/** Sets a business's campaign limits (super admin): top speed, campaigns running at once, drafts and numbers waiting. */
+export function setCampaignLimits(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = Limits.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the limits.", p.error.issues[0]?.path.join("."));
+    await q.query(`insert into messaging.campaign_limits(tenant_id, per_minute, max_running, max_drafts, max_waiting, updated_by)
+      values ($1,$2,$3,$4,$5,$6) on conflict (tenant_id) do update set per_minute = excluded.per_minute, max_running = excluded.max_running,
+      max_drafts = excluded.max_drafts, max_waiting = excluded.max_waiting, updated_by = excluded.updated_by, updated_at = now()`,
+      [p.data.tenantId, p.data.perMinute, p.data.maxRunning, p.data.maxDrafts, p.data.maxWaiting, actor.userId]);
+    await audit(q, { tenantId: p.data.tenantId, action: "sms.campaign_limits_set", targetType: "tenant", targetId: p.data.tenantId, ...meta4(meta),
+      metadata: { perMinute: p.data.perMinute, maxRunning: p.data.maxRunning, maxDrafts: p.data.maxDrafts, maxWaiting: p.data.maxWaiting } });
+    return done("Limits saved.", undefined);
   });
 }
 
