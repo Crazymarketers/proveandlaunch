@@ -311,6 +311,75 @@ async function withLimits<T>(work: Promise<Result<T>>): Promise<Result<T>> {
   }
 }
 
+// ---------- Retrying failed messages (step 10, sms/design/lessons-from-current-platform.md) ----------
+
+/**
+ * Error codes where sending again can't help: the number itself is wrong, barred or not in use, or the message was
+ * refused for its content or the Do-Not-Disturb list (gw_error_meaning explains each). Retrying these only spends
+ * credits.
+ */
+const NO_RETRY_CODES = new Set(["1", "11", "73", "1025", "1026", "held_refused", "dlr:1", "dlr:9", "dlr:11", "dlr:13"]);
+/** At most this many retry drafts from one call, so one retry can't use up the business's draft limit. */
+const RETRY_MAX_DRAFTS = 5;
+
+/**
+ * Prepares failed messages to be sent again (a lesson from today's platform, which had no bulk fix). The business
+ * picks failed, expired or unknown messages by id; those with the same sender, class and text become one draft
+ * campaign, so the usual flow follows: the per-network count and cost (campaignBreakdown), then Send
+ * (startCampaign). Nothing is sent or charged here. Each retry is a new message, charged when accepted (no refunds,
+ * owner's decision 11 Dec 2026). Left out and counted: ids not found or not failed, messages whose text is gone
+ * (kept 90 days), codes where a retry can't help, and people now on the opt-out list (left out by
+ * addCampaignNumbers). The person retrying confirms these people agreed to get texts, as for any upload.
+ */
+export async function retryFailedMessages(actor: Actor, meta: Meta, input: unknown): Promise<Result<{
+  drafts: { campaignId: string; numbers: number; optedOut: number }[];
+  skipped: { notFound: number; notFailed: number; wontHelp: number; textGone: number; tooManyGroups: number };
+}>> {
+  const p = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1, "Choose at least one message.").max(1000, "Choose up to 1,000 messages at a time."),
+    consent: z.boolean().optional() }).strict().safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Choose the messages to retry.", "ids");
+  if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
+  // Read and group in one transaction; RLS keeps it to the business's own messages.
+  const read = await asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const rows = (await q.query<{ ref: string; status: string; class: string; sender: string; error_code: string | null; msisdn: string; text_enc: string | null }>(
+      `select m.ref, m.status, m.class, m.sender, m.error_code, m.msisdn::text, t.text_enc
+         from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
+        where m.ref = any($1::text[])`, [[...new Set(p.data.ids)]])).rows;
+    const skipped = { notFound: new Set(p.data.ids).size - rows.length, notFailed: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0 };
+    const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; numbers: Set<string> }>();
+    for (const r of rows) {
+      // OTP isn't retried: a code that late is no use, and campaigns don't carry OTP.
+      if (!["failed", "expired", "unknown"].includes(r.status) || r.class === "otp") { skipped.notFailed++; continue; }
+      if (r.error_code && NO_RETRY_CODES.has(r.error_code)) { skipped.wontHelp++; continue; }
+      let text: string | null = null;
+      try { text = r.text_enc ? decryptSmsText(tenantId, r.ref, r.text_enc) : null; } catch { text = null; }
+      if (text === null) { skipped.textGone++; continue; }
+      const k = JSON.stringify([r.sender, r.class, text]);
+      const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, numbers: new Set<string>() };
+      g.numbers.add(r.msisdn);
+      groups.set(k, g);
+    }
+    return { skipped, groups: [...groups.values()] };
+  });
+  const { skipped } = read;
+  const groups = read.groups.slice(0, RETRY_MAX_DRAFTS);
+  for (const g of read.groups.slice(RETRY_MAX_DRAFTS)) skipped.tooManyGroups += g.numbers.size;
+  if (!groups.length) return fail("None of those messages can be retried. Check that they failed and were sent in the last 90 days.", "ids");
+  // Each draft through the usual steps, so the sender check, draft limits, opt-outs and audit entries all apply.
+  const day = new Date().toISOString().slice(0, 10);
+  const drafts: { campaignId: string; numbers: number; optedOut: number }[] = [];
+  for (const g of groups) {
+    const made = await createCampaign(actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text });
+    if (!made.ok) return drafts.length ? done(`Prepared ${drafts.length} retry draft(s); then: ${made.error}`, { drafts, skipped }) : made;
+    const added = await addCampaignNumbers(actor, meta, { campaignId: made.data.campaign.id, numbers: [...g.numbers], consent: true });
+    if (!added.ok) return fail(added.error);
+    drafts.push({ campaignId: made.data.campaign.id, numbers: added.data.added, optedOut: added.data.optedOut });
+  }
+  await asBusiness(actor, "sms.send", (q) => audit(q, { action: "sms.retry_prepared", targetType: "sms_campaign", ...meta4(meta),
+    metadata: { drafts: drafts.map((d) => d.campaignId), ...skipped } }));
+  return done("Retry drafts are ready. Check the count and cost for each, then send them.", { drafts, skipped });
+}
+
 /** Most numbers in one campaign, and in one upload call (bigger lists are sent in pieces). */
 export const CAMPAIGN_MAX_NUMBERS = 1_000_000;
 export const CAMPAIGN_UPLOAD_CHUNK = 50_000;

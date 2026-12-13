@@ -25,7 +25,7 @@ customer views). These are the lessons, written generally; names, figures and sc
 | --- | --- |
 | Thousands of failed international messages sat in a queue with no alert | Alerts on failure bursts per route; automatic failover; a daily failure summary |
 | Error codes shown raw | Plain meanings for every code, for customers and admins |
-| No bulk fix for failed messages | Select failed messages, preview cost, retry or move them to another route |
+| No bulk fix for failed messages | Select failed messages, preview cost, retry or move them to another route. Built (step 10b): `retryFailedMessages` makes draft campaigns from failed, expired or unknown messages, leaving out codes where a retry can't help, opted-out people and texts past 90 days; routing picks a healthy partner when it is sent, so there is no separate "move" |
 | Refunds as a fixed percentage of failures | No automatic refunds (owner's decision); manual refunds audited |
 | API password sent in the URL | Bearer keys in a header only; only the hash stored |
 | Upstream partner keys and passwords visible in plain text | Encrypted, masked, readable only by the gateway |
