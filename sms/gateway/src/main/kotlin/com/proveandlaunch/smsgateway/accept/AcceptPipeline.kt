@@ -21,18 +21,25 @@ import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
 
-/** One message as a client submitted it, before any checks. Same shape for SMPP and (later) the HTTP API. */
+/** One message as a client submitted it, before any checks. Same shape for SMPP and the HTTP API. */
 data class SubmitRequest(
     val source: String,
     val destination: String,
     val serviceType: String,
     val message: SmsMessage,
     val wantsReceipt: Boolean,
+    /** Send no earlier than this (HTTP send_at). Promotions still wait for promo hours. At most 30 days ahead. */
+    val sendAt: Instant? = null,
+    /** How long it may wait once released before it expires; shorter than the class's own limit only. */
+    val validity: java.time.Duration? = null,
+    /** The customer's own reference for the message (HTTP reference), at most 64 characters. */
+    val customerRef: String? = null,
 )
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
 sealed interface AcceptResult {
-    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean) : AcceptResult
+    /** [test]: a test key's message, which passed every check but was neither saved, charged nor sent. */
+    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false) : AcceptResult
     data class Rejected(val status: Int, val reason: String) : AcceptResult
 }
 
@@ -97,11 +104,15 @@ class AcceptPipeline(
 
         val id = newMessageId()
         val now = clock.instant()
-        val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(now, country.iso) else now
+        val wanted = req.sendAt?.takeIf { it.isAfter(now) } ?: now
+        if (wanted.isAfter(now.plus(java.time.Duration.ofDays(30)))) { queue.unreserve(account.id); return reject(SmppStatus.ESME_RINVSCHED, "send time more than 30 days ahead") }
+        val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(wanted, country.iso) else wanted
+        // The customer may ask for a shorter life, never a longer one than the class allows.
+        val life = req.validity?.takeIf { !it.isNegative && !it.isZero && it < validity(cls) } ?: validity(cls)
         val held = content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
-            Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(validity(cls)),
-            held = held, wantsReceipt = req.wantsReceipt)
+            Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(life),
+            held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef)
         val saved = try { store.save(account, draft) } catch (e: Exception) {
             // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
             queue.unreserve(account.id)
@@ -112,6 +123,11 @@ class AcceptPipeline(
             return reject(saved.status, saved.reason)
         }
         saved as SaveResult.Saved
+        if (saved.test) {
+            // A test key: checked and priced, but nothing is kept or sent.
+            queue.unreserve(account.id)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true)
+        }
 
         val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
             now, releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt)

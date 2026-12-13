@@ -40,6 +40,10 @@ data class SmppAccount(
     val maxQueued: Int,
     /** Switched-off logins cannot bind; they get the same answer as a wrong password. */
     val active: Boolean,
+    /** How messages came in: "smpp" for a login, "http" for an API key ([id] is then the key's id). */
+    val door: String = "smpp",
+    /** A test API key: every check runs, nothing is saved, charged or sent. */
+    val test: Boolean = false,
 ) {
     /** Never print the hash, even in a debugger or a stack trace. */
     override fun toString() = "SmppAccount(id=$id, systemId=$systemId, tenantId=$tenantId, active=$active)"

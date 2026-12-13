@@ -62,11 +62,28 @@ message "unknown" without sending it, for trying the gateway without a partner.
 | Reports | A partner's report is matched exactly by partner and its message id, after that partner's stated id rule (`report_id_format`: same, decimal given and hex reported, or the reverse; never guessed). Reports on the way (ENROUTE, ACCEPTED) are skipped. It settles the status and is passed to the customer under our id. After a restart the match comes from the database (`gw_report`), which answers only when the report moved the message on, so duplicates never reach the customer. Early reports wait on a small timer (1 s, then 4 s), at most 20 000 at once; a partner may push at most 4× its speed. Ids must be 1 to 65 printable characters. Our cost per message is saved with the partner and its reference | `Gateway.kt` (ReceiptIntake), `partners/PartnerIds.kt`, `db/PgDurable.kt` |
 | Replies from phones | Received and audited only; storing them and the inbox come later | `partners/PartnerLink.kt` |
 
+## HTTP API (step 6)
+
+For customers who don't use SMPP. Database mode only, on `SMSGW_HTTP_PORT` (unset or 0 = off). Every number goes
+through the same `AcceptPipeline` as an SMPP submit, so rules, prices and refusals are identical. Full contract:
+`sms/design/http-api.md`.
+
+| What | How | Where |
+| --- | --- | --- |
+| Keys | `Authorization: Bearer pl_live_<prefix>_<secret>` (or `pl_test_`). Only the SHA-256 of the secret is stored, compared in constant time; the mode is part of the key. Optional allowed addresses. Each key sends only the kinds of message the super admin allowed it (default transactional and marketing) | `http/HttpApi.kt`, `db/PgHttp.kt` |
+| Test keys | Every check runs, nothing is saved, charged or sent; they read no real messages | `accept/AcceptPipeline.kt`, `gw_message` |
+| Endpoints | `POST /v1/messages` (up to 1,000 numbers, each accepted or refused on its own), `POST /v1/messages/estimate`, `GET /v1/messages/{id}`, `GET /v1/messages` (keyset pages, 90 days), `GET /v1/balance` | `http/HttpApi.kt` |
+| Idempotency-Key | The same key and body within 24 hours returns the first answer and sends nothing; a different body is refused (409). A request still running, or stopped part way, stays "pending" and is never run again | `gw_idem_begin`, `gw_idem_finish` |
+| Input | JSON only, strict (no duplicate or unknown fields, depth 6, 512 KB, exact `\u` escapes); body checked before and while it is read | `http/JsonReader.kt` |
+| Limits | Requests a second and numbers a second per key; 10 failed sign-ins from one address or /64 lock it out for 15 minutes; requests in flight capped (503 beyond); 60 s per send | `http/HttpApi.kt` |
+| TLS | Same keystore as the SMPP port. Required in production; without it the API listens only on a loopback or private address | `Main.kt` |
+
 ## Not built yet (next steps, in order)
 
 1. **From step 5, later:** one re-send through another partner for transactional and OTP messages, automatic
    demotion by delivery rate, storing replies from phones.
-2. **HTTP API** (step 6) with keys, using the same acceptance rules (`SubmitRequest` is already protocol-neutral).
+2. **HTTP API, delivery reports to webhooks** (`report_url`, signed, retried; refused with "isn't available yet" until
+   then).
 3. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
 4. Screens, when the owner says (sms/design/build-plan.md).
 
@@ -94,8 +111,8 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-117 tests (8 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
-delivered; a message sent through a partner from the database with its cost recorded, and its report matched after a
+131 tests (8 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
+delivered; an HTTP send saved, charged, read back by its own key only and replayed by Idempotency-Key; a message sent through a partner from the database with its cost recorded, and its report matched after a
 restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption
 in the app's format, JSON escaping, database URL rules, rule loading. Partners, against fake partners over real SMPP:

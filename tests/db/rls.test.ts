@@ -109,6 +109,7 @@ const PLATFORM_ONLY = [
   "messaging.protected_senders",
   "messaging.dnd_fingerprints",
   "messaging.message_routes",
+  "messaging.http_idempotency",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -295,7 +296,9 @@ describe("database roles and RLS coverage", () => {
             -- SMS partners, prices, rules and learned DND fingerprints: platform-only (listed in PLATFORM_ONLY). Routes and
             -- rate cards carry an optional tenant_id for one business's override, so they are platform-only too.
             'messaging.partners','messaging.partner_prices','messaging.fx_rates','messaging.content_rules',
-            'messaging.protected_senders','messaging.dnd_fingerprints','messaging.message_routes')
+            'messaging.protected_senders','messaging.dnd_fingerprints','messaging.message_routes',
+            -- HTTP Idempotency-Key answers: reached only by the gateway's functions, keyed by API key.
+            'messaging.http_idempotency')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

@@ -28,12 +28,15 @@ data class Draft(
     val held: Boolean = false,
     /** Whether the customer asked for a delivery report, kept with the message so a restart remembers it. */
     val wantsReceipt: Boolean = true,
+    /** The customer's own reference (HTTP API), shown back to them with the message's status. */
+    val customerRef: String? = null,
 )
 
 /** Saved and charged, or refused with the SMPP status the client gets. */
 sealed interface SaveResult {
     /** [dbId] is the database row (null in memory); [charged] is what was really taken. */
-    data class Saved(val dbId: Long?, val charged: Money) : SaveResult
+    /** [test]: a test key's message, checked and priced but not saved or charged. */
+    data class Saved(val dbId: Long?, val charged: Money, val test: Boolean = false) : SaveResult
     data class Refused(val status: Int, val reason: String) : SaveResult
 }
 
@@ -45,6 +48,7 @@ fun interface MessageStore {
 /** Development and tests: charges an in-memory ledger and keeps nothing. */
 class LedgerMessageStore(private val ledger: Ledger) : MessageStore {
     override fun save(account: SmppAccount, draft: Draft): SaveResult =
-        if (ledger.tryCharge(account.tenantId, draft.expectedCharge, draft.ref)) SaveResult.Saved(null, draft.expectedCharge)
+        if (account.test) SaveResult.Saved(null, draft.expectedCharge, test = true)
+        else if (ledger.tryCharge(account.tenantId, draft.expectedCharge, draft.ref)) SaveResult.Saved(null, draft.expectedCharge)
         else SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
 }

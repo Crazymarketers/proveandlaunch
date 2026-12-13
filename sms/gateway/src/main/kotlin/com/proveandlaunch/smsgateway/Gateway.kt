@@ -32,6 +32,8 @@ class Gateway private constructor(
     val reports: ReportDispatcher,
     val queue: LaneQueue,
     private val intake: ReceiptIntake,
+    /** The one acceptance path, shared with the HTTP API so every door runs the same checks (build-quality rule 2). */
+    val pipeline: AcceptPipeline,
 ) : AutoCloseable {
     /** A partner's delivery report. Called by partner links on their own threads; returns at once. */
     fun receipt(r: PartnerReceipt) = intake.accept(r)
@@ -162,7 +164,7 @@ class Gateway private constructor(
                     }
                 }
             }
-            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit))
+            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit), pipeline)
             front.start()
             loop.start()
             sweeper?.start()

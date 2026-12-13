@@ -3,6 +3,12 @@
 // next step; until then database mode needs SMSGW_ALLOW_LOOPBACK=true (staging only) and refuses to start without it.
 package com.proveandlaunch.smsgateway
 
+import com.proveandlaunch.smsgateway.http.HttpApi
+import com.proveandlaunch.smsgateway.http.HttpApiConfig
+import com.proveandlaunch.smsgateway.db.PgApiKeyStore
+import com.proveandlaunch.smsgateway.db.PgApiReads
+import com.proveandlaunch.smsgateway.db.PgIdempotency
+import com.proveandlaunch.smsgateway.smpp.serverSslContext
 import com.proveandlaunch.smsgateway.auth.IpAllowList
 import com.proveandlaunch.smsgateway.auth.PasswordHasher
 import com.proveandlaunch.smsgateway.billing.InMemoryLedger
@@ -127,7 +133,39 @@ private fun runDb(env: Map<String, String>) {
         }
     }
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
-    serve(env, gw) { pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    val api = startHttpApi(env, stage, config, gw, db, clock, audit)
+    serve(env, gw) { api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+}
+
+/**
+ * The HTTP API on SMSGW_HTTP_PORT (unset or 0 = off), sharing the gateway's acceptance path. TLS uses the same
+ * keystore as the SMPP port; in production it is required, so keys never cross the internet in the clear.
+ */
+private fun startHttpApi(env: Map<String, String>, stage: String, config: GatewayConfig, gw: Gateway, db: Db, clock: java.time.Clock,
+                         audit: com.proveandlaunch.smsgateway.ops.AuditSink): HttpApi? {
+    val port = env["SMSGW_HTTP_PORT"]?.toIntOrNull() ?: 0
+    if (port == 0) return null
+    val host = env["SMSGW_HTTP_HOST"] ?: "0.0.0.0"
+    if (stage == "production" && config.tls == null) {
+        System.err.println("The HTTP API needs TLS in production: set SMSGW_TLS_KEYSTORE."); exitProcess(2)
+    }
+    // Outside production, plain HTTP only on a loopback or private address (finding S-058): staging keys are real
+    // keys too, and must not cross the internet in the clear.
+    val bindAddr = java.net.InetAddress.getByName(host)
+    if (config.tls == null && !(bindAddr.isLoopbackAddress || bindAddr.isSiteLocalAddress)) {
+        System.err.println("The HTTP API without TLS may only listen on a loopback or private address: set SMSGW_HTTP_HOST or SMSGW_TLS_KEYSTORE."); exitProcess(2)
+    }
+    // Slow clients can't hold a request open: the JDK server's own limits, set before it starts (seconds). These
+    // limit, not stop, a slow-connection flood (finding S-054): in production the port sits behind a reverse proxy
+    // with per-address connection caps (sms/design/http-api.md, "Hosting").
+    System.setProperty("sun.net.httpserver.maxReqTime", "10")
+    System.setProperty("sun.net.httpserver.maxRspTime", "60")
+    System.setProperty("sun.net.httpserver.maxReqHeaders", "50")
+    return HttpApi(
+        HttpApiConfig(host = host, port = port, tls = config.tls?.let(::serverSslContext)),
+        PgApiKeyStore(db, clock), gw.pipeline, PgPriceBook(db, clock), InMemoryDnd(emptySet()), PgApiReads(db, clock), PgIdempotency(db),
+        audit, clock, config.defaultCountry,
+    ).start()
 }
 
 private fun serve(env: Map<String, String>, gw: Gateway, onStop: () -> Unit) {

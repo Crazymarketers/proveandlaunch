@@ -10,7 +10,7 @@ One step at a time; each step has its tests, a security review and its docs befo
 | 3 | Database: `messaging` schema with RLS, gateway role and `gw_*` functions, charging through the ledger with µcr carry, SMPP logins and API keys made from the console (server actions, no screens) | Done (PR 99) |
 | 4 | Gateway uses the database: logins, prices and rules loaded from it, accepted messages saved and charged, queue rebuilt on restart | Done (PR 99) |
 | 5 | Sending out: SMPP client binds to partners, windows and rates, route table, failover, delivery reports back to customers | Done (PR 99). Not yet: storing inbound messages (only audited), automatic demotion by delivery rate, one re-send through another partner for transactional and OTP. These land with step 8 |
-| 6 | HTTP API: keys, endpoints, idempotency, webhooks for reports | In progress |
+| 6 | HTTP API: keys, endpoints, idempotency, webhooks for reports | Done (review S-052 to S-058 fixed; S-054 owes a reverse proxy at hosting). Webhooks for reports next |
 | 7 | Campaign feeder from the web app, scheduled release, promo hours | Later |
 | 8 | Health, alerts, reconciliation, archive to R2 | Later |
 | 9 | Screens (console SMS gateway, Marketing SMS tabs) from the approved mockups | When the owner says |

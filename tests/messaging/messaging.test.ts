@@ -379,6 +379,91 @@ describe("the gateway's database role", () => {
   });
 });
 
+describe("the HTTP API's database functions", () => {
+  let t: string, key: string, otherKey: string, testKey: string;
+  beforeAll(async () => {
+    t = await makeTenant();
+    await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
+    await credits(t, 10);
+    const tOwner = await person(t, "owner");
+    const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "ApiCo" }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    key = ok(await M.createApiKey(tOwner, meta, { label: "Shop" })).apiKey.id;
+    testKey = ok(await M.createApiKey(tOwner, meta, { label: "Shop test", mode: "test" })).apiKey.id;
+    otherKey = ok(await M.createApiKey(ownerB, meta, { label: "Other" })).apiKey.id;
+  });
+  const accept = async (items: unknown[], cred = key) =>
+    (await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accept('http', $1, $2::jsonb) r", [cred, JSON.stringify(items)]))[0].r;
+
+  it("finds a key by prefix with the business's approved sender names, never anyone else's", async () => {
+    const [{ prefix }] = await db<{ prefix: string }>("select prefix from messaging.api_keys where id = $1", [key]);
+    const [row] = await asGateway<{ key_id: string; senders: string[]; secret_hash: string }>("select * from messaging.gw_api_key($1)", [prefix]);
+    expect(row.key_id).toBe(key);
+    expect(row.senders).toEqual(["ApiCo"]);
+    expect(row.secret_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it("a key sends only the kinds of message the platform allowed it, and a business can't widen them (S-052)", async () => {
+    const [{ prefix }] = await db<{ prefix: string }>("select prefix from messaging.api_keys where id = $1", [key]);
+    const [row] = await asGateway<{ classes: string[] }>("select classes from messaging.gw_api_key($1)", [prefix]);
+    expect(row.classes).toEqual(["transactional", "marketing"]);
+    expect(await accept([item({ sender: "ApiCo", class: "otp" })])).toMatchObject({ ok: false, code: "not_allowed" });
+    await expect(withTenant({ tenantId: t, userId: (await person(t, "owner")).userId, role: "owner" }, (q) =>
+      q.query("update messaging.api_keys set classes = '{otp,transactional,marketing}' where id = $1", [key]))).rejects.toThrow();
+  });
+  it("shows a message's status only to its own business, and lists newest first a page at a time", async () => {
+    const r1 = await accept([item({ sender: "ApiCo", customer_ref: "order-1" })]);
+    const r2 = await accept([item({ sender: "ApiCo" })]);
+    expect(r1.ok && r2.ok).toBe(true);
+    const refs = await db<{ ref: string }>("select ref from messaging.messages where tenant_id = $1 order by id", [t]);
+    const [m] = await asGateway<{ ref: string; status: string; customer_ref: string }>("select * from messaging.gw_message($1, $2)", [key, refs[0].ref]);
+    expect(m).toMatchObject({ ref: refs[0].ref, status: "queued", customer_ref: "order-1" });
+    expect(m).not.toHaveProperty("text_enc");
+    // Another business's key gets nothing, as if the id didn't exist.
+    expect(await asGateway("select * from messaging.gw_message($1, $2)", [otherKey, refs[0].ref])).toEqual([]);
+    const page1 = await asGateway<{ ref: string }>("select * from messaging.gw_messages($1, null, null, null, 1)", [key]);
+    expect(page1.map((x) => x.ref)).toEqual([refs[1].ref]);
+    const page2 = await asGateway<{ ref: string }>("select * from messaging.gw_messages($1, null, null, $2, 1)", [key, page1[0].ref]);
+    expect(page2.map((x) => x.ref)).toEqual([refs[0].ref]);
+    expect(await asGateway("select * from messaging.gw_messages($1, null, null, null, 10)", [otherKey])).not.toContainEqual(expect.objectContaining({ ref: refs[0].ref }));
+  });
+  it("gives the balance in micro-credits, less the carried fraction", async () => {
+    const [{ b }] = await asGateway<{ b: string }>("select messaging.gw_balance($1) b", [key]);
+    // 10 credits less two messages at 2.5: 5 credits.
+    expect(Number(b)).toBe(5_000_000);
+  });
+  it("a test key runs the checks and saves nothing", async () => {
+    expect(await accept([item({ sender: "ApiCo" })], testKey)).toMatchObject({ ok: true, test: true, ids: [] });
+    expect(await accept([item({ sender: "NotOurs" })], testKey)).toMatchObject({ ok: false, code: "bad_sender" });
+    // A test key reads none of the business's real messages (S-055), but may check the balance.
+    const [{ ref }] = await db<{ ref: string }>("select ref from messaging.messages where tenant_id = $1 limit 1", [t]);
+    expect(await asGateway("select * from messaging.gw_message($1, $2)", [testKey, ref])).toEqual([]);
+    expect(await asGateway("select * from messaging.gw_messages($1, null, null, null, 10)", [testKey])).toEqual([]);
+    expect(Number((await asGateway<{ b: string }>("select messaging.gw_balance($1) b", [testKey]))[0].b)).toBeGreaterThan(0);
+  });
+  it("answers a repeated Idempotency-Key with the first answer, and refuses it for a different request", async () => {
+    const h1 = "a".repeat(64), h2 = "b".repeat(64);
+    const begin = async (hash: string, cred = key) => (await asGateway<{ state: string; status_code: number | null; response: string | null }>(
+      "select * from messaging.gw_idem_begin($1, 'req-1', $2)", [cred, hash]))[0];
+    expect((await begin(h1)).state).toBe("new");
+    expect((await begin(h1)).state).toBe("pending");
+    // Never handed out again, however old (S-053): the first run may have accepted numbers.
+    const owner = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+    await owner.connect();
+    try {
+      await owner.query("update messaging.http_idempotency set created_at = now() - interval '11 minutes' where api_key_id = $1 and idem_key = 'req-1'", [key]);
+    } finally { await owner.end(); }
+    expect((await begin(h1)).state).toBe("pending");
+    await asGateway("select messaging.gw_idem_finish($1, 'req-1', 202, '{\"ok\":true}')", [key]);
+    expect(await begin(h1)).toEqual({ state: "done", status_code: 202, response: '{"ok":true}' });
+    expect((await begin(h2)).state).toBe("clash");
+    // Keys are per API key: another key may use the same Idempotency-Key.
+    expect((await begin(h2, otherKey)).state).toBe("new");
+    await expect(db("select * from messaging.http_idempotency")).resolves.toBeDefined();
+    await expect(withTenant({ tenantId: t, userId: (await person(t, "owner")).userId, role: "owner" }, async (q) =>
+      (await q.query("select * from messaging.http_idempotency")).rows)).resolves.toEqual([]);
+  });
+});
+
 describe("partners and routes (super admin)", () => {
   const key = Buffer.alloc(32, 5);
   beforeAll(() => { process.env.SMS_PARTNER_KEY = key.toString("base64"); });

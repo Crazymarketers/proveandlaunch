@@ -15,6 +15,9 @@ import com.proveandlaunch.smsgateway.partners.PartnerPool
 import com.proveandlaunch.smsgateway.partners.RoutingSender
 import com.proveandlaunch.smsgateway.MessageClass
 import com.proveandlaunch.smsgateway.auth.PasswordHasher
+import com.proveandlaunch.smsgateway.http.HttpApi
+import com.proveandlaunch.smsgateway.http.HttpApiConfig
+import com.proveandlaunch.smsgateway.http.JsonReader
 import com.proveandlaunch.smsgateway.billing.InMemoryLedger
 import com.proveandlaunch.smsgateway.ops.MemoryAuditSink
 import com.proveandlaunch.smsgateway.policy.ContentFilter
@@ -293,6 +296,79 @@ class PgGatewayIT {
                 // The stored password opens only as this partner's: copied onto another partner row it would not decrypt.
                 assertFailsWith<Exception> { PgPartnerSource.openSecret(SecretKeySpec(key, "AES"), one("select credentials_enc from messaging.partners where id = ?::uuid", partnerId)!!, "sms-partner:00000000-0000-0000-0000-000000000000") }
             }
+        }
+    }
+
+    /** Adds an API key for the seeded business and returns the bearer token (secret stored only as its SHA-256). */
+    private fun apiKey(mode: String): String {
+        val prefix = HexFormat.of().formatHex(ByteArray(5).also(SecureRandom()::nextBytes))
+        val secret = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(SecureRandom()::nextBytes))
+        exec("insert into messaging.api_keys(tenant_id, prefix, secret_hash, mode, label) values (?::uuid, ?, ?, ?, 'IT key')",
+            tenant, prefix, HttpApi.sha256Hex(secret), mode)
+        return "pl_${mode}_${prefix}_$secret"
+    }
+
+    @Test fun `a send over the HTTP API is saved, charged, readable by its own key and replayed by Idempotency-Key`() {
+        seed(credits = 6)
+        val live = apiKey("live")
+        val test = apiKey("test")
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            val clock = Clock.systemUTC()
+            gateway(db, audit, status).use { gw ->
+                HttpApi(HttpApiConfig(host = "127.0.0.1", port = 0), PgApiKeyStore(db, clock), gw.pipeline, PgPriceBook(db, clock), InMemoryDnd(emptySet()),
+                    PgApiReads(db), PgIdempotency(db), audit, clock).start().use { api ->
+                    val http = java.net.http.HttpClient.newBuilder().proxy(java.net.ProxySelector.of(null)).build()
+                    fun call(method: String, path: String, token: String, body: String? = null, idem: String? = null): java.net.http.HttpResponse<String> {
+                        val b = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:${api.port}$path")).header("Authorization", "Bearer $token")
+                        idem?.let { b.header("Idempotency-Key", it) }
+                        if (body != null) b.header("Content-Type", "application/json").method(method, java.net.http.HttpRequest.BodyPublishers.ofString(body))
+                        else b.method(method, java.net.http.HttpRequest.BodyPublishers.noBody())
+                        return http.send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+                    }
+                    @Suppress("UNCHECKED_CAST") fun obj(r: java.net.http.HttpResponse<String>) = JsonReader(r.body()).read() as Map<String, Any?>
+                    val body = """{"from":"ACME","to":["2348031234567"],"text":"Your order shipped","class":"transactional","reference":"order-1"}"""
+
+                    // A test key checks everything but saves and charges nothing.
+                    val t = call("POST", "/v1/messages", test, body)
+                    assertEquals(202, t.statusCode(), t.body())
+                    assertEquals(true, obj(t)["test"])
+                    assertEquals("0", one("select count(*)::text from messaging.messages where tenant_id = ?::uuid", tenant))
+                    assertEquals(6, balance())
+
+                    val first = call("POST", "/v1/messages", live, body, idem = "order-1")
+                    assertEquals(202, first.statusCode(), first.body())
+                    @Suppress("UNCHECKED_CAST") val ref = ((obj(first)["messages"] as List<Map<String, Any?>>)[0]["id"]) as String
+                    assertEquals("http", one("select door from messaging.messages where ref = ?", ref))
+                    assertEquals("order-1", one("select customer_ref from messaging.messages where ref = ?", ref))
+                    // 2.5 credits: 2 whole credits written to the ledger, half a credit carried as owed.
+                    assertEquals(4, balance())
+                    assertEquals(500_000, carry())
+
+                    // The same request again returns the first answer and charges nothing more.
+                    val again = call("POST", "/v1/messages", live, body, idem = "order-1")
+                    assertEquals(first.body(), again.body())
+                    assertEquals("true", again.headers().firstValue("Idempotent-Replayed").orElse(null))
+                    assertEquals("1", one("select count(*)::text from messaging.messages where tenant_id = ?::uuid", tenant))
+                    // A different body under the same key is refused.
+                    assertEquals(409, call("POST", "/v1/messages", live, body.replace("order-1", "order-2"), idem = "order-1").statusCode())
+
+                    // The business reads its own message; another business's key cannot.
+                    val got = call("GET", "/v1/messages/$ref", live)
+                    assertEquals(200, got.statusCode(), got.body())
+                    assertEquals(ref, obj(got)["id"])
+                    assertEquals(1, ((obj(call("GET", "/v1/messages", live))["messages"]) as List<*>).size)
+                    val other = tenant
+                    seed(credits = 1)
+                    val stranger = apiKey("live")
+                    assertEquals(404, call("GET", "/v1/messages/$ref", stranger).statusCode())
+                    assertEquals("1.000000", obj(call("GET", "/v1/balance", stranger))["credits"])
+                    tenant = other
+                    assertEquals("3.500000", obj(call("GET", "/v1/balance", live))["credits"])
+                }
+            }
+            status.close()
         }
     }
 

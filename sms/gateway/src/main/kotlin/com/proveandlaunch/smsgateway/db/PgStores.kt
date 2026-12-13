@@ -146,26 +146,29 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
             "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
             "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
-            "held" to draft.held, "receipt" to draft.wantsReceipt,
+            "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
-        val first = try { call("select messaging.gw_accept('smpp', ?::uuid, ?::jsonb)", account.id, "[$item]") } catch (e: SQLException) {
+        // The door decides which credential the database checks: an SMPP login or an API key.
+        val door = if (account.door == "http") "http" else "smpp"
+        val first = try { call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]") } catch (e: SQLException) {
             // The same item again: either it was never saved (saved now) or it was (duplicate, answered below).
-            call("select messaging.gw_accept('smpp', ?::uuid, ?::jsonb)", account.id, "[$item]")
+            call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]")
         }
-        val r = if (first.code == "duplicate") call("select messaging.gw_accepted('smpp', ?::uuid, ?)", account.id, draft.ref) else first
+        val r = if (first.code == "duplicate") call("select messaging.gw_accepted('$door', ?::uuid, ?)", account.id, draft.ref) else first
+        if (r.ok && r.test) return SaveResult.Saved(null, Money(r.price ?: draft.expectedCharge.amountMinor, UCR), test = true)
         return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR)) else refusal(r.code)
     }
 
-    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?)
+    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false)
 
     private fun call(sql: String, cred: String, arg: String): Answer = db.use { c ->
-        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0 from ($sql) as x(r)").use { ps ->
+        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0, r->>'test' from ($sql) as x(r)").use { ps ->
             ps.setString(1, cred)
             ps.setString(2, arg)
             ps.executeQuery().use { rs ->
                 rs.next()
-                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong())
+                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong(), rs.getString(5) == "true")
             }
         }
     }

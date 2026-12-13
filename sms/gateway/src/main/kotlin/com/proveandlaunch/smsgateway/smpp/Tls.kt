@@ -48,7 +48,11 @@ class GatewayServerSockets(private val host: String, private val tls: TlsSetting
         }
     }
 
-    private fun context(t: TlsSettings): SSLContext {
+    private fun context(t: TlsSettings): SSLContext = serverSslContext(t)
+}
+
+/** The server's TLS context from its keystore, shared by the SMPP port and the HTTP API. */
+fun serverSslContext(t: TlsSettings): SSLContext {
         val ks = KeyStore.getInstance("PKCS12")
         try {
             Files.newInputStream(t.keystore).use { ks.load(it, t.password.toCharArray()) }
@@ -57,5 +61,4 @@ class GatewayServerSockets(private val host: String, private val tls: TlsSetting
         }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, t.password.toCharArray()) }
         return SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
-    }
 }

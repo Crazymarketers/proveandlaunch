@@ -86,6 +86,9 @@ create table messaging.api_keys (
   label text not null check (char_length(label) between 1 and 60),
   allowed_cidrs text[] not null default '{}' check (cardinality(allowed_cidrs) <= 20),  -- empty = any address
   tps int not null default 10 check (tps between 1 and 1000),
+  -- Which kinds of message the key may send. Only the platform widens it (finding S-052): DND and promo hours apply
+  -- to marketing only, so a key that could send otp or transactional could pass promotions off as either.
+  classes text[] not null default '{transactional,marketing}' check (classes <@ array['otp','transactional','marketing']),
   status text not null default 'active' check (status in ('active','revoked')),
   created_by uuid,
   created_at timestamptz not null default now(),
@@ -326,7 +329,7 @@ grant select (id, tenant_id, system_id, label, allowed_cidrs, tps, max_binds, cl
               password_changed_at, last_bind_at) on messaging.smpp_logins to proveandlaunch_app;
 grant insert, update (password_hash, label, allowed_cidrs, tps, max_binds, classes, status, password_changed_at)
   on messaging.smpp_logins to proveandlaunch_app;
-grant select (id, tenant_id, prefix, mode, label, allowed_cidrs, tps, status, created_by, created_at, revoked_at, last_used_at)
+grant select (id, tenant_id, prefix, mode, label, allowed_cidrs, tps, classes, status, created_by, created_at, revoked_at, last_used_at)
   on messaging.api_keys to proveandlaunch_app;
 grant insert, update (label, allowed_cidrs, tps, status, revoked_at) on messaging.api_keys to proveandlaunch_app;
 grant select, insert, update on messaging.sender_ids, messaging.routes, messaging.content_rules,
@@ -348,7 +351,7 @@ create or replace function messaging.guard_api_key() returns trigger
 language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
   if tg_op = 'INSERT' then
-    if not app.is_platform() then new.tps := 10; end if;
+    if not app.is_platform() then new.tps := 10; new.classes := '{transactional,marketing}'; end if;
     return new;
   end if;
   if old.status = 'revoked' and (new.status <> 'revoked' or new.revoked_at is distinct from old.revoked_at) then
@@ -356,6 +359,9 @@ begin
   end if;
   if not app.is_platform() and new.tps <> old.tps then
     raise exception 'only the platform sets a key''s speed' using errcode = 'insufficient_privilege';
+  end if;
+  if not app.is_platform() and new.classes is distinct from old.classes then
+    raise exception 'only the platform sets a key''s message types' using errcode = 'insufficient_privilege';
   end if;
   if new.status = 'revoked' and new.revoked_at is null then new.revoked_at := now(); end if;
   return new;
@@ -440,9 +446,12 @@ $$;
 
 -- An HTTP key by its prefix, for the gateway to compare the secret's hash in constant time.
 create or replace function messaging.gw_api_key(p_prefix text)
-returns table (key_id uuid, tenant_id uuid, secret_hash text, mode text, allowed_cidrs text[], tps int, status text, can_text boolean)
+returns table (key_id uuid, tenant_id uuid, secret_hash text, mode text, allowed_cidrs text[], tps int, status text, can_text boolean,
+               senders text[], classes text[])
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select k.id, k.tenant_id, k.secret_hash, k.mode, k.allowed_cidrs, k.tps, k.status, identity.can_text(k.tenant_id)
+  select k.id, k.tenant_id, k.secret_hash, k.mode, k.allowed_cidrs, k.tps, k.status, identity.can_text(k.tenant_id),
+         coalesce((select array_agg(distinct s.sender) from messaging.sender_ids s where s.tenant_id = k.tenant_id and s.status = 'approved'), '{}'),
+         k.classes
   from messaging.api_keys k where k.prefix = p_prefix
 $$;
 
@@ -469,7 +478,7 @@ begin
   if p_door = 'smpp' then
     select l.tenant_id, l.classes, l.status into v_tenant, v_classes, v_status from messaging.smpp_logins l where l.id = p_cred;
   elsif p_door = 'http' then
-    select k.tenant_id, array['otp','transactional','marketing'], case when k.status = 'active' then 'active' else 'off' end, k.mode = 'test'
+    select k.tenant_id, k.classes, case when k.status = 'active' then 'active' else 'off' end, k.mode = 'test'
       into v_tenant, v_classes, v_status, v_test from messaging.api_keys k where k.id = p_cred;
   end if;
   if v_tenant is null or v_status <> 'active' then return jsonb_build_object('ok', false, 'code', 'no_login'); end if;
@@ -732,8 +741,123 @@ declare n int;
 begin
   delete from messaging.message_texts where created_at < now() - interval '90 days';
   get diagnostics n = row_count;
+  -- Idempotency answers are kept 24 hours (sms/design/http-api.md).
+  delete from messaging.http_idempotency where created_at < now() - interval '24 hours';
   return n;
 end $$;
+
+-- ---------- HTTP API (step 6, sms/design/http-api.md) ----------
+
+-- Answers to requests sent with an Idempotency-Key, so a retried request returns the first answer and sends nothing
+-- again. Platform-only like message_routes: only the gateway reaches it, through the functions below. The request's
+-- hash is kept so the same key with a different body is refused rather than answered with someone else's result.
+create table messaging.http_idempotency (
+  api_key_id uuid not null references messaging.api_keys(id),
+  idem_key text not null check (char_length(idem_key) between 1 and 100),
+  request_hash text not null check (request_hash ~ '^[0-9a-f]{64}$'),
+  status_code int check (status_code between 200 and 599),
+  response text check (octet_length(response) <= 1048576),
+  created_at timestamptz not null default now(),
+  primary key (api_key_id, idem_key)
+);
+create index on messaging.http_idempotency(created_at);
+alter table messaging.http_idempotency enable row level security;
+alter table messaging.http_idempotency force row level security;
+create policy platform_only on messaging.http_idempotency using ((select app.is_platform())) with check ((select app.is_platform()));
+-- Read-only for the app, and only in the platform context (the super admin, when investigating a customer's report).
+grant select on messaging.http_idempotency to proveandlaunch_app;
+
+/*
+ * Starts a request with an Idempotency-Key. Answers 'new' (go ahead; the key is now taken), 'done' with the first
+ * answer, 'clash' (same key, different request) or 'pending' (the first is still running or stopped part way).
+ * A pending key is never handed out again (finding S-053): the first run may have accepted some numbers, so running
+ * it again could send and charge twice. The client checks GET /v1/messages for its reference, or uses a new key; a
+ * pending row expires with the rest after 24 hours.
+ */
+create or replace function messaging.gw_idem_begin(p_key uuid, p_idem text, p_hash text)
+returns table (state text, status_code int, response text)
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare r record;
+begin
+  delete from messaging.http_idempotency h where h.api_key_id = p_key and h.idem_key = p_idem and h.created_at < now() - interval '24 hours';
+  insert into messaging.http_idempotency(api_key_id, idem_key, request_hash) values (p_key, p_idem, p_hash) on conflict do nothing;
+  if found then return query select 'new'::text, null::int, null::text; return; end if;
+  select * into r from messaging.http_idempotency h where h.api_key_id = p_key and h.idem_key = p_idem for update;
+  if r.request_hash <> p_hash then return query select 'clash'::text, null::int, null::text; return; end if;
+  if r.response is not null then return query select 'done'::text, r.status_code, r.response; return; end if;
+  return query select 'pending'::text, null::int, null::text;
+end $$;
+
+-- Saves the answer for an Idempotency-Key the request started with gw_idem_begin. A null status lets the key go
+-- (the request failed on our side before anything was accepted), so the client's retry runs again.
+create or replace function messaging.gw_idem_finish(p_key uuid, p_idem text, p_status int, p_response text) returns void
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if p_status is null then
+    delete from messaging.http_idempotency where api_key_id = p_key and idem_key = p_idem and response is null;
+  else
+    update messaging.http_idempotency set status_code = p_status, response = p_response
+     where api_key_id = p_key and idem_key = p_idem and response is null;
+  end if;
+end $$;
+
+-- The business behind an active LIVE key, or null. Every message read below is limited to that business's own
+-- messages. A test key reads none (finding S-055): it is for trying the API, and its holder may not be trusted with
+-- real numbers, sender names and references.
+create or replace function messaging.key_tenant(p_key uuid) returns uuid
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select k.tenant_id from messaging.api_keys k where k.id = p_key and k.status = 'active' and k.mode = 'live'
+$$;
+revoke all on function messaging.key_tenant(uuid) from public;
+
+/*
+ * One message's status for GET /v1/messages/{id}, or nothing when the id isn't this business's. Never the text, the
+ * partner or our cost. The id is the random ref, so ids can't be counted.
+ */
+create or replace function messaging.gw_message(p_key uuid, p_ref text)
+returns table (ref text, status text, class text, sender text, msisdn bigint, parts smallint, price_ucr bigint, error_code text,
+               customer_ref text, accepted_at timestamptz, release_at timestamptz, submitted_at timestamptz, done_at timestamptz)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select m.ref, m.status, m.class, m.sender, m.msisdn, m.parts, m.price_ucr, m.error_code, m.customer_ref, m.accepted_at,
+         m.release_at, m.submitted_at, m.done_at
+  from messaging.messages m where m.ref = p_ref and m.tenant_id = messaging.key_tenant(p_key)
+$$;
+
+/*
+ * Recent messages for GET /v1/messages, newest first, at most 100 a page and 90 days back. The page after one ends
+ * with the ref of its last row (keyset paging on accepted_at, id), so no internal id or count is ever shown.
+ */
+create or replace function messaging.gw_messages(p_key uuid, p_since timestamptz, p_status text, p_after text, p_limit int)
+returns table (ref text, status text, class text, sender text, msisdn bigint, parts smallint, price_ucr bigint, error_code text,
+               customer_ref text, accepted_at timestamptz, release_at timestamptz, submitted_at timestamptz, done_at timestamptz)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  with t as (select messaging.key_tenant(p_key) tenant),
+  cur as (select m.accepted_at, m.id from messaging.messages m, t where m.ref = p_after and m.tenant_id = t.tenant)
+  select m.ref, m.status, m.class, m.sender, m.msisdn, m.parts, m.price_ucr, m.error_code, m.customer_ref, m.accepted_at,
+         m.release_at, m.submitted_at, m.done_at
+  from messaging.messages m, t
+  where m.tenant_id = t.tenant
+    and m.accepted_at >= greatest(coalesce(p_since, now() - interval '90 days'), now() - interval '90 days')
+    and (p_status is null or m.status = p_status)
+    and (p_after is null or (m.accepted_at, m.id) < (select cur.accepted_at, cur.id from cur))
+  order by m.accepted_at desc, m.id desc
+  limit least(greatest(coalesce(p_limit, 50), 1), 100)
+$$;
+
+-- Credits a business can spend on SMS now, in micro-credits (the ledger balance less the carried fraction).
+create or replace function messaging.gw_balance(p_key uuid) returns bigint
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  -- Any active key, test included: the balance is what a test send would be checked against.
+  select billing.sms_balance_ucr(k.tenant_id) - coalesce((select c.ucr from messaging.charge_carry c where c.tenant_id = k.tenant_id), 0)
+  from messaging.api_keys k where k.id = p_key and k.status = 'active'
+$$;
+
+-- Marks a key used (for the business's key list), at most once a minute per key so busy keys don't write per request.
+create or replace function messaging.gw_key_used(p_key uuid) returns void
+language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
+  update messaging.api_keys set last_used_at = now()
+   where id = p_key and (last_used_at is null or last_used_at < now() - interval '1 minute')
+$$;
 
 -- Nobody but the gateway role (and the owner) may run the gw_* functions.
 do $$
@@ -743,7 +867,9 @@ begin
     'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_accepted(text, uuid, text)','messaging.gw_claim(bigint[])',
     'messaging.gw_lease()','messaging.gw_open(bigint, int, timestamptz)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
-    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.guard_api_key()'] loop
+    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
+    'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
+    'messaging.gw_key_used(uuid)','messaging.guard_api_key()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -761,7 +887,9 @@ begin
     'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_accepted(text, uuid, text)','messaging.gw_claim(bigint[])',
     'messaging.gw_lease()','messaging.gw_open(bigint, int, timestamptz)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
-    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop
+    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
+    'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
+    'messaging.gw_key_used(uuid)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

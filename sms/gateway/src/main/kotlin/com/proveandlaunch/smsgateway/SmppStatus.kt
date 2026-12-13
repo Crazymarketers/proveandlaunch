@@ -17,6 +17,8 @@ object SmppStatus {
     const val ESME_RINVSERTYP = 0x15
     const val ESME_RSUBMITFAIL = 0x45
     const val ESME_RTHROTTLED = 0x58
+    /** Invalid scheduled delivery time (SMPP 3.4): the HTTP send_at is too far ahead. */
+    const val ESME_RINVSCHED = 0x61
 
     /** Marketing message to a number on the Do-Not-Disturb list. Refused before acceptance, so never charged. */
     const val VENDOR_DND = 0x401
