@@ -196,7 +196,9 @@ export async function applyCallEvent(q: Queryable, e: DeliveredEvent): Promise<v
     const phone = toE164(l.phone);
     if (p.keyword === "stop") {
       if (phone) await R.addSuppression(q, tenantId, phone, "Replied STOP to a text", null);
-      if (phone) await recordOptOut(q, { phone, note: "Replied STOP to a text" });
+      // The number as stored, not toE164's +1 guess: a guessed country code would narrow the opt-out to the wrong
+      // country (migration 0084). The texting module has already recorded the sender's own number as the provider gave it.
+      if (l.phone) await recordOptOut(q, { phone: l.phone, note: "Replied STOP to a text" });
       await R.addActivity(q, tenantId, { leadId, userId: null, kind: "text", outcome: null, notes: "Replied STOP. Added to your do-not-contact list and the opt-out list; they won’t be texted or called again." });
       if (l.stage !== "won") await R.updateLead(q, tenantId, leadId, { stage: "lost", lostReason: "Opted out by text", nextStep: "", nextAt: null });
       return;
