@@ -141,6 +141,12 @@ const RULES = {
   "texting.send": ["owner", "sales"],
   /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
   "texting.manage": ["owner"],
+  /** Run the SMS gateway (sms/design/admin-controls.md): partners, routes, prices, rules, SMPP logins, refunds, pauses. */
+  "platform.sms.manage": ["super_admin"],
+  /** Send bulk SMS through the gateway from the Marketing department (estimate, send, schedule, stop a campaign). */
+  "sms.send": ["owner", "marketing_lead", "marketing_member"],
+  /** The business's SMS set-up: API keys, sender name requests, webhook. Never a member (keys can spend credits). */
+  "sms.manage": ["owner", "marketing_lead"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */

@@ -1,0 +1,577 @@
+-- The SMS gateway's data: schema `messaging`, owned by modules/messaging (design: sms/design/data-model.md).
+--
+-- Business tables (tenant_id, forced RLS): SMPP logins, HTTP API keys, sender IDs, accepted messages, their encrypted
+-- texts and each business's fraction of a credit not yet written to the ledger. Platform tables (platform-only RLS):
+-- partners, routes, partner prices, our rate cards, FX rates, content rules, protected sender names, learned DND
+-- fingerprints, and which partner carried each message at what cost (so a business never sees partners or costs).
+--
+-- The gateway (sms/gateway, a separate JVM service) connects as its own role, proveandlaunch_smsgw, which has no grant
+-- on any table: it may only execute the messaging.gw_* functions below. Those are security definer and run as the
+-- owner, which bypasses RLS, so each one scopes every statement to the business the login or key belongs to itself.
+-- A leaked gateway password therefore reaches only what these functions allow.
+--
+-- Money (sms/design/money.md): prices are in micro-credits (µcr, 1 credit = 1,000,000 µcr). gw_accept adds a batch's
+-- µcr to the business's carry and writes each whole credit to billing.credit_ledger as one usage line (op 'sms'), in the
+-- same transaction as the messages, so a message is never saved without its charge or charged without being saved.
+--
+-- Additive only; safe to apply before the code ships. Apply live only after a fresh backup passes its restore check.
+-- Undo: drop schema messaging cascade; drop role proveandlaunch_smsgw (as an admin); drop function billing.sms_balance_ucr(uuid), billing.sms_charge(uuid, int, int);
+--       drop function identity.can_text(uuid);  (messaging.* functions go with the schema)
+
+create schema if not exists messaging;
+grant usage on schema messaging to proveandlaunch_app;
+
+-- ---------- Small functions owned by the modules whose tables they read (rule 6: no reading across schemas) ----------
+
+-- identity: whether a business may send texts now (SMS add-on on and the business active). For the gateway's checks.
+create or replace function identity.can_text(t uuid) returns boolean
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select exists (select 1 from identity.tenants where id = t and status = 'active' and coalesce((products->>'sms')::boolean, false))
+$$;
+revoke all on function identity.can_text(uuid) from public;
+
+-- billing: a business's balance in µcr (ledger credits × 1,000,000). The SMS carry is subtracted by the caller.
+create or replace function billing.sms_balance_ucr(t uuid) returns bigint
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select coalesce(sum(delta), 0)::bigint * 1000000 from billing.credit_ledger where tenant_id = t
+$$;
+revoke all on function billing.sms_balance_ucr(uuid) from public;
+
+-- billing: one SMS usage line (whole credits, op 'sms', units = parts). Only ever called from messaging.gw_accept.
+create or replace function billing.sms_charge(t uuid, credits int, parts int) returns void
+language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+begin
+  if credits <= 0 then return; end if;
+  insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units)
+  values (t, -credits, format('Text, %s part%s', parts, case when parts = 1 then '' else 's' end), 'usage', null, 'sms', greatest(parts, 0));
+end $$;
+revoke all on function billing.sms_charge(uuid, int, int) from public;
+
+-- ---------- Business tables ----------
+
+-- SMPP logins. Made by the super admin for a business; the password is shown once and only its Argon2id hash is kept
+-- (same PHC format as identity passwords, verified by the gateway). The app can't read the hash back (column grants).
+create table messaging.smpp_logins (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  system_id text not null unique check (system_id ~ '^[a-z0-9]{4,15}$'),   -- SMPP 3.4 system_id: at most 15 characters
+  password_hash text not null check (password_hash like '$argon2id$%'),
+  label text not null default 'SMPP' check (char_length(label) between 1 and 60),
+  allowed_cidrs text[] not null default '{}' check (cardinality(allowed_cidrs) <= 20),  -- empty = refused (gateway rule)
+  tps int not null default 10 check (tps between 1 and 1000),
+  max_binds int not null default 2 check (max_binds between 1 and 20),
+  classes text[] not null default '{transactional,marketing}' check (classes <@ array['otp','transactional','marketing']),
+  status text not null default 'active' check (status in ('active','locked','disabled')),
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  password_changed_at timestamptz not null default now(),
+  last_bind_at timestamptz
+);
+create index on messaging.smpp_logins(tenant_id);
+
+-- HTTP API keys: pl_live_<prefix>_<secret>. Only the prefix (to find the row) and SHA-256 of the secret are stored.
+create table messaging.api_keys (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  prefix text not null unique check (prefix ~ '^[a-z0-9]{10}$'),
+  secret_hash text not null check (secret_hash ~ '^[0-9a-f]{64}$'),
+  mode text not null default 'live' check (mode in ('live','test')),
+  label text not null check (char_length(label) between 1 and 60),
+  allowed_cidrs text[] not null default '{}' check (cardinality(allowed_cidrs) <= 20),  -- empty = any address
+  tps int not null default 10 check (tps between 1 and 1000),
+  status text not null default 'active' check (status in ('active','revoked')),
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz,
+  last_used_at timestamptz
+);
+create index on messaging.api_keys(tenant_id);
+
+-- Sender names a business may use, per country. Requested by the business, decided by the super admin.
+create table messaging.sender_ids (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  sender text not null check (sender ~ '^[A-Za-z0-9 .&-]{1,11}$' or sender ~ '^[0-9]{3,15}$'),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  status text not null default 'requested' check (status in ('requested','approved','refused')),
+  note text check (char_length(note) <= 300),
+  requested_by uuid,
+  decided_by uuid,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  unique (tenant_id, country, sender)
+);
+
+-- One row per accepted message (all its parts). No partner or cost here: that is platform-only (message_routes).
+create table messaging.messages (
+  id bigint generated always as identity primary key,
+  tenant_id uuid not null references identity.tenants(id),
+  door text not null check (door in ('smpp','http','web')),
+  login_id uuid references messaging.smpp_logins(id),
+  api_key_id uuid references messaging.api_keys(id),
+  customer_ref text check (char_length(customer_ref) <= 64),
+  sender text not null check (char_length(sender) between 1 and 15),
+  msisdn bigint not null check (msisdn between 1000000 and 999999999999999),   -- E.164 digits, no plus
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  network text not null check (network ~ '^[a-z0-9_]{1,20}$'),
+  class text not null check (class in ('otp','transactional','marketing')),
+  parts smallint not null check (parts between 1 and 10),
+  encoding text not null check (encoding in ('gsm7','ucs2')),
+  status text not null default 'queued' check (status in
+    ('scheduled','queued','submitting','submitted','delivered','failed','expired','rejected','unknown','cancelled')),
+  price_ucr bigint not null check (price_ucr >= 0),
+  error_code text check (char_length(error_code) <= 40),
+  accepted_at timestamptz not null default now(),
+  release_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  submitted_at timestamptz,
+  done_at timestamptz,
+  check (expires_at > accepted_at),
+  check ((door = 'smpp') = (login_id is not null)),
+  check ((door = 'http') = (api_key_id is not null))
+);
+create index on messaging.messages(tenant_id, accepted_at desc);
+create index on messaging.messages(tenant_id, msisdn);
+-- The gateway's restart scan: only unfinished messages, so the index stays small.
+create index messages_open on messaging.messages(release_at, id) where status in ('scheduled','queued','submitting');
+
+-- The text, encrypted by the gateway with the business's own key (HKDF of RECORDINGS_ENCRYPTION_KEY, as
+-- shared/security/crypto.ts encryptForTenant, aad "<tenant>:sms:<message id>"). Deleted after 90 days.
+create table messaging.message_texts (
+  message_id bigint primary key references messaging.messages(id) on delete cascade,
+  tenant_id uuid not null references identity.tenants(id),
+  text_enc text not null check (text_enc like 'v1.%' and char_length(text_enc) <= 4000),
+  created_at timestamptz not null default now()
+);
+create index on messaging.message_texts(tenant_id);
+create index on messaging.message_texts(created_at);
+
+-- Micro-credits charged but not yet written to the ledger (always under one credit).
+create table messaging.charge_carry (
+  tenant_id uuid primary key references identity.tenants(id),
+  ucr bigint not null default 0 check (ucr between 0 and 999999),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------- Platform tables ----------
+
+create table messaging.partners (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique check (char_length(name) between 1 and 60),
+  kind text not null check (kind in ('smpp','http')),
+  host text not null check (char_length(host) between 1 and 253),
+  port int not null check (port between 1 and 65535),
+  tls boolean not null default false,
+  system_id text check (char_length(system_id) <= 15),
+  credentials_enc text check (credentials_enc like 'v1.%'),   -- vault key, aad "sms-partner:<id>"; never shown
+  binds int not null default 1 check (binds between 1 and 20),
+  tps int not null default 10 check (tps between 1 and 5000),
+  window_size int not null default 10 check (window_size between 1 and 500),
+  currency text not null check (currency ~ '^[A-Z]{3}$'),
+  status text not null default 'paused' check (status in ('active','paused','demoted')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Ordered partner list per country + network + class; tenant_id set = an override for one business.
+create table messaging.routes (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid references identity.tenants(id),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  network text not null check (network ~ '^([a-z0-9_]{1,20}|\*)$'),
+  class text not null check (class in ('otp','transactional','marketing','*')),
+  partner_ids uuid[] not null check (cardinality(partner_ids) between 1 and 10),
+  weights int[] check (weights is null or cardinality(weights) = cardinality(partner_ids)),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+create unique index routes_one on messaging.routes(coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class);
+
+-- What a partner charges us per part, in its currency (minor units × 1000 for sub-kobo/sub-cent prices).
+create table messaging.partner_prices (
+  id bigint generated always as identity primary key,
+  partner_id uuid not null references messaging.partners(id),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  network text not null check (network ~ '^([a-z0-9_]{1,20}|\*)$'),
+  class text not null check (class in ('otp','transactional','marketing','*')),
+  cost_milli_minor bigint not null check (cost_milli_minor >= 0),
+  starts_at timestamptz not null default now(),
+  created_by uuid
+);
+create index on messaging.partner_prices(partner_id, country, starts_at desc);
+
+-- What we charge per part, in µcr. tenant_id set = a price for one business.
+create table messaging.rate_cards (
+  id bigint generated always as identity primary key,
+  tenant_id uuid references identity.tenants(id),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  network text not null check (network ~ '^([a-z0-9_]{1,20}|\*)$'),
+  class text not null check (class in ('otp','transactional','marketing','*')),
+  price_ucr bigint not null check (price_ucr > 0),
+  starts_at timestamptz not null default now(),
+  created_by uuid,
+  created_at timestamptz not null default now()
+);
+create index on messaging.rate_cards(country, starts_at desc);
+
+create table messaging.fx_rates (
+  day date not null,
+  base text not null check (base ~ '^[A-Z]{3}$'),
+  quote text not null check (quote ~ '^[A-Z]{3}$'),
+  rate numeric(20,8) not null check (rate > 0),
+  primary key (day, base, quote)
+);
+
+create table messaging.content_rules (
+  id uuid primary key default gen_random_uuid(),
+  country text check (country ~ '^[A-Z]{2}$'),            -- null = everywhere
+  network text check (network ~ '^[a-z0-9_]{1,20}$'),     -- null = every network
+  applies_to text not null check (applies_to in ('text','sender')),
+  pattern text not null check (char_length(pattern) between 2 and 100),
+  action text not null check (action in ('block','hold','warn')),
+  reason text not null check (char_length(reason) between 3 and 200),   -- shown to the customer
+  created_by uuid,
+  created_at timestamptz not null default now()
+);
+
+create table messaging.protected_senders (
+  sender_lower text primary key check (char_length(sender_lower) between 1 and 15),
+  owner_tenant_id uuid references identity.tenants(id),   -- null = nobody may use it (for example our own name)
+  note text check (char_length(note) <= 200)
+);
+
+-- Numbers learned as DND from partner refusals: HMAC fingerprints only, never the number.
+create table messaging.dnd_fingerprints (
+  fingerprint text primary key check (fingerprint ~ '^[0-9a-f]{64}$'),
+  learned_at timestamptz not null default now()
+);
+
+-- Which partner carried each message, its id there and what it cost us. Platform only.
+create table messaging.message_routes (
+  message_id bigint primary key references messaging.messages(id) on delete cascade,
+  partner_id uuid not null references messaging.partners(id),
+  partner_ref text check (char_length(partner_ref) <= 65),
+  cost_milli_minor bigint check (cost_milli_minor >= 0),
+  cost_currency text check (cost_currency ~ '^[A-Z]{3}$'),
+  attempts smallint not null default 1 check (attempts between 1 and 5),
+  updated_at timestamptz not null default now()
+);
+create unique index message_routes_ref on messaging.message_routes(partner_id, partner_ref) where partner_ref is not null;
+
+-- ---------- Row-level security ----------
+do $$
+declare t text;
+begin
+  -- Business configuration: the business and the platform (the super admin makes SMPP logins and decides sender IDs).
+  foreach t in array array['smpp_logins','api_keys','sender_ids','charge_carry'] loop
+    execute format('alter table messaging.%I enable row level security', t);
+    execute format('alter table messaging.%I force row level security', t);
+    execute format($p$create policy tenant_isolation on messaging.%I
+      using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
+      with check ((select app.is_platform()) or tenant_id = (select app.current_tenant()))$p$, t);
+  end loop;
+  -- Business content: what the business sent and to whom. Staff read it only in a support session the owner opened,
+  -- and never write it (support gate, migrations 0053 and 0061).
+  foreach t in array array['messages','message_texts'] loop
+    execute format('alter table messaging.%I enable row level security', t);
+    execute format('alter table messaging.%I force row level security', t);
+    execute format($p$create policy tenant_isolation on messaging.%I
+      using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
+      with check ((select app.is_platform()) or tenant_id = (select app.current_tenant()))$p$, t);
+    execute format($p$create policy support_gate on messaging.%I as restrictive for all to public
+      using (not (select app.is_staff()) or app.support_open(tenant_id)) with check (not (select app.is_staff()))$p$, t);
+  end loop;
+  -- Platform only: partners, routes, costs and rules. A business never sees a partner, a route or a cost.
+  foreach t in array array['partners','routes','partner_prices','rate_cards','fx_rates','content_rules','protected_senders',
+                           'dnd_fingerprints','message_routes'] loop
+    execute format('alter table messaging.%I enable row level security', t);
+    execute format('alter table messaging.%I force row level security', t);
+    execute format('create policy platform_only on messaging.%I using ((select app.is_platform())) with check ((select app.is_platform()))', t);
+  end loop;
+end $$;
+
+-- The app may never read a password or key hash back, or a partner's credentials: column grants leave them out.
+grant select (id, tenant_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, created_by, created_at,
+              password_changed_at, last_bind_at) on messaging.smpp_logins to proveandlaunch_app;
+grant insert, update (password_hash, label, allowed_cidrs, tps, max_binds, classes, status, password_changed_at)
+  on messaging.smpp_logins to proveandlaunch_app;
+grant select (id, tenant_id, prefix, mode, label, allowed_cidrs, tps, status, created_by, created_at, revoked_at, last_used_at)
+  on messaging.api_keys to proveandlaunch_app;
+grant insert, update (label, allowed_cidrs, tps, status, revoked_at) on messaging.api_keys to proveandlaunch_app;
+grant select, insert, update on messaging.sender_ids, messaging.routes, messaging.content_rules,
+  messaging.protected_senders to proveandlaunch_app;
+grant delete on messaging.content_rules, messaging.protected_senders, messaging.routes to proveandlaunch_app;
+grant select (id, name, kind, host, port, tls, system_id, binds, tps, window_size, currency, status, created_at, updated_at)
+  on messaging.partners to proveandlaunch_app;
+grant insert, update (name, kind, host, port, tls, system_id, credentials_enc, binds, tps, window_size, currency, status, updated_at)
+  on messaging.partners to proveandlaunch_app;
+grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
+grant select on messaging.messages, messaging.message_texts, messaging.charge_carry, messaging.message_routes,
+  messaging.dnd_fingerprints to proveandlaunch_app;
+grant update (status, done_at) on messaging.messages to proveandlaunch_app;   -- cancel a scheduled message
+
+-- ---------- The gateway's functions ----------
+
+-- A price per part in µcr: the business's own price before the platform's; an exact network and class before '*';
+-- the newest that has started. Null when nothing matches (the message is refused, never sent free).
+create or replace function messaging.price_for(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select price_ucr from messaging.rate_cards
+  where country = p_country and network in (p_network, '*') and class in (p_class, '*')
+    and (tenant_id = p_tenant or tenant_id is null) and starts_at <= now()
+  order by (tenant_id is null), (network = '*'), (class = '*'), starts_at desc
+  limit 1
+$$;
+revoke all on function messaging.price_for(uuid, text, text, text) from public;
+
+-- The calling business's own price (the app's estimate), so the app can never ask about another business's price.
+create or replace function messaging.my_price(p_country text, p_network text, p_class text) returns bigint
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select messaging.price_for(app.current_tenant(), p_country, p_network, p_class) where app.current_tenant() is not null
+$$;
+revoke all on function messaging.my_price(text, text, text) from public;
+grant execute on function messaging.my_price(text, text, text) to proveandlaunch_app;
+
+-- An SMPP login for the bind check. Returns nothing for an unknown system_id (the gateway answers the same either way).
+create or replace function messaging.gw_login(p_system_id text)
+returns table (login_id uuid, tenant_id uuid, password_hash text, allowed_cidrs text[], tps int, max_binds int,
+               classes text[], status text, can_text boolean)
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select l.id, l.tenant_id, l.password_hash, l.allowed_cidrs, l.tps, l.max_binds, l.classes, l.status, identity.can_text(l.tenant_id)
+  from messaging.smpp_logins l where l.system_id = lower(p_system_id)
+$$;
+
+-- Every allowed range of every active login: the front door closes connections from anywhere else before a bind.
+create or replace function messaging.gw_allowed_ranges() returns setof text
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select distinct unnest(allowed_cidrs) from messaging.smpp_logins where status = 'active'
+$$;
+
+-- An HTTP key by its prefix, for the gateway to compare the secret's hash in constant time.
+create or replace function messaging.gw_api_key(p_prefix text)
+returns table (key_id uuid, tenant_id uuid, secret_hash text, mode text, allowed_cidrs text[], tps int, status text, can_text boolean)
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select k.id, k.tenant_id, k.secret_hash, k.mode, k.allowed_cidrs, k.tps, k.status, identity.can_text(k.tenant_id)
+  from messaging.api_keys k where k.prefix = p_prefix
+$$;
+
+-- Records a successful bind (for the console) without giving the gateway any table rights.
+create or replace function messaging.gw_bound(p_login uuid) returns void
+language sql volatile security definer set search_path = pg_catalog, public as $$
+  update messaging.smpp_logins set last_bind_at = now() where id = p_login
+$$;
+
+/*
+ * Saves an accepted batch and charges it, all or nothing. p_door 'smpp' or 'http'; p_cred the login or key id; p_items
+ * a JSON array (at most 1,000) of {msisdn, country, network, class, sender, parts, encoding, expires_at, release_at?,
+ * customer_ref?, text_enc}. Returns {"ok":true,"ids":[…],"prices":[…]} in item order, or {"ok":false,"code":…,"index":…}
+ * with code no_login | not_allowed | no_price | no_credit | bad_item. Nothing is saved or charged on a refusal.
+ */
+create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+declare
+  v_tenant uuid; v_classes text[]; v_status text; v_test boolean := false;
+  v_n int; v_total bigint := 0; v_parts int := 0; v_prices bigint[] := '{}'; v_price bigint;
+  v_carry bigint; v_avail bigint; v_new bigint; v_ids bigint[];
+  it jsonb; i int := 0;
+begin
+  if p_door = 'smpp' then
+    select l.tenant_id, l.classes, l.status into v_tenant, v_classes, v_status from messaging.smpp_logins l where l.id = p_cred;
+  elsif p_door = 'http' then
+    select k.tenant_id, array['otp','transactional','marketing'], case when k.status = 'active' then 'active' else 'off' end, k.mode = 'test'
+      into v_tenant, v_classes, v_status, v_test from messaging.api_keys k where k.id = p_cred;
+  end if;
+  if v_tenant is null or v_status <> 'active' then return jsonb_build_object('ok', false, 'code', 'no_login'); end if;
+  if not identity.can_text(v_tenant) then return jsonb_build_object('ok', false, 'code', 'not_allowed'); end if;
+  if jsonb_typeof(p_items) <> 'array' then return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', 0); end if;
+  v_n := jsonb_array_length(p_items);
+  if v_n < 1 or v_n > 1000 then return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', 0); end if;
+
+  for it in select value from jsonb_array_elements(p_items) loop
+    if not (it->>'class' = any(v_classes)) then return jsonb_build_object('ok', false, 'code', 'not_allowed', 'index', i); end if;
+    if coalesce((it->>'parts')::int, 0) not between 1 and 10 then return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', i); end if;
+    v_price := messaging.price_for(v_tenant, it->>'country', it->>'network', it->>'class');
+    if v_price is null then return jsonb_build_object('ok', false, 'code', 'no_price', 'index', i); end if;
+    v_price := v_price * (it->>'parts')::int;
+    v_prices := v_prices || v_price;
+    v_total := v_total + v_price;
+    v_parts := v_parts + (it->>'parts')::int;
+    i := i + 1;
+  end loop;
+
+  -- Test keys run every check, then stop: nothing saved, nothing charged.
+  if v_test then
+    return jsonb_build_object('ok', true, 'test', true, 'ids', '[]'::jsonb, 'prices', to_jsonb(v_prices));
+  end if;
+
+  -- One charge at a time per business: the carry row is the lock, so two batches can't both spend the last credit.
+  insert into messaging.charge_carry(tenant_id) values (v_tenant) on conflict (tenant_id) do nothing;
+  select ucr into v_carry from messaging.charge_carry where tenant_id = v_tenant for update;
+  v_avail := billing.sms_balance_ucr(v_tenant) - v_carry;
+  if v_total > v_avail then return jsonb_build_object('ok', false, 'code', 'no_credit'); end if;
+  v_new := v_carry + v_total;
+  perform billing.sms_charge(v_tenant, (v_new / 1000000)::int, v_parts);
+  update messaging.charge_carry set ucr = v_new % 1000000, updated_at = now() where tenant_id = v_tenant;
+
+  with src as (
+    select e.value v, e.ord from jsonb_array_elements(p_items) with ordinality e(value, ord)
+  ), ins as (
+    insert into messaging.messages(tenant_id, door, login_id, api_key_id, customer_ref, sender, msisdn, country, network, class,
+                                   parts, encoding, status, price_ucr, release_at, expires_at)
+    select v_tenant, p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
+           nullif(v->>'customer_ref', ''), v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
+           (v->>'parts')::smallint, v->>'encoding',
+           case when coalesce((v->>'release_at')::timestamptz, now()) > now() then 'scheduled' else 'queued' end,
+           v_prices[ord], coalesce((v->>'release_at')::timestamptz, now()), (v->>'expires_at')::timestamptz
+    from src order by ord
+    returning id, msisdn
+  )
+  -- Identity values are handed out in insert order and the insert reads src in item order, so sorting the new ids
+  -- gives them back in item order.
+  select array_agg(id order by id) into v_ids from ins;
+
+  insert into messaging.message_texts(message_id, tenant_id, text_enc)
+  select v_ids[e.ord], v_tenant, e.value->>'text_enc'
+  from jsonb_array_elements(p_items) with ordinality e(value, ord)
+  where e.value ? 'text_enc';
+
+  return jsonb_build_object('ok', true, 'ids', to_jsonb(v_ids), 'prices', to_jsonb(v_prices));
+exception
+  when invalid_text_representation or numeric_value_out_of_range or check_violation or not_null_violation
+       or invalid_datetime_format or datetime_field_overflow then
+    return jsonb_build_object('ok', false, 'code', 'bad_item');
+end $$;
+
+-- Unfinished messages, oldest first, for the gateway to rebuild its queue after a restart (paged by id).
+create or replace function messaging.gw_open(p_after bigint, p_limit int)
+returns table (id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
+               country text, network text, class text, parts smallint, encoding text, status text, release_at timestamptz,
+               expires_at timestamptz, text_enc text)
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select m.id, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
+         m.parts, m.encoding, m.status, m.release_at, m.expires_at, t.text_enc
+  from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
+  where m.status in ('scheduled','queued','submitting') and m.id > coalesce(p_after, 0)
+  order by m.id limit least(greatest(p_limit, 1), 5000)
+$$;
+
+/*
+ * Records progress for a batch of messages: [{id, status, partner_id?, partner_ref?, cost_milli_minor?, cost_currency?,
+ * error_code?}]. Only forward moves are applied (a late "submitted" never overwrites "delivered"). Returns rows changed.
+ */
+create or replace function messaging.gw_mark(p_updates jsonb) returns int
+language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+declare it jsonb; n int := 0; c int;
+begin
+  if jsonb_typeof(p_updates) <> 'array' or jsonb_array_length(p_updates) > 5000 then raise exception 'gw_mark: bad batch'; end if;
+  for it in select value from jsonb_array_elements(p_updates) loop
+    update messaging.messages m set
+      status = it->>'status',
+      error_code = coalesce(left(it->>'error_code', 40), m.error_code),
+      submitted_at = case when it->>'status' in ('submitting','submitted') then coalesce(m.submitted_at, now()) else m.submitted_at end,
+      done_at = case when it->>'status' in ('delivered','failed','expired','rejected','unknown','cancelled') then now() else m.done_at end
+    where m.id = (it->>'id')::bigint
+      and messaging.status_rank(it->>'status') > messaging.status_rank(m.status);
+    get diagnostics c = row_count;
+    n := n + c;
+    if it ? 'partner_id' then
+      insert into messaging.message_routes(message_id, partner_id, partner_ref, cost_milli_minor, cost_currency)
+      values ((it->>'id')::bigint, (it->>'partner_id')::uuid, it->>'partner_ref', (it->>'cost_milli_minor')::bigint, it->>'cost_currency')
+      on conflict (message_id) do update set partner_id = excluded.partner_id,
+        partner_ref = coalesce(excluded.partner_ref, messaging.message_routes.partner_ref),
+        cost_milli_minor = coalesce(excluded.cost_milli_minor, messaging.message_routes.cost_milli_minor),
+        cost_currency = coalesce(excluded.cost_currency, messaging.message_routes.cost_currency),
+        attempts = least(messaging.message_routes.attempts + case when excluded.partner_id <> messaging.message_routes.partner_id then 1 else 0 end, 5),
+        updated_at = now();
+    end if;
+  end loop;
+  return n;
+end $$;
+
+-- How far along a status is. Finished states share the top rank, so one final answer is never replaced by another.
+create or replace function messaging.status_rank(s text) returns int
+language sql immutable set search_path = pg_catalog, public as $$
+  select case s when 'scheduled' then 1 when 'queued' then 2 when 'submitting' then 3 when 'submitted' then 4
+                when 'unknown' then 5 when 'delivered' then 9 when 'failed' then 9 when 'expired' then 9
+                when 'rejected' then 9 when 'cancelled' then 9 else 0 end
+$$;
+
+-- A partner's delivery report: finds the message by the partner's own id and moves it on. Returns what the gateway
+-- needs to pass the report to the customer (null when the id is unknown, for example a report from before a restart
+-- whose submit was never recorded).
+create or replace function messaging.gw_report(p_partner uuid, p_partner_ref text, p_status text, p_error text)
+returns table (message_id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, status text)
+language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+declare v_id bigint;
+begin
+  if p_status not in ('delivered','failed','expired','rejected','unknown') then raise exception 'gw_report: bad status'; end if;
+  select r.message_id into v_id from messaging.message_routes r where r.partner_id = p_partner and r.partner_ref = p_partner_ref;
+  if v_id is null then return; end if;
+  update messaging.messages m set status = p_status, error_code = coalesce(left(p_error, 40), m.error_code), done_at = now()
+   where m.id = v_id and messaging.status_rank(p_status) > messaging.status_rank(m.status);
+  return query select m.id, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.status from messaging.messages m where m.id = v_id;
+end $$;
+
+-- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
+-- and protected sender names. Re-read every minute and on demand.
+create or replace function messaging.gw_config() returns jsonb
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select jsonb_build_object(
+    'routes', coalesce((select jsonb_agg(jsonb_build_object('tenant', tenant_id, 'country', country, 'network', network,
+        'class', class, 'partners', partner_ids, 'weights', weights)) from messaging.routes), '[]'),
+    'partners', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'kind', kind, 'host', host, 'port', port,
+        'tls', tls, 'system_id', system_id, 'binds', binds, 'tps', tps, 'window', window_size, 'currency', currency, 'status', status))
+        from messaging.partners where status <> 'paused'), '[]'),
+    'content_rules', coalesce((select jsonb_agg(jsonb_build_object('country', country, 'network', network, 'applies_to', applies_to,
+        'pattern', pattern, 'action', action, 'reason', reason)) from messaging.content_rules), '[]'),
+    'protected_senders', coalesce((select jsonb_agg(jsonb_build_object('sender', sender_lower, 'owner', owner_tenant_id))
+        from messaging.protected_senders), '[]'))
+$$;
+
+-- One partner's encrypted credentials. Decrypted only inside the gateway, which holds the vault key.
+create or replace function messaging.gw_partner_secret(p_partner uuid) returns text
+language sql stable security definer set search_path = pg_catalog, public as $$
+  select credentials_enc from messaging.partners where id = p_partner
+$$;
+
+-- Daily: texts older than 90 days are deleted (owner's decision, 11 Dec 2026). Returns how many.
+create or replace function messaging.purge_old_texts() returns int
+language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+declare n int;
+begin
+  delete from messaging.message_texts where created_at < now() - interval '90 days';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Nobody but the gateway role (and the owner) may run the gw_* functions.
+do $$
+declare f text;
+begin
+  foreach f in array array['messaging.gw_login(text)','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
+    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
+    'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
+    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop
+    execute format('revoke all on function %s from public', f);
+  end loop;
+end $$;
+
+-- Gives the gateway role its rights: the gw_* functions and nothing else. The role is made by shared/db/bootstrap.ts
+-- (local and CI, before migrations) or by scripts/sms-gateway-role.ts on Supabase, which calls this afterwards. Does
+-- nothing while the role doesn't exist, so the migration applies either way. Run as the owner; nobody else may call it.
+create or replace function messaging.grant_gateway() returns boolean
+language plpgsql volatile set search_path = pg_catalog, public as $$
+declare f text;
+begin
+  if not exists (select 1 from pg_roles where rolname = 'proveandlaunch_smsgw') then return false; end if;
+  execute 'grant usage on schema messaging to proveandlaunch_smsgw';
+  foreach f in array array['messaging.gw_login(text)','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
+    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
+    'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
+    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop
+    execute format('grant execute on function %s to proveandlaunch_smsgw', f);
+  end loop;
+  return true;
+end $$;
+revoke all on function messaging.grant_gateway() from public;
+select messaging.grant_gateway();

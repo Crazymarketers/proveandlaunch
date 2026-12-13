@@ -31,6 +31,7 @@ export async function makeUser(tenantId: string | null, role: import("@/modules/
 
 /** Two businesses with an owner each, plus a row in every tenant table for each. */
 export async function twoTenants() {
+  const seedMessaging: [string, string][] = [];
   const a = await makeTenant("Alpha Dental");
   const b = await makeTenant("Bravo Freight");
   const ownerA = await makeUser(a, "owner");
@@ -109,6 +110,14 @@ export async function twoTenants() {
       await q.query("insert into marketing.budgets(tenant_id, monthly_credits, updated_by) values ($1, 500, $2)", [t, u]);
       await q.query("insert into marketing.spend(tenant_id, credits, actor_user_id) values ($1, 5, $2)", [t, u]);
       await q.query("insert into marketing.notifications(tenant_id, user_id, kind, approval_id) values ($1, $2, 'approval_waiting', $3)", [t, u, ap]);
+      // SMS gateway (migration 0083).
+      const sl = (await q.query<{ id: string }>("insert into messaging.smpp_logins(tenant_id, system_id, password_hash) values ($1, $2, '$argon2id$v=19$m=19456,t=2,p=1$x$y') returning id",
+        [t, "pl" + tag.replace(/[^a-z0-9]/g, "").slice(0, 8)])).rows[0].id;
+      await q.query("insert into messaging.api_keys(tenant_id, prefix, secret_hash, label) values ($1, $2, $3, 'Test key')", [t, tag.replace(/[^a-z0-9]/g, "0").padEnd(10, "0").slice(0, 10), "0".repeat(64)]);
+      await q.query("insert into messaging.sender_ids(tenant_id, sender, country) values ($1, 'TestCo', 'NG')", [t]);
+      // Messages, texts and the charge carry are written only by the gateway's functions (the app has no insert), so
+      // the seed writes them as the owner.
+      seedMessaging.push([t, sl]);
     }
     await q.query("insert into admin.security_alerts(tenant_id, kind, severity, summary) values ($1,'unusual_login','high','test')", [a]);
     await q.query("insert into privacy.opt_outs(kind, hash, masked, source) values ('email', $1, 'te•••@example.test', 'console')", [randomUUID().replace(/-/g, "").padEnd(64, "0")]);
@@ -117,6 +126,12 @@ export async function twoTenants() {
     await q.query("insert into integrations.national_dnc(hash, area_code) values ($1, '512') on conflict do nothing", [randomUUID().replace(/-/g, "").padEnd(64, "0")]);
     await q.query("insert into integrations.dnc_imports(area_codes, added, source, imported_by) values ('{512}', 1, 'test', $1)", [PLATFORM_ACTOR.userId]);
   });
+  for (const [t, login] of seedMessaging) {
+    const [m] = await asOwner<{ id: string }>(`insert into messaging.messages(tenant_id, door, login_id, sender, msisdn, country, network, class, parts, encoding, price_ucr, expires_at)
+      values ($1, 'smpp', $2, 'TestCo', 2348031234567, 'NG', 'mtn', 'transactional', 1, 'gsm7', 1000, now() + interval '1 day') returning id`, [t, login]);
+    await asOwner("insert into messaging.message_texts(message_id, tenant_id, text_enc) values ($1, $2, 'v1.x.y.z')", [m.id, t]);
+    await asOwner("insert into messaging.charge_carry(tenant_id, ucr) values ($1, 5)", [t]);
+  }
   return { a, b, ownerA, ownerB };
 }
 

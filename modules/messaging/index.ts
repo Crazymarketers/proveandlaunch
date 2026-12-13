@@ -1,0 +1,290 @@
+import "server-only";
+import { z } from "zod";
+import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { hashPassword } from "@/modules/identity/passwords";
+import { withPlatform, withTenant } from "@/shared/db/tenant";
+import type { Queryable } from "@/shared/db/client";
+import { audit } from "@/shared/security/audit";
+import { normaliseCidr } from "./cidr";
+import { newApiKey, newSmppPassword, newSystemId } from "./secrets";
+
+/**
+ * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
+ * console and the Marketing department will call these. The gateway itself (sms/gateway) never calls this module: it
+ * reaches the database only through the messaging.gw_* functions (migration 0083).
+ *
+ * Rules: every action checks its permission on the server and runs in one transaction with its audit entry; a
+ * password or key is shown once and only its hash is stored; a business never sees a partner, a route or a cost.
+ */
+
+/** What every messaging action returns. */
+export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
+/** The caller's IP and user agent, for the audit log. */
+export type Meta = { ip: string; userAgent: string };
+
+const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });
+const done = <T>(message: string, data: T): Result<T> => ({ ok: true, message, data });
+const meta4 = (m: Meta) => ({ ip: m.ip.slice(0, 100), userAgent: m.userAgent.slice(0, 400) });
+const uuid = z.string().uuid();
+const CLASSES = ["otp", "transactional", "marketing"] as const;
+
+/** Runs fn as the super admin after checking platform.sms.manage. */
+async function asPlatform<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
+  assertCan(actor, "platform.sms.manage");
+  return withPlatform({ userId: actor.userId }, fn);
+}
+/** Runs fn in the actor's business after checking the permission (which also needs the SMS add-on on). */
+async function asBusiness<T>(actor: Actor, perm: Permission, fn: (q: Queryable, tenantId: string) => Promise<T>): Promise<T> {
+  assertCan(actor, perm, { tenantId: actor.tenantId });
+  const tenantId = actor.tenantId!;
+  return withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, (q) => fn(q, tenantId));
+}
+
+/** Normalises a list of ranges, or names the first bad one. */
+function ranges(list: string[]): { ok: true; cidrs: string[] } | { ok: false; bad: string } {
+  const out: string[] = [];
+  for (const r of list) {
+    const n = normaliseCidr(r);
+    if (!n) return { ok: false, bad: r };
+    if (!out.includes(n)) out.push(n);
+  }
+  return { ok: true, cidrs: out };
+}
+const RANGE_HELP = "Use an address like 203.0.113.7 or a range no wider than /8 (IPv4) or /16 (IPv6).";
+
+// ---------- SMPP logins (super admin) ----------
+
+/** An SMPP login as the console and the business see it. Never the password or its hash. */
+export type SmppLoginView = { id: string; tenantId: string; systemId: string; label: string; allowedCidrs: string[]; tps: number;
+  maxBinds: number; classes: string[]; status: string; createdAt: Date; lastBindAt: Date | null };
+const LOGIN_COLS = "id, tenant_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, created_at, last_bind_at";
+const toLogin = (r: Record<string, unknown>): SmppLoginView => ({ id: r.id as string, tenantId: r.tenant_id as string, systemId: r.system_id as string,
+  label: r.label as string, allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, maxBinds: r.max_binds as number,
+  classes: r.classes as string[], status: r.status as string, createdAt: r.created_at as Date, lastBindAt: (r.last_bind_at as Date) ?? null });
+
+const CreateLogin = z.object({
+  tenantId: uuid,
+  label: z.string().trim().min(1).max(60).default("SMPP"),
+  allowedCidrs: z.array(z.string().max(60)).min(1, "Add at least one address the business connects from.").max(20),
+  tps: z.number().int().min(1).max(1000).default(10),
+  maxBinds: z.number().int().min(1).max(20).default(2),
+  classes: z.array(z.enum(CLASSES)).min(1).default(["transactional", "marketing"]),
+}).strict();
+
+/**
+ * Makes an SMPP login for a business. The password is returned here once and never again (only its Argon2id hash is
+ * kept). At least one allowed address is required: the gateway refuses binds from anywhere else.
+ */
+export function createSmppLogin(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ login: SmppLoginView; password: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = CreateLogin.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const r = ranges(p.data.allowedCidrs);
+    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
+    const password = newSmppPassword();
+    const hash = await hashPassword(password);
+    // A clash on the random system_id is very unlikely; try a few times rather than fail.
+    for (let i = 0; i < 5; i++) {
+      const systemId = newSystemId();
+      const row = (await q.query(`insert into messaging.smpp_logins(tenant_id, system_id, password_hash, label, allowed_cidrs, tps, max_binds, classes, created_by)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (system_id) do nothing returning ${LOGIN_COLS}`,
+        [p.data.tenantId, systemId, hash, p.data.label, r.cidrs, p.data.tps, p.data.maxBinds, p.data.classes, actor.userId])).rows[0];
+      if (!row) continue;
+      await audit(q, { tenantId: p.data.tenantId, action: "sms.smpp_login_created", targetType: "smpp_login", targetId: row.id, ...meta4(meta),
+        metadata: { systemId, allowedCidrs: r.cidrs, tps: p.data.tps, classes: p.data.classes } });
+      return done("SMPP login made. Copy the password now: it won't be shown again.", { login: toLogin(row), password });
+    }
+    return fail("We couldn't make a login just now. Try again.");
+  });
+}
+
+/** Replaces a login's password (the old one stops working at once). Returns the new one, once. */
+export function resetSmppPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ password: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ loginId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("That login wasn't found.");
+    const password = newSmppPassword();
+    const row = (await q.query<{ tenant_id: string; system_id: string }>(
+      "update messaging.smpp_logins set password_hash = $2, password_changed_at = now() where id = $1 returning tenant_id, system_id",
+      [p.data.loginId, await hashPassword(password)])).rows[0];
+    if (!row) return fail("That login wasn't found.");
+    await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_password_reset", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
+      metadata: { systemId: row.system_id } });
+    return done("New password made. Copy it now: it won't be shown again. Connections using the old one stop at their next bind.", { password });
+  });
+}
+
+const UpdateLogin = z.object({
+  loginId: uuid,
+  label: z.string().trim().min(1).max(60).optional(),
+  allowedCidrs: z.array(z.string().max(60)).min(1, "Keep at least one address.").max(20).optional(),
+  tps: z.number().int().min(1).max(1000).optional(),
+  maxBinds: z.number().int().min(1).max(20).optional(),
+  classes: z.array(z.enum(CLASSES)).min(1).optional(),
+  status: z.enum(["active", "locked", "disabled"]).optional(),
+}).strict();
+
+/** Changes a login's addresses, limits, message classes or status (lock or disable it at once). */
+export function updateSmppLogin(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ login: SmppLoginView }>> {
+  return asPlatform(actor, async (q) => {
+    const p = UpdateLogin.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    let cidrs: string[] | null = null;
+    if (p.data.allowedCidrs) {
+      const r = ranges(p.data.allowedCidrs);
+      if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
+      cidrs = r.cidrs;
+    }
+    const before = (await q.query(`select ${LOGIN_COLS} from messaging.smpp_logins where id = $1 for update`, [p.data.loginId])).rows[0];
+    if (!before) return fail("That login wasn't found.");
+    const row = (await q.query(`update messaging.smpp_logins set label = coalesce($2, label), allowed_cidrs = coalesce($3, allowed_cidrs),
+        tps = coalesce($4, tps), max_binds = coalesce($5, max_binds), classes = coalesce($6, classes), status = coalesce($7, status)
+      where id = $1 returning ${LOGIN_COLS}`,
+      [p.data.loginId, p.data.label ?? null, cidrs, p.data.tps ?? null, p.data.maxBinds ?? null, p.data.classes ?? null, p.data.status ?? null])).rows[0];
+    const changed = Object.keys(p.data).filter((k) => k !== "loginId");
+    await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_login_changed", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
+      metadata: { changed, statusBefore: before.status, statusAfter: row.status } });
+    return done("Login saved. Open connections pick up the change at their next bind.", { login: toLogin(row) });
+  });
+}
+
+/** Every SMPP login (console), or one business's (its own SMS set-up page, read-only there). */
+export async function listSmppLogins(actor: Actor, tenantId?: string): Promise<SmppLoginView[]> {
+  if (actor.role === "super_admin") {
+    return asPlatform(actor, async (q) => (await q.query(
+      `select ${LOGIN_COLS} from messaging.smpp_logins where ($1::uuid is null or tenant_id = $1) order by created_at desc limit 500`, [tenantId ?? null])).rows.map(toLogin));
+  }
+  return asBusiness(actor, "sms.manage", async (q) => (await q.query(`select ${LOGIN_COLS} from messaging.smpp_logins order by created_at desc limit 100`)).rows.map(toLogin));
+}
+
+// ---------- HTTP API keys (business) ----------
+
+/** An API key as the business sees it. Never the secret or its hash. */
+export type ApiKeyView = { id: string; prefix: string; mode: string; label: string; allowedCidrs: string[]; tps: number; status: string;
+  createdAt: Date; lastUsedAt: Date | null };
+const KEY_COLS = "id, prefix, mode, label, allowed_cidrs, tps, status, created_at, last_used_at";
+const toKey = (r: Record<string, unknown>): ApiKeyView => ({ id: r.id as string, prefix: r.prefix as string, mode: r.mode as string, label: r.label as string,
+  allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, status: r.status as string, createdAt: r.created_at as Date, lastUsedAt: (r.last_used_at as Date) ?? null });
+
+const CreateKey = z.object({
+  label: z.string().trim().min(1, "Give the key a name, like the app that will use it.").max(60),
+  mode: z.enum(["live", "test"]).default("live"),
+  allowedCidrs: z.array(z.string().max(60)).max(20).default([]),
+}).strict();
+
+/** Makes an HTTP API key for the business. The key is returned once; only the hash of its secret is kept. */
+export function createApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ apiKey: ApiKeyView; key: string }>> {
+  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
+    const p = CreateKey.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const r = ranges(p.data.allowedCidrs);
+    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
+    const count = (await q.query<{ n: number }>("select count(*)::int n from messaging.api_keys where status = 'active'")).rows[0].n;
+    if (count >= 20) return fail("You have 20 keys in use. Revoke one you no longer need, then make a new one.");
+    for (let i = 0; i < 5; i++) {
+      const k = newApiKey(p.data.mode);
+      const row = (await q.query(`insert into messaging.api_keys(tenant_id, prefix, secret_hash, mode, label, allowed_cidrs, created_by)
+        values ($1,$2,$3,$4,$5,$6,$7) on conflict (prefix) do nothing returning ${KEY_COLS}`,
+        [tenantId, k.prefix, k.secretHash, p.data.mode, p.data.label, r.cidrs, actor.userId])).rows[0];
+      if (!row) continue;
+      await audit(q, { action: "sms.api_key_created", targetType: "api_key", targetId: row.id, ...meta4(meta),
+        metadata: { prefix: k.prefix, mode: p.data.mode, label: p.data.label } });
+      return done("Key made. Copy it now: it won't be shown again.", { apiKey: toKey(row), key: k.key });
+    }
+    return fail("We couldn't make a key just now. Try again.");
+  });
+}
+
+/** Revokes a key at once. A revoked key can't be turned back on; make a new one instead. */
+export function revokeApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.manage", async (q) => {
+    const p = z.object({ keyId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("That key wasn't found.");
+    const row = (await q.query<{ prefix: string }>(
+      "update messaging.api_keys set status = 'revoked', revoked_at = now() where id = $1 and status = 'active' returning prefix", [p.data.keyId])).rows[0];
+    if (!row) return fail("That key wasn't found or is already revoked.");
+    await audit(q, { action: "sms.api_key_revoked", targetType: "api_key", targetId: p.data.keyId, ...meta4(meta), metadata: { prefix: row.prefix } });
+    return done("Key revoked. Requests using it are refused from now on.", undefined);
+  });
+}
+
+/** The business's API keys, newest first. */
+export function listApiKeys(actor: Actor): Promise<ApiKeyView[]> {
+  return asBusiness(actor, "sms.manage", async (q) => (await q.query(`select ${KEY_COLS} from messaging.api_keys order by created_at desc limit 100`)).rows.map(toKey));
+}
+
+// ---------- Sender names ----------
+
+const SenderReq = z.object({
+  sender: z.string().trim().regex(/^([A-Za-z0-9 .&-]{1,11}|[0-9]{3,15})$/, "Use up to 11 letters, digits, spaces or . & - (or a number of up to 15 digits)."),
+  country: z.string().regex(/^[A-Z]{2}$/).default("NG"),
+}).strict();
+
+/** Asks to use a sender name in a country. The super admin decides; nobody decides their own request. */
+export function requestSenderId(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
+    const p = SenderReq.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the sender name.", "sender");
+    const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by) values ($1,$2,$3,$4)
+      on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId])).rows[0];
+    if (!row) return fail("You've already asked for that sender name in that country.", "sender");
+    await audit(q, { action: "sms.sender_requested", targetType: "sender_id", targetId: row.id, ...meta4(meta), metadata: p.data });
+    return done("Request sent. We'll check it and tell you when it's approved, usually within a day.", { id: row.id });
+  });
+}
+
+/** Approves or refuses a sender name request (super admin), with a note the business sees. */
+export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ senderId: uuid, approve: z.boolean(), note: z.string().trim().max(300).optional() }).strict().safeParse(input);
+    if (!p.success) return fail("That request wasn't found.");
+    if (!p.data.approve && !p.data.note) return fail("Say why it's refused, so the business knows what to change.", "note");
+    const row = (await q.query<{ tenant_id: string; requested_by: string | null; sender: string }>(
+      `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now()
+       where id = $1 and status = 'requested' returning tenant_id, requested_by, sender`,
+      [p.data.senderId, p.data.approve ? "approved" : "refused", p.data.note ?? null, actor.userId])).rows[0];
+    if (!row) return fail("That request wasn't found or was already decided.");
+    // Belt and braces: platform staff never belong to a business, but nobody decides a request they made themselves.
+    if (row.requested_by === actor.userId) throw new Error("decideSenderId: a person can't decide their own request");
+    await audit(q, { tenantId: row.tenant_id, action: p.data.approve ? "sms.sender_approved" : "sms.sender_refused", targetType: "sender_id",
+      targetId: p.data.senderId, ...meta4(meta), metadata: { sender: row.sender } });
+    return done(p.data.approve ? "Sender name approved." : "Sender name refused.", undefined);
+  });
+}
+
+// ---------- Prices (super admin) ----------
+
+const Rate = z.object({
+  country: z.string().regex(/^[A-Z]{2}$/, "Use a two-letter country code, like NG."),
+  network: z.string().regex(/^([a-z0-9_]{1,20}|\*)$/, "Use a network key like mtn, or * for every network."),
+  class: z.enum([...CLASSES, "*"]),
+  // µcr per part (1 credit = 1,000,000). Integers only: money is never a float (sms/guidelines/billing.md).
+  priceUcr: z.number().int().positive().max(1_000_000_000),
+  tenantId: uuid.optional(),
+  startsAt: z.coerce.date().optional(),
+}).strict();
+
+/**
+ * Publishes a sell price per part from a date (now by default). Messages accepted before then keep their price; the
+ * newest started price wins, a business's own price before the platform's, exact network and class before '*'.
+ */
+export function publishRate(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = Rate.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the price.", p.error.issues[0]?.path.join("."));
+    const row = (await q.query<{ id: string }>(`insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr, starts_at, created_by)
+      values ($1,$2,$3,$4,$5,coalesce($6, now()),$7) returning id::text`,
+      [p.data.tenantId ?? null, p.data.country, p.data.network, p.data.class, p.data.priceUcr, p.data.startsAt ?? null, actor.userId])).rows[0];
+    await audit(q, { tenantId: p.data.tenantId ?? null, action: "sms.rate_published", targetType: "rate_card", targetId: row.id, ...meta4(meta),
+      metadata: { country: p.data.country, network: p.data.network, class: p.data.class, priceUcr: p.data.priceUcr } });
+    return done("Price published.", { id: row.id });
+  });
+}
+
+/** The price per part a business would pay now, in µcr, or null if none is set (the gateway refuses such messages). */
+export function priceFor(actor: Actor, input: { country: string; network: string; class: (typeof CLASSES)[number] }): Promise<number | null> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const r = (await q.query<{ p: string | null }>("select messaging.my_price($1,$2,$3)::text p", [input.country, input.network, input.class])).rows[0];
+    return r.p === null ? null : Number(r.p);
+  });
+}

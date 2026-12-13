@@ -42,16 +42,23 @@ of `messaging.gw_*` functions:
 | Function | Does |
 | --- | --- |
 | `gw_login(system_id)` | Returns the login's hash, allowed ranges and limits (for the bind check) |
-| `gw_config()` | Returns rate cards, routes, content rules, partners (without secrets) for the in-memory caches |
+| `gw_config()` | Returns routes, content rules, protected senders and partners (without secrets) for the in-memory caches |
+| `gw_api_key(prefix)` | Returns an HTTP key's hash, mode and limits for the request check |
+| `gw_allowed_ranges()` | Every allowed range of every active login, so the front door can close strangers before a bind |
+| `gw_report(partner, ref, status, error)` | Records a partner's delivery report and says which customer to tell |
 | `gw_accept(batch)` | Saves accepted messages and charges them in one transaction; refuses the whole batch if the balance is short |
-| `gw_claim(lane, n)` | Hands queued messages to the sender after a restart |
-| `gw_mark(updates)` | Records submits, partner ids, reports and failures, in batches |
+| `gw_open(after, n)` | Hands unfinished messages back after a restart, to rebuild the queue |
+| `gw_mark(updates)` | Records submits, partner ids, costs and failures, in batches; only forward moves apply |
 | `gw_partner_secret(id)` | Returns one partner's encrypted credentials (decrypted only inside the gateway) |
 
-Each function checks its inputs and works only on the business the login belongs to. Inside, it sets a signed
-**system** context for that business, so the normal row-level security still applies to every statement it runs.
-If the gateway's database password leaked, an attacker could do only what these functions allow; they could not read
-other tables, other businesses' messages, or the audit log.
+Each function checks its inputs and touches only the business the login or key belongs to. They run as the table
+owner (which is exempt from row-level security), so that scoping is written into each function and covered by
+`tests/messaging/messaging.test.ts`. If the gateway's database password leaked, an attacker could do only what these
+functions allow; they could not read other tables, list businesses' messages, or touch the audit log.
+
+The app (`proveandlaunch_app`) can never read a password hash, a key hash or a partner's credentials back: those
+columns are left out of its column grants. It can't insert messages either: only `gw_accept` saves a message, and
+always with its charge.
 
 ## Retention and size
 

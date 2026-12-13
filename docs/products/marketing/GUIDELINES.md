@@ -23,7 +23,8 @@ Product switch: the Marketing workspace (`/marketing`) currently needs `prove` o
 | `modules/ads/` | Winning option → campaign draft → approval → launch on the business's own account → real results |
 | `app/marketing/`, `components/marketing/` | The Marketing workspace screens |
 | `modules/integrations/` (shared) | Texting through the calling contract (Telnyx), until the SMS gateway exists |
-| `sms/gateway/` | Our own SMS gateway (Kotlin, jSMPP): SMPP server, acceptance rules, lanes, delivery reports. See its README |
+| `sms/` | Our own SMS gateway: `gateway/` (Kotlin, jSMPP), `guidelines/` (rules for every SMS change), `design/` |
+| `modules/messaging/` | The `messaging` schema and SMS server actions (logins, keys, sender names, prices) |
 
 ## Rules for Marketing
 
@@ -83,3 +84,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-08 | SMS add-on switch for texting | Texting is sold as an add-on | 78, landed via 91 |
 | 2026-12-11 | Marketing named a product of its own (email and SMS, SMS first); SMS gateway designed in another thread | The person wants marketing messages as its own product | this file |
 | 2026-12-12 | Our own SMS gateway, step 1: SMPP server with login checks, TLS, speed limits, acceptance rules, charge at acceptance, priority lanes, promo hours and delivery reports (development mode only; decision 0002) | Businesses send through us over SMPP; the owner asked to build the SMPP server first | see PR |
+| 2026-12-13 | SMS folder `sms/` with rules (`sms/guidelines`) and the full design (`sms/design`); database step: `messaging` schema (0083) with RLS, a gateway role limited to `gw_*` functions, all-or-nothing save and charge in micro-credits, SMPP logins, API keys, sender names and prices as server actions (no screens) | The owner asked for one SMS folder with guides before building, then the database, partners and HTTP API without screens | 99 |

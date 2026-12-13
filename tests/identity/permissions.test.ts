@@ -61,6 +61,9 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "platform.agents": ["super_admin"],
   "texting.send": ["owner", "sales"],
   "texting.manage": ["owner"],
+  "platform.sms.manage": ["super_admin"],
+  "sms.send": ["owner", "marketing_lead", "marketing_member"],
+  "sms.manage": ["owner", "marketing_lead"],
 };
 
 describe("permission matrix", () => {

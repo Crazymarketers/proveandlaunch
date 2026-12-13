@@ -1,0 +1,47 @@
+# modules/messaging
+
+The SMS gateway's data and server actions. Design: `sms/design/` (start with `data-model.md` and `admin-controls.md`).
+Rules: `sms/guidelines/`.
+
+## Boundaries
+
+- Owns the `messaging` schema (migration `0083_messaging.sql`). Never reads another module's tables; it asks identity
+  (`identity.can_text`) and billing (`billing.sms_balance_ucr`, `billing.sms_charge`) through their own functions.
+- The gateway (`sms/gateway`) never calls this module. It connects as `proveandlaunch_smsgw` and may only execute the
+  `messaging.gw_*` functions, which save and charge messages and record reports.
+- No screens yet (owner, 13 Dec 2026). The console and the Marketing department will call the exports here.
+
+## Files
+
+| File | What |
+| --- | --- |
+| `index.ts` | Server actions: SMPP logins (super admin), API keys and sender name requests (business), prices |
+| `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
+| `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
+
+## Tables
+
+Business (tenant_id, forced RLS): `smpp_logins`, `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
+90 days), `charge_carry`. Messages and texts also have the support gate. Platform only: `partners`, `routes`,
+`partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
+`message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
+
+## Permissions
+
+`platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (owner, marketing lead and
+member). The business ones need the `sms` add-on switched on.
+
+## Audit actions
+
+`sms.smpp_login_created`, `sms.smpp_password_reset`, `sms.smpp_login_changed`, `sms.api_key_created`,
+`sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`.
+
+## Events
+
+None yet. Delivery results and opt-outs will be published for Learning and the shared opt-out list in a later step.
+
+## Tests
+
+`tests/messaging/messaging.test.ts`: permissions, isolation, secrets never readable back, prices, and the gateway
+role (no table rights, all-or-nothing accept and charge with the µcr carry, forward-only status, reports matched by
+the partner's id). The RLS and backup tests also cover the schema.

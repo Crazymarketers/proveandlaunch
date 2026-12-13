@@ -1,0 +1,249 @@
+import { describe, it, expect, beforeAll } from "vitest";
+import { Client } from "pg";
+import * as M from "@/modules/messaging";
+import { normaliseCidr } from "@/modules/messaging/cidr";
+import { newApiKey, newSmppPassword, newSystemId, parseApiKey } from "@/modules/messaging/secrets";
+import { verifyPassword } from "@/modules/identity/passwords";
+import { ForbiddenError } from "@/modules/identity/errors";
+import type { Actor } from "@/modules/identity/permissions";
+import { withPlatform, withTenant } from "@/shared/db/tenant";
+import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
+
+/**
+ * The SMS gateway's data (migration 0083, modules/messaging): permissions on the server, tenant isolation, secrets
+ * shown once and never readable back, and the gateway role that can only call the messaging.gw_* functions, which
+ * save and charge a batch all or nothing, in micro-credits carried into whole ledger credits.
+ */
+
+const meta = { ip: "203.0.113.7", userAgent: "vitest messaging" };
+const SMS = { prove: true, launch: true, run: false, sms: true };
+const ok = <T>(r: M.Result<T>): T => { if (!r.ok) throw new Error(r.error); return r.data; };
+const no = <T>(r: M.Result<T>) => { if (r.ok) throw new Error("expected a refusal"); return r; };
+const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
+
+/** Runs SQL as the gateway's own database role. */
+async function asGateway<T = Record<string, unknown>>(sql: string, args: unknown[] = []): Promise<T[]> {
+  const c = new Client({ connectionString: process.env.SMSGW_TEST_DATABASE_URL });
+  await c.connect();
+  try { return (await c.query(sql, args)).rows as T[]; } finally { await c.end(); }
+}
+
+let a: string, b: string, admin: Actor, ownerA: Actor, ownerB: Actor, leadA: Actor, memberA: Actor, repA: Actor, noSms: Actor;
+async function person(t: string, role: Actor["role"], products = SMS): Promise<Actor> {
+  return { userId: await makeUser(t, role), tenantId: t, role, products };
+}
+async function credits(t: string, n: number) {
+  await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, $2, 'test top-up', 'purchase', null)", [t, n]);
+}
+const item = (over: Record<string, unknown> = {}) => ({ msisdn: "2348031234567", country: "NG", network: "mtn", class: "transactional", sender: "TestCo",
+  parts: 1, encoding: "gsm7", expires_at: new Date(Date.now() + 86_400_000).toISOString(), text_enc: "v1.aa.bb.cc", ...over });
+
+beforeAll(async () => {
+  a = await makeTenant(); b = await makeTenant();
+  await asOwner("update identity.tenants set products = $2 where id = any($1)", [[a, b], JSON.stringify(SMS)]);
+  admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
+  ownerA = await person(a, "owner"); ownerB = await person(b, "owner");
+  leadA = await person(a, "marketing_lead"); memberA = await person(a, "marketing_member"); repA = await person(a, "sales");
+  noSms = { ...(await person(a, "owner")), products: { prove: true, launch: true, run: false, sms: false } };
+  // 2.5 credits a part in Nigeria; MTN marketing 3 credits; a cheaper price for business B only.
+  for (const [net, cls, ucr, t] of [["*", "*", 2_500_000, null], ["mtn", "marketing", 3_000_000, null], ["*", "*", 1_000_000, b]] as const)
+    await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', $2, $3, $4)", [t, net, cls, ucr]);
+});
+
+describe("credentials", () => {
+  it("SMPP passwords fit SMPP 3.4 (8 characters) and system ids fit 15", () => {
+    for (let i = 0; i < 50; i++) {
+      expect(newSmppPassword()).toMatch(/^[a-km-zA-HJ-NP-Z2-9]{8}$/);
+      expect(newSystemId()).toMatch(/^pl[a-z0-9]{8}$/);
+    }
+  });
+  it("API keys parse back and store only a hash of the secret", () => {
+    const k = newApiKey("live");
+    const p = parseApiKey(k.key)!;
+    expect(p.prefix).toBe(k.prefix);
+    expect(k.secretHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(k.key).not.toContain(k.secretHash);
+    expect(parseApiKey("pl_live_short_x")).toBeNull();
+  });
+  it("refuses ranges wider than /8 (IPv4) or /16 (IPv6) and bad addresses", () => {
+    expect(normaliseCidr("203.0.113.7")).toBe("203.0.113.7/32");
+    expect(normaliseCidr("10.0.0.0/8")).toBe("10.0.0.0/8");
+    expect(normaliseCidr("0.0.0.0/0")).toBeNull();
+    expect(normaliseCidr("2001:db8::/32")).toBe("2001:db8::/32");
+    expect(normaliseCidr("::/0")).toBeNull();
+    expect(normaliseCidr("example.com")).toBeNull();
+    expect(normaliseCidr("1.2.3.4/33")).toBeNull();
+  });
+});
+
+describe("SMPP logins (super admin)", () => {
+  it("only the super admin makes them, and the password is shown once and stored as an Argon2id hash", async () => {
+    await expect(M.createSmppLogin(ownerA, meta, { tenantId: a, allowedCidrs: ["203.0.113.7"] })).rejects.toThrow(ForbiddenError);
+    const { login, password } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.7", "198.51.100.0/24"] }));
+    expect(login.allowedCidrs).toEqual(["203.0.113.7/32", "198.51.100.0/24"]);
+    const [row] = await asOwner<{ password_hash: string }>("select password_hash from messaging.smpp_logins where id = $1", [login.id]);
+    expect(await verifyPassword(row.password_hash, password)).toBe(true);
+    const [log] = await db<{ n: number }>("select count(*)::int n from platform.audit_log where action = 'sms.smpp_login_created' and target_id = $1", [login.id]);
+    expect(log.n).toBe(1);
+  });
+  it("needs at least one allowed address and refuses the whole internet", async () => {
+    expect(no(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: [] })).field).toBe("allowedCidrs");
+    expect(no(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["0.0.0.0/0"] })).field).toBe("allowedCidrs");
+  });
+  it("the app can never read a password hash back", async () => {
+    await expect(withPlatform(PLATFORM_ACTOR, (q) => q.query("select password_hash from messaging.smpp_logins"))).rejects.toThrow(/permission denied/);
+  });
+  it("a reset makes a new password and the old one stops working", async () => {
+    const { login, password } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.8"] }));
+    const { password: next } = ok(await M.resetSmppPassword(admin, meta, { loginId: login.id }));
+    const [row] = await asOwner<{ password_hash: string }>("select password_hash from messaging.smpp_logins where id = $1", [login.id]);
+    expect(await verifyPassword(row.password_hash, next)).toBe(true);
+    expect(await verifyPassword(row.password_hash, password)).toBe(false);
+  });
+  it("a business sees its own logins only, and a member can't see them", async () => {
+    ok(await M.createSmppLogin(admin, meta, { tenantId: b, allowedCidrs: ["192.0.2.1"] }));
+    expect((await M.listSmppLogins(ownerA)).every((l) => l.tenantId === a)).toBe(true);
+    expect((await M.listSmppLogins(ownerB)).every((l) => l.tenantId === b)).toBe(true);
+    await expect(M.listSmppLogins(memberA)).rejects.toThrow(ForbiddenError);
+  });
+});
+
+describe("API keys (business)", () => {
+  it("owners and marketing leads make keys; members, sales and businesses without SMS can't", async () => {
+    ok(await M.createApiKey(leadA, meta, { label: "Shop" }));
+    for (const who of [memberA, repA, noSms]) await expect(M.createApiKey(who, meta, { label: "x" })).rejects.toThrow(ForbiddenError);
+  });
+  it("shows the key once; another business can't see or revoke it", async () => {
+    const { apiKey, key } = ok(await M.createApiKey(ownerA, meta, { label: "Billing app" }));
+    expect(parseApiKey(key)?.prefix).toBe(apiKey.prefix);
+    expect((await M.listApiKeys(ownerB)).some((k) => k.id === apiKey.id)).toBe(false);
+    no(await M.revokeApiKey(ownerB, meta, { keyId: apiKey.id }));
+    ok(await M.revokeApiKey(ownerA, meta, { keyId: apiKey.id }));
+    expect((await M.listApiKeys(ownerA)).find((k) => k.id === apiKey.id)?.status).toBe("revoked");
+  });
+});
+
+describe("sender names", () => {
+  it("a business asks, the super admin decides, and a refusal needs a reason", async () => {
+    const { id } = ok(await M.requestSenderId(ownerA, meta, { sender: "AlphaDent" }));
+    no(await M.requestSenderId(ownerA, meta, { sender: "AlphaDent" }));
+    await expect(M.decideSenderId(ownerA, meta, { senderId: id, approve: true })).rejects.toThrow(ForbiddenError);
+    expect(no(await M.decideSenderId(admin, meta, { senderId: id, approve: false })).field).toBe("note");
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    const [s] = await withTenant({ tenantId: a, userId: ownerA.userId, role: "owner" }, async (q) => (await q.query("select status from messaging.sender_ids where id = $1", [id])).rows);
+    expect(s.status).toBe("approved");
+  });
+});
+
+describe("prices", () => {
+  it("the most specific price wins, a business's own price first, and a business can only ask about its own", async () => {
+    expect(await M.priceFor(ownerA, { country: "NG", network: "mtn", class: "marketing" })).toBe(3_000_000);
+    expect(await M.priceFor(ownerA, { country: "NG", network: "glo", class: "transactional" })).toBe(2_500_000);
+    expect(await M.priceFor(ownerB, { country: "NG", network: "mtn", class: "marketing" })).toBe(1_000_000);
+    expect(await M.priceFor(ownerA, { country: "GH", network: "mtn", class: "marketing" })).toBeNull();
+    await expect(withTenant({ tenantId: a, userId: ownerA.userId, role: "owner" }, (q) =>
+      q.query("select messaging.price_for($1, 'NG', 'mtn', 'marketing')", [b]))).rejects.toThrow(/permission denied/);
+  });
+  it("only the super admin publishes prices, in whole micro-credits", async () => {
+    await expect(M.publishRate(ownerA, meta, { country: "NG", network: "*", class: "*", priceUcr: 1 })).rejects.toThrow(ForbiddenError);
+    no(await M.publishRate(admin, meta, { country: "NG", network: "*", class: "*", priceUcr: 1.5 }));
+  });
+});
+
+describe("the gateway's database role", () => {
+  let login: string, t: string;
+  beforeAll(async () => {
+    t = await makeTenant();
+    await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
+    login = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.9"] })).login.id;
+    await credits(t, 10);
+  });
+  const accept = async (items: unknown[], door = "smpp", cred = login) =>
+    (await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accept($1, $2, $3::jsonb) r", [door, cred, JSON.stringify(items)]))[0].r;
+  const balance = async () => (await db<{ b: number }>("select coalesce(sum(delta),0)::int b from billing.credit_ledger where tenant_id = $1", [t]))[0].b;
+  const carry = async () => Number((await asOwner<{ ucr: string }>("select ucr from messaging.charge_carry where tenant_id = $1", [t]))[0]?.ucr ?? 0);
+
+  it("can't read or write any table", async () => {
+    for (const table of ["messaging.messages", "messaging.smpp_logins", "billing.credit_ledger", "identity.users", "platform.audit_log"])
+      await expect(asGateway(`select 1 from ${table} limit 1`)).rejects.toThrow(/permission denied/);
+    await expect(asGateway("select messaging.grant_gateway()")).rejects.toThrow(/permission denied/);
+  });
+  it("finds a login by system id for the bind check, with whether the business may text", async () => {
+    const [sys] = await db<{ system_id: string }>("select system_id from messaging.smpp_logins where id = $1", [login]);
+    const [row] = await asGateway<{ login_id: string; tenant_id: string; password_hash: string; can_text: boolean }>("select * from messaging.gw_login($1)", [sys.system_id]);
+    expect(row).toMatchObject({ login_id: login, tenant_id: t, can_text: true });
+    expect(row.password_hash).toMatch(/^\$argon2id\$/);
+    expect(await asGateway("select * from messaging.gw_login('nobody')")).toEqual([]);
+  });
+  it("saves and charges a batch together, carrying fractions of a credit", async () => {
+    const before = await balance();
+    const r = await accept([item(), item({ parts: 2, msisdn: "2348051234567", network: "glo" })]);
+    expect(r).toMatchObject({ ok: true, prices: [2_500_000, 5_000_000] });
+    expect((r.ids as number[]).length).toBe(2);
+    // 7.5 credits: 7 written to the ledger, 0.5 carried.
+    expect(await balance()).toBe(before - 7);
+    expect(await carry()).toBe(500_000);
+    const [l] = await db<{ op: string; units: number }>("select op, units from billing.credit_ledger where tenant_id = $1 and kind = 'usage' order by id desc limit 1", [t]);
+    expect(l).toEqual({ op: "sms", units: 3 });
+    const texts = await asOwner<{ n: number }>("select count(*)::int n from messaging.message_texts where message_id = any($1)", [r.ids]);
+    expect(texts[0].n).toBe(2);
+  });
+  it("refuses a batch the balance can't cover, and saves and charges nothing", async () => {
+    const [before, c] = [await balance(), await carry()];
+    // Balance 3 credits minus 0.5 carried = 2.5 available; two parts cost 5.
+    expect(await accept([item({ parts: 2 })])).toEqual({ ok: false, code: "no_credit" });
+    expect(await balance()).toBe(before);
+    expect(await carry()).toBe(c);
+  });
+  it("refuses a message with no price, a class the login may not send, and bad items, all or nothing", async () => {
+    const n0 = (await asOwner<{ n: number }>("select count(*)::int n from messaging.messages where tenant_id = $1", [t]))[0].n;
+    expect(await accept([item(), item({ country: "GH" })])).toMatchObject({ ok: false, code: "no_price", index: 1 });
+    expect(await accept([item({ class: "otp" })])).toMatchObject({ ok: false, code: "not_allowed" });
+    expect(await accept([item({ msisdn: "not a number" })])).toMatchObject({ ok: false, code: "bad_item" });
+    expect(await accept([item({ parts: 11 })])).toMatchObject({ ok: false, code: "bad_item" });
+    expect(await accept([])).toMatchObject({ ok: false, code: "bad_item" });
+    const n1 = (await asOwner<{ n: number }>("select count(*)::int n from messaging.messages where tenant_id = $1", [t]))[0].n;
+    expect(n1).toBe(n0);
+  });
+  it("refuses a locked login and a business with SMS off", async () => {
+    const { login: l2 } = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.10"] }));
+    ok(await M.updateSmppLogin(admin, meta, { loginId: l2.id, status: "locked" }));
+    expect(await accept([item()], "smpp", l2.id)).toEqual({ ok: false, code: "no_login" });
+    const off = await makeTenant();
+    const lOff = ok(await M.createSmppLogin(admin, meta, { tenantId: off, allowedCidrs: ["203.0.113.11"] })).login.id;
+    expect(await accept([item()], "smpp", lOff)).toEqual({ ok: false, code: "not_allowed" });
+  });
+  it("a test key runs every check but saves and charges nothing", async () => {
+    const tOwner = await person(t, "owner");
+    const { apiKey } = ok(await M.createApiKey(tOwner, meta, { label: "Sandbox", mode: "test" }));
+    const before = await balance();
+    expect(await accept([item()], "http", apiKey.id)).toMatchObject({ ok: true, test: true, ids: [] });
+    expect(await balance()).toBe(before);
+  });
+  it("moves messages forward only, and matches partner reports by the partner's id", async () => {
+    await credits(t, 10);
+    const r = await accept([item()]);
+    const id = (r.ids as number[])[0];
+    await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ('00000000-0000-0000-0000-0000000000a1', 'Test partner', 'smpp', 'smsc.example.test', 2775, 'NGN', 'active') on conflict do nothing");
+    const P = "00000000-0000-0000-0000-0000000000a1";
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: P, partner_ref: "abc123", cost_milli_minor: 2_100_000, cost_currency: "NGN" }])]);
+    const [rep] = await asGateway<{ message_id: string; tenant_id: string; status: string }>("select * from messaging.gw_report($1, 'abc123', 'delivered', null)", [P]);
+    expect(rep).toMatchObject({ message_id: String(id), tenant_id: t, status: "delivered" });
+    // A late "submitted" never overwrites the final answer.
+    const [n] = await asGateway<{ n: number }>("select messaging.gw_mark($1::jsonb) n", [JSON.stringify([{ id, status: "submitted" }])]);
+    expect(n.n).toBe(0);
+    expect(await asGateway("select * from messaging.gw_report($1, 'unknown-ref', 'delivered', null)", [P])).toEqual([]);
+    // The business sees the message but never the partner or the cost.
+    const tOwner = { tenantId: t, userId: (await person(t, "owner")).userId, role: "owner" as const };
+    const mine = await withTenant(tOwner, async (q) => (await q.query("select status from messaging.messages where id = $1", [id])).rows);
+    expect(mine[0].status).toBe("delivered");
+    const routes = await withTenant(tOwner, async (q) => (await q.query("select * from messaging.message_routes")).rows);
+    expect(routes).toEqual([]);
+  });
+  it("hands back unfinished messages to rebuild the queue after a restart", async () => {
+    const rows = await asGateway<{ id: string; status: string; text_enc: string }>("select * from messaging.gw_open(0, 100)");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((x) => ["scheduled", "queued", "submitting"].includes(x.status))).toBe(true);
+    expect(rows[0].text_enc).toMatch(/^v1\./);
+  });
+});

@@ -16,6 +16,11 @@ export async function bootstrap(opts: {
   database: string;
   ownerPassword: string;
   appPassword: string;
+  /**
+   * The SMS gateway's role (sms/gateway), which may only call the messaging.gw_* functions (migration 0083). Without a
+   * password the role is still made, but can't sign in, so the migration's grants always have a role to land on.
+   */
+  smsGatewayPassword?: string;
   dropExisting?: boolean;
   existingDatabase?: boolean;
 }) {
@@ -40,7 +45,17 @@ export async function bootstrap(opts: {
         await q(`ALTER ROLE ${role} LOGIN${superClause}${extra.includes("BYPASSRLS") ? " BYPASSRLS" : " NOBYPASSRLS"} PASSWORD ${lit(pw)}`);
       }
     }
+    // The SMS gateway's role: no table rights at all (migration 0083 grants it the gw_* functions only), never RLS-exempt.
+    const gw = opts.smsGatewayPassword;
+    const gwExists = await su.query("select 1 from pg_roles where rolname = 'proveandlaunch_smsgw'");
+    if (gwExists.rowCount === 0) {
+      await q(`CREATE ROLE proveandlaunch_smsgw ${gw ? `LOGIN PASSWORD ${lit(gw)}` : "NOLOGIN"} NOBYPASSRLS NOCREATEDB NOCREATEROLE`);
+    } else if (gw) {
+      // Only with a new password: running bootstrap again without one must not lock a working gateway out.
+      await q(`ALTER ROLE proveandlaunch_smsgw LOGIN PASSWORD ${lit(gw)} NOBYPASSRLS`);
+    }
     if (opts.existingDatabase) {
+      await q(`GRANT CONNECT ON DATABASE ${ident(opts.database)} TO proveandlaunch_smsgw`);
       await q(`GRANT CONNECT, CREATE ON DATABASE ${ident(opts.database)} TO proveandlaunch_owner`);
       await q(`GRANT CONNECT ON DATABASE ${ident(opts.database)} TO proveandlaunch_app`);
     } else {
