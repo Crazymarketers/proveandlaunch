@@ -305,7 +305,7 @@ class HttpApi(
 
     private fun view(m: ApiMessage) = linkedMapOf<String, Any?>(
         "id" to m.ref, "status" to m.status, "class" to m.messageClass, "from" to m.sender, "to" to m.msisdn.toString(), "parts" to m.parts,
-        "price" to credits(m.priceUcr), "error_code" to m.errorCode, "reference" to m.customerRef, "accepted_at" to m.acceptedAt.toString(),
+        "price" to credits(m.priceUcr), "error_code" to m.errorCode, "error_meaning" to m.errorMeaning, "reference" to m.customerRef, "accepted_at" to m.acceptedAt.toString(),
         "send_at" to m.releaseAt.toString(), "submitted_at" to m.submittedAt?.toString(), "done_at" to m.doneAt?.toString(),
     )
 

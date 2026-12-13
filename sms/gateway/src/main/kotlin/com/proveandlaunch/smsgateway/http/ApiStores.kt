@@ -28,6 +28,8 @@ data class ApiMessage(
     val ref: String, val status: String, val messageClass: String, val sender: String, val msisdn: Long, val parts: Int,
     val priceUcr: Long, val errorCode: String?, val customerRef: String?, val acceptedAt: Instant, val releaseAt: Instant,
     val submittedAt: Instant?, val doneAt: Instant?,
+    /** What [errorCode] means in plain words (messaging.gw_error_meaning), so nobody has to look a code up. */
+    val errorMeaning: String? = null,
 )
 
 /** The business's own messages and balance, always scoped by the key that asks. */

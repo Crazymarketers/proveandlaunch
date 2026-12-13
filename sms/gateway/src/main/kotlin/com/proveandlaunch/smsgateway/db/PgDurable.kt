@@ -82,7 +82,8 @@ class PgDurable(private val db: Db, private val crypto: TenantCrypto, private va
             ps.setString(1, receipt.partnerId)
             ps.setString(2, receipt.partnerRef)
             ps.setString(3, receipt.state.reportWord())
-            ps.setString(4, receipt.error.takeIf { it != 0 }?.toString())
+            // "dlr:" marks a network's delivery-report code, so it is never read as an SMPP status (gw_error_meaning).
+            ps.setString(4, receipt.error.takeIf { it != 0 }?.let { "dlr:$it" })
             ps.executeQuery().use { rs ->
                 if (!rs.next()) null else com.proveandlaunch.smsgateway.ReportedMessage(rs.getLong(1), rs.getString(2), rs.getString(4), rs.getString(3),
                     rs.getString(5), rs.getLong(6), rs.getInt(7), rs.getTimestamp(8).toInstant(), rs.getBoolean(9),

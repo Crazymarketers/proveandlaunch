@@ -259,7 +259,8 @@ internal class ReceiptIntake(
 
     private fun settle(r: PartnerReceipt): Boolean {
         val hit = inFlight.take(r.partnerId, r.partnerRef) ?: return false
-        hit.dbId?.let { status?.record(it, r.state.reportWord(), r.error.takeIf { e -> e != 0 }?.toString()) }
+        // "dlr:" marks a network's delivery-report code, so it is never read as an SMPP status (gw_error_meaning).
+        hit.dbId?.let { status?.record(it, r.state.reportWord(), r.error.takeIf { e -> e != 0 }?.let { e -> "dlr:$e" }) }
         reports.report(hit.messageId, r.state, r.error)
         return true
     }

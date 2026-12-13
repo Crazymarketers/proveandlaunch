@@ -102,7 +102,7 @@ class PgIdempotency(private val db: Db) : IdempotencyStore {
 class PgApiReads(private val db: Db, private val clock: Clock = Clock.systemUTC()) : ApiReads {
     /** When each key was last marked used here, so a busy key costs one database write a minute, not one a request (S-057). */
     private val lastMarked = ConcurrentHashMap<String, Instant>()
-    private val cols = "ref, status, class, sender, msisdn, parts, price_ucr, error_code, customer_ref, accepted_at, release_at, submitted_at, done_at"
+    private val cols = "ref, status, class, sender, msisdn, parts, price_ucr, error_code, customer_ref, accepted_at, release_at, submitted_at, done_at, messaging.gw_error_meaning(error_code, status)"
 
     override fun message(keyId: String, ref: String): ApiMessage? = db.use { c ->
         c.prepareStatement("select $cols from messaging.gw_message(?::uuid, ?)").use { ps ->
@@ -139,6 +139,7 @@ class PgApiReads(private val db: Db, private val clock: Clock = Clock.systemUTC(
     private fun row(rs: ResultSet) = ApiMessage(
         rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getInt(6), rs.getLong(7), rs.getString(8),
         rs.getString(9), rs.getTimestamp(10).toInstant(), rs.getTimestamp(11).toInstant(), rs.getTimestamp(12)?.toInstant(), rs.getTimestamp(13)?.toInstant(),
+        rs.getString(14),
     )
 }
 

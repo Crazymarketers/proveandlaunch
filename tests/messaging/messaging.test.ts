@@ -518,7 +518,7 @@ describe("delivery reports to the business's webhook (step 6b)", () => {
     const mine = due.find((d) => JSON.parse(d.body).reference === "o-1")!;
     expect(mine.url).toBe("https://hooks.example.com/sms2");
     expect(mine.secret_version).toBe(2);
-    expect(Object.keys(JSON.parse(mine.body)).sort()).toEqual(["done_at", "error_code", "event", "event_id", "id", "parts", "reference", "status", "to"]);
+    expect(Object.keys(JSON.parse(mine.body)).sort()).toEqual(["done_at", "error_code", "error_meaning", "event", "event_id", "id", "parts", "reference", "status", "to"]);
     // Leased: not handed out twice.
     expect((await asGateway<{ id: string }>("select * from messaging.gw_webhooks_due(50, null)")).map((d) => d.id)).not.toContain(mine.id);
     await asGateway("select messaging.gw_webhook_done($1, false, 'HTTP 500')", [mine.id]);

@@ -51,7 +51,19 @@ and plain meaning as SMPP (`sms/gateway/README.md`), for example `dnd`, `blocked
   posted to its own `report_url` or else the business's default webhook (set by an SMS manager; `setWebhook`).
   Queued in the database in the same transaction as the status change, so none is lost.
 - Body (JSON, never the message text): `event` (`message.status`), `event_id`, `id`, `status`, `error_code`,
-  `reference`, `to`, `parts`, `done_at`.
+  `error_meaning`, `reference`, `to`, `parts`, `done_at`.
+
+## Error codes and their meanings
+
+`GET /v1/messages`, `GET /v1/messages/{id}` and webhooks give `error_code` with `error_meaning`, a plain sentence
+(`messaging.gw_error_meaning`), so nobody has to look a code up. Codes come in three kinds:
+
+- our own: `held_refused`, `text_unreadable`, `restart`, 1025 (Do-Not-Disturb), 1026 (blocked word), 1027 (no
+  credit), 1040 (no route), 1041 (all routes busy), 1042 (only part sent);
+- SMPP status numbers (decimal) from a partner refusing the message, for example 11 (number not valid) or 88 (too
+  busy);
+- `dlr:<n>`: a network's code from a delivery report. Common GSM codes are named (for example `dlr:27`, phone off or
+  out of coverage); these vary by network, so the meaning says "usually".
 - Signed: `PL-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. The secret
   (`whsec_...`) is shown once when the first address is set, when the host changes and when rotated. To check a
   report: take `t` and `v1`, refuse it if `t` is more than 5 minutes from now, compute the HMAC over `t`, a dot and the

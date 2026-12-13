@@ -1869,6 +1869,52 @@ $$;
 revoke all on function messaging.key_tenant(uuid) from public;
 
 /*
+ * What an error code means, in plain words for the business (lesson from today's platform: raw codes helped nobody).
+ * Never names a partner. Codes come in three kinds, as the gateway records them:
+ *   - words and 0x4xx numbers of our own (held_refused, text_unreadable, restart, 1025-1027, 1040-1042);
+ *   - SMPP command_status numbers (decimal) from a partner refusing the submit;
+ *   - 'dlr:<n>' from a partner's delivery report. These vary by partner and network, so only the common GSM network
+ *     codes are named ("usually"); any other gets the general meaning with its number, so support can look it up.
+ * Immutable and table-free, so the API, webhooks and the app can all call it cheaply.
+ */
+create or replace function messaging.gw_error_meaning(p_code text, p_status text) returns text
+language sql immutable set search_path = pg_catalog, pg_temp as $$
+  select case
+    when p_code is null then case p_status
+      when 'expired' then 'It wasn''t sent before its validity ran out.'
+      when 'unknown' then 'The network never confirmed whether it arrived.'
+      when 'failed' then 'The network couldn''t deliver it.'
+      when 'rejected' then 'It was refused before sending.'
+      else null end
+    when p_code = 'held_refused' then 'Our team reviewed this held message and didn''t send it.'
+    when p_code = 'text_unreadable' then 'It couldn''t be sent because its stored text couldn''t be read. Contact support.'
+    when p_code = 'restart' then 'Our service restarted while handing it over, so we can''t tell whether it left. It won''t be sent again.'
+    when p_code = '1025' then 'The number is on the Do-Not-Disturb list, which blocks promotional texts.'
+    when p_code = '1026' then 'The text or sender name matched a blocked word.'
+    when p_code = '1027' then 'There weren''t enough credits to send it.'
+    when p_code = '1040' then 'There is no route to this number''s country or network yet. Contact support.'
+    when p_code = '1041' then 'Every route to this network was busy. Try again in a few minutes.'
+    when p_code = '1042' then 'Only part of this long message went out.'
+    when p_code in ('8', '69') then 'The network had a problem taking it. Try again later.'
+    when p_code = '10' then 'The sender name was refused by the network. Check that it is registered.'
+    when p_code in ('11', '73') then 'The number isn''t valid.'
+    when p_code = '72' then 'The sender name isn''t in a form the network accepts.'
+    when p_code in ('20', '88') then 'The network was too busy to take it. Try again in a few minutes.'
+    when p_code = '98' then 'Its validity period was refused by the network.'
+    when p_code = '1' then 'The message was too long for the network.'
+    when p_code = 'dlr:1' then 'The number isn''t in use (usually).'
+    when p_code in ('dlr:9', 'dlr:13') then 'The number is barred from receiving texts (usually).'
+    when p_code = 'dlr:11' then 'This number can''t receive texts (usually).'
+    when p_code = 'dlr:27' then 'The phone was off or out of coverage until the message expired (usually).'
+    when p_code = 'dlr:31' then 'The phone was busy and couldn''t take it (usually).'
+    when p_code = 'dlr:32' then 'The phone couldn''t take it, often because its inbox was full (usually).'
+    when p_code in ('dlr:34', 'dlr:36') then 'The mobile network had a fault (usually). Try again later.'
+    when p_code like 'dlr:%' then 'The network couldn''t deliver it (network code ' || substr(p_code, 5, 10) || ').'
+    else 'It couldn''t be sent (code ' || left(p_code, 20) || '). Contact support if this keeps happening.'
+  end
+$$;
+
+/*
  * One message's status for GET /v1/messages/{id}, or nothing when the id isn't this business's. Never the text, the
  * partner or our cost. The id is the random ref, so ids can't be counted.
  */
@@ -2075,7 +2121,7 @@ begin
   -- event_id is inside the signed body (finding S-062): the same on every retry, so a receiver de-duplicates on it.
   values (new.tenant_id, new.id, v_url, jsonb_build_object('event', 'message.status', 'event_id', new.ref || '.' || new.status,
     'id', new.ref, 'status', new.status,
-    'error_code', new.error_code, 'reference', new.customer_ref, 'to', new.msisdn::text, 'parts', new.parts,
+    'error_code', new.error_code, 'error_meaning', messaging.gw_error_meaning(new.error_code, new.status), 'reference', new.customer_ref, 'to', new.msisdn::text, 'parts', new.parts,
     'done_at', to_char(coalesce(new.done_at, now()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))::text)
   on conflict (message_id, body) do nothing;
   return new;
@@ -2138,7 +2184,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -2160,7 +2206,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
     'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
-    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)'] loop
+    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;
