@@ -16,6 +16,16 @@ import com.proveandlaunch.smsgateway.text.SmsText
  * offered again. On its own connection, so it never waits behind the accept path (finding S-041).
  */
 class PgResend(private val db: Db, private val crypto: TenantCrypto, private val audit: AuditSink) : ResendSource {
+    override fun stillDue(dbId: Long): Boolean = try {
+        db.use { c -> c.prepareStatement("select messaging.gw_resend_still_due(?)").use { ps ->
+            ps.queryTimeout = 5
+            ps.setLong(1, dbId)
+            ps.executeQuery().use { rs -> rs.next() && rs.getBoolean(1) } } }
+    } catch (e: Exception) {
+        // Unsure means don't: the first partner's report still decides the message.
+        audit.record("resend.check_failed", mapOf("error" to e.javaClass.simpleName)); false
+    }
+
     override fun due(limit: Int): List<DueResend> = db.use { c ->
         c.prepareStatement("select id, ref, tenant_id::text, door, coalesce(login_id, api_key_id)::text, sender, msisdn, country, network, class, wants_receipt, accepted_at, expires_at, text_enc, first_partner_id::text, first_partner_ref from messaging.gw_resend_due(?)").use { ps ->
             ps.queryTimeout = 10

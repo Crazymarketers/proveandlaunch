@@ -108,6 +108,21 @@ describe("one re-send through another partner", () => {
     expect(await status(id)).toBe("failed");
   });
 
+  it("checks again just before sending, and never moves an answered message to the second partner (S-113)", async () => {
+    const id = await sent("transactional", 15);
+    expect((await due()).map((x) => Number(x.id))).toContain(id);
+    const still = async () => (await asGateway<{ ok: boolean }>("select messaging.gw_resend_still_due($1) ok", [id]))[0].ok;
+    expect(await still()).toBe(true);
+    // The first partner's report arrives while the batch is running.
+    await asGateway("select * from messaging.gw_report($1, $2, 'delivered', null)", [first, `f${id}`]);
+    expect(await still()).toBe(false);
+    // A re-send recorded anyway changes nothing: the delivery stays with the first partner.
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: second, partner_ref: `s${id}` }])]);
+    const [route] = await asOwner<{ partner_id: string }>("select partner_id::text from messaging.message_routes where message_id = $1", [id]);
+    expect(route.partner_id).toBe(first);
+    expect((await asGateway<{ ok: boolean }>("select messaging.gw_resend_still_due(-1) ok"))[0].ok).toBe(false);
+  });
+
   it("stops when switched off or at the hourly limit (S-110)", async () => {
     const id = await sent("transactional", 20);
     await asOwner("update messaging.resend_settings set enabled = false");

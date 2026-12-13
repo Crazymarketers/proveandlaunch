@@ -309,6 +309,21 @@ class RoutingTest {
         assertEquals(listOf("a" to "ref-a-9"), forgotten)
     }
 
+    @Test fun `a re-send whose message got its answer while the batch ran is not sent (S-113)`() {
+        val a = FakeSmsc().closeLater()
+        val b = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val sender = routing(listOf(partner("a", a), partner("b", b)), listOf("a", "b"), audit)
+        val status = Recorded()
+        val source = object : ResendSource {
+            override fun due(limit: Int) = listOf(DueResend(dueMessage(11), "a"), DueResend(dueMessage(12), "a"))
+            override fun stillDue(dbId: Long) = dbId != 11L
+        }
+        assertEquals(1, Resender(source, sender, status, audit).runOnce())
+        assertEquals(listOf(12L to "b"), status.submitted.toList())
+        assertTrue(audit.events().any { it.contains("resend.skipped") })
+    }
+
     @Test fun `with no other partner the re-send is skipped and the message is left as it was`() {
         val a = FakeSmsc().closeLater()
         val audit = MemoryAuditSink()

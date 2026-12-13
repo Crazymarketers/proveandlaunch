@@ -1021,7 +1021,10 @@ begin
       and messaging.status_rank(it->>'status') > messaging.status_rank(m.status);
     get diagnostics c = row_count;
     n := n + c;
-    if it ? 'partner_id' then
+    -- The route moves only while the message is still open: a re-send recorded after the first partner's final answer
+    -- must not credit the second partner with it (finding S-113).
+    if it ? 'partner_id' and (c > 0 or exists (select 1 from messaging.messages m where m.id = (it->>'id')::bigint
+                                                 and m.status in ('scheduled','queued','submitting','submitted','held'))) then
       insert into messaging.message_routes(message_id, partner_id, partner_ref, cost_milli_minor, cost_currency)
       values ((it->>'id')::bigint, (it->>'partner_id')::uuid, it->>'partner_ref', (it->>'cost_milli_minor')::bigint, it->>'cost_currency')
       on conflict (message_id) do update set partner_id = excluded.partner_id,
@@ -1145,6 +1148,8 @@ language sql volatile security definer set search_path = pg_catalog, pg_temp as 
        and m.submitted_at < now() - case m.class when 'otp' then interval '2 minutes' else interval '10 minutes' end
        and m.submitted_at > now() - interval '6 hours'
        and m.expires_at > now() + interval '1 minute'
+       -- Not for a business that may no longer text (suspended or deleted since acceptance, S-113).
+       and identity.can_text(m.tenant_id)
        and exists (select 1 from messaging.message_texts t where t.message_id = m.id)
        and not exists (select 1 from messaging.message_resends s where s.message_id = m.id)
        -- Only messages the first partner took: without its reference nothing could be re-sent, and such rows would
@@ -1164,6 +1169,15 @@ language sql volatile security definer set search_path = pg_catalog, pg_temp as 
   select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.sender, m.msisdn, m.country, m.network, m.class, m.wants_receipt,
          m.accepted_at, m.expires_at, t.text_enc, k.first_partner_id, k.first_partner_ref
     from taken k join messaging.messages m on m.id = k.message_id join messaging.message_texts t on t.message_id = m.id
+$$;
+
+-- Whether a taken re-send should still go, checked just before it is sent (finding S-113): a batch can take a while,
+-- and in that time the first partner's report may arrive, the message may near its expiry, or the business may lose
+-- the right to text. Taken but not sent is safe: the first partner's report still decides.
+create or replace function messaging.gw_resend_still_due(p_id bigint) returns boolean
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select coalesce((select m.status = 'submitted' and m.expires_at > now() + interval '30 seconds' and identity.can_text(m.tenant_id)
+                     from messaging.messages m where m.id = p_id), false)
 $$;
 
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
@@ -2381,7 +2395,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -2403,7 +2417,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
     'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
-    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()'] loop
+    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)','messaging.gw_error_meaning(text, text)','messaging.gw_tenant_plans()','messaging.gw_resend_still_due(bigint)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

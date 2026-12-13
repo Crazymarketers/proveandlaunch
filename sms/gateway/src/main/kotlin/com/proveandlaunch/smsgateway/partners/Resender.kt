@@ -12,6 +12,11 @@ data class DueResend(val msg: QueuedMessage, val firstPartner: String, val first
 /** Where due re-sends come from: messaging.gw_resend_due in production, which takes each message once, ever. */
 fun interface ResendSource {
     fun due(limit: Int): List<DueResend>
+    /**
+     * Whether a taken message should still go, asked just before sending it (finding S-113): still waiting for its
+     * report, not about to expire, and its business may still text. True by default for sources with no database.
+     */
+    fun stillDue(dbId: Long): Boolean = true
 }
 
 /**
@@ -30,7 +35,8 @@ class Resender(
     private val status: StatusSink,
     private val audit: AuditSink,
     private val intervalMs: Long = 30_000,
-    private val batch: Int = 200,
+    // Small batches, so the last message of a batch isn't sent long after it was judged due (S-113).
+    private val batch: Int = 20,
     /** Called before each re-send with the first partner and its reference: Gateway.forgetInFlight (finding S-107). */
     private val onTaken: (partnerId: String, partnerRef: String) -> Unit = { _, _ -> },
 ) : AutoCloseable {
@@ -42,6 +48,7 @@ class Resender(
         var sent = 0
         for (d in source.due(batch)) {
             val dbId = d.msg.dbId ?: continue
+            if (!source.stillDue(dbId)) { audit.record("resend.skipped", mapOf("message" to d.msg.messageId, "from" to d.firstPartner)); continue }
             onTaken(d.firstPartner, d.firstRef)
             val out = sender.send(d.msg, setOf(d.firstPartner))
             if (out.submitted) {
