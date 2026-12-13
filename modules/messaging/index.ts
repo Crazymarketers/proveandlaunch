@@ -1016,6 +1016,11 @@ export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Res
     const d = p.data;
     const known = (await q.query<{ n: number }>("select count(*)::int n from messaging.partners where id = any($1)", [d.partnerIds])).rows[0].n;
     if (known !== d.partnerIds.length) return fail("One of those partners wasn't found.", "partnerIds");
+    // What the route was, for the audit entry (finding S-133): a markup change moves every price on the route.
+    const before = (await q.query<{ partners: string[]; pct: string[] | null; ucr: string[] | null }>(`select partner_ids::text[] partners,
+        markup_pct::text[] pct, markup_ucr::text[] ucr from messaging.routes
+      where coalesce(tenant_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000')
+        and country = $2 and network = $3 and class = $4`, [d.tenantId ?? null, d.country, d.network, d.class])).rows[0] ?? null;
     // Saved with the partner list in one statement, so a markup can never sit against the wrong partner.
     const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, markup_pct, markup_ucr, updated_by)
       values ($1,$2,$3,$4,$5,$6,$7::numeric[],$8::bigint[],$9)
@@ -1025,7 +1030,8 @@ export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Res
       returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null,
         d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId])).rows[0];
     await audit(q, { tenantId: d.tenantId ?? null, action: "sms.route_saved", targetType: "sms_route", targetId: row.id, ...meta4(meta),
-      metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds, markups: d.markups ?? null } });
+      metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds, markups: d.markups ?? null,
+        was: before && { partners: before.partners, markups: before.pct?.map((pct, i) => ({ pct: Number(pct), ucr: Number(before.ucr![i]) })) ?? null } } });
     return done("Route saved.", { id: row.id });
   });
 }
@@ -1080,21 +1086,29 @@ export function creditValue(actor: Actor): Promise<{ currency: string; minorPerC
 
 /**
  * Records a day's exchange rate: how many units of `quote` one unit of `base` buys (super admin). Cost-plus prices
- * use the newest rate from the last 7 days and skip a partner that has none, so a stale rate never sets a price.
- * A day's rate is fixed once saved: prices already charged were worked out from it.
+ * use the newest rate from the last 7 days; a partner with none can't be priced, so a stale rate never sets a price.
+ * Saving again for the same day corrects a wrong rate (the newest counts; the old one stays for the record). A move
+ * of more than 20% from the rate in use needs `confirmMove`, so a typo or an inverted rate isn't saved by accident
+ * (finding S-132).
  */
 export function publishFxRate(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
   return asPlatform(actor, async (q) => {
     const p = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-14."), base: Currency, quote: Currency,
-      rate: z.number().positive("Enter a rate above zero.").max(1e10) }).strict()
+      rate: z.number().positive("Enter a rate above zero.").max(1e9), confirmMove: z.boolean().optional() }).strict()
       .refine((r) => r.base !== r.quote, { message: "Pick two different currencies.", path: ["quote"] }).safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the rate.", p.error.issues[0]?.path.join("."));
     const d = p.data;
     if (d.day > new Date().toISOString().slice(0, 10)) return fail("A rate can't be for a day that hasn't come yet.", "day");
-    const saved = (await q.query("insert into messaging.fx_rates(day, base, quote, rate) values ($1,$2,$3,$4) on conflict do nothing",
-      [d.day, d.base, d.quote, String(d.rate)])).rowCount;
-    if (!saved) return fail("That day already has a rate for these currencies.", "day");
-    await audit(q, { action: "sms.fx_rate_published", targetType: "sms_settings", targetId: "fx_rates", ...meta4(meta), metadata: d });
+    const cur = (await q.query<{ r: string | null }>("select messaging.fx($1, $2)::text r", [d.base, d.quote])).rows[0].r;
+    const was = cur === null ? null : Number(cur);
+    if (was !== null && Math.abs(d.rate - was) / was > 0.2 && !d.confirmMove) {
+      // field "confirmMove" tells the screen to ask before saving again with confirmMove: true.
+      return fail(`That is more than 20% away from the rate in use (${was}). Check it, then confirm to save it.`, "confirmMove");
+    }
+    await q.query("insert into messaging.fx_rates(day, base, quote, rate, published_by) values ($1,$2,$3,$4,$5)",
+      [d.day, d.base, d.quote, String(d.rate), actor.userId]);
+    await audit(q, { action: "sms.fx_rate_published", targetType: "sms_settings", targetId: "fx_rates", ...meta4(meta),
+      metadata: { day: d.day, base: d.base, quote: d.quote, rate: d.rate, was, confirmedMove: d.confirmMove ?? false } });
     return done("Rate saved.", undefined);
   });
 }

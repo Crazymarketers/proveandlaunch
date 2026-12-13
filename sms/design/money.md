@@ -36,14 +36,16 @@ and more partners can be added (up to 10).
   partner's buying price plus a fixed µcr amount. Never negative, so a cost-plus price is never below cost.
 - `messaging.credit_value` says what one credit is worth to us in one currency (set it to what a credit nets after card
   fees). `fx_rates` turns a partner's currency into it; only a rate from the last 7 days counts.
-- `messaging.markup_price()` charges the buying price of the partner the gateway will try first (active before
-  demoted, paused never) plus that partner's markup. A partner with no buying price or no recent rate is skipped.
-  So when the main partner is paused, the backup's buying price plus the backup's own markup is charged.
+- `messaging.markup_price()` prices every partner on the route that can carry (active or demoted, never paused) at its
+  buying price plus its own markup, and charges the highest of those. We charge at acceptance with no refunds and the
+  gateway may fail over or trickle to a demoted partner, so the charge always covers whichever partner carries
+  (finding S-129). If any of those partners has no buying price or no recent rate, the route has no cost-plus price and
+  the next level applies. A cost-plus price of 0 is no price (S-130).
 - Levels, first match wins: the business's own price → its plan's → the cost-plus price of its route (its own route
   before the platform's) → the platform's list price. No match: the message is refused, never sent free.
-- We charge at acceptance (no refunds), so a message that fails over after acceptance keeps its charge. The console's
-  route price view (`routePrices`) shows each partner's sell price and what we keep if a message charged today fails
-  over to it, so the super admin can set backup markups that never run at a loss.
+- The console's route price view (`routePrices`) shows each partner's sell price and what we keep if a message charged
+  today is carried by it. A wrong exchange rate is corrected by saving the day's rate again (the newest counts); a move
+  of more than 20% needs a confirmation. Changing the credit value moves every cost-plus price at once.
 
 ## Price changes
 

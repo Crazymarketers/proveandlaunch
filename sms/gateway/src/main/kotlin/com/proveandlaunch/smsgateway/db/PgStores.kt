@@ -105,8 +105,11 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
 class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(60)) : PriceBook {
     /** A price line's owner: a business ([tenant]), a shared plan ([plan]) or the platform (both null). */
     private data class Key(val tenant: String?, val plan: String?, val country: String, val network: String, val cls: String)
-    /** [markup]: cost-plus lines from messaging.gw_markup_prices, keyed by route owner (a business or the platform). */
-    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>, val markup: Map<Key, Long> = emptyMap())
+    /**
+     * [markup]: cost-plus lines from messaging.gw_markup_prices, keyed by route owner (a business or the platform). A
+     * null value is a route with no cost-plus price: the search stops there, as price_for does (finding S-131).
+     */
+    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>, val markup: Map<Key, Long?> = emptyMap())
     @Volatile private var loaded: Pair<Book, Instant>? = null
 
     private fun book(): Book {
@@ -120,7 +123,7 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
                 val plans = c.prepareStatement("select tenant_id::text, plan_id::text from messaging.gw_tenant_plans()").use { ps ->
                     ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }
                 val markup = c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_markup_prices()").use { ps ->
-                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), null, rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } }
+                    ps.executeQuery().use { rs -> buildMap<Key, Long?> { while (rs.next()) put(Key(rs.getString(1), null, rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5).takeUnless { rs.wasNull() }) } } }
                 Book(prices, plans, markup)
             }
             loaded = fresh to now
@@ -141,7 +144,8 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
         val keys = { t: String?, pl: String? -> sequence { for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) yield(Key(t, pl, countryIso, nn, cc)) } }
         for ((t, pl) in listOfNotNull(tenantId to null, b.plans[tenantId]?.let { null to it }))
             keys(t, pl).firstNotNullOfOrNull { b.prices[it] }?.let { return it }
-        for (t in listOf(tenantId, null)) keys(t, null).firstNotNullOfOrNull { b.markup[it] }?.let { return it }
+        // The first route that matches decides; its cost-plus price may be none (null), which falls to the list price.
+        listOf(tenantId, null).asSequence().flatMap { keys(it, null) }.firstOrNull { b.markup.containsKey(it) }?.let { k -> b.markup[k]?.let { return it } }
         return keys(null, null).firstNotNullOfOrNull { b.prices[it] }
     }
 }

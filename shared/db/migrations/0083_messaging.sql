@@ -421,8 +421,12 @@ create table messaging.fx_rates (
   day date not null,
   base text not null check (base ~ '^[A-Z]{3}$'),
   quote text not null check (quote ~ '^[A-Z]{3}$'),
-  rate numeric(20,8) not null check (rate > 0),
-  primary key (day, base, quote)
+  -- Unscaled: a weak currency's rate (e.g. 0.00062) keeps every digit given (finding S-132).
+  rate numeric not null check (rate > 0 and rate < 1e10),
+  -- Several rates may be saved for one day (a wrong one is corrected by saving again); the newest counts (S-132).
+  published_at timestamptz not null default clock_timestamp(),
+  published_by uuid,
+  primary key (day, base, quote, published_at)
 );
 
 -- What one credit is worth to us, in one currency, so a partner's buying price can be turned into credits for
@@ -764,24 +768,40 @@ revoke all on function messaging.sender_ok(uuid, text, text) from public;
 -- ---------- Cost-plus prices (buying price + markup per route partner) ----------
 
 -- Digits after the decimal point in a currency's minor unit (ISO 4217), so a cost in one currency's minor units can be
--- turned into another's. Most currencies use 2; these are the common exceptions.
+-- turned into another's. Null for a currency not listed here (a typo, or a 4-digit unit like CLF): its partner is not
+-- priced, rather than priced 100 times off (finding S-133). Add a currency here before a partner bills in it.
 create or replace function messaging.minor_digits(p_currency text) returns int
 language sql immutable set search_path = pg_catalog, pg_temp as $$
-  select case when p_currency in ('JPY','KRW','VND','CLP','ISK','PYG','UGX','RWF','BIF','DJF','GNF','KMF','XAF','XOF','XPF','VUV') then 0
-              when p_currency in ('BHD','IQD','JOD','KWD','LYD','OMR','TND') then 3 else 2 end
+  select case
+    when p_currency in ('JPY','KRW','VND','CLP','ISK','PYG','UGX','RWF','BIF','DJF','GNF','KMF','XAF','XOF','XPF','VUV') then 0
+    when p_currency in ('BHD','IQD','JOD','KWD','LYD','OMR','TND') then 3
+    when p_currency in ('USD','EUR','GBP','NGN','GHS','KES','ZAR','TZS','ZMW','MWK','BWP','NAD','LSL','SZL','MZN','AOA','ETB',
+                        'EGP','MAD','DZD','SLE','LRD','GMD','CDF','SDG','SSP','SOS','ERN','MUR','SCR','MGA','CVE','STN',
+                        'AED','SAR','QAR','ILS','TRY','INR','PKR','BDT','LKR','NPR','CNY','HKD','SGD','MYR','IDR','PHP',
+                        'THB','TWD','AUD','NZD','CAD','MXN','BRL','ARS','COP','PEN','CHF','SEK','NOK','DKK','PLN','CZK',
+                        'HUF','RON','BGN','UAH','RUB','KZT','GEL','AMD','AZN','UZS','JMD','TTD','BBD','XCD','DOP','GTQ',
+                        'HNL','NIO','CRC','PAB','BOB','UYU','ZWG') then 2
+  end
 $$;
+revoke all on function messaging.minor_digits(text) from public;
+grant execute on function messaging.minor_digits(text) to proveandlaunch_app;
 
--- How many units of p_to one unit of p_from buys, from the newest rate in the last 7 days (either direction). Null
--- when there is none: an old rate could sell below cost after a devaluation, so the slot is skipped instead.
+-- How many units of p_to one unit of p_from buys, from the newest rate in the last 7 days. A rate saved the direct way
+-- wins over the reverse on the same day, and the newest saved wins within a day, so a corrected rate takes over
+-- (finding S-132). Null when there is none: an old rate could sell below cost after a devaluation.
 create or replace function messaging.fx(p_from text, p_to text) returns numeric
 language sql stable set search_path = pg_catalog, pg_temp as $$
   select case when p_from = p_to then 1::numeric else (
     select x.rate from (
-      select f.rate, f.day from messaging.fx_rates f where f.base = p_from and f.quote = p_to and f.day between current_date - 7 and current_date
+      select f.rate, f.day, 0 dir, f.published_at from messaging.fx_rates f
+      where f.base = p_from and f.quote = p_to and f.day between current_date - 7 and current_date
       union all
-      select 1 / f.rate, f.day from messaging.fx_rates f where f.base = p_to and f.quote = p_from and f.day between current_date - 7 and current_date
-    ) x order by x.day desc limit 1) end
+      select 1 / f.rate, f.day, 1, f.published_at from messaging.fx_rates f
+      where f.base = p_to and f.quote = p_from and f.day between current_date - 7 and current_date
+    ) x order by x.day desc, x.dir, x.published_at desc limit 1) end
 $$;
+revoke all on function messaging.fx(text, text) from public;
+grant execute on function messaging.fx(text, text) to proveandlaunch_app;
 
 -- One partner's buying price for a destination, turned into µcr (not rounded): its most specific price in force
 -- (exact network, then exact class, as the gateway picks it), converted with messaging.fx into the credit's currency
@@ -801,6 +821,7 @@ language sql stable set search_path = pg_catalog, pg_temp as $$
                       order by (pp.network = '*'), (pp.class = '*'), pp.starts_at desc, pp.id desc limit 1) c
   where p.id = p_partner
 $$;
+revoke all on function messaging.partner_cost_ucr(uuid, text, text, text) from public;
 grant execute on function messaging.partner_cost_ucr(uuid, text, text, text) to proveandlaunch_app;
 
 -- The route that carries a business's message: its own route first, then the platform's; exact network, then exact
@@ -813,32 +834,34 @@ language sql stable set search_path = pg_catalog, pg_temp as $$
     and (r.tenant_id = p_tenant or r.tenant_id is null)
   order by (r.tenant_id is null), (r.network = '*'), (r.class = '*') limit 1
 $$;
+revoke all on function messaging.route_for_message(uuid, text, text, text) from public;
 grant execute on function messaging.route_for_message(uuid, text, text, text) to proveandlaunch_app;
 
--- The cost-plus price per part in µcr: the buying price of the partner the gateway will try first, plus that partner's
--- markup on the route. Active partners come before demoted ones (paused partners carry nothing), as in the gateway;
--- a partner with no buying price or no recent exchange rate is skipped. Null when the route has no markups or no
--- partner can be priced: the next price level applies, or the message is refused. Never free.
--- Charged at acceptance (no refunds): if a later failover moves the message to another partner, the charge stands;
--- the console shows what each backup leaves us so the super admin can set its markup (sms/design/money.md).
+-- The cost-plus price per part in µcr: each partner on the route that can carry (active or demoted; paused never) is
+-- priced at its buying price plus its own markup, and the highest of those is charged. We charge at acceptance with no
+-- refunds, and the gateway may still fail over, trickle to a demoted partner or meet a partner with no price, so the
+-- charge must cover whichever partner carries (finding S-129). If any partner that can carry has no buying price or no
+-- rate from the last 7 days, there is no cost-plus price at all and the next level applies. A price of 0 is no price
+-- (finding S-130). Null when the route has no markups: the next level applies, or the message is refused.
 create or replace function messaging.markup_price(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
 language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
 declare
   r messaging.routes;
-  v_status text;
   v_cost numeric;
+  v_sell numeric;
+  v_best numeric;
 begin
   select * into r from messaging.routes x where x.id = messaging.route_for_message(p_tenant, p_country, p_network, p_class);
   if not found or r.markup_pct is null then return null; end if;
-  foreach v_status in array array['active', 'demoted'] loop
-    for i in 1 .. cardinality(r.partner_ids) loop
-      continue when not exists (select 1 from messaging.partners p where p.id = r.partner_ids[i] and p.status = v_status);
-      select c.cost_ucr into v_cost from messaging.partner_cost_ucr(r.partner_ids[i], p_country, p_network, p_class) c;
-      continue when v_cost is null;
-      return ceil(v_cost * (1 + r.markup_pct[i] / 100) + r.markup_ucr[i])::bigint;
-    end loop;
+  for i in 1 .. cardinality(r.partner_ids) loop
+    continue when not exists (select 1 from messaging.partners p where p.id = r.partner_ids[i] and p.status in ('active', 'demoted'));
+    v_cost := null;
+    select c.cost_ucr into v_cost from messaging.partner_cost_ucr(r.partner_ids[i], p_country, p_network, p_class) c;
+    if v_cost is null then return null; end if;
+    v_sell := ceil(v_cost * (1 + r.markup_pct[i] / 100) + r.markup_ucr[i]);
+    v_best := greatest(v_best, v_sell);
   end loop;
-  return null;
+  return nullif(v_best, 0)::bigint;
 end $$;
 revoke all on function messaging.markup_price(uuid, text, text, text) from public;
 
@@ -924,7 +947,9 @@ $$;
 -- Cost-plus prices in force now, for the gateway's early "no price" check and expected charge (gw_accept prices each
 -- message itself through messaging.price_for, so a stale or rough line here never mischarges). One line per route
 -- owner (a business or the platform) and each network and class the route can carry: its own, or for a '*' route
--- every network its partners have a buying price for, and '*'.
+-- every network its partners have a buying price for, and '*'. Every route is listed, and a route with no cost-plus
+-- price has a null price: the gateway stops at the first route that matches, as price_for does, instead of falling
+-- through to a less exact route's price (finding S-131).
 create or replace function messaging.gw_markup_prices()
 returns table (tenant_id uuid, country text, network text, class text, price_ucr bigint)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
@@ -938,8 +963,7 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
                               where r.network = '*' and pp.country = r.country and pp.partner_id = any(r.partner_ids) and pp.network <> '*') n(network)
     cross join lateral (select r.class where r.class <> '*'
                         union select x from unnest(array['otp','transactional','marketing','*']) x where r.class = '*') c(class)
-    where r.markup_pct is not null
-  ) k where k.price is not null
+  ) k
   order by k.tenant_id, k.country, k.network, k.class
 $$;
 

@@ -155,6 +155,13 @@ class PgGatewayIT {
             assertTrue(dbPrice < 7_000_000L)
             assertEquals(dbPrice, book.pricePerPart(tenant, "SZ", null, MessageClass.MARKETING, "NGN"))
         }
+        // The business's own route has no markups: the database falls to the list price, and so does the gateway (S-131).
+        exec("insert into messaging.routes(tenant_id, country, network, class, partner_ids) values (?::uuid, 'SZ', '*', 'marketing', array[?::uuid])", tenant, partner)
+        withDb { db ->
+            assertEquals("7000000", one("select messaging.price_for(?::uuid, 'SZ', 'other', 'marketing')::text", tenant))
+            assertEquals(7_000_000L, PgPriceBook(db, Clock.systemUTC()).pricePerPart(tenant, "SZ", null, MessageClass.MARKETING, "NGN"))
+        }
+        exec("delete from messaging.routes where tenant_id = ?::uuid and country = 'SZ'", tenant)
     }
 
     @Test fun `a submit over SMPP is saved, charged, sent and tracked in the database`() {
