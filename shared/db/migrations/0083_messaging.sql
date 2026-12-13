@@ -1023,6 +1023,17 @@ begin
   update messaging.campaigns c set text_enc = '' where c.status in ('done','stopped') and c.finished_at < now() - interval '90 days' and c.text_enc <> '';
   -- Replies keep their text 90 days too and the row 2 years; one that was nobody's goes after 30 days (S-090).
   update messaging.inbound_messages i set text_enc = null where i.received_at < now() - interval '90 days' and i.text_enc is not null;
+  -- Backstop for the 2-year rule (S-100): a message still here after 2 years (one that never reached a final status,
+  -- so the archive skipped it) goes, 10,000 a day, with its price kept as a total so the money check still adds up.
+  with old as (
+    select m.id, m.tenant_id, date_trunc('month', m.accepted_at)::date mon, m.price_ucr from messaging.messages m
+     where m.accepted_at < now() - interval '2 years' order by m.accepted_at, m.id limit 10000
+  ), tot as (
+    insert into messaging.archived_totals as t (tenant_id, month, messages, priced_ucr)
+    select o.tenant_id, o.mon, count(*), sum(o.price_ucr) from old o group by o.tenant_id, o.mon
+    on conflict (tenant_id, month) do update set messages = t.messages + excluded.messages, priced_ucr = t.priced_ucr + excluded.priced_ucr
+  ), hooks as (delete from messaging.webhook_deliveries d using old o where d.message_id = o.id)
+  delete from messaging.messages m using old o where m.id = o.id;
   delete from messaging.inbound_messages i where i.received_at < now() - interval '2 years'
      or (i.tenant_id is null and i.received_at < now() - interval '30 days' and (i.keyword is distinct from 'stop' or i.opt_out_done or i.opt_out_tenant is null));
   return n;
@@ -1078,9 +1089,12 @@ begin
   with t as (
     select m.tenant_id from messaging.messages m group by m.tenant_id
     union select c.tenant_id from messaging.charge_carry c
+    union select a.tenant_id from messaging.archived_totals a
   ), x as (
     select t.tenant_id,
-           coalesce((select sum(m.price_ucr) from messaging.messages m where m.tenant_id = t.tenant_id), 0)::numeric priced,
+           -- Messages still here, plus those archived to R2 (their prices were kept as totals when they left).
+           (coalesce((select sum(m.price_ucr) from messaging.messages m where m.tenant_id = t.tenant_id), 0)
+            + coalesce((select sum(a.priced_ucr) from messaging.archived_totals a where a.tenant_id = t.tenant_id), 0))::numeric priced,
            billing.sms_charged_credits(t.tenant_id)::numeric * 1000000 charged,
            coalesce((select c.ucr from messaging.charge_carry c where c.tenant_id = t.tenant_id), 0) carry,
            coalesce((select sum(s.ucr) from messaging.money_settlements s where s.tenant_id = t.tenant_id), 0)::numeric settled
@@ -1391,6 +1405,186 @@ begin
 end $$;
 revoke all on function messaging.reply_opt_outs_due(), messaging.reply_opt_outs_done(bigint[]) from public;
 grant execute on function messaging.reply_opt_outs_due(), messaging.reply_opt_outs_done(bigint[]) to proveandlaunch_app;
+
+-- ---------- Archive of old messages to R2 (step 8, sms/design/data-model.md, Retention and size) ----------
+
+-- Each export: one month's finished messages written to one R2 object (key, unique per export so nothing is ever
+-- overwritten, finding S-094). exported = written and recorded, waiting for the upload to be checked; removed = those
+-- rows left the database. sha256 is of the uncompressed NDJSON. key_version names the passphrase that encrypted it, so
+-- an old archive can still be opened after the passphrase is rotated (S-099). Platform only, no message content.
+create table messaging.archive_exports (
+  id bigint generated always as identity primary key,
+  month date not null check (extract(day from month) = 1),
+  state text not null check (state in ('exported','removed','abandoned')),
+  rows bigint not null check (rows >= 0),
+  sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  r2_key text not null unique check (r2_key ~ '^sms-archive/[0-9]{4}-[0-9]{2}-[0-9]{1,18}-[0-9a-f]{12}\.ndjson\.gz\.gpg$'),
+  key_version int not null check (key_version between 1 and 1000),
+  removed bigint not null default 0 check (removed >= 0),
+  exported_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+-- At most one export waits at a time, so a stuck one is noticed rather than piling up (S-096).
+create unique index archive_one_waiting on messaging.archive_exports((true)) where state = 'exported';
+alter table messaging.archive_exports enable row level security;
+alter table messaging.archive_exports force row level security;
+create policy platform_only on messaging.archive_exports using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select on messaging.archive_exports to proveandlaunch_app;
+
+-- Exactly which messages an export holds, with the status each had then: removal deletes only these, and only those
+-- still unchanged, so a row that differs from its archived copy never leaves (S-095). Emptied when the export ends.
+create table messaging.archive_export_ids (
+  export_id bigint not null references messaging.archive_exports(id) on delete cascade,
+  message_id bigint not null,
+  status text not null,
+  primary key (export_id, message_id)
+);
+alter table messaging.archive_export_ids enable row level security;
+alter table messaging.archive_export_ids force row level security;
+create policy platform_only on messaging.archive_export_ids using ((select app.is_platform())) with check ((select app.is_platform()));
+-- Read-only for the app, behind the platform-only policy (ids and statuses, no message content), like archive_exports.
+grant select on messaging.archive_export_ids to proveandlaunch_app;
+
+-- What each business was priced for messages that have left the database, per month, so the daily money check
+-- still adds up after an archive (charges stay in the ledger; prices left with the rows). Written only as rows are
+-- removed, in the same transaction, so nothing is counted twice or lost.
+create table messaging.archived_totals (
+  tenant_id uuid not null references identity.tenants(id),
+  month date not null,
+  messages bigint not null check (messages >= 0),
+  priced_ucr numeric not null check (priced_ucr >= 0),
+  primary key (tenant_id, month)
+);
+alter table messaging.archived_totals enable row level security;
+alter table messaging.archived_totals force row level security;
+create policy tenant_isolation on messaging.archived_totals
+  using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
+  with check ((select app.is_platform()));
+grant select on messaging.archived_totals to proveandlaunch_app;
+-- Paging a month in order (export) without re-reading it for every batch (S-097).
+create index messages_accepted on messaging.messages(accepted_at, id);
+
+-- Who runs the archive: the owner, through the monthly job only. The functions below are revoked from everyone else.
+
+/*
+ * The oldest month with finished messages that ended more than 90 days ago, so every text in it is already gone
+ * (texts are kept 90 days, owner 2026-12-11; the archive never holds a text). Null when none is due.
+ */
+create or replace function messaging.archive_due() returns date
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select date_trunc('month', m.accepted_at)::date from messaging.messages m
+   where m.accepted_at < date_trunc('month', now() - interval '90 days')
+     and m.status in ('delivered','failed','expired','rejected','unknown','cancelled')
+   order by m.accepted_at, m.id limit 1
+$$;
+
+/*
+ * Up to p_limit of a month's finished messages after (p_after_at, p_after_id), in order, each as one JSON object with
+ * its route (partner, partner id, cost). No text (gone by now) and no report_url (it may carry a customer's token,
+ * S-099). The job reads a whole month inside one repeatable-read transaction, so the pages are one snapshot.
+ */
+create or replace function messaging.archive_rows(p_month date, p_after_at timestamptz, p_after_id bigint, p_limit int)
+returns table (id bigint, accepted_at timestamptz, status text, line jsonb)
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select m.id, m.accepted_at, m.status,
+         (to_jsonb(m) - 'report_url') || jsonb_build_object('route', (select to_jsonb(r) - 'message_id' from messaging.message_routes r where r.message_id = m.id))
+    from messaging.messages m
+   where m.accepted_at >= p_month and m.accepted_at < (p_month + interval '1 month')
+     and (m.accepted_at, m.id) > (p_after_at, p_after_id)
+     and m.status in ('delivered','failed','expired','rejected','unknown','cancelled')
+   order by m.accepted_at, m.id limit least(greatest(p_limit, 1), 10000)
+$$;
+
+-- Starts an export (in the job's snapshot transaction). Refused while another waits: finish or abandon it first.
+create or replace function messaging.archive_begin(p_month date, p_key_version int) returns bigint
+language plpgsql volatile set search_path = pg_catalog, pg_temp as $$
+declare v bigint;
+begin
+  if exists (select 1 from messaging.archive_exports where state = 'exported') then raise exception 'archive: an export is waiting'; end if;
+  -- The key is set when the export is recorded (archive_exported); a placeholder keeps the row valid meanwhile.
+  insert into messaging.archive_exports(month, state, rows, sha256, r2_key, key_version)
+  values (p_month, 'exported', 0, repeat('0', 64), 'sms-archive/' || to_char(p_month, 'YYYY-MM') || '-0-' || substr(md5(random()::text), 1, 12) || '.ndjson.gz.gpg', p_key_version)
+  returning id into v;
+  return v;
+end $$;
+
+-- Records which messages a page holds (ids and their status now), during the export.
+create or replace function messaging.archive_hold(p_export bigint, p_ids bigint[], p_statuses text[]) returns void
+language sql volatile set search_path = pg_catalog, pg_temp as $$
+  insert into messaging.archive_export_ids(export_id, message_id, status)
+  select p_export, x.id, x.st from unnest(p_ids, p_statuses) as x(id, st)
+$$;
+
+-- Finishes recording an export: its row count and checksum, and its R2 name (month, export id, start of checksum).
+-- The export id is in the name so that a month exported again after an abandoned try never reuses a name: an object
+-- that half-landed under the old name can't be mistaken for the new one.
+create or replace function messaging.archive_exported(p_export bigint, p_rows bigint, p_sha text) returns text
+language plpgsql volatile set search_path = pg_catalog, pg_temp as $$
+declare v_key text;
+begin
+  if p_rows <> (select count(*) from messaging.archive_export_ids where export_id = p_export) then raise exception 'archive: row count does not match'; end if;
+  update messaging.archive_exports set rows = p_rows, sha256 = p_sha,
+         r2_key = 'sms-archive/' || to_char(month, 'YYYY-MM') || '-' || id || '-' || substr(p_sha, 1, 12) || '.ndjson.gz.gpg'
+   where id = p_export and state = 'exported' returning r2_key into v_key;
+  if v_key is null then raise exception 'archive: no such export'; end if;
+  return v_key;
+end $$;
+
+-- The export waiting to be checked and removed, if any (the job resumes it rather than starting another, S-096).
+create or replace function messaging.archive_waiting()
+returns table (id bigint, month date, rows bigint, sha256 text, r2_key text, removed bigint)
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select e.id, e.month, e.rows, e.sha256, e.r2_key, e.removed from messaging.archive_exports e where e.state = 'exported'
+$$;
+
+-- Gives up a waiting export whose upload never landed. Only before anything was removed: after that, the uploaded
+-- copy is the only one of the removed rows, so the export must be finished, not started again.
+create or replace function messaging.archive_abandon(p_export bigint) returns void
+language plpgsql volatile set search_path = pg_catalog, pg_temp as $$
+begin
+  update messaging.archive_exports set state = 'abandoned', finished_at = now() where id = p_export and state = 'exported' and removed = 0;
+  if not found then raise exception 'archive: only a waiting export with nothing removed can be abandoned'; end if;
+  delete from messaging.archive_export_ids where export_id = p_export;
+end $$;
+
+/*
+ * Removes up to p_limit of an export's messages, once the uploaded copy was checked (p_rows and p_sha must match the
+ * export). Only the exported ids whose status is still the archived one; a message that changed since stays and goes
+ * in a later export. Each batch adds what it removes to archived_totals in the same transaction. Returns how many
+ * were removed; 0 ends the export.
+ */
+create or replace function messaging.archive_remove(p_export bigint, p_rows bigint, p_sha text, p_limit int) returns int
+language plpgsql volatile set search_path = pg_catalog, pg_temp as $$
+declare e messaging.archive_exports%rowtype; n int; v_ids bigint[];
+begin
+  select * into e from messaging.archive_exports where id = p_export for update;
+  if not found or e.state <> 'exported' or e.rows <> p_rows or e.sha256 <> p_sha then
+    raise exception 'archive: export % does not match', p_export;
+  end if;
+  with batch as (
+    select x.message_id from messaging.archive_export_ids x where x.export_id = p_export order by x.message_id limit least(greatest(p_limit, 1), 10000)
+  ), gone as (
+    delete from messaging.archive_export_ids x using batch b where x.export_id = p_export and x.message_id = b.message_id
+    returning x.message_id, x.status
+  )
+  select array_agg(m.id) into v_ids from gone g join messaging.messages m on m.id = g.message_id and m.status = g.status;
+  if not exists (select 1 from messaging.archive_export_ids where export_id = p_export) and v_ids is null then
+    update messaging.archive_exports set state = 'removed', finished_at = now() where id = p_export;
+    return 0;
+  end if;
+  if v_ids is null then return -1; end if;  -- a batch of only changed rows: nothing removed, carry on
+  insert into messaging.archived_totals as t (tenant_id, month, messages, priced_ucr)
+  select m.tenant_id, e.month, count(*), sum(m.price_ucr) from messaging.messages m where m.id = any(v_ids) group by m.tenant_id
+  on conflict (tenant_id, month) do update set messages = t.messages + excluded.messages, priced_ucr = t.priced_ucr + excluded.priced_ucr;
+  delete from messaging.webhook_deliveries d where d.message_id = any(v_ids);
+  delete from messaging.messages m where m.id = any(v_ids);
+  get diagnostics n = row_count;
+  update messaging.archive_exports set removed = removed + n where id = p_export;
+  return n;
+end $$;
+revoke all on function messaging.archive_due(), messaging.archive_rows(date, timestamptz, bigint, int), messaging.archive_begin(date, int),
+  messaging.archive_hold(bigint, bigint[], text[]), messaging.archive_exported(bigint, bigint, text), messaging.archive_waiting(),
+  messaging.archive_abandon(bigint), messaging.archive_remove(bigint, bigint, text, int) from public;
 
 -- ---------- HTTP API (step 6, sms/design/http-api.md) ----------
 

@@ -113,6 +113,8 @@ const PLATFORM_ONLY = [
   "messaging.money_checks",
   "messaging.money_settlements",
   "messaging.partner_status",
+  "messaging.archive_exports",
+  "messaging.archive_export_ids",
   "messaging.partner_health",
 ];
 
@@ -306,7 +308,9 @@ describe("database roles and RLS coverage", () => {
             -- Days the SMS money check ran: counts only, platform-only.
             'messaging.money_checks',
             -- Each partner's connections and hourly delivery figures: platform-only, about partners, not businesses.
-            'messaging.partner_status','messaging.partner_health')
+            'messaging.partner_status','messaging.partner_health',
+            -- Archive exports to R2 (counts, checksum, object name) and the ids each one holds: platform-only.
+            'messaging.archive_exports','messaging.archive_export_ids')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

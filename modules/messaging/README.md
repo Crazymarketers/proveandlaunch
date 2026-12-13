@@ -30,7 +30,11 @@ limits, read-only for the business). Messages and texts also have the support ga
 (days the SMS money check ran), `money_settlements` (differences the super admin settled), `partner_status` (each partner's binds as
 the gateway last reported them) and `partner_health` (sent, delivered, failed and report delay per partner, network and UTC hour), and `reply_numbers` (numbers
 phones reply to: one business's or shared, and the partners that carry them; a business reads its own). `inbound_messages`
-(replies from phones) is business content with the support gate, like messages. Platform only: `partners`, `routes`,
+(replies from phones) is business content with the support gate, like messages. The monthly archive
+(`scripts/sms-archive/archive.ts`, `.github/workflows/sms-archive.yml`) uses `archive_exports` and `archive_export_ids`
+(platform only: each export's month, count, checksum and R2 name, and exactly which messages it holds) and
+`archived_totals` (what each business was priced for messages that have left, per month; a business reads its own,
+and the daily money check adds it in). Its functions are owner-only: no app, gateway or business role can run them. Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 

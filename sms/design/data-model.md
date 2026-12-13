@@ -66,8 +66,15 @@ always with its charge.
 ## Retention and size
 
 - `message_texts` rows older than 90 days are deleted daily.
-- `messages` keeps the current and previous month hot; older months are exported to the R2 archive monthly and
-  removed after the export is checked. Kept 2 years in total.
+- `messages` from a month that ended over 90 days ago are archived to R2 once a month
+  (`.github/workflows/sms-archive.yml`, after a fresh backup with its restore check): written as NDJSON in one
+  consistent read (texts are gone by then; `report_url` is left out), compressed, encrypted, uploaded under a name no
+  other export can take, downloaded back and checked, and only then removed. Removal deletes exactly the recorded
+  messages, and only those whose status has not changed since the export; a changed one goes out in a later export.
+  Each business's prices for removed messages move to `archived_totals`, so the daily money check still adds up.
+  A run that stops part-way is resumed by the next run (the copy in R2 is checked again first).
+- Archives are deleted after 2 years; any message still in the database after 2 years is deleted by the daily purge,
+  its price kept in `archived_totals`.
 - `messages` is partitioned by month so old months drop cheaply (phase 2; phase 1 uses an index on accepted time).
 - The `messaging` schema is listed in `scripts/backup/backup.ts`.
 
