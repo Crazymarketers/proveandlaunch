@@ -1,0 +1,46 @@
+// Where an accepted message is saved and paid for. Saving and charging are one step: a message is never saved
+// without its charge or charged without being saved (sms/design/money.md).
+package com.proveandlaunch.smsgateway.accept
+
+import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.SmppAccount
+import com.proveandlaunch.smsgateway.SmppStatus
+import com.proveandlaunch.smsgateway.billing.Ledger
+import com.proveandlaunch.smsgateway.billing.Money
+import com.proveandlaunch.smsgateway.text.Network
+import com.proveandlaunch.smsgateway.text.SmsMessage
+import java.time.Instant
+
+/** A message that passed every rule and is ready to be saved and charged. [ref] is the id the customer will get. */
+data class Draft(
+    val ref: String,
+    val messageClass: MessageClass,
+    val source: String,
+    val destination: Long,
+    val countryIso: String,
+    val network: Network?,
+    val message: SmsMessage,
+    /** What the price book says; the store may charge a fresher price (Postgres prices each message itself). */
+    val expectedCharge: Money,
+    val releaseAt: Instant,
+    val expiresAt: Instant,
+)
+
+/** Saved and charged, or refused with the SMPP status the client gets. */
+sealed interface SaveResult {
+    /** [dbId] is the database row (null in memory); [charged] is what was really taken. */
+    data class Saved(val dbId: Long?, val charged: Money) : SaveResult
+    data class Refused(val status: Int, val reason: String) : SaveResult
+}
+
+/** Saves and charges an accepted message, all or nothing. */
+fun interface MessageStore {
+    fun save(account: SmppAccount, draft: Draft): SaveResult
+}
+
+/** Development and tests: charges an in-memory ledger and keeps nothing. */
+class LedgerMessageStore(private val ledger: Ledger) : MessageStore {
+    override fun save(account: SmppAccount, draft: Draft): SaveResult =
+        if (ledger.tryCharge(account.tenantId, draft.expectedCharge, draft.ref)) SaveResult.Saved(null, draft.expectedCharge)
+        else SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
+}

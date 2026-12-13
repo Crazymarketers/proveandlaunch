@@ -42,7 +42,7 @@ sealed interface AcceptResult {
  */
 class AcceptPipeline(
     private val prices: PriceBook,
-    private val ledger: Ledger,
+    private val store: MessageStore,
     private val dnd: DndRegistry,
     private val filter: ContentFilter,
     private val queue: LaneQueue,
@@ -53,6 +53,12 @@ class AcceptPipeline(
     /** Runs after the charge and before the message can be sent, so a delivery report can never race ahead of it. */
     private val onAccepted: (QueuedMessage) -> Unit = {},
 ) {
+    /** The in-memory form used by development mode and tests: charges [ledger] and saves nothing. */
+    constructor(
+        prices: PriceBook, ledger: Ledger, dnd: DndRegistry, filter: ContentFilter, queue: LaneQueue, clock: Clock,
+        promoHours: PromoHours = PromoHours(), maxParts: Int = 10, defaultCountry: String = "234", onAccepted: (QueuedMessage) -> Unit = {},
+    ) : this(prices, LedgerMessageStore(ledger), dnd, filter, queue, clock, promoHours, maxParts, defaultCountry, onAccepted)
+
     private val random = SecureRandom()
     private val parts = PartTracker()
 
@@ -70,9 +76,9 @@ class AcceptPipeline(
 
         val msisdn = Msisdn.normalise(req.destination, defaultCountry) ?: return reject(SmppStatus.ESME_RINVDSTADR, "not a phone number")
         val country = Countries.of(msisdn) ?: return reject(SmppStatus.ESME_RINVDSTADR, "unknown country")
-        if (country.iso !in account.countries) return reject(SmppStatus.ESME_RINVDSTADR, "country not allowed for this login")
+        if (account.countries != null && country.iso !in account.countries) return reject(SmppStatus.ESME_RINVDSTADR, "country not allowed for this login")
         val network = if (country.iso == "NG") NigeriaNetworks.of(msisdn) else null
-        val price = prices.pricePerPart(country.iso, network, cls, account.currency)
+        val price = prices.pricePerPart(account.tenantId, country.iso, network, cls, account.currency)
             ?: return reject(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
 
         // Parts the client split itself are checked together with the parts already seen, so a blocked word cut
@@ -87,19 +93,36 @@ class AcceptPipeline(
         if (!queue.tryReserve(account.id, account.maxQueued)) return reject(SmppStatus.ESME_RMSGQFUL, "queue full")
 
         val id = newMessageId()
-        val charge = Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency)
-        if (!ledger.tryCharge(account.tenantId, charge, id)) {
-            queue.unreserve(account.id)
-            return reject(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
-        }
-
         val now = clock.instant()
         val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(now, country.iso) else now
+        val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
+            Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(validity(cls)))
+        val saved = try { store.save(account, draft) } catch (e: Exception) {
+            // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
+            queue.unreserve(account.id)
+            return reject(SmppStatus.ESME_RSYSERR, "store unavailable")
+        }
+        if (saved is SaveResult.Refused) {
+            queue.unreserve(account.id)
+            return reject(saved.status, saved.reason)
+        }
+        saved as SaveResult.Saved
+
         val held = content.level == RuleLevel.HOLD
-        val queued = QueuedMessage(id, account.id, account.tenantId, cls, req.source.trim(), msisdn, country.iso, network, req.message, charge, now, releaseAt, req.wantsReceipt)
+        val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
+            now, releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt)
         onAccepted(queued)
         queue.add(queued, hold = held)
-        return AcceptResult.Accepted(id, charge, releaseAt, held)
+        return AcceptResult.Accepted(id, saved.charged, releaseAt, held)
+    }
+
+    /**
+     * How long a message may wait before it expires unsent (sms/design/queuing.md): codes are useless after
+     * 10 minutes; alerts and promotions get a day. The database refuses anything over 72 hours.
+     */
+    private fun validity(cls: MessageClass): java.time.Duration = when (cls) {
+        MessageClass.OTP -> java.time.Duration.ofMinutes(10)
+        else -> java.time.Duration.ofHours(24)
     }
 
     /**

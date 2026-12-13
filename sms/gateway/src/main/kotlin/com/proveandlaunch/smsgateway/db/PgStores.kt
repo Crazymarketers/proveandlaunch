@@ -1,0 +1,157 @@
+// The gateway's production stores: logins, prices, saving and charging, and status changes, all through the
+// messaging.gw_* functions (migration 0083). The gateway's database role can do nothing else.
+package com.proveandlaunch.smsgateway.db
+
+import com.proveandlaunch.smsgateway.AccountStore
+import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.SmppAccount
+import com.proveandlaunch.smsgateway.SmppStatus
+import com.proveandlaunch.smsgateway.accept.Draft
+import com.proveandlaunch.smsgateway.accept.MessageStore
+import com.proveandlaunch.smsgateway.accept.SaveResult
+import com.proveandlaunch.smsgateway.auth.IpAllowList
+import com.proveandlaunch.smsgateway.billing.Money
+import com.proveandlaunch.smsgateway.billing.PriceBook
+import com.proveandlaunch.smsgateway.text.Network
+import com.proveandlaunch.smsgateway.text.SmsAlphabet
+import java.net.InetAddress
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+
+/** Micro-credits: prices and charges in production are in µcr (1 credit = 1,000,000; sms/design/money.md). */
+const val UCR = "UCR"
+
+/** The database's key for a network (messaging.rate_cards.network). Anything we can't name prices as "other". */
+fun networkKey(n: Network?): String = when (n) {
+    Network.MTN -> "mtn"; Network.AIRTEL -> "airtel"; Network.GLO -> "glo"; Network.NINE_MOBILE -> "9mobile"
+    Network.OTHER, null -> "other"
+}
+
+/** The database's word for a class. */
+fun classKey(c: MessageClass): String = when (c) {
+    MessageClass.OTP -> "otp"; MessageClass.TRANSACTIONAL -> "transactional"; MessageClass.MARKETING -> "marketing"
+}
+
+/**
+ * Logins from messaging.gw_login, cached for [ttl] so a busy client's rebinds don't each cost a database call. A
+ * change made on the console (lock, new password, new addresses) is therefore seen within [ttl]. Unknown system ids
+ * are not cached, so a new login works at once; the bind guard limits how often strangers can ask.
+ */
+class PgAccountStore(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(30), private val maxQueued: Int = 10_000) : AccountStore {
+    private data class Cached(val account: SmppAccount?, val at: Instant)
+    private val cache = ConcurrentHashMap<String, Cached>()
+    @Volatile private var ranges: Pair<List<IpAllowList>, Instant>? = null
+
+    override fun findBySystemId(systemId: String): SmppAccount? {
+        // system_id is case-sensitive in SMPP; ours are lower-case, so anything else is simply unknown.
+        if (!systemId.matches(Regex("^[a-z0-9]{4,15}$"))) return null
+        val now = clock.instant()
+        cache[systemId]?.takeIf { it.at.plus(ttl).isAfter(now) }?.let { return it.account }
+        val account = db.use { c ->
+            c.prepareStatement("select login_id::text, tenant_id::text, password_hash, allowed_cidrs, tps, max_binds, classes, status, can_text, senders from messaging.gw_login(?)").use { ps ->
+                ps.setString(1, systemId)
+                ps.executeQuery().use { rs ->
+                    if (!rs.next()) null else {
+                        @Suppress("UNCHECKED_CAST")
+                        val classes = (rs.getArray("classes").array as Array<String>).mapNotNull { k -> MessageClass.entries.firstOrNull { classKey(it) == k } }.toSet()
+                        @Suppress("UNCHECKED_CAST")
+                        val cidrs = (rs.getArray("allowed_cidrs").array as Array<String>).toList()
+                        @Suppress("UNCHECKED_CAST")
+                        val senders = (rs.getArray("senders").array as Array<String>).toSet()
+                        val tps = rs.getInt("tps")
+                        SmppAccount(
+                            id = rs.getString("login_id"), tenantId = rs.getString("tenant_id"), systemId = systemId,
+                            passwordHash = rs.getString("password_hash"), allowedIps = IpAllowList.parse(cidrs),
+                            maxBinds = rs.getInt("max_binds"), tps = tps.toDouble(), burst = tps.coerceAtLeast(1), senders = senders,
+                            countries = null, classes = classes,
+                            defaultClass = if (MessageClass.TRANSACTIONAL in classes) MessageClass.TRANSACTIONAL else classes.firstOrNull() ?: MessageClass.TRANSACTIONAL,
+                            currency = UCR, maxQueued = maxQueued,
+                            // A locked or disabled login, or a business with SMS off, gets the same answer as a wrong password.
+                            active = rs.getString("status") == "active" && rs.getBoolean("can_text"),
+                        )
+                    }
+                }
+            }
+        }
+        if (account != null) cache[systemId] = Cached(account, now) else cache.remove(systemId)
+        return account
+    }
+
+    override fun anyLoginAllows(address: InetAddress): Boolean {
+        val now = clock.instant()
+        val cur = ranges
+        val lists = if (cur != null && cur.second.plus(ttl).isAfter(now)) cur.first else {
+            val fresh = db.use { c -> c.prepareStatement("select r from messaging.gw_allowed_ranges() r").use { ps ->
+                ps.executeQuery().use { rs -> buildList { while (rs.next()) add(IpAllowList.parse(listOf(rs.getString(1)))) } } } }
+            ranges = fresh to now
+            fresh
+        }
+        return lists.any { it.allows(address) }
+    }
+}
+
+/**
+ * Today's prices from messaging.gw_prices, reloaded every [ttl]. Used for the early "no price" refusal and the
+ * expected charge; the database prices each message again when it saves it, so a stale cache never mischarges.
+ */
+class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(60)) : PriceBook {
+    private data class Key(val tenant: String?, val country: String, val network: String, val cls: String)
+    @Volatile private var loaded: Pair<Map<Key, Long>, Instant>? = null
+
+    private fun prices(): Map<Key, Long> {
+        val now = clock.instant()
+        loaded?.takeIf { it.second.plus(ttl).isAfter(now) }?.let { return it.first }
+        val fresh = db.use { c -> c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
+            ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } } }
+        loaded = fresh to now
+        return fresh
+    }
+
+    override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long? {
+        val p = prices()
+        val n = networkKey(network)
+        val c = classKey(messageClass)
+        // The same order as messaging.price_for: the business's own price first, then exact network, then exact class.
+        for (t in listOf(tenantId, null)) for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) p[Key(t, countryIso, nn, cc)]?.let { return it }
+        return null
+    }
+}
+
+/**
+ * Saves and charges through messaging.gw_accept, encrypting the text with the business's own key first. One call per
+ * message for now; batching several submits into one call is the next speed-up (sms/design/queuing.md, Durability).
+ */
+class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : MessageStore {
+    override fun save(account: SmppAccount, draft: Draft): SaveResult {
+        val item = jsonObject(linkedMapOf(
+            "ref" to draft.ref, "msisdn" to draft.destination.toString(), "country" to draft.countryIso, "network" to networkKey(draft.network),
+            "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
+            "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
+            "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
+            "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
+        ))
+        return db.use { c ->
+            c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0 from (select messaging.gw_accept('smpp', ?::uuid, ?::jsonb) r) x").use { ps ->
+                ps.setString(1, account.id)
+                ps.setString(2, "[$item]")
+                ps.executeQuery().use { rs ->
+                    rs.next()
+                    if (rs.getString(1) == "true") SaveResult.Saved(rs.getString(3).toLong(), Money(rs.getString(4).toLong(), UCR))
+                    else refusal(rs.getString(2))
+                }
+            }
+        }
+    }
+
+    /** The database's refusal as the SMPP status the client gets (the table in sms/gateway/README.md). */
+    private fun refusal(code: String?): SaveResult.Refused = when (code) {
+        "no_credit" -> SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
+        "bad_sender" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
+        "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
+        "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")
+        "no_login" -> SaveResult.Refused(SmppStatus.ESME_RBINDFAIL, "login no longer active")
+        else -> SaveResult.Refused(SmppStatus.ESME_RSYSERR, "could not save (${code ?: "unknown"})")
+    }
+}

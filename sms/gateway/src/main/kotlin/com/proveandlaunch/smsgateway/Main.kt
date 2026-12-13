@@ -1,14 +1,24 @@
-// Entry point. This first step runs only in development mode (in-memory logins, prices and credit, loopback
-// sending). Production needs the Postgres store and real routes from the next steps, and refuses to start without them.
+// Entry point. Two modes: development (in-memory logins, prices and credit, loopback sending) and database (logins,
+// prices, saving and charging in Postgres through the messaging.gw_* functions). Sending to real partners comes in the
+// next step; until then database mode needs SMSGW_ALLOW_LOOPBACK=true (staging only) and refuses to start without it.
 package com.proveandlaunch.smsgateway
 
 import com.proveandlaunch.smsgateway.auth.IpAllowList
 import com.proveandlaunch.smsgateway.auth.PasswordHasher
 import com.proveandlaunch.smsgateway.billing.InMemoryLedger
 import com.proveandlaunch.smsgateway.billing.InMemoryPriceBook
+import com.proveandlaunch.smsgateway.db.Db
+import com.proveandlaunch.smsgateway.db.PgAccountStore
+import com.proveandlaunch.smsgateway.db.PgMessageStore
+import com.proveandlaunch.smsgateway.db.PgPriceBook
+import com.proveandlaunch.smsgateway.db.Recovery
+import com.proveandlaunch.smsgateway.db.StatusWriter
+import com.proveandlaunch.smsgateway.db.TenantCrypto
 import com.proveandlaunch.smsgateway.ops.HealthServer
 import com.proveandlaunch.smsgateway.ops.StdoutAuditSink
 import com.proveandlaunch.smsgateway.policy.ContentFilter
+import com.proveandlaunch.smsgateway.policy.ContentRule
+import com.proveandlaunch.smsgateway.policy.RuleLevel
 import com.proveandlaunch.smsgateway.policy.InMemoryDnd
 import com.proveandlaunch.smsgateway.text.Network
 import java.nio.file.Files
@@ -26,10 +36,17 @@ fun main(args: Array<String>) {
         return
     }
     val env = System.getenv()
-    if (env["SMSGW_MODE"] != "dev") {
-        System.err.println("Only development mode exists so far (SMSGW_MODE=dev). Production needs the Postgres store from the next step.")
-        exitProcess(2)
+    when (env["SMSGW_MODE"]) {
+        "dev" -> runDev(env)
+        "db" -> runDb(env)
+        else -> {
+            System.err.println("Set SMSGW_MODE to dev (in memory) or db (Postgres).")
+            exitProcess(2)
+        }
     }
+}
+
+private fun runDev(env: Map<String, String>) {
     val config = GatewayConfig.fromEnv(env)
     val accountsFile = env["SMSGW_DEV_ACCOUNTS"] ?: run {
         System.err.println("Set SMSGW_DEV_ACCOUNTS to a dev logins file (see dev-accounts.example.properties).")
@@ -43,10 +60,38 @@ fun main(args: Array<String>) {
         MessageClass.entries.forEach { c -> set("NG", null as Network?, c, "NGN", 400) }
     }
     val gw = Gateway.start(config, InMemoryAccountStore(accounts), prices, ledger, InMemoryDnd(emptySet()), ContentFilter(emptyList()), LoopbackSender(), StdoutAuditSink(clock), clock)
+    serve(env, gw) {}
+}
+
+/**
+ * Database mode. Needs SMSGW_DATABASE_URL (jdbc:postgresql://…?sslmode=require), SMSGW_DATABASE_PASSWORD for the
+ * gateway's own role, and SMSGW_TEXT_KEY (the app's RECORDINGS_ENCRYPTION_KEY, base64, 32 bytes) to encrypt texts.
+ */
+private fun runDb(env: Map<String, String>) {
+    fun need(k: String) = env[k]?.takeIf { it.isNotBlank() } ?: run { System.err.println("$k is required in db mode."); exitProcess(2) }
+    if (env["SMSGW_ALLOW_LOOPBACK"] != "true") {
+        System.err.println("Sending to partners isn't built yet. For staging only, set SMSGW_ALLOW_LOOPBACK=true (messages are not really sent).")
+        exitProcess(2)
+    }
+    val config = GatewayConfig.fromEnv(env)
+    val clock = Clock.systemUTC()
+    val audit = StdoutAuditSink(clock)
+    val db = Db(need("SMSGW_DATABASE_URL"), env["SMSGW_DATABASE_USER"] ?: "proveandlaunch_smsgw", need("SMSGW_DATABASE_PASSWORD"),
+        env["SMSGW_DATABASE_POOL"]?.toInt() ?: 4)
+    val crypto = TenantCrypto(java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))
+    val status = StatusWriter(db, audit)
+    val recovered = Recovery(db, crypto, status, audit).load(config.maxQueuedTotal / 2)
+    val gw = Gateway.start(config, PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(), InMemoryDnd(emptySet()),
+        ContentFilter(loadContentRules(db)), LoopbackSender(), audit, clock, store = PgMessageStore(db, crypto), status = status, recovered = recovered)
+    serve(env, gw) { status.close(); db.close() }
+}
+
+private fun serve(env: Map<String, String>, gw: Gateway, onStop: () -> Unit) {
     val health = HealthServer(env["SMSGW_HEALTH_HOST"] ?: "127.0.0.1", env["SMSGW_HEALTH_PORT"]?.toInt() ?: 8275) {
         mapOf("binds" to gw.binds.total(), "queued" to gw.queue.size(), "held" to gw.queue.heldCount())
     }
-    Runtime.getRuntime().addShutdownHook(Thread { health.close(); gw.close() })
+    // Graceful stop: close the doors and the send loop first, then write the last status changes.
+    Runtime.getRuntime().addShutdownHook(Thread { health.close(); gw.close(); onStop() })
     Thread.currentThread().join()
 }
 
@@ -68,5 +113,18 @@ internal fun loadDevAccounts(path: Path): List<SmppAccount> {
             classes = list("classes").map { MessageClass.valueOf(it) }.toSet(), defaultClass = MessageClass.valueOf(get("default_class")),
             currency = get("currency"), maxQueued = get("max_queued").toInt(), active = true,
         )
+    }
+}
+
+/**
+ * The super admin's content rules (messaging.content_rules through gw_config), read at start. Country- and
+ * network-specific rules apply everywhere for now (stricter, never looser); reloading without a restart comes later.
+ */
+internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
+    c.prepareStatement("select e->>'pattern', e->>'action' from jsonb_array_elements(messaging.gw_config()->'content_rules') e where e->>'applies_to' = 'text'").use { ps ->
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) {
+            val level = when (rs.getString(2)) { "block" -> RuleLevel.BLOCK; "hold" -> RuleLevel.HOLD; else -> RuleLevel.WARN }
+            add(ContentRule(rs.getString(1), level))
+        } } }
     }
 }

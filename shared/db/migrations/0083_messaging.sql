@@ -113,6 +113,8 @@ create table messaging.sender_ids (
 create table messaging.messages (
   id bigint generated always as identity primary key,
   tenant_id uuid not null references identity.tenants(id),
+  -- The id the customer sees (SMPP message_id, API id): 64 random bits as hex, so ids can't be guessed or counted.
+  ref text not null unique check (ref ~ '^[0-9a-f]{16}$'),
   door text not null check (door in ('smpp','http','web')),
   login_id uuid references messaging.smpp_logins(id),
   api_key_id uuid references messaging.api_keys(id),
@@ -143,7 +145,7 @@ create index on messaging.messages(tenant_id, msisdn);
 create index messages_open on messaging.messages(release_at, id) where status in ('scheduled','queued','submitting');
 
 -- The text, encrypted by the gateway with the business's own key (HKDF of RECORDINGS_ENCRYPTION_KEY, as
--- shared/security/crypto.ts encryptForTenant, aad "<tenant>:sms:<message id>"). Deleted after 90 days.
+-- shared/security/crypto.ts encryptForTenant, aad "<tenant>:sms:<message ref>"). Deleted after 90 days.
 create table messaging.message_texts (
   message_id bigint primary key references messaging.messages(id) on delete cascade,
   tenant_id uuid not null references identity.tenants(id),
@@ -399,10 +401,21 @@ grant execute on function messaging.my_price(text, text, text) to proveandlaunch
 -- An SMPP login for the bind check. Returns nothing for an unknown system_id (the gateway answers the same either way).
 create or replace function messaging.gw_login(p_system_id text)
 returns table (login_id uuid, tenant_id uuid, password_hash text, allowed_cidrs text[], tps int, max_binds int,
-               classes text[], status text, can_text boolean)
+               classes text[], status text, can_text boolean, senders text[])
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select l.id, l.tenant_id, l.password_hash, l.allowed_cidrs, l.tps, l.max_binds, l.classes, l.status, identity.can_text(l.tenant_id)
+  select l.id, l.tenant_id, l.password_hash, l.allowed_cidrs, l.tps, l.max_binds, l.classes, l.status, identity.can_text(l.tenant_id),
+         coalesce((select array_agg(distinct s.sender) from messaging.sender_ids s where s.tenant_id = l.tenant_id and s.status = 'approved'), '{}')
   from messaging.smpp_logins l where l.system_id = lower(p_system_id)
+$$;
+
+-- Every price in force now, for the gateway's early "no price" check (gw_accept still prices each message itself).
+create or replace function messaging.gw_prices()
+returns table (tenant_id uuid, country text, network text, class text, price_ucr bigint)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select distinct on (coalesce(r.tenant_id, '00000000-0000-0000-0000-000000000000'), r.country, r.network, r.class)
+         r.tenant_id, r.country, r.network, r.class, r.price_ucr
+  from messaging.rate_cards r where r.starts_at <= now()
+  order by coalesce(r.tenant_id, '00000000-0000-0000-0000-000000000000'), r.country, r.network, r.class, r.starts_at desc
 $$;
 
 -- Every allowed range of every active login: the front door closes connections from anywhere else before a bind.
@@ -427,9 +440,9 @@ $$;
 
 /*
  * Saves an accepted batch and charges it, all or nothing. p_door 'smpp' or 'http'; p_cred the login or key id; p_items
- * a JSON array (at most 1,000) of {msisdn, country, network, class, sender, parts, encoding, expires_at, release_at?,
+ * a JSON array (at most 1,000) of {ref, msisdn, country, network, class, sender, parts, encoding, expires_at, release_at?,
  * customer_ref?, text_enc}. Returns {"ok":true,"ids":[…],"prices":[…]} in item order, or {"ok":false,"code":…,"index":…}
- * with code no_login | not_allowed | bad_sender | no_price | no_credit | bad_item. Nothing is saved or charged on a refusal.
+ * with code no_login | not_allowed | bad_sender | no_price | no_credit | bad_item | duplicate. Nothing is saved or charged on a refusal.
  */
 create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
@@ -491,9 +504,9 @@ begin
   with src as (
     select e.value v, e.ord from jsonb_array_elements(p_items) with ordinality e(value, ord)
   ), ins as (
-    insert into messaging.messages(tenant_id, door, login_id, api_key_id, customer_ref, sender, msisdn, country, network, class,
+    insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, customer_ref, sender, msisdn, country, network, class,
                                    parts, encoding, status, price_ucr, release_at, expires_at)
-    select v_tenant, p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
+    select v_tenant, v->>'ref', p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
            nullif(v->>'customer_ref', ''), v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
            (v->>'parts')::smallint, v->>'encoding',
            case when coalesce((v->>'release_at')::timestamptz, now()) > now() then 'scheduled' else 'queued' end,
@@ -515,15 +528,18 @@ exception
   when invalid_text_representation or numeric_value_out_of_range or check_violation or not_null_violation
        or invalid_datetime_format or datetime_field_overflow then
     return jsonb_build_object('ok', false, 'code', 'bad_item');
+  when unique_violation then
+    -- A ref the gateway already used (a retried batch): refuse rather than save twice. The gateway makes a new ref.
+    return jsonb_build_object('ok', false, 'code', 'duplicate');
 end $$;
 
 -- Unfinished messages, oldest first, for the gateway to rebuild its queue after a restart (paged by id).
 create or replace function messaging.gw_open(p_after bigint, p_limit int)
-returns table (id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
+returns table (id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
                country text, network text, class text, parts smallint, encoding text, status text, release_at timestamptz,
                expires_at timestamptz, text_enc text)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select m.id, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
+  select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
          m.parts, m.encoding, m.status, m.release_at, m.expires_at, t.text_enc
   from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
   where m.status in ('scheduled','queued','submitting') and m.id > coalesce(p_after, 0)
@@ -583,7 +599,7 @@ revoke all on function messaging.status_rank(text) from public;
 -- needs to pass the report to the customer (null when the id is unknown, for example a report from before a restart
 -- whose submit was never recorded).
 create or replace function messaging.gw_report(p_partner uuid, p_partner_ref text, p_status text, p_error text)
-returns table (message_id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, status text)
+returns table (message_id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, status text)
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare v_id bigint;
 begin
@@ -592,7 +608,7 @@ begin
   if v_id is null then return; end if;
   update messaging.messages m set status = p_status, error_code = coalesce(left(p_error, 40), m.error_code), done_at = now()
    where m.id = v_id and messaging.status_rank(p_status) > messaging.status_rank(m.status);
-  return query select m.id, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.status from messaging.messages m where m.id = v_id;
+  return query select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.status from messaging.messages m where m.id = v_id;
 end $$;
 
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
@@ -631,7 +647,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['messaging.gw_login(text)','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
+  foreach f in array array['messaging.gw_login(text)','messaging.gw_prices()','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
     'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.guard_api_key()'] loop
@@ -648,7 +664,7 @@ declare f text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'proveandlaunch_smsgw') then return false; end if;
   execute 'grant usage on schema messaging to proveandlaunch_smsgw';
-  foreach f in array array['messaging.gw_login(text)','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
+  foreach f in array array['messaging.gw_login(text)','messaging.gw_prices()','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
     'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop

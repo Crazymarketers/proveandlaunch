@@ -28,8 +28,8 @@ data class SmppAccount(
     val burst: Int,
     /** Sender IDs registered for this business. Anything else is refused (and protects other brands' names). */
     val senders: Set<String>,
-    /** ISO country codes this login may send to. */
-    val countries: Set<String>,
+    /** ISO country codes this login may send to; null means wherever we have a price. */
+    val countries: Set<String>?,
     /** Message classes this login may use (see [MessageClass]). */
     val classes: Set<MessageClass>,
     /** Class used when the client leaves service_type blank. */

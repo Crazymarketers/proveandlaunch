@@ -22,3 +22,15 @@ fun interface MessageSender {
 class LoopbackSender : MessageSender {
     override fun send(msg: QueuedMessage) = SendOutcome(ReportState.DELIVRD)
 }
+
+/** Where a message's progress is recorded (the database in production; nowhere in development mode). */
+fun interface StatusSink {
+    /** Records that message [dbId] reached [status] (the database's words: submitted, delivered, failed, ...). */
+    fun record(dbId: Long, status: String, errorCode: String?)
+}
+
+/** The database's word for a report state. */
+fun ReportState.statusWord(): String = when (this) {
+    ReportState.DELIVRD -> "delivered"; ReportState.UNDELIV -> "failed"; ReportState.EXPIRED -> "expired"
+    ReportState.REJECTD -> "rejected"; ReportState.DELETED -> "cancelled"; ReportState.UNKNOWN -> "unknown"
+}

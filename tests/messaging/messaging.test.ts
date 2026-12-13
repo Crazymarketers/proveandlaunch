@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { Client } from "pg";
+import { randomBytes } from "node:crypto";
 import * as M from "@/modules/messaging";
 import { normaliseCidr } from "@/modules/messaging/cidr";
 import { newApiKey, newSmppPassword, newSystemId, parseApiKey } from "@/modules/messaging/secrets";
@@ -35,7 +36,7 @@ async function person(t: string, role: Actor["role"], products = SMS): Promise<A
 async function credits(t: string, n: number) {
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, $2, 'test top-up', 'purchase', null)", [t, n]);
 }
-const item = (over: Record<string, unknown> = {}) => ({ msisdn: "2348031234567", country: "NG", network: "mtn", class: "transactional", sender: "TestCo",
+const item = (over: Record<string, unknown> = {}) => ({ ref: randomBytes(8).toString("hex"), msisdn: "2348031234567", country: "NG", network: "mtn", class: "transactional", sender: "TestCo",
   parts: 1, encoding: "gsm7", expires_at: new Date(Date.now() + 86_400_000).toISOString(), text_enc: "v1.aa.bb.cc", ...over });
 
 beforeAll(async () => {
@@ -258,6 +259,7 @@ describe("the gateway's database role", () => {
     await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: P, partner_ref: "abc123", cost_milli_minor: 2_100_000, cost_currency: "NGN" }])]);
     const [rep] = await asGateway<{ message_id: string; tenant_id: string; status: string }>("select * from messaging.gw_report($1, 'abc123', 'delivered', null)", [P]);
     expect(rep).toMatchObject({ message_id: String(id), tenant_id: t, status: "delivered" });
+    expect(rep).toHaveProperty("ref");
     // A late "submitted" never overwrites the final answer.
     const [n] = await asGateway<{ n: number }>("select messaging.gw_mark($1::jsonb) n", [JSON.stringify([{ id, status: "submitted" }])]);
     expect(n.n).toBe(0);
@@ -268,6 +270,19 @@ describe("the gateway's database role", () => {
     expect(mine[0].status).toBe("delivered");
     const routes = await withTenant(tOwner, async (q) => (await q.query("select * from messaging.message_routes")).rows);
     expect(routes).toEqual([]);
+  });
+  it("refuses a ref used before, so a retried batch is never saved twice", async () => {
+    await credits(t, 5);
+    const ref = randomBytes(8).toString("hex");
+    expect(await accept([item({ ref })])).toMatchObject({ ok: true });
+    expect(await accept([item({ ref })])).toEqual({ ok: false, code: "duplicate" });
+  });
+  it("gives the gateway the approved sender names with the login, and today's prices", async () => {
+    const [sys] = await db<{ system_id: string }>("select system_id from messaging.smpp_logins where id = $1", [login]);
+    const [row] = await asGateway<{ senders: string[] }>("select senders from messaging.gw_login($1)", [sys.system_id]);
+    expect(row.senders).toContain("TestCo");
+    const prices = await asGateway<{ tenant_id: string | null; network: string; price_ucr: string }>("select * from messaging.gw_prices() where country = 'NG'");
+    expect(prices.find((p) => p.tenant_id === null && p.network === "mtn")?.price_ucr).toBe("3000000");
   });
   it("refuses a sender name the business hasn't had approved, or someone else's protected name", async () => {
     expect(await accept([item({ sender: "OtherName" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });

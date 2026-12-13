@@ -54,14 +54,24 @@ class Gateway private constructor(
             sender: MessageSender,
             audit: AuditSink,
             clock: Clock,
+            /** Production: saves and charges in Postgres. Null = charge [ledger] in memory (development and tests). */
+            store: com.proveandlaunch.smsgateway.accept.MessageStore? = null,
+            /** Production: records each message's progress. Null = record nothing. */
+            status: StatusSink? = null,
+            /** Messages accepted before a restart, to send first (db/Recovery.kt). */
+            recovered: List<com.proveandlaunch.smsgateway.queue.QueuedMessage> = emptyList(),
         ): Gateway {
             val workers = Executors.newCachedThreadPool(Thread.ofPlatform().name("smsgw-worker-", 0).daemon(true).factory())
             val queue = LaneQueue(config.maxQueuedTotal)
             val binds = BindRegistry()
             val reports = ReportDispatcher(audit, clock, workers, config.maxPendingReports)
-            val pipeline = AcceptPipeline(prices, ledger, dnd, filter, queue, clock, maxParts = config.maxParts, defaultCountry = config.defaultCountry) { m ->
+            val track: (com.proveandlaunch.smsgateway.queue.QueuedMessage) -> Unit = { m ->
                 if (m.wantsReceipt) reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
             }
+            val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
+                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track)
+            // Recovered messages go back in the queue (and their reports are tracked again) before any new traffic.
+            for (m in recovered) if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) { track(m); queue.add(m, hold = false) }
             val front = SmppFrontDoor(
                 config, GatewayServerSockets(config.host, config.tls), accounts, pipeline, reports, binds,
                 BindGuard(config.maxFailures, config.lockout, clock), audit, clock, workers,
@@ -76,11 +86,20 @@ class Gateway private constructor(
                         try { Thread.sleep(20) } catch (e: InterruptedException) { return@unstarted }
                         continue
                     }
+                    // Past its expiry: never sent (it was charged at acceptance; refunds are manual, sms/design/money.md).
+                    val expires = msg.expiresAt
+                    if (expires != null && !clock.instant().isBefore(expires)) {
+                        msg.dbId?.let { status?.record(it, "expired", null) }
+                        reports.report(msg.messageId, ReportState.EXPIRED, 0)
+                        continue
+                    }
+                    msg.dbId?.let { status?.record(it, "submitting", null) }
                     workers.execute {
                         val outcome = try { sender.send(msg) } catch (e: Exception) {
                             audit.record("send.failed", mapOf("account" to msg.accountId, "error" to e.javaClass.simpleName))
                             SendOutcome(ReportState.UNDELIV, 1)
                         }
+                        msg.dbId?.let { status?.record(it, outcome.state.statusWord(), outcome.error.takeIf { e -> e != 0 }?.toString()) }
                         reports.report(msg.messageId, outcome.state, outcome.error)
                     }
                 }

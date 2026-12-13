@@ -14,8 +14,11 @@ data class Money(val amountMinor: Long, val currency: String)
  * One list per currency, because a business is billed in its own currency (the gateway is multi-currency).
  */
 fun interface PriceBook {
-    /** Price per part in minor units, or null when we have no price (and so no route): the message is refused. */
-    fun pricePerPart(countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long?
+    /**
+     * Price per part in minor units (micro-credits in production), or null when we have no price (and so no route): the
+     * message is refused. [tenantId] lets a business have its own price before the platform's.
+     */
+    fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long?
 }
 
 /** Tests and development. A null network is the country's default price, used when the network has none. */
@@ -27,7 +30,7 @@ class InMemoryPriceBook : PriceBook {
         prices[key(countryIso, network, messageClass, currency)] = minor
     }
 
-    override fun pricePerPart(countryIso: String, network: Network?, messageClass: MessageClass, currency: String) =
+    override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String) =
         prices[key(countryIso, network, messageClass, currency)] ?: prices[key(countryIso, null, messageClass, currency)]
 }
 

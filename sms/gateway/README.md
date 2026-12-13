@@ -24,17 +24,33 @@ decision behind it are in `/mnt/project-files/sms-gateway/reports/SMS gateway bu
 | Event log | One JSON line per event on stdout: binds, refusals and why, drops. Never passwords, message text or phone numbers | `ops/Audit.kt` |
 | Health | `GET /health` on 127.0.0.1:8275 with counts only | `ops/HealthServer.kt` |
 
-## Not in this step (next steps, in order)
+## Database mode (step 4)
 
-1. **Postgres store**: SMPP logins, prices, DND list and content rules in a `messaging` schema with row-level
-   security; every accepted message written before its id is returned, so a restart loses nothing. Until then
-   `Main` runs only with `SMSGW_MODE=dev` and refuses to start otherwise.
-2. **Console screens**: super admin issues SMPP logins (password shown once), sets IPs, limits and rules; the
-   business sees its credentials under Marketing → SMS → Developers.
-3. **Routes out**: SMPP client binds to licensed partners, ordered provider lists per network and class, failover
-   before acceptance, one re-send through another provider for transactional messages, inbound DLRs and replies.
-4. **HTTP API** with keys, using the same acceptance rules (`SubmitRequest` is already protocol-neutral).
-5. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
+`SMSGW_MODE=db` connects as `proveandlaunch_smsgw`, a role that can only call the `messaging.gw_*` functions in
+migration 0083 (no table rights). In this mode:
+
+| What | How | Where |
+| --- | --- | --- |
+| Logins | `gw_login` by system id, cached 30 seconds; a login works only while it is active **and** its business has the SMS add-on on. IP ranges for the first check come from `gw_allowed_ranges` | `db/PgStores.kt` |
+| Prices | `gw_prices` every 60 seconds, the same order as the app: the business's own price first, then the most specific network and class | `db/PgStores.kt` |
+| Saving and charging | Each accepted message goes through `gw_accept` **before** its id is returned: one transaction checks the sender name and times, prices it, saves it and charges it (whole credits to the ledger, fractions carried). The text is encrypted with the business's own key, the same way the app does it | `db/PgStores.kt`, `db/TenantCrypto.kt` |
+| Progress | `queued` → `submitting` → `delivered`/`failed`/`expired`, written in batches every 200 ms by `gw_mark`; status only moves forward | `db/StatusWriter.kt` |
+| Restart | `gw_open` reloads what was accepted but not finished. Messages caught mid-send are marked `unknown`, never sent twice | `db/Recovery.kt` |
+| Content rules | The super admin's text rules from `gw_config`, read at start | `Main.kt` |
+
+Settings: `SMSGW_DATABASE_URL` (JDBC), `SMSGW_DATABASE_USER` (default `proveandlaunch_smsgw`),
+`SMSGW_DATABASE_PASSWORD`, `SMSGW_DATABASE_POOL` (default 4) and `SMSGW_TEXT_KEY` (the app's
+`RECORDINGS_ENCRYPTION_KEY`, so both sides can read the texts). The role is made by `npm run db:up` locally and by
+`scripts/sms-gateway-role.ts` on Supabase. Until step 5 (sending to partners) the database mode also needs
+`SMSGW_ALLOW_LOOPBACK=true`, because messages are "delivered" without leaving the server.
+
+## Not built yet (next steps, in order)
+
+1. **Routes out** (step 5): SMPP client binds to licensed partners, ordered provider lists per network and class,
+   failover, one re-send through another provider for transactional messages, inbound DLRs and replies.
+2. **HTTP API** (step 6) with keys, using the same acceptance rules (`SubmitRequest` is already protocol-neutral).
+3. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
+4. Screens, when the owner says (sms/design/build-plan.md).
 
 ## Run it (development)
 
@@ -53,9 +69,15 @@ every message at once without it leaving the server. Settings are listed in `.en
 
 ```bash
 ./gradlew test
+# Also against Postgres, after `npm test` has built the app's test database:
+SMSGW_IT_OWNER_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test?user=proveandlaunch_owner&password=owner-test-pw' \
+SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test?user=proveandlaunch_smsgw&password=smsgw-test-pw' \
+./gradlew test --tests '*PgGatewayIT*'
 ```
 
-74 tests: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
+83 tests (2 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
+delivered; an unapproved sender and too little credit refused with nothing charged; restart recovery; text encryption
+matching the app's (a ciphertext made by the app opens here); JSON escaping. Then: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
 and part counting, number cleaning and Nigerian networks, blocked words, the acceptance rules and charging, lane order
 and promo hours, and end-to-end SMPP over TCP and TLS with a real jSMPP client (bind answers, throttling, delivery
 reports on the same or a later receiver connection, long messages, refused operations, oversized PDUs, strangers'
@@ -82,6 +104,7 @@ addresses, client-split parts).
 | `0x00000401` | Marketing to a Do-Not-Disturb number | Not charged; send transactional only if it really is |
 | `0x00000402` | Blocked words or links | Change the text |
 | `0x00000403` | Not enough credit | Top up |
+| `0x00000008` | We couldn't confirm the message was saved (database unreachable or slow) | Retry shortly |
 
 ## Security notes
 
@@ -106,5 +129,5 @@ supply-chain pinning in CI, log rate limits).
 
 ## Boundaries
 
-The gateway never reads the app's tables directly. In the next step it reads its own `messaging` schema and books
-charges through the platform ledger's exported function (shared rules, sections 3 and 4).
+The gateway never reads the app's tables directly. It only calls the `messaging.gw_*` functions, which book charges
+through the platform ledger's own lock and function (shared rules, sections 3 and 4).

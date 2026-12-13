@@ -23,6 +23,10 @@ data class QueuedMessage(
     val acceptedAt: Instant,
     val releaseAt: Instant,
     val wantsReceipt: Boolean,
+    /** The database row, so status changes can be recorded (null in development mode). */
+    val dbId: Long? = null,
+    /** After this the message is not sent (marked expired). Null in development mode means never. */
+    val expiresAt: Instant? = null,
     val seq: Long = 0,
 )
 

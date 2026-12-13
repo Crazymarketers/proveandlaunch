@@ -7,8 +7,8 @@ One step at a time; each step has its tests, a security review and its docs befo
 | --- | --- | --- |
 | 1 | SMPP server: binds, Argon2id logins, IP allow-lists, lock-outs, safe PDU reading, TLS, acceptance rules in memory, lanes, dev-mode loopback sending | Done (PR 99) |
 | 2 | SMS folder, rules and this design | Done (PR 99) |
-| 3 | Database: `messaging` schema with RLS, gateway role and `gw_*` functions, charging through the ledger with µcr carry, SMPP logins and API keys made from the console (server actions, no screens) | In progress |
-| 4 | Gateway uses the database: logins, prices and rules loaded from it, accepted messages saved and charged, queue rebuilt on restart | Next |
+| 3 | Database: `messaging` schema with RLS, gateway role and `gw_*` functions, charging through the ledger with µcr carry, SMPP logins and API keys made from the console (server actions, no screens) | Done (PR 99) |
+| 4 | Gateway uses the database: logins, prices and rules loaded from it, accepted messages saved and charged, queue rebuilt on restart | Done (PR 99) |
 | 5 | Sending out: SMPP client binds to partners, windows and rates, route table, failover, delivery reports back to customers, inbound messages | Next |
 | 6 | HTTP API: keys, endpoints, idempotency, webhooks for reports | Next |
 | 7 | Campaign feeder from the web app, scheduled release, promo hours | Later |

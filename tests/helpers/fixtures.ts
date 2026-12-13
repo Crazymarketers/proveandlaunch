@@ -127,8 +127,8 @@ export async function twoTenants() {
     await q.query("insert into integrations.dnc_imports(area_codes, added, source, imported_by) values ('{512}', 1, 'test', $1)", [PLATFORM_ACTOR.userId]);
   });
   for (const [t, login] of seedMessaging) {
-    const [m] = await asOwner<{ id: string }>(`insert into messaging.messages(tenant_id, door, login_id, sender, msisdn, country, network, class, parts, encoding, price_ucr, expires_at)
-      values ($1, 'smpp', $2, 'TestCo', 2348031234567, 'NG', 'mtn', 'transactional', 1, 'gsm7', 1000, now() + interval '1 day') returning id`, [t, login]);
+    const [m] = await asOwner<{ id: string }>(`insert into messaging.messages(tenant_id, ref, door, login_id, sender, msisdn, country, network, class, parts, encoding, price_ucr, expires_at)
+      values ($1, substr(md5(random()::text), 1, 16), 'smpp', $2, 'TestCo', 2348031234567, 'NG', 'mtn', 'transactional', 1, 'gsm7', 1000, now() + interval '1 day') returning id`, [t, login]);
     await asOwner("insert into messaging.message_texts(message_id, tenant_id, text_enc) values ($1, $2, 'v1.x.y.z')", [m.id, t]);
     await asOwner("insert into messaging.charge_carry(tenant_id, ucr) values ($1, 5)", [t]);
   }
