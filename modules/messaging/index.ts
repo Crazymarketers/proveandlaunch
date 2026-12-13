@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
 import { hashPassword } from "@/modules/identity/passwords";
-import { withPlatform, withTenant } from "@/shared/db/tenant";
+import { SYSTEM_USER_ID, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
@@ -10,6 +10,7 @@ import { normaliseCidr } from "./cidr";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
 import { encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople } from "@/modules/privacy";
+import { raiseAlert } from "@/modules/admin/alerts";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -749,5 +750,55 @@ export function publishPartnerPrice(actor: Actor, meta: Meta, input: unknown): P
     await audit(q, { action: "sms.partner_price_published", targetType: "sms_partner", targetId: d.partnerId, ...meta4(meta),
       metadata: { country: d.country, network: d.network, class: d.class, costMilliMinor: d.costMilliMinor } });
     return done("Cost saved.", { id: row.id });
+  });
+}
+
+// ---------- Money check (step 8, sms/design/money.md) ----------
+
+/**
+ * The daily SMS money check, run by the scheduled jobs: for every business, the prices of its accepted messages must
+ * equal what the gateway charged it (whole credits plus the carried fraction), less any difference the super admin
+ * settled. Runs once a UTC day: the day is claimed in its own transaction first, so a check that fails or times out is
+ * put on the problem list instead of running again on every tick. Each difference raises one high alert for the super
+ * admin, again only if the amount changes (finding S-078); nothing is fixed automatically, because a refund or a
+ * correction is a person's decision. Alerts name no numbers or texts.
+ */
+export async function checkSmsMoney(): Promise<{ ran: boolean; businesses: number; mismatched: number }> {
+  const day = new Date().toISOString().slice(0, 10);
+  const claimed = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) =>
+    (await q.query("insert into messaging.money_checks(day) values ($1) on conflict (day) do nothing", [day])).rowCount);
+  if (!claimed) return { ran: false, businesses: 0, mismatched: 0 };
+  return withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    // It adds up two years of messages; a minute is far more than it needs, and stops it holding a connection.
+    await q.query("set local statement_timeout = '60s'");
+    const rows = (await q.query<{ tenant_id: string; difference_ucr: string }>("select tenant_id, difference_ucr::text from messaging.sms_money_check()")).rows;
+    const businesses = (await q.query<{ n: number }>("select count(*)::int n from messaging.charge_carry")).rows[0].n;
+    for (const r of rows) {
+      const credits = Number(r.difference_ucr) / 1_000_000;
+      const words = `${Math.abs(credits).toLocaleString("en", { maximumFractionDigits: 6 })} credit${Math.abs(credits) === 1 ? "" : "s"}`;
+      await raiseAlert(q, { kind: "sms", severity: "high", tenantId: r.tenant_id, ref: `sms-money:${r.tenant_id}:${r.difference_ucr}`, label: "SMS money check",
+        summary: credits < 0 ? `A business was charged ${words} more for SMS messages than they cost. Check its SMS charges, then refund or settle the difference.`
+          : `A business's SMS messages cost ${words} more than it was charged. Check its SMS charges, then settle the difference.` });
+    }
+    await q.query("update messaging.money_checks set businesses = $2, mismatched = $3 where day = $1", [day, businesses, rows.length]);
+    return { ran: true, businesses, mismatched: rows.length };
+  });
+}
+
+/**
+ * Settles a difference the money check found (super admin), once it has been looked into: for example a charge made
+ * by hand and already refunded. Positive when the messages cost more than was charged. Audited with the reason; never
+ * edited or deleted (a wrong one is undone with the opposite amount).
+ */
+export function settleSmsMoney(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ tenantId: uuid, ucr: z.number().int().refine((n) => n !== 0 && Math.abs(n) <= 1e12, "Enter the difference to settle."),
+      reason: z.string().trim().min(1, "Say why it's settled.").max(300) }).strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the amount.", p.error.issues[0]?.path.join("."));
+    const row = (await q.query<{ id: string }>("insert into messaging.money_settlements(tenant_id, ucr, reason, created_by) values ($1,$2,$3,$4) returning id::text",
+      [p.data.tenantId, p.data.ucr, p.data.reason, actor.userId])).rows[0];
+    await audit(q, { tenantId: p.data.tenantId, action: "sms.money_settled", targetType: "tenant", targetId: p.data.tenantId, reason: p.data.reason,
+      ...meta4(meta), metadata: { ucr: p.data.ucr, settlement: row.id } });
+    return done("Difference settled.", undefined);
   });
 }

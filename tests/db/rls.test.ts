@@ -110,6 +110,8 @@ const PLATFORM_ONLY = [
   "messaging.dnd_fingerprints",
   "messaging.message_routes",
   "messaging.http_idempotency",
+  "messaging.money_checks",
+  "messaging.money_settlements",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -298,7 +300,9 @@ describe("database roles and RLS coverage", () => {
             'messaging.partners','messaging.partner_prices','messaging.fx_rates','messaging.content_rules',
             'messaging.protected_senders','messaging.dnd_fingerprints','messaging.message_routes',
             -- HTTP Idempotency-Key answers: reached only by the gateway's functions, keyed by API key.
-            'messaging.http_idempotency')
+            'messaging.http_idempotency',
+            -- Days the SMS money check ran: counts only, platform-only.
+            'messaging.money_checks')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

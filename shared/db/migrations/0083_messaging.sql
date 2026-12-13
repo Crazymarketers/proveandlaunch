@@ -18,7 +18,14 @@
 -- same transaction as the messages, so a message is never saved without its charge or charged without being saved.
 --
 -- Additive only; safe to apply before the code ships. Apply live only after a fresh backup passes its restore check.
--- Undo: drop schema messaging cascade; drop role proveandlaunch_smsgw (as an admin); drop function billing.sms_balance_ucr(uuid), billing.sms_charge(uuid, int, int);
+
+-- SMS alerts (money check, later partner health) are their own kind on the super admin's alert list.
+alter table admin.security_alerts drop constraint if exists security_alerts_kind_check;
+alter table admin.security_alerts add constraint security_alerts_kind_check
+  check (kind in ('unusual_login','mass_export','failed_permission_check','key_leak','brute_force','privacy_deadline','email_delivery','research_failure','app_error','auto_fix','sms'));
+
+-- Undo: drop schema messaging cascade; drop role proveandlaunch_smsgw (as an admin); drop function billing.sms_balance_ucr(uuid), billing.sms_charge(uuid, int, int),
+--       billing.sms_charged_credits(uuid); put security_alerts_kind_check back as in 0079 (without 'sms');
 --       drop function identity.can_text(uuid);  (messaging.* functions go with the schema)
 
 create schema if not exists messaging;
@@ -44,15 +51,25 @@ begin
 end $$;
 revoke all on function billing.sms_balance_ucr(uuid) from public;
 
--- billing: one SMS usage line (whole credits, op 'sms', units = parts). Only ever called from messaging.gw_accept.
+-- billing: one SMS usage line (whole credits, op 'sms_gateway', units = parts). Only ever called from messaging.gw_accept.
 create or replace function billing.sms_charge(t uuid, credits int, parts int) returns void
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 begin
   if credits <= 0 then return; end if;
   insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units)
-  values (t, -credits, format('Text, %s part%s', parts, case when parts = 1 then '' else 's' end), 'usage', null, 'sms', greatest(parts, 0));
+  -- Its own op, sms_gateway (finding S-077): Launch's texts to leads are op 'sms', and the money check must count the
+  -- gateway's charges only.
+  values (t, -credits, format('SMS message, %s part%s', parts, case when parts = 1 then '' else 's' end), 'usage', null, 'sms_gateway', greatest(parts, 0));
 end $$;
 revoke all on function billing.sms_charge(uuid, int, int) from public;
+
+-- billing: the whole credits the SMS gateway has charged a business (usage lines with op 'sms_gateway'), for the
+-- daily SMS money check. Manual refunds are their own ledger lines, so they don't hide a difference.
+create or replace function billing.sms_charged_credits(t uuid) returns bigint
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select coalesce(-sum(delta), 0)::bigint from billing.credit_ledger where tenant_id = t and kind = 'usage' and op = 'sms_gateway'
+$$;
+revoke all on function billing.sms_charged_credits(uuid) from public;
 
 -- ---------- Business tables ----------
 
@@ -1004,6 +1021,70 @@ begin
   update messaging.campaigns c set text_enc = '' where c.status in ('done','stopped') and c.finished_at < now() - interval '90 days' and c.text_enc <> '';
   return n;
 end $$;
+
+-- ---------- Money check (step 8, sms/design/money.md) ----------
+
+-- One row per day the check ran, so the scheduled job runs it once a day whichever tick gets there first.
+create table messaging.money_checks (
+  day date primary key,
+  checked_at timestamptz not null default now(),
+  businesses int not null default 0,
+  mismatched int not null default 0
+);
+alter table messaging.money_checks enable row level security;
+alter table messaging.money_checks force row level security;
+create policy platform_only on messaging.money_checks using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, insert, update on messaging.money_checks to proveandlaunch_app;
+
+-- A difference the super admin looked into and settled (finding S-078): for example a hand-made charge already
+-- refunded. The check subtracts these, so a settled difference stops alerting; each one is audited by the app.
+create table messaging.money_settlements (
+  id bigint generated always as identity primary key,
+  tenant_id uuid not null references identity.tenants(id),
+  ucr bigint not null check (ucr <> 0 and abs(ucr) <= 1000000000000),
+  reason text not null check (char_length(reason) between 1 and 300),
+  created_by uuid not null,
+  created_at timestamptz not null default now()
+);
+create index on messaging.money_settlements(tenant_id);
+alter table messaging.money_settlements enable row level security;
+alter table messaging.money_settlements force row level security;
+create policy platform_only on messaging.money_settlements using ((select app.is_platform())) with check ((select app.is_platform()));
+-- Insert and read only: a settlement is never edited or removed; a wrong one is undone by another.
+grant select, insert on messaging.money_settlements to proveandlaunch_app;
+
+/*
+ * Businesses whose SMS money doesn't add up: the prices of all their accepted messages (µcr) must equal the whole
+ * credits charged for texts times 1,000,000 plus the fraction carried (charge_carry). Charging happens in one place
+ * (gw_accept), so any difference is a bug or a hand-made ledger line, and is shown to the super admin rather than fixed.
+ * Platform only. Messages are kept two years; when the archive (step 8) moves old months out, their totals must be
+ * added here.
+ */
+create or replace function messaging.sms_money_check()
+returns table (tenant_id uuid, priced_ucr numeric, charged_ucr numeric, carry_ucr bigint, difference_ucr numeric)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  -- The scheduled system context only (finding S-079): it reads every business's money, which no person needs to.
+  if not app.is_platform() or app.is_staff() then
+    raise exception 'sms_money_check is for the scheduled check' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+  with t as (
+    select m.tenant_id from messaging.messages m group by m.tenant_id
+    union select c.tenant_id from messaging.charge_carry c
+  ), x as (
+    select t.tenant_id,
+           coalesce((select sum(m.price_ucr) from messaging.messages m where m.tenant_id = t.tenant_id), 0)::numeric priced,
+           billing.sms_charged_credits(t.tenant_id)::numeric * 1000000 charged,
+           coalesce((select c.ucr from messaging.charge_carry c where c.tenant_id = t.tenant_id), 0) carry,
+           coalesce((select sum(s.ucr) from messaging.money_settlements s where s.tenant_id = t.tenant_id), 0)::numeric settled
+    from t
+  )
+  select x.tenant_id, x.priced, x.charged, x.carry, x.priced - (x.charged + x.carry) - x.settled from x
+  where x.priced - (x.charged + x.carry) - x.settled <> 0;
+end $$;
+revoke all on function messaging.sms_money_check() from public;
+grant execute on function messaging.sms_money_check() to proveandlaunch_app;
 
 -- ---------- HTTP API (step 6, sms/design/http-api.md) ----------
 

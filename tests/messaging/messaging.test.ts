@@ -213,7 +213,7 @@ describe("the gateway's database role", () => {
     expect(await balance()).toBe(before - 7);
     expect(await carry()).toBe(500_000);
     const [l] = await db<{ op: string; units: number }>("select op, units from billing.credit_ledger where tenant_id = $1 and kind = 'usage' order by id desc limit 1", [t]);
-    expect(l).toEqual({ op: "sms", units: 3 });
+    expect(l).toEqual({ op: "sms_gateway", units: 3 });
     const texts = await asOwner<{ n: number }>("select count(*)::int n from messaging.message_texts where message_id = any($1)", [r.ids]);
     expect(texts[0].n).toBe(2);
   });

@@ -26,7 +26,8 @@ Business (tenant_id, forced RLS): `smpp_logins`, `api_keys`, `sender_ids`, `mess
 derived from `SMS_WEBHOOK_KEY`, never stored), `webhook_deliveries` (read-only for the business; written by the gateway;
 `http_idempotency` is platform-only), `campaigns` (encrypted text, speed, counts) and `campaign_recipients` (one row per
 number, with its fixed random message id), both with the support gate; `campaign_limits` (the platform's per-business
-limits, read-only for the business). Messages and texts also have the support gate. Platform only: `partners`, `routes`,
+limits, read-only for the business). Messages and texts also have the support gate. Platform only: `money_checks`
+(days the SMS money check ran) and `money_settlements` (differences the super admin settled). Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 
@@ -41,7 +42,7 @@ member). The business ones need the `sms` add-on switched on.
 `sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
 `sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
-`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`.
+`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`.
 
 ## Events
 

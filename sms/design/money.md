@@ -40,6 +40,13 @@ time of sending; a campaign scheduled across a price change shows both.
 | Daily | Messages sent per partner (ours) vs partner's own count where available | Alert |
 | Monthly | Our cost per partner vs the partner's invoice | Report for the super admin |
 
+Built (step 8, 13 Dec 2026): the daily check. Gateway charges are their own ledger operation (`sms_gateway`, shown to
+the business as "SMS messages"), so Sales texts never mix in. `messaging.sms_money_check()` runs once a UTC day from the
+scheduled jobs (system context only); each business whose message prices don't equal its gateway charges plus the
+carried fraction gets one high alert, repeated only if the amount changes. The super admin settles a difference they
+have looked into with `settleSmsMoney` (audited, never edited); the check subtracts it. Partner counts and invoices are
+not built yet.
+
 ## Later (backlog, not built now)
 
 Reseller price tiers, top-up bonuses, partial refunds by a set percentage, and not charging for DND failures that

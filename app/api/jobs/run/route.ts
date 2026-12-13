@@ -16,6 +16,7 @@ import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
 import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
 import { recordProblem } from "@/modules/ops";
+import { checkSmsMoney } from "@/modules/messaging";
 
 /** Logs a failed step (without personal data) and puts it on the problem list for the automatic fixer. */
 async function jobFailed(step: string, e: unknown) {
@@ -27,7 +28,7 @@ async function jobFailed(step: string, e: unknown) {
  * Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
  * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
  * people's own mailboxes, alerts for
- * deletion requests close to their 30-day deadline, then sending new alerts and incidents to Slack/email, and handing new
+ * deletion requests close to their 30-day deadline, the daily SMS money check (prices against charges), then sending new alerts and incidents to Slack/email, and handing new
  * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, Autopilot's
  * approval queue (it prepares work for a person; it never sends), and moving
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
@@ -53,6 +54,8 @@ export async function POST(req: Request) {
     // Subscriptions a Stripe outage left behind a plan change.
     const subs = await retryDueSubscriptions().catch(async (e: Error) => { await jobFailed("subscription retry failed", e); return { synced: 0, failed: 1 }; });
     const privacy = await checkDeadlines();
+    // The daily SMS money check (once a day): message prices against text charges; a difference raises an alert.
+    const smsMoney = await checkSmsMoney().catch(async (e: Error) => { await jobFailed("sms money check failed", e); return { ran: false, mismatched: 0 }; });
     const delivered = await deliverAlerts();
     const events = await dispatchEvents();
     // Call summaries queued by the events just applied, then their own events (the summary appears on the lead).
@@ -74,7 +77,7 @@ export async function POST(req: Request) {
     const memoryPurged = await purgeExpiredMemory().catch(async (e: Error) => { await jobFailed("agent memory purge failed", e); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, smsMoneyChecked: smsMoney.ran, smsMoneyMismatched: smsMoney.mismatched, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     await jobFailed("scheduled jobs failed", e);
     return new Response("Try again", { status: 500 });
