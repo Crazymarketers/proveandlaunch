@@ -59,3 +59,24 @@ class PgPartnerSource(private val db: Db, partnerKey: ByteArray) : PartnerSource
         }
     }
 }
+
+/**
+ * Reports the partners' binds to messaging.gw_partner_status every 30 seconds (step 8): the scheduled jobs alert the
+ * super admin when a partner has been down for over a minute, or when these reports stop.
+ */
+class PgPartnerStatus(private val db: Db) {
+    /**
+     * Sends one report. Ids that aren't uuids are left out (they come from the database, so this only guards the JSON
+     * built by hand below); at most 500 a call, the database's limit; 10 seconds at most, so a slow database never
+     * leaves this thread stuck (S-085).
+     */
+    fun report(rows: List<com.proveandlaunch.smsgateway.partners.PartnerBinds>) {
+        val ok = rows.filter { UUID.matches(it.partnerId) }
+        for (chunk in ok.chunked(500)) {
+            val json = chunk.joinToString(",", "[", "]") { """{"partner_id":"${it.partnerId}","binds":${it.binds},"binds_up":${it.up}}""" }
+            db.use { c -> c.prepareStatement("select messaging.gw_partner_status(?::jsonb)").use { ps -> ps.queryTimeout = 10; ps.setString(1, json); ps.execute() } }
+        }
+    }
+
+    private companion object { val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$") }
+}

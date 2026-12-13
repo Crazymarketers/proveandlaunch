@@ -112,7 +112,7 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-146 tests (9 need the database and are skipped without it). A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
+147 tests (10 need the database and are skipped without it). Partner status reported to the database, kept down-since while still down and cleared when a bind is back; a refused partner reported as 0 up. A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
 delivered; an HTTP send saved, charged, read back by its own key only and replayed by Idempotency-Key; a message sent through a partner from the database with its cost recorded, and its report matched after a
 restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption

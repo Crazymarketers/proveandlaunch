@@ -113,6 +113,9 @@ class PartnerLink(
     /** At least one bind is up. */
     fun isUp(): Boolean = binds.any { it.session?.sessionState?.isBound == true }
 
+    /** How many binds are up now, for the health report the gateway sends every 30 seconds. */
+    fun bindsUp(): Int = binds.count { it.session?.sessionState?.isBound == true }
+
     /**
      * One bind. The partner's name is resolved and checked again at every connect, and the socket goes to exactly the
      * address that was checked (findings S-045, DNS rebinding). With TLS the name is still used for SNI and the

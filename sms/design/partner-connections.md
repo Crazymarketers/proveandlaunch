@@ -69,6 +69,18 @@ early reports waited for (1 s, then 4 s), reports after a restart matched in the
 stored per message, the review fixes S-042 to S-051. Not yet: inbound messages are only audited (not stored),
 partner balance and per-minute health, the alert after 1 minute down, automatic demotion, and the transactional re-send.
 
+## As built (step 8, partner health, 13 Dec 2026)
+
+Every 30 seconds the gateway reports each partner's binds wanted and up (`messaging.gw_partner_status`), refused
+partners included as 0 up, over its own database connection. The scheduled jobs (every 5 minutes) then raise a high
+alert for the super admin when an active partner has had no bind up for over a minute, when an active partner isn't
+reported at all, or when the gateway has stopped reporting for over 2 minutes (or never reported). One open alert per
+cause, raised again only after a person closes it. Alerts come first, so a slow roll-up can't lose one. About once an
+hour the last 3 hours of messages are rolled up per partner, network and UTC hour: sent, delivered, failed and the
+average delay to a delivered report (`messaging.partner_health`). Review S-081 to S-086. Not yet: partner balance,
+per-minute window and throttling figures, per-attempt figures (each message counts against the last partner that
+carried it), which auto-demotion needs.
+
 ## Testing partners
 
 A fake partner (SMSC simulator) in the test suite can accept, throttle, refuse, go silent, report late, report twice,

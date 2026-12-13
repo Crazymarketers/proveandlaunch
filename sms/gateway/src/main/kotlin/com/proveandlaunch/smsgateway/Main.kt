@@ -132,6 +132,25 @@ private fun runDb(env: Map<String, String>) {
             try { pool?.reload() } catch (e: Exception) { audit.record("partners.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
         }
     }
+    // Partner binds to the database every 30 seconds, so a partner down (or this gateway gone quiet) reaches a person.
+    // Its own connection, so a slow report never holds the accept path's pool (S-041, S-085). Any failure keeps the
+    // loop going (a dead thread would read as "gateway silent"), and is logged once when it starts and once when it ends.
+    val statusReportDb = pool?.let { Db(url, user, password, 1) }
+    if (pool != null && statusReportDb != null) {
+        val partnerStatus = com.proveandlaunch.smsgateway.db.PgPartnerStatus(statusReportDb)
+        Thread.ofPlatform().daemon(true).name("smsgw-partner-status").start {
+            var failing = false
+            while (true) {
+                try { Thread.sleep(30_000) } catch (_: InterruptedException) { return@start }
+                try {
+                    partnerStatus.report(pool.status())
+                    if (failing) { failing = false; audit.record("partners.status_recovered", emptyMap()) }
+                } catch (e: Throwable) {
+                    if (!failing) { failing = true; audit.record("partners.status_failed", mapOf("error" to e.javaClass.simpleName)) }
+                }
+            }
+        }
+    }
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
     val api = startHttpApi(env, stage, config, gw, db, clock, audit)
     // Delivery reports to businesses' webhooks: on whenever SMSGW_WEBHOOK_KEY is set (reports wait in the database
@@ -148,7 +167,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**

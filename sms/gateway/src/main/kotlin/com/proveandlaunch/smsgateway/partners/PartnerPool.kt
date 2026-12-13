@@ -32,13 +32,27 @@ class PartnerPool(
 ) : AutoCloseable {
     private val links = ConcurrentHashMap<String, PartnerLink>()
     @Volatile private var current = RouteTable(emptyList(), emptyList(), emptyList())
+    // Every partner read at the last reload, refused ones included, so status() reports a refused partner as 0 up and
+    // the down alert reaches a person rather than the partner going quiet (S-083).
+    @Volatile private var loaded: List<Partner> = emptyList()
 
     fun table(): RouteTable = current
+
+    /**
+     * Every loaded partner's binds as wanted and as up now, for messaging.gw_partner_status. A partner with no link
+     * (refused for its address or missing TLS, a password that can't be opened, a login too long) reports 0 up, so
+     * the super admin is told it is down (S-083).
+     */
+    fun status(): List<PartnerBinds> = loaded.map { p ->
+        val up = links[p.id]?.bindsUp() ?: 0
+        PartnerBinds(p.id, maxOf(p.binds, up), up)
+    }
     fun link(partnerId: String): PartnerLink? = links[partnerId]
 
     /** Reads the database and brings the links in line. A failed read keeps everything as it was. */
     @Synchronized fun reload() {
         val (partners, routes, prices) = source.load()
+        loaded = partners
         val usable = partners.filter { p ->
             val reason = when {
                 requireSecure && !p.tls && !p.privateLink -> "neither TLS nor a private line"
@@ -70,3 +84,6 @@ class PartnerPool(
 
     override fun close() { links.values.forEach { it.close() }; links.clear() }
 }
+
+/** One partner's binds: how many it should have and how many are up. */
+data class PartnerBinds(val partnerId: String, val binds: Int, val up: Int)

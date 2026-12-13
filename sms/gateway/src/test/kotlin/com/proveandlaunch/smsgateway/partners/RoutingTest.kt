@@ -196,6 +196,8 @@ class RoutingTest {
         pool.reload()
         assertNull(pool.link("a"))
         assertTrue(audit.events().any { it.contains("neither TLS nor a private line") })
+        // Still reported, as 0 up, so the super admin is told rather than the partner going quiet (S-083).
+        assertEquals(listOf(PartnerBinds("a", 1, 0)), pool.status())
     }
 
     @Test fun `a long message goes in the parts we charged for, with a report asked for the first only`() {

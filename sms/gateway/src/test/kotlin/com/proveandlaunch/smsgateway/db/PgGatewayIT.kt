@@ -11,6 +11,7 @@ import com.proveandlaunch.smsgateway.MessageSender
 import com.proveandlaunch.smsgateway.PartnerReceipt
 import com.proveandlaunch.smsgateway.ReportState
 import com.proveandlaunch.smsgateway.partners.FakeSmsc
+import com.proveandlaunch.smsgateway.partners.PartnerBinds
 import com.proveandlaunch.smsgateway.partners.PartnerPool
 import com.proveandlaunch.smsgateway.partners.RoutingSender
 import com.proveandlaunch.smsgateway.MessageClass
@@ -47,6 +48,8 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -299,6 +302,28 @@ class PgGatewayIT {
         }
     }
 
+    @Test fun `the gateway reports each partner's connections, and a partner with none up is marked down once`() {
+        seed(credits = 0)
+        FakeSmsc().use { smsc ->
+            val partnerId = seedPartner(smsc, ByteArray(32) { 7 })
+            val gone = java.util.UUID.randomUUID().toString()
+            withDb { db ->
+                val status = PgPartnerStatus(db)
+                // A removed partner in the same report is skipped, not a reason to lose the others.
+                status.report(listOf(PartnerBinds(partnerId, 2, 0), PartnerBinds(gone, 1, 1)))
+                assertEquals("0", one("select binds_up::text from messaging.partner_status where partner_id = ?::uuid", partnerId))
+                val since = one("select down_since::text from messaging.partner_status where partner_id = ?::uuid", partnerId)
+                assertNotNull(since)
+                assertNull(one("select 1 from messaging.partner_status where partner_id = ?::uuid", gone))
+                // Still down: the time it went down is kept, so the alert says how long it has been down.
+                status.report(listOf(PartnerBinds(partnerId, 2, 0)))
+                assertEquals(since, one("select down_since::text from messaging.partner_status where partner_id = ?::uuid", partnerId))
+                status.report(listOf(PartnerBinds(partnerId, 2, 1)))
+                assertNull(one("select down_since::text from messaging.partner_status where partner_id = ?::uuid", partnerId))
+            }
+        }
+    }
+
     /** Adds an API key for the seeded business and returns the bearer token (secret stored only as its SHA-256). */
     private fun apiKey(mode: String): String {
         val prefix = HexFormat.of().formatHex(ByteArray(5).also(SecureRandom()::nextBytes))
@@ -393,8 +418,9 @@ class PgGatewayIT {
                 assertEquals("done|2", one("select status || '|' || accepted from messaging.campaigns where id = ?::uuid", cid))
                 // 2 messages at 2.5 credits: 5 whole credits.
                 assertEquals(5, balance())
-                val enc = one("select t.text_enc from messaging.message_texts t join messaging.messages m on m.id = t.message_id where m.campaign_id = ?::uuid limit 1", cid)!!
-                val ref = one("select m.ref from messaging.message_texts t join messaging.messages m on m.id = t.message_id where m.campaign_id = ?::uuid limit 1", cid)!!
+                // Text and ref from the same row: two separate "limit 1" reads could pick different messages.
+                val (enc, ref) = one("select t.text_enc || ' ' || m.ref from messaging.message_texts t join messaging.messages m on m.id = t.message_id where m.campaign_id = ?::uuid order by m.id limit 1", cid)!!
+                    .split(' ').let { it[0] to it[1] }
                 assertEquals("Your order shipped", crypto.decrypt(tenant, ref, enc))
 
                 // A gateway that stopped after accepting but before marking: the same numbers are taken again and

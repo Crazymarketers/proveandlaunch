@@ -238,6 +238,8 @@ create table messaging.messages (
   check ((door = 'web') = (campaign_id is not null))
 );
 create index on messaging.messages(campaign_id) where campaign_id is not null;
+-- The hourly partner health roll-up reads the last 3 hours by sending time.
+create index on messaging.messages(submitted_at) where submitted_at is not null;
 create index on messaging.messages(tenant_id, accepted_at desc);
 create index on messaging.messages(tenant_id, msisdn);
 -- The gateway's restart scan: only unfinished messages, so the index stays small.
@@ -1086,6 +1088,120 @@ end $$;
 revoke all on function messaging.sms_money_check() from public;
 grant execute on function messaging.sms_money_check() to proveandlaunch_app;
 
+-- ---------- Partner health (step 8, sms/design/partner-connections.md) ----------
+
+-- Each partner's binds as the gateway last saw them (it reports every 30 seconds). down_since is when the last bind
+-- dropped, kept while it stays down, so the alert can say how long. Platform only.
+create table messaging.partner_status (
+  partner_id uuid primary key references messaging.partners(id) on delete cascade,
+  binds int not null check (binds between 0 and 64),
+  binds_up int not null check (binds_up between 0 and 64 and binds_up <= binds),
+  down_since timestamptz,
+  reported_at timestamptz not null default now()
+);
+
+-- Per partner, network and hour: messages sent, delivered and failed, and the delivery report delay. Rolled up by the
+-- scheduled jobs from messages and message_routes (the last 3 hours each time, replacing what was there), for the
+-- console and, later, automatic demotion. Platform only: a business never sees a partner.
+create table messaging.partner_health (
+  partner_id uuid not null references messaging.partners(id) on delete cascade,
+  network text not null,
+  hour timestamptz not null,
+  sent int not null default 0,
+  delivered int not null default 0,
+  failed int not null default 0,
+  -- Average seconds from sending to a delivered report, over the delivered ones.
+  report_delay_s numeric(10,1),
+  -- When this row was worked out, so the roll-up runs about once an hour however often the jobs tick (S-084).
+  rolled_at timestamptz not null default now(),
+  primary key (partner_id, network, hour)
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['partner_status','partner_health'] loop
+    execute format('alter table messaging.%I enable row level security', t);
+    execute format('alter table messaging.%I force row level security', t);
+    execute format($p$create policy platform_only on messaging.%I using ((select app.is_platform())) with check ((select app.is_platform()))$p$, t);
+    execute format('grant select on messaging.%I to proveandlaunch_app', t);
+  end loop;
+end $$;
+
+-- The gateway's report of its partners' binds: [{partner_id, binds, binds_up}], at most 500. Unknown partners and
+-- impossible counts are refused (the whole report), so a bug shows in the gateway's log.
+create or replace function messaging.gw_partner_status(p_rows jsonb) returns void
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'gw_partner_status: bad report'; end if;
+  insert into messaging.partner_status as s (partner_id, binds, binds_up, down_since, reported_at)
+  -- One row per partner (a repeated id would make the upsert fail), and only partners that still exist: a partner
+  -- removed while the gateway still held it must not fail the report for every other partner.
+  select distinct on (r.pid) r.pid, r.binds, r.up, case when r.up = 0 then now() end, now()
+  from (select (e->>'partner_id')::uuid pid, (e->>'binds')::int binds, (e->>'binds_up')::int up
+          from jsonb_array_elements(p_rows) e) r
+  where exists (select 1 from messaging.partners p where p.id = r.pid)
+  order by r.pid
+  on conflict (partner_id) do update set binds = excluded.binds, binds_up = excluded.binds_up, reported_at = now(),
+    down_since = case when excluded.binds_up = 0 then coalesce(s.down_since, now()) end;
+end $$;
+
+-- What needs a person now, for the scheduled check only:
+--   'down'       an active partner reported with no connection up for over a minute (since = when it went down);
+--   'unreported' an active partner, unchanged for 5 minutes, that the gateway isn't reporting while it reports others
+--                (since = its last report, or null if never) (S-083);
+--   'silent'     active partners but no report for over 2 minutes, or none ever (since = the last report, or null).
+create or replace function messaging.partner_problems()
+returns table (kind text, partner_id uuid, partner_name text, since timestamptz)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+declare v_last timestamptz := (select max(reported_at) from messaging.partner_status);
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'partner_problems is for the scheduled check' using errcode = 'insufficient_privilege';
+  end if;
+  if not exists (select 1 from messaging.partners p where p.status = 'active') then return; end if;
+  if v_last is null or v_last < now() - interval '2 minutes' then
+    return query select 'silent'::text, null::uuid, null::text, v_last;
+    return;
+  end if;
+  return query
+  select 'down'::text, p.id, p.name, s.down_since from messaging.partner_status s join messaging.partners p on p.id = s.partner_id
+   where p.status = 'active' and s.down_since < now() - interval '1 minute' and s.reported_at > now() - interval '2 minutes'
+  union all
+  select 'unreported'::text, p.id, p.name, s.reported_at from messaging.partners p
+    left join messaging.partner_status s on s.partner_id = p.id
+   where p.status = 'active' and greatest(p.created_at, p.updated_at) < now() - interval '5 minutes'
+     and (s.partner_id is null or s.reported_at < now() - interval '2 minutes');
+end $$;
+
+-- Rebuilds partner_health for the last 3 hours (a report can arrive up to hours after sending), for the scheduled
+-- check only. Recomputed, not added to, so running it twice never counts twice.
+create or replace function messaging.roll_partner_health() returns int
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int; v_from timestamptz := date_trunc('hour', now(), 'UTC') - interval '2 hours';
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'roll_partner_health is for the scheduled check' using errcode = 'insufficient_privilege';
+  end if;
+  -- One run at a time (two overlapping ticks would clash on the primary key), and about once an hour (S-084).
+  if not pg_try_advisory_xact_lock(hashtext('messaging.roll_partner_health')) then return -1; end if;
+  if exists (select 1 from messaging.partner_health where rolled_at > now() - interval '55 minutes') then return -1; end if;
+  delete from messaging.partner_health where hour >= v_from;
+  -- Hours in UTC whatever the session's time zone. Each message counts against the partner that last carried it
+  -- (message_routes keeps one row a message); per-attempt figures come with auto-demotion (S-084, partly).
+  insert into messaging.partner_health(partner_id, network, hour, sent, delivered, failed, report_delay_s)
+  select r.partner_id, m.network, date_trunc('hour', m.submitted_at, 'UTC'), count(*),
+         count(*) filter (where m.status = 'delivered'),
+         count(*) filter (where m.status in ('failed','rejected','expired','unknown')),
+         round(avg(extract(epoch from m.done_at - m.submitted_at)) filter (where m.status = 'delivered'), 1)
+  from messaging.message_routes r join messaging.messages m on m.id = r.message_id
+  where m.submitted_at >= v_from
+  group by 1, 2, 3;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function messaging.partner_problems(), messaging.roll_partner_health() from public;
+grant execute on function messaging.partner_problems(), messaging.roll_partner_health() to proveandlaunch_app;
+
 -- ---------- HTTP API (step 6, sms/design/http-api.md) ----------
 
 -- Answers to requests sent with an Idempotency-Key, so a retried request returns the first answer and sends nothing
@@ -1420,7 +1536,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -1441,7 +1557,8 @@ begin
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
-    'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)'] loop
+    'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
+    'messaging.gw_partner_status(jsonb)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

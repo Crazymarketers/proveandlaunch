@@ -27,7 +27,8 @@ derived from `SMS_WEBHOOK_KEY`, never stored), `webhook_deliveries` (read-only f
 `http_idempotency` is platform-only), `campaigns` (encrypted text, speed, counts) and `campaign_recipients` (one row per
 number, with its fixed random message id), both with the support gate; `campaign_limits` (the platform's per-business
 limits, read-only for the business). Messages and texts also have the support gate. Platform only: `money_checks`
-(days the SMS money check ran) and `money_settlements` (differences the super admin settled). Platform only: `partners`, `routes`,
+(days the SMS money check ran), `money_settlements` (differences the super admin settled), `partner_status` (each partner's binds as
+the gateway last reported them) and `partner_health` (sent, delivered, failed and report delay per partner, network and UTC hour). Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 

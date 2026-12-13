@@ -802,3 +802,41 @@ export function settleSmsMoney(actor: Actor, meta: Meta, input: unknown): Promis
     return done("Difference settled.", undefined);
   });
 }
+
+// ---------- Partner health (step 8, sms/design/partner-connections.md) ----------
+
+/**
+ * Partner checks, every scheduled tick. Alerts come first, in their own transaction, so a slow or clashing roll-up can
+ * never lose an outage alert (S-081). One open alert per partner and kind, with a ref that has no time in it, so a
+ * partner that keeps dropping and coming back raises one alert, not one a tick (S-082); once a person resolves it, the
+ * next outage raises a new one. Then the hourly roll-up of sent, delivered and failed messages per partner, network
+ * and hour. Alerts are the super admin's, so they may name the partner; never a business, a number or a text.
+ */
+export async function checkSmsPartners(): Promise<{ rolled: number; alerts: number }> {
+  const alerts = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    await q.query("set local statement_timeout = '10s'");
+    const problems = (await q.query<{ kind: "down" | "unreported" | "silent"; partner_id: string | null; partner_name: string | null; since: Date | null }>(
+      "select kind, partner_id, partner_name, since from messaging.partner_problems()")).rows;
+    let raised = 0;
+    for (const p of problems) {
+      const at = p.since ? `${p.since.toISOString().slice(0, 16).replace("T", " ")} UTC` : null;
+      const alert = p.kind === "down"
+        ? { ref: `partner-down:${p.partner_id}`, label: "SMS partner down",
+            summary: `SMS partner ${p.partner_name} has had no working connection since ${at}. Its traffic moves to the next partner on each route, or waits.` }
+        : p.kind === "unreported"
+          ? { ref: `partner-unreported:${p.partner_id}`, label: "SMS partner not connected",
+              summary: `The SMS gateway isn't connecting to partner ${p.partner_name}${at ? ` (last seen ${at})` : ""}. Check its address, TLS or private line, and password in the gateway's log.` }
+          : { ref: "gateway-silent", label: "SMS gateway silent",
+              summary: at ? `The SMS gateway hasn't reported since ${at}. Check that it is running; messages may not be going out.`
+                : "The SMS gateway has never reported while partners are active. Check that it is running; messages may not be going out." };
+      if (await raiseAlert(q, { kind: "sms", severity: "high", again: true, ...alert })) raised++;
+    }
+    return raised;
+  });
+  // -1 when another tick holds it or it ran within the hour.
+  const rolled = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    await q.query("set local statement_timeout = '30s'");
+    return (await q.query<{ n: number }>("select messaging.roll_partner_health() n")).rows[0].n;
+  });
+  return { rolled, alerts };
+}

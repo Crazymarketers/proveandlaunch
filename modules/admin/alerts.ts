@@ -15,10 +15,15 @@ const WHO = { privacy_deadline: "Scheduled check", email_delivery: "Email delive
 
 /**
  * Raises a security alert for the super admin from scheduled work (for example a deletion request close to its
- * 30-day deadline). `ref` keeps it to one open alert per cause. Never put personal data in the summary or detail.
+ * 30-day deadline). `ref` keeps it to one alert per cause: by default once ever, so a person who closes it isn't
+ * alerted again for the same cause. With `again: true` a closed alert can be raised afresh, for causes that come back
+ * (an SMS partner down next week is a new outage); still only one open at a time. Alert statuses are open,
+ * investigating and closed (migration 0008); this used to test for 'resolved', which never matched, so "once ever"
+ * was the real behaviour and stays the default. Never put personal data in the summary or detail.
  */
-export async function raiseAlert(q: Queryable, a: { kind: "privacy_deadline" | "email_delivery" | "research_failure" | "app_error" | "auto_fix" | "sms"; severity: "low" | "medium" | "high"; summary: string; ref: string; label: string; tenantId?: string | null }): Promise<boolean> {
-  const open = (await q.query<{ n: number }>("select count(*)::int n from admin.security_alerts where kind = $1 and detail->>'ref' = $2 and status <> 'resolved'", [a.kind, a.ref])).rows[0].n;
+export async function raiseAlert(q: Queryable, a: { kind: "privacy_deadline" | "email_delivery" | "research_failure" | "app_error" | "auto_fix" | "sms"; severity: "low" | "medium" | "high"; summary: string; ref: string; label: string; tenantId?: string | null; again?: boolean }): Promise<boolean> {
+  const open = (await q.query<{ n: number }>("select count(*)::int n from admin.security_alerts where kind = $1 and detail->>'ref' = $2 and (not $3 or status <> 'closed')",
+    [a.kind, a.ref, a.again === true])).rows[0].n;
   if (open) return false;
   await q.query("insert into admin.security_alerts(tenant_id, kind, severity, summary, detail) values ($1, $2, $3, $4, $5::jsonb)",
     [a.tenantId ?? null, a.kind, a.severity, a.summary.slice(0, 300), JSON.stringify({ ref: a.ref, label: a.label, who: WHO[a.kind] })]);
