@@ -64,6 +64,23 @@ Re-send is off for marketing. Every failover and re-send is recorded on the mess
 - The super admin sets the bar, the minimum, the window, and on/off with `setDemotionSettings`.
 - The super admin puts a partner back with `savePartner`. Only hours after that count again.
 
+### Re-send, as built (step 8)
+
+- The gateway checks every 30 seconds, through `messaging.gw_resend_due`. A message is re-sent when all of these hold:
+  - it is an OTP or transactional message, and not from a campaign;
+  - it has had no report for 2 minutes (OTP) or 10 minutes (transactional), and was sent less than 6 hours ago;
+  - it still has a minute before it expires;
+  - its first partner took it.
+  The message goes out once more, through any other partner on its route.
+- Each message is taken once, ever. The first partner's reference and cost are kept in `messaging.message_resends`.
+- A late "delivered" from the first partner still settles the message if no final answer has come yet. Its other
+  answers are ignored. A final answer is never replaced, so the business gets one final receipt and one webhook.
+- The business is charged once, at acceptance. We pay both partners.
+- In partner health, a re-sent message counts as a failure for the partner that went quiet, and not at all for the
+  second partner.
+- The super admin turns re-sending on or off and caps it per hour (`setResendSettings`, 500 by default). Reaching the
+  cap raises an alert, since it usually means a partner's reports have stopped.
+
 ## Recovery trickle
 
 A demoted partner still gets a small share (5%) of **marketing** traffic on routes where it is listed, so we see when it

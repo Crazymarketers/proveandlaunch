@@ -37,7 +37,9 @@ phones reply to: one business's or shared, and the partners that carry them; a b
 and the daily money check adds it in). Its functions are owner-only: no app, gateway or business role can run them.
 `demotion_settings` (platform only, one row) holds the quality bar for automatic demotion; `demote_weak_partners()`
 runs after the hourly roll-up from the scheduled check (system context only), and `partners.demoted_at` /
-`restored_at` record when a partner was demoted and put back. Platform only: `partners`, `routes`,
+`restored_at` record when a partner was demoted and put back. `message_resends` (platform only) records the first
+partner of each message re-sent once through another partner, and `resend_settings` (platform only, one row) holds
+the re-send switch and hourly cap (`resendSettings` / `setResendSettings`). Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 

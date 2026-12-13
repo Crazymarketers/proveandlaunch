@@ -117,6 +117,8 @@ const PLATFORM_ONLY = [
   "messaging.archive_export_ids",
   "messaging.partner_health",
   "messaging.demotion_settings",
+  "messaging.message_resends",
+  "messaging.resend_settings",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -313,7 +315,11 @@ describe("database roles and RLS coverage", () => {
             -- Archive exports to R2 (counts, checksum, object name) and the ids each one holds: platform-only.
             'messaging.archive_exports','messaging.archive_export_ids',
             -- The quality bar for demoting partners: one platform row.
-            'messaging.demotion_settings')
+            'messaging.demotion_settings',
+            -- The first partner of a re-sent message: partner ids, references and costs only.
+            'messaging.message_resends',
+            -- The re-send switch and hourly limit: one platform row.
+            'messaging.resend_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

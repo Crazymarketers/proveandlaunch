@@ -46,9 +46,19 @@ class TestGateway private constructor(val gateway: Gateway, val ledger: InMemory
                     tls = keystore?.let { TlsSettings(it, PASS) })),
                 accounts = InMemoryAccountStore(accounts), prices = prices, ledger = ledger, dnd = InMemoryDnd(emptySet()),
                 filter = ContentFilter(listOf(ContentRule("loan approved", RuleLevel.BLOCK))),
-                sender = LoopbackSender(), audit = audit, clock = Clock.systemUTC(),
+                sender = LoopbackSender(), audit = audit, clock = middayInLagos(),
             )
             return TestGateway(gw, ledger, audit, keystore)
+        }
+
+        /**
+         * A ticking clock set to about midday in Lagos. A plain SMPP message is marketing, which waits for Nigeria's
+         * promo hours (08:00 to 20:00); on the real clock these tests failed every evening.
+         */
+        private fun middayInLagos(): Clock {
+            val zone = java.time.ZoneId.of("Africa/Lagos")
+            val now = java.time.ZonedDateTime.now(zone)
+            return Clock.offset(Clock.systemUTC(), java.time.Duration.between(now, now.with(java.time.LocalTime.NOON)))
         }
 
         /** A self-signed certificate made with the JDK's keytool, so tests need no files in the repo. */

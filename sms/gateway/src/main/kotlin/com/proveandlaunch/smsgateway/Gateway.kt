@@ -38,6 +38,13 @@ class Gateway private constructor(
     /** A partner's delivery report. Called by partner links on their own threads; returns at once. */
     fun receipt(r: PartnerReceipt) = intake.accept(r)
 
+    /**
+     * Forgets the in-memory link from a partner's reference to its message, for a message taken for its re-send: that
+     * partner's late report then goes to the database (gw_report), which counts only its "delivered" and never
+     * replaces a final answer, instead of settling the message here (finding S-107).
+     */
+    fun forgetInFlight(partnerId: String, partnerRef: String) { intake.forget(partnerId, partnerRef) }
+
     @Volatile private var running = true
 
     /** The port actually listened on (differs from the config when it asked for port 0). */
@@ -247,6 +254,8 @@ internal class ReceiptIntake(
             reports.report(m.ref, m.state, r.error)
         }
     }
+
+    fun forget(partnerId: String, partnerRef: String) { inFlight.take(partnerId, partnerRef) }
 
     private fun settle(r: PartnerReceipt): Boolean {
         val hit = inFlight.take(r.partnerId, r.partnerRef) ?: return false

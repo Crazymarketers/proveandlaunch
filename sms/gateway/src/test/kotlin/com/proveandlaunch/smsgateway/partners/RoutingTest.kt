@@ -261,6 +261,66 @@ class RoutingTest {
         assertTrue(pool.link("a") !== first, "a changed partner rebinds")
     }
 
+    /** A bound pool over [parts] with one Nigerian route in [order], and the routing sender over it. */
+    private fun routing(parts: List<Partner>, order: List<String>, audit: MemoryAuditSink): RoutingSender {
+        val source = object : PartnerSource {
+            override fun load() = Triple(parts, listOf(Route(null, "NG", "*", "*", order)), parts.map { PartnerPrice(it.id, "NG", "*", "*", 2_000) })
+            override fun password(partnerId: String) = "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true).closeLater()
+        pool.reload()
+        val until = System.nanoTime() + 5_000_000_000
+        while (parts.any { pool.link(it.id)?.isUp() != true } && System.nanoTime() < until) Thread.sleep(20)
+        return RoutingSender(pool, audit, roundPauseMs = 50)
+    }
+
+    private fun dueMessage(id: Long) = com.proveandlaunch.smsgateway.queue.QueuedMessage("ref$id", "acct", "tenant-1", MessageClass.TRANSACTIONAL,
+        "BankNG", 2348031234567, "NG", Network.MTN, com.proveandlaunch.smsgateway.text.SmsText.fromString("Your balance is low"),
+        com.proveandlaunch.smsgateway.billing.Money(0, "UCR"), java.time.Instant.now(), java.time.Instant.now(), wantsReceipt = false, dbId = id)
+
+    private class Recorded : com.proveandlaunch.smsgateway.StatusSink {
+        val submitted = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, String>>()
+        val other = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override fun record(dbId: Long, status: String, errorCode: String?) { other += status }
+        override fun recordSubmitted(dbId: Long, partnerId: String, partnerRef: String, cost: Long?, currency: String?) { submitted += dbId to partnerId }
+    }
+
+    @Test fun `a quiet transactional message is re-sent once through another partner, never the first`() {
+        val a = FakeSmsc().closeLater()
+        val b = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val sender = routing(listOf(partner("a", a), partner("b", b)), listOf("a", "b"), audit)
+        val status = Recorded()
+        val r = Resender({ listOf(DueResend(dueMessage(7), "a")) }, sender, status, audit)
+        assertEquals(1, r.runOnce())
+        assertEquals(0, a.submits.size)
+        assertEquals(1, b.submits.size)
+        assertEquals(listOf(7L to "b"), status.submitted.toList())
+        assertTrue(audit.events().any { it.contains("resend.sent") })
+    }
+
+    @Test fun `the first partner's reference is let go before the re-send, so its late report goes to the database (S-107)`() {
+        val a = FakeSmsc().closeLater()
+        val b = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val sender = routing(listOf(partner("a", a), partner("b", b)), listOf("a", "b"), audit)
+        val forgotten = mutableListOf<Pair<String, String>>()
+        Resender({ listOf(DueResend(dueMessage(9), "a", "ref-a-9")) }, sender, Recorded(), audit, onTaken = { p, r -> forgotten += p to r }).runOnce()
+        assertEquals(listOf("a" to "ref-a-9"), forgotten)
+    }
+
+    @Test fun `with no other partner the re-send is skipped and the message is left as it was`() {
+        val a = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val sender = routing(listOf(partner("a", a)), listOf("a"), audit)
+        val status = Recorded()
+        assertEquals(0, Resender({ listOf(DueResend(dueMessage(8), "a")) }, sender, status, audit).runOnce())
+        assertEquals(0, a.submits.size)
+        // Neither submitted nor failed: the first partner's report still decides.
+        assertTrue(status.submitted.isEmpty() && status.other.isEmpty())
+        assertTrue(audit.events().any { it.contains("resend.not_sent") })
+    }
+
     /** A pool with one partner that hands replies to [onInbound], bound and ready. */
     private fun replyPool(smsc: FakeSmsc, audit: MemoryAuditSink, onInbound: (com.proveandlaunch.smsgateway.PartnerInbound) -> Unit): PartnerPool {
         val source = object : PartnerSource {

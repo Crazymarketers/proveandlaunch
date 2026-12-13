@@ -932,8 +932,11 @@ begin
         -- A partner's reference is frozen once set; it changes only when the message moves to another partner.
         partner_ref = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.partner_ref
                            else coalesce(messaging.message_routes.partner_ref, excluded.partner_ref) end,
-        cost_milli_minor = coalesce(excluded.cost_milli_minor, messaging.message_routes.cost_milli_minor),
-        cost_currency = coalesce(excluded.cost_currency, messaging.message_routes.cost_currency),
+        -- A new partner brings its own cost and currency (or none): never one partner's cost in another's currency (S-112).
+        cost_milli_minor = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.cost_milli_minor
+                                else coalesce(excluded.cost_milli_minor, messaging.message_routes.cost_milli_minor) end,
+        cost_currency = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.cost_currency
+                             else coalesce(excluded.cost_currency, messaging.message_routes.cost_currency) end,
         attempts = least(messaging.message_routes.attempts + case when excluded.partner_id <> messaging.message_routes.partner_id then 1 else 0 end, 5),
         updated_at = now();
     end if;
@@ -962,16 +965,110 @@ begin
   if p_status not in ('delivered','failed','expired','rejected','unknown') then raise exception 'gw_report: bad status'; end if;
   if p_partner_ref is null or char_length(p_partner_ref) > 65 then return; end if;
   select r.message_id into v_id from messaging.message_routes r where r.partner_id = p_partner and r.partner_ref = p_partner_ref;
-  if v_id is null then return; end if;
+  if v_id is null then
+    -- A report from the partner a re-sent message first went to (message_resends). Only its "delivered" counts: the
+    -- second partner is now the one whose failure or silence decides. A "delivered" still settles the message if
+    -- no final answer has come yet (the person got the text).
+    select s.message_id into v_id from messaging.message_resends s where s.first_partner_id = p_partner and s.first_partner_ref = p_partner_ref;
+    if v_id is null or p_status <> 'delivered' then return; end if;
+  end if;
   -- Only a report that moves a recent message on returns anything (finding S-051): a duplicate, a contradiction of a
   -- final answer, or a guess at an old id reveals nothing and changes nothing. 72 hours is the longest a partner may
-  -- take to report (sms/design/partner-connections.md).
+  -- take to report (sms/design/partner-connections.md). A final answer is never replaced, re-sent or not, so a
+  -- business gets exactly one final receipt and one final webhook (S-108): on a re-sent message the first final
+  -- answer wins, the first partner's "delivered" or the second partner's own result.
   return query
     update messaging.messages m set status = p_status, error_code = coalesce(left(p_error, 40), m.error_code), done_at = now()
      where m.id = v_id and m.accepted_at > now() - interval '72 hours'
        and messaging.status_rank(p_status) > messaging.status_rank(m.status)
     returning m.id, m.ref, m.door, m.login_id, m.api_key_id, m.status, m.sender, m.msisdn, m.parts, m.accepted_at, m.wants_receipt;
 end $$;
+
+-- ---------- One re-send through another partner (step 8, sms/design/routing-and-failover.md, Failover) ----------
+
+-- A transactional or one-time-code message with no report after its class's wait goes out once more through a
+-- different partner. The person may get two copies: acceptable for an alert, never for marketing, so marketing is
+-- never re-sent. The business is charged once (the charge was taken at acceptance); we pay both partners. A row here
+-- means the message was taken for its one re-send (never a second), and keeps the first partner's reference and cost,
+-- since message_routes moves to the second partner. Platform-only, like message_routes.
+create table messaging.message_resends (
+  message_id bigint primary key references messaging.messages(id) on delete cascade,
+  first_partner_id uuid not null references messaging.partners(id),
+  first_partner_ref text not null check (char_length(first_partner_ref) <= 65),
+  first_cost_milli_minor bigint check (first_cost_milli_minor >= 0),
+  first_cost_currency text check (first_cost_currency ~ '^[A-Z]{3}$'),
+  taken_at timestamptz not null default now()
+);
+-- Reports from the first partner still find their message (gw_report).
+create unique index message_resends_first on messaging.message_resends(first_partner_id, first_partner_ref);
+alter table messaging.message_resends enable row level security;
+alter table messaging.message_resends force row level security;
+create policy platform_only on messaging.message_resends using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select on messaging.message_resends to proveandlaunch_app;
+-- Finds waiting re-sends without reading every submitted message.
+create index messages_resend_due on messaging.messages(submitted_at) where status = 'submitted' and class in ('otp','transactional');
+
+/*
+ * Takes up to p_limit messages due their one re-send and returns them with their text and the partner to avoid. Due:
+ * OTP or transactional, still 'submitted' (no report), sent more than 2 minutes (OTP) or 10 minutes (transactional)
+ * ago but less than 6 hours ago (later, a copy is no use), at least a minute left before it expires, its text still
+ * kept, the first partner took it (its reference is recorded), and never taken before. Taking records the first
+ * partner in message_resends in the same statement, so two callers can't take the same message (skip locked + the
+ * primary key). The gateway then sends it through any other partner on its route and records that with gw_mark.
+ */
+-- The re-send switch and hourly cap, set by the super admin (one row). The cap bounds what we pay a second partner
+-- when a partner's reports stop but it still delivers (every OTP and transactional message would go twice); the
+-- scheduled check alerts when it is reached (S-110).
+create table messaging.resend_settings (
+  id boolean primary key default true check (id),
+  enabled boolean not null default true,
+  max_per_hour int not null default 500 check (max_per_hour between 0 and 100000),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+insert into messaging.resend_settings default values;
+alter table messaging.resend_settings enable row level security;
+alter table messaging.resend_settings force row level security;
+create policy platform_only on messaging.resend_settings using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, update (enabled, max_per_hour, updated_by, updated_at) on messaging.resend_settings to proveandlaunch_app;
+
+create or replace function messaging.gw_resend_due(p_limit int)
+returns table (id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, sender text, msisdn bigint, country text,
+               network text, class text, wants_receipt boolean, accepted_at timestamptz, expires_at timestamptz, text_enc text,
+               first_partner_id uuid, first_partner_ref text)
+language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
+  with cap as (
+    -- Room left this hour under the cap; none when switched off.
+    select case when s.enabled then greatest(s.max_per_hour - (select count(*) from messaging.message_resends r where r.taken_at > now() - interval '1 hour'), 0) else 0 end n
+      from messaging.resend_settings s
+  ), due as (
+    select m.id from messaging.messages m
+     where m.status = 'submitted' and m.class in ('otp','transactional')
+       -- Campaigns are bulk sends, whatever their label: never re-sent (S-109).
+       and m.door <> 'web'
+       and m.submitted_at < now() - case m.class when 'otp' then interval '2 minutes' else interval '10 minutes' end
+       and m.submitted_at > now() - interval '6 hours'
+       and m.expires_at > now() + interval '1 minute'
+       and exists (select 1 from messaging.message_texts t where t.message_id = m.id)
+       and not exists (select 1 from messaging.message_resends s where s.message_id = m.id)
+       -- Only messages the first partner took: without its reference nothing could be re-sent, and such rows would
+       -- fill every batch and hold back the rest (S-113).
+       and exists (select 1 from messaging.message_routes r where r.message_id = m.id and r.partner_ref is not null)
+     order by m.submitted_at
+     limit least(greatest(p_limit, 1), 500, (select n from cap))
+       for update of m skip locked
+  ), taken as (
+    insert into messaging.message_resends(message_id, first_partner_id, first_partner_ref, first_cost_milli_minor, first_cost_currency)
+    select r.message_id, r.partner_id, r.partner_ref, r.cost_milli_minor, r.cost_currency
+      from messaging.message_routes r join due on due.id = r.message_id
+     where r.partner_ref is not null
+    on conflict do nothing
+    returning message_id, first_partner_id, first_partner_ref
+  )
+  select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.sender, m.msisdn, m.country, m.network, m.class, m.wants_receipt,
+         m.accepted_at, m.expires_at, t.text_enc, k.first_partner_id, k.first_partner_ref
+    from taken k join messaging.messages m on m.id = k.message_id join messaging.message_texts t on t.message_id = m.id
+$$;
 
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
 -- and protected sender names. Re-read every minute and on demand.
@@ -1213,13 +1310,25 @@ begin
   -- message reference (partner_ref). A partner that refused a submit passed the message on (failover) and never had
   -- it, so the next partner's result is the next partner's own; a message every partner refused counts against
   -- nobody (S-084). 'rejected' is our own or the number's refusal, never a partner's delivery result.
+  -- A re-sent message counts as a failure against the partner that went quiet on it, and not at all against the
+  -- second partner (it got a message already late, and the "delivered" may have been the first partner's), so the
+  -- quiet partner's silence stays in its own figures and demotion can't fall on the healthy backup (S-111).
   insert into messaging.partner_health(partner_id, network, hour, sent, delivered, failed, report_delay_s)
-  select r.partner_id, m.network, date_trunc('hour', m.submitted_at, 'UTC'), count(*),
-         count(*) filter (where m.status = 'delivered'),
-         count(*) filter (where m.status in ('failed','expired','unknown')),
-         round(avg(extract(epoch from m.done_at - m.submitted_at)) filter (where m.status = 'delivered'), 1)
-  from messaging.message_routes r join messaging.messages m on m.id = r.message_id
-  where m.submitted_at >= v_from and r.partner_ref is not null
+  select x.partner_id, x.network, x.hour, count(*),
+         count(*) filter (where x.status = 'delivered'),
+         count(*) filter (where x.status in ('failed','expired','unknown')),
+         round(avg(x.delay) filter (where x.status = 'delivered'), 1)
+  from (
+    select r.partner_id, m.network, date_trunc('hour', m.submitted_at, 'UTC') as hour, m.status,
+           extract(epoch from m.done_at - m.submitted_at) as delay
+      from messaging.message_routes r join messaging.messages m on m.id = r.message_id
+     where m.submitted_at >= v_from and r.partner_ref is not null
+       and not exists (select 1 from messaging.message_resends s where s.message_id = m.id)
+    union all
+    select s.first_partner_id, m.network, date_trunc('hour', m.submitted_at, 'UTC'), 'failed', null
+      from messaging.message_resends s join messaging.messages m on m.id = s.message_id
+     where m.submitted_at >= v_from
+  ) x
   group by 1, 2, 3;
   get diagnostics n = row_count;
   return n;
@@ -1594,7 +1703,9 @@ create or replace function messaging.archive_rows(p_month date, p_after_at times
 returns table (id bigint, accepted_at timestamptz, status text, line jsonb)
 language sql stable set search_path = pg_catalog, pg_temp as $$
   select m.id, m.accepted_at, m.status,
-         (to_jsonb(m) - 'report_url') || jsonb_build_object('route', (select to_jsonb(r) - 'message_id' from messaging.message_routes r where r.message_id = m.id))
+         (to_jsonb(m) - 'report_url') || jsonb_build_object('route', (select to_jsonb(r) - 'message_id' from messaging.message_routes r where r.message_id = m.id),
+           -- The first partner of a re-sent message, with what it cost us (S-112).
+           'resend', (select to_jsonb(s) - 'message_id' from messaging.message_resends s where s.message_id = m.id))
     from messaging.messages m
    where m.accepted_at >= p_month and m.accepted_at < (p_month + interval '1 month')
      and (m.accepted_at, m.id) > (p_after_at, p_after_id)
@@ -2027,7 +2138,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -2049,7 +2160,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
     'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
-    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)'] loop
+    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)','messaging.gw_resend_due(int)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

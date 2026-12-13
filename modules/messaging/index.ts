@@ -358,9 +358,11 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     const clean = new Set<string>();
     let invalid = 0;
     for (const raw of p.data.numbers) { const n = normaliseMsisdn(raw); if (n) clean.add(n); else invalid++; }
-    // The shared opt-out list, checked by fingerprint in batches of 500 (the privacy module's own check).
+    // The shared opt-out list, checked by fingerprint in batches of 500 (the privacy module's own check). Numbers go
+    // with their + country code (normaliseMsisdn gives full international digits), so an opt-out from another
+    // country with the same last 10 digits isn't taken for this one once the privacy module compares country codes.
     const list = [...clean];
-    const out = await optedOutPeople(q, list.map((phone) => ({ phone })));
+    const out = await optedOutPeople(q, list.map((phone) => ({ phone: `+${phone}` })));
     for (const i of out) clean.delete(list[i]);
     const optedOut = out.size;
     const before = (await q.query<{ n: number; next: number }>(
@@ -845,6 +847,14 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
                 : "The SMS gateway has never reported while partners are active. Check that it is running; messages may not be going out." };
       if (await raiseAlert(q, { kind: "sms", severity: "high", again: true, ...alert })) raised++;
     }
+    // Re-sends at the hourly cap: a partner's reports have most likely stopped while it still delivers, and every
+    // OTP and transactional message would be going out twice, paid twice (finding S-110).
+    const [cap] = (await q.query<{ enabled: boolean; max_per_hour: number; taken: number }>(
+      `select s.enabled, s.max_per_hour, (select count(*)::int from messaging.message_resends r where r.taken_at > now() - interval '1 hour') taken
+         from messaging.resend_settings s`)).rows;
+    if (cap?.enabled && cap.max_per_hour > 0 && cap.taken >= cap.max_per_hour
+      && await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-resend-cap", label: "SMS re-sends at their limit",
+        summary: `${cap.taken} SMS messages were re-sent through a second partner in the last hour, the most allowed. A partner has probably stopped sending delivery reports. Check partner health; re-sends wait until the next hour.` })) raised++;
     return raised;
   });
   // -1 when another tick holds it or it ran within the hour. Demotion runs only after a real roll-up, in the same
@@ -885,6 +895,34 @@ async function demoteWeakPartners(q: Queryable): Promise<number> {
     }
   }
   return demoted;
+}
+
+const ResendSettings = z.object({
+  enabled: z.boolean(),
+  // At most this many messages re-sent through a second partner an hour (each costs us a second send, never the business).
+  maxPerHour: z.number().int().min(0, "Use 0 to 100,000 an hour.").max(100_000, "Use 0 to 100,000 an hour."),
+}).strict();
+
+/** The one re-send of quiet OTP and transactional messages: on or off, and the hourly limit (super admin). */
+export function resendSettings(actor: Actor): Promise<z.infer<typeof ResendSettings>> {
+  return asPlatform(actor, async (q) => {
+    const r = (await q.query<{ enabled: boolean; max_per_hour: number }>("select enabled, max_per_hour from messaging.resend_settings")).rows[0];
+    return { enabled: r.enabled, maxPerHour: r.max_per_hour };
+  });
+}
+
+/** Changes the re-send switch and hourly limit (super admin, audited with the old and new values). */
+export function setResendSettings(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = ResendSettings.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the settings.", p.error.issues[0]?.path.join("."));
+    const was = (await q.query("select enabled, max_per_hour from messaging.resend_settings for update")).rows[0];
+    if (!was) return fail("The re-send settings are missing. Run the database migration again.");
+    await q.query("update messaging.resend_settings set enabled = $1, max_per_hour = $2, updated_by = $3, updated_at = now()",
+      [p.data.enabled, p.data.maxPerHour, actor.userId]);
+    await audit(q, { action: "sms.resend_settings_changed", targetType: "sms_settings", targetId: "resend", ...meta4(meta), metadata: { was, now: p.data } });
+    return done(p.data.enabled ? "Saved. Quiet messages are re-sent once, within the hourly limit." : "Saved. Re-sending is off.", undefined);
+  });
 }
 
 const DemotionSettings = z.object({

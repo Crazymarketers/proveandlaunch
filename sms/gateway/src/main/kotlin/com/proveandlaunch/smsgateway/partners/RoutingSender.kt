@@ -21,8 +21,14 @@ class RoutingSender(private val pool: PartnerPool, private val audit: AuditSink,
     /** Whether any partner for this message is up. If not, the gateway waits rather than claiming and failing it. */
     override fun ready(msg: QueuedMessage): Boolean = candidates(msg).any { pool.link(it.id)?.isUp() == true }
 
-    override fun send(msg: QueuedMessage): SendOutcome {
-        val list = candidates(msg)
+    override fun send(msg: QueuedMessage): SendOutcome = send(msg, emptySet())
+
+    /**
+     * As [send], skipping the partners in [avoid]: the one re-send of a transactional or OTP message goes through a
+     * partner other than the one that went quiet on it (Resender).
+     */
+    fun send(msg: QueuedMessage, avoid: Set<String>): SendOutcome {
+        val list = candidates(msg).filter { it.id !in avoid }
         if (list.isEmpty()) {
             audit.record("route.none", mapOf("message" to msg.messageId, "country" to msg.countryIso))
             return SendOutcome(ReportState.UNDELIV, NO_ROUTE)

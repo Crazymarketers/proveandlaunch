@@ -121,7 +121,8 @@ private fun runDb(env: Map<String, String>) {
         requireSecure = stage == "production",
         onInbound = { m -> inbound!!.save(m) },
     ).also { it.reload() }
-    val sender: MessageSender = if (pool != null) RoutingSender(pool, audit) else {
+    val routing = pool?.let { RoutingSender(it, audit) }
+    val sender: MessageSender = routing ?: run {
         audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
         LoopbackSender(ReportState.UNKNOWN)
     }
@@ -157,6 +158,13 @@ private fun runDb(env: Map<String, String>) {
             }
         }
     }
+    // One re-send of a quiet transactional or OTP message through another partner, every 30 seconds, on its own
+    // connection. Off in loopback mode, where nothing is sent anyway.
+    val resendDb = routing?.let { Db(url, user, password, 1) }
+    val resender = if (routing != null && resendDb != null)
+        com.proveandlaunch.smsgateway.partners.Resender(com.proveandlaunch.smsgateway.db.PgResend(resendDb, crypto, audit), routing, status, audit,
+            onTaken = { p, r -> gw.forgetInFlight(p, r) }).start()
+    else null
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
     val api = startHttpApi(env, stage, config, gw, db, clock, audit)
     // Delivery reports to businesses' webhooks: on whenever SMSGW_WEBHOOK_KEY is set (reports wait in the database
@@ -173,7 +181,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**
