@@ -11,7 +11,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import * as R from "./repo";
-import { hashIp, hashSubject, isEmail, isPhone, normalizeEmail, subjects } from "./subject";
+import { hashIp, hashSubject, isEmail, isPhone, normalizeEmail, optOutArgs, subjects } from "./subject";
 
 /**
  * Integration Rulebook 2: anyone who opts out is never contacted again by any business, and deletion requests are
@@ -92,7 +92,7 @@ export function addOptOut(actor: Actor, meta: Meta, input: { value: string; note
     const kind = isEmail(v) ? "email" : isPhone(v) ? "phone" : refuse("Enter an email like name@company.com or a phone number.", "value");
     const s = subjects(kind === "email" ? { email: v } : { phone: v }).items[0];
     const note = Note.parse(input.note ?? "");
-    if (!(await R.addOptOut(q, { kind, hash: s.hash, masked: s.masked, source: "console", note, by: actor.userId }))) refuse("They’re already on the opt-out list.", "value");
+    if (!(await R.addOptOut(q, { args: optOutArgs(s), masked: s.masked, source: "console", note }))) refuse("They’re already on the opt-out list.", "value");
     await log(q, meta, { action: "privacy.opted_out", targetType: "opt_out", targetId: s.masked, label: `Added ${s.masked} to the shared opt-out list`, reason: note || null });
     await publish(q, { type: "privacy.opted_out", payload: { source: "console", added: 1 } });
     return ok(undefined, `${s.masked} won’t be contacted by any business`);
@@ -160,7 +160,7 @@ export function completeDeletion(actor: Actor, meta: Meta, input: { id: string; 
     const total = { businesses: hit.length, people: hit.reduce((n, x) => n + x.people, 0), leads: hit.reduce((n, x) => n + x.leads, 0) };
     // Keep them blocked so their details can't come back in from a data source.
     const s = subjects({ email: r.email, phone: r.phone });
-    for (const item of s.items) await R.addOptOut(q, { kind: item.kind, hash: item.hash, masked: item.masked, source: "deletion", note: "", by: actor.userId });
+    for (const item of s.items) await R.addOptOut(q, { args: optOutArgs(item), masked: item.masked, source: "deletion", note: "" });
     if (!(await R.closeRequest(q, r.id, { status: "done", by: actor.userId, reason: null, result: total }))) refuse("That request is already closed.");
     await log(q, meta, { action: "privacy.deletion_completed", targetType: "deletion_request", targetId: r.id, label: `Deleted ${r.masked} from every business`, extra: total });
     for (const t of hit)

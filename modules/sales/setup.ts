@@ -63,7 +63,8 @@ export function addSuppression(actor: Actor, meta: Meta, input: { value: string;
     const reason = String(input.reason ?? "").trim().slice(0, 200) || "Opted out";
     if (!(await R.addSuppression(c.q, c.tenantId, value, reason, c.userId))) refuse("That’s already on the list.", "value");
     const shared = input.optedOut && value.includes("@") ? await recordOptOut(c.q, { email: value, note: "Added to a do-not-contact list" })
-      : input.optedOut && phone ? await recordOptOut(c.q, { phone, note: "Added to a do-not-contact list" }) : 0;
+      // As typed, not toE164's +1 guess, so a number without its country code blocks every country (migration 0084).
+      : input.optedOut && phone ? await recordOptOut(c.q, { phone: raw, note: "Added to a do-not-contact list" }) : 0;
     if (shared) await publish(c.q, { type: "privacy.opted_out", payload: { source: "business", added: shared } });
     await log(c, meta, { action: "suppression.added", targetType: "suppression", targetId: value, label: `Added ${value} to the do-not-contact list`, after: input.optedOut && (value.includes("@") || phone) ? `${reason} · shared opt-out` : reason });
     return ok(undefined, `${value} will never be contacted`);
