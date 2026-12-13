@@ -81,4 +81,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-07 | `/marketing` needs the Prove switch | Marketing's work today is research and ads | 69 |
 | 2026-12-08 | SMS add-on switch for texting | Texting is sold as an add-on | 78, landed via 91 |
 | 2026-12-11 | Marketing named a product of its own (email and SMS, SMS first); SMS gateway designed in another thread | The person wants marketing messages as its own product | this file |
-| 2026-12-13 | SMS opt-outs match on the full number with country code (pass numbers with their +); old entries still honoured | A STOP in one country was blocking the same digits in another | PR_NUM |
+| 2026-12-13 | SMS opt-outs match on the full number with country code (pass numbers with their +); old entries still honoured | A STOP in one country was blocking the same digits in another | 100 |
