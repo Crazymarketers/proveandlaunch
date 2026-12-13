@@ -1,5 +1,5 @@
 // When marketing may be released in each country. Nigeria: 08:00-20:00 Lagos time, as Nigerian platforms enforce
-// (seen on the BetaSMS customer banner, 2026-12-12).
+// (the rule Nigerian platforms show their customers).
 package com.proveandlaunch.smsgateway.policy
 
 import java.time.Instant

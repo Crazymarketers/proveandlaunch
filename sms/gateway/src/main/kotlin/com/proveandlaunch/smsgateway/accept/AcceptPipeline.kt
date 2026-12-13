@@ -36,6 +36,12 @@ data class SubmitRequest(
     val customerRef: String? = null,
     /** Where this message's delivery report goes (HTTP report_url), checked by WebhookUrl before it gets here. */
     val reportUrl: String? = null,
+    /**
+     * A fixed message id (16 hex digits) instead of a random one. The campaign feeder derives it from the campaign
+     * and the number's place in the list, so taking the same number again after a restart is the same message:
+     * the database refuses it as a duplicate and hands back the first, never charging or sending twice.
+     */
+    val ref: String? = null,
 )
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
@@ -104,7 +110,7 @@ class AcceptPipeline(
 
         if (!queue.tryReserve(account.id, account.maxQueued)) return reject(SmppStatus.ESME_RMSGQFUL, "queue full")
 
-        val id = newMessageId()
+        val id = req.ref?.takeIf { REF.matches(it) } ?: newMessageId()
         val now = clock.instant()
         val wanted = req.sendAt?.takeIf { it.isAfter(now) } ?: now
         if (wanted.isAfter(now.plus(java.time.Duration.ofDays(30)))) { queue.unreserve(account.id); return reject(SmppStatus.ESME_RINVSCHED, "send time more than 30 days ahead") }
@@ -160,4 +166,9 @@ class AcceptPipeline(
     private fun newMessageId(): String = "%016x".format(random.nextLong())
 
     private fun reject(status: Int, reason: String) = AcceptResult.Rejected(status, reason)
+
+    private companion object {
+        /** The database's own rule for a message id (messages.ref). */
+        val REF = Regex("^[0-9a-f]{16}$")
+    }
 }

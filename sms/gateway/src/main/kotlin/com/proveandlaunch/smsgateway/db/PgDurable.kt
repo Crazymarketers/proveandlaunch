@@ -39,7 +39,8 @@ class PgDurable(private val db: Db, private val crypto: TenantCrypto, private va
         val now = clock.instant()
         pages@ while (true) {
             val page = db.use { c ->
-                c.prepareStatement("select id, ref, tenant_id::text, door, coalesce(login_id, api_key_id)::text, sender, msisdn, country, network, class, status, wants_receipt, accepted_at, release_at, expires_at, text_enc from messaging.gw_open(?, 1000, ?)").use { ps ->
+                // Each door has exactly one owner id (an SMPP login, an API key or a web campaign), so this is never null.
+                c.prepareStatement("select id, ref, tenant_id::text, door, coalesce(login_id, api_key_id, campaign_id)::text, sender, msisdn, country, network, class, status, wants_receipt, accepted_at, release_at, expires_at, text_enc from messaging.gw_open(?, 1000, ?)").use { ps ->
                     ps.setLong(1, after)
                     ps.setTimestamp(2, before?.let { java.sql.Timestamp.from(it) })
                     ps.executeQuery().use { rs -> buildList { while (rs.next()) add(Row(

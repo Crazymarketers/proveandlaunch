@@ -24,7 +24,7 @@ data class ContentRule(
 data class FilterResult(val level: RuleLevel, val rule: ContentRule?)
 
 /**
- * Checks text against the rules. Built from the BetaSMS walkthrough lesson (2026-12-12): real platforms keep long
+ * Checks text against the rules. From sms/design/lessons-from-current-platform.md: real platforms keep long
  * word lists, and spammers dodge them with "l0an" and "B.E.T". There is no official NCC word list, so the list is
  * ours to keep, per country and network, in the console.
  */

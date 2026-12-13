@@ -373,6 +373,43 @@ class PgGatewayIT {
         }
     }
 
+    @Test fun `a campaign from the web app is released through the gateway, saved, charged and finished`() {
+        seed(credits = 10)
+        val cid = one("select gen_random_uuid()::text")!!
+        exec("insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding) values (?::uuid, ?::uuid, 'IT', 'ACME', 'transactional', ?, 1, 'gsm7')",
+            cid, tenant, crypto.encrypt(tenant, "campaign:$cid", "Your order shipped"))
+        exec("insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn) values (?::uuid, 1, ?::uuid, 2348031234567), (?::uuid, 2, ?::uuid, 2348031234568)",
+            cid, tenant, cid, tenant)
+        exec("update messaging.campaigns set status = 'running', start_at = now(), recipients = 2 where id = ?::uuid", cid)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            gateway(db, audit, status).use { gw ->
+                com.proveandlaunch.smsgateway.campaign.CampaignFeeder(PgCampaignStore(db), gw.pipeline, { t, ref, enc -> crypto.decrypt(t, ref, enc) },
+                    audit, Clock.systemUTC(), everyMs = 0).use { f ->
+                    assertEquals(2, f.runOnce(), audit.events().toString())
+                }
+                assertEquals("2", one("select count(*)::text from messaging.messages where campaign_id = ?::uuid and door = 'web'", cid))
+                assertEquals("done|2", one("select status || '|' || accepted from messaging.campaigns where id = ?::uuid", cid))
+                // 2 messages at 2.5 credits: 5 whole credits.
+                assertEquals(5, balance())
+                val enc = one("select t.text_enc from messaging.message_texts t join messaging.messages m on m.id = t.message_id where m.campaign_id = ?::uuid limit 1", cid)!!
+                val ref = one("select m.ref from messaging.message_texts t join messaging.messages m on m.id = t.message_id where m.campaign_id = ?::uuid limit 1", cid)!!
+                assertEquals("Your order shipped", crypto.decrypt(tenant, ref, enc))
+
+                // A gateway that stopped after accepting but before marking: the same numbers are taken again and
+                // come back as the first acceptance, with no new message and no second charge.
+                exec("update messaging.campaign_recipients set state = 0 where campaign_id = ?::uuid", cid)
+                exec("update messaging.campaigns set status = 'running', accepted = 0 where id = ?::uuid", cid)
+                com.proveandlaunch.smsgateway.campaign.CampaignFeeder(PgCampaignStore(db), gw.pipeline, { t, r, e -> crypto.decrypt(t, r, e) },
+                    audit, Clock.systemUTC(), everyMs = 0).use { f -> assertEquals(2, f.runOnce(), audit.events().toString()) }
+                assertEquals("2", one("select count(*)::text from messaging.messages where campaign_id = ?::uuid", cid))
+                assertEquals(5, balance())
+            }
+            status.close()
+        }
+    }
+
     /** Accepts one message straight through gw_accept, as a gateway that later stopped would have. */
     private fun accept(db: Db, text: String): Pair<String, Long> {
         val ref = HexFormat.of().formatHex(ByteArray(8).also(SecureRandom()::nextBytes))

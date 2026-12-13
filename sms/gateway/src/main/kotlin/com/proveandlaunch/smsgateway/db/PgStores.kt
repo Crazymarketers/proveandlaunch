@@ -149,8 +149,9 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
-        // The door decides which credential the database checks: an SMPP login or an API key.
-        val door = if (account.door == "http") "http" else "smpp"
+        // The door decides which credential the database checks: an SMPP login, an API key or a web campaign. Anything
+        // else is refused here rather than mapped to SMPP, so a new door can never be checked against the wrong table.
+        val door = when (account.door) { "http", "web", "smpp" -> account.door; else -> error("unknown door") }
         val first = try { call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]") } catch (e: SQLException) {
             // The same item again: either it was never saved (saved now) or it was (duplicate, answered below).
             call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]")

@@ -112,6 +112,50 @@ create table messaging.sender_ids (
   unique (tenant_id, country, sender)
 );
 
+-- A campaign: one text to a list of numbers, released by the gateway's feeder at the business's speed (step 7,
+-- sms/design/queuing.md). Classes transactional or marketing only: OTP is not a product we sell (owner, 11 Dec 2026).
+-- The text is encrypted like a message's (SMS_TEXT_KEY, additional data "<tenant>:sms:campaign:<id>").
+create table messaging.campaigns (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references identity.tenants(id),
+  name text not null check (char_length(name) between 1 and 80),
+  sender text not null check (char_length(sender) between 1 and 15),
+  class text not null check (class in ('transactional','marketing')),
+  text_enc text not null check (char_length(text_enc) <= 12000),
+  parts smallint not null check (parts between 1 and 10),
+  encoding text not null check (encoding in ('gsm7','ucs2')),
+  status text not null default 'draft' check (status in ('draft','running','paused','done','stopped')),
+  -- Why it paused or stopped when the gateway did it (no_credit, not_allowed), or null.
+  status_reason text check (char_length(status_reason) <= 40),
+  -- The business's speed, and the platform's ceiling for this campaign (only the super admin sets it); the lower wins.
+  per_minute int not null default 600 check (per_minute between 1 and 60000),
+  platform_cap_per_minute int check (platform_cap_per_minute between 1 and 60000),
+  start_at timestamptz,
+  recipients int not null default 0 check (recipients between 0 and 1000000),
+  accepted int not null default 0,
+  refused int not null default 0,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz
+);
+create index on messaging.campaigns(tenant_id, created_at desc);
+create index campaigns_running on messaging.campaigns(start_at) where status = 'running';
+
+-- The numbers of a campaign, one row each (about 40 bytes, so a million fit in about 40 MB), in upload order. state:
+-- 0 waiting, 1 accepted (now a message), 2 refused (its reason counted on the campaign).
+create table messaging.campaign_recipients (
+  campaign_id uuid not null references messaging.campaigns(id),
+  seq int not null,
+  tenant_id uuid not null references identity.tenants(id),
+  msisdn bigint not null check (msisdn between 1000000 and 999999999999999),
+  state smallint not null default 0 check (state in (0, 1, 2)),
+  primary key (campaign_id, seq),
+  unique (campaign_id, msisdn)
+);
+create index campaign_recipients_waiting on messaging.campaign_recipients(campaign_id, seq) where state = 0;
+create index on messaging.campaign_recipients(tenant_id);
+
 -- One row per accepted message (all its parts). No partner or cost here: that is platform-only (message_routes).
 create table messaging.messages (
   id bigint generated always as identity primary key,
@@ -121,6 +165,7 @@ create table messaging.messages (
   door text not null check (door in ('smpp','http','web')),
   login_id uuid references messaging.smpp_logins(id),
   api_key_id uuid references messaging.api_keys(id),
+  campaign_id uuid references messaging.campaigns(id),
   customer_ref text check (char_length(customer_ref) <= 64),
   -- Where this message's delivery report goes (HTTP API report_url), instead of the business's default webhook. The
   -- gateway checks the address again before every delivery (no private or internal addresses).
@@ -145,8 +190,10 @@ create table messaging.messages (
   done_at timestamptz,
   check (expires_at > accepted_at),
   check ((door = 'smpp') = (login_id is not null)),
-  check ((door = 'http') = (api_key_id is not null))
+  check ((door = 'http') = (api_key_id is not null)),
+  check ((door = 'web') = (campaign_id is not null))
 );
+create index on messaging.messages(campaign_id) where campaign_id is not null;
 create index on messaging.messages(tenant_id, accepted_at desc);
 create index on messaging.messages(tenant_id, msisdn);
 -- The gateway's restart scan: only unfinished messages, so the index stays small.
@@ -309,7 +356,7 @@ begin
     using (tenant_id = (select app.current_tenant())) with check (tenant_id = (select app.current_tenant()));
   -- Business content: what the business sent and to whom. Staff read it only in a support session the owner opened,
   -- and never write it (support gate, migrations 0053 and 0061).
-  foreach t in array array['messages','message_texts'] loop
+  foreach t in array array['messages','message_texts','campaigns','campaign_recipients'] loop
     execute format('alter table messaging.%I enable row level security', t);
     execute format('alter table messaging.%I force row level security', t);
     execute format($p$create policy tenant_isolation on messaging.%I
@@ -344,6 +391,12 @@ grant insert, update (name, kind, host, port, tls, private_link, report_id_forma
   currency, status, updated_at)
   on messaging.partners to proveandlaunch_app;
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
+-- Campaigns: the business makes and edits drafts and adds numbers; starting, pausing and stopping go through the
+-- functions below, which check the state change (a running campaign's text or list can't be changed under it).
+grant select, insert on messaging.campaigns, messaging.campaign_recipients to proveandlaunch_app;
+grant update (name, sender, class, text_enc, parts, encoding, per_minute, start_at, recipients, platform_cap_per_minute)
+  on messaging.campaigns to proveandlaunch_app;
+grant delete on messaging.campaign_recipients to proveandlaunch_app;
 grant select on messaging.messages, messaging.message_texts, messaging.charge_carry, messaging.message_routes,
   messaging.dnd_fingerprints to proveandlaunch_app;
 -- No update on messages for the app (finding S-023): a status change could resend a message without a new charge.
@@ -388,6 +441,80 @@ end $$;
 revoke all on function messaging.cancel_message(bigint) from public;
 grant execute on function messaging.cancel_message(bigint) to proveandlaunch_app;
 
+-- Campaigns: only a draft's content changes, a business never sets its own ceiling, and numbers are added or removed
+-- only while it is a draft (so the gateway never feeds a list that is changing under it).
+create or replace function messaging.guard_campaign() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    if not app.is_platform() then
+      new.status := 'draft'; new.platform_cap_per_minute := null; new.accepted := 0; new.refused := 0; new.recipients := 0;
+    end if;
+    return new;
+  end if;
+  if not app.is_platform() and new.platform_cap_per_minute is distinct from old.platform_cap_per_minute then
+    raise exception 'only the platform sets a campaign''s ceiling' using errcode = 'insufficient_privilege';
+  end if;
+  if old.status <> 'draft' and (new.text_enc, new.sender, new.class, new.parts, new.encoding, new.recipients)
+       is distinct from (old.text_enc, old.sender, old.class, old.parts, old.encoding, old.recipients) then
+    raise exception 'only a draft campaign can be changed' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger guard_campaign before insert or update on messaging.campaigns for each row execute function messaging.guard_campaign();
+
+-- Runs as the caller (not security definer), so current_user tells the gateway's functions (run as the owner) apart
+-- from the app.
+create or replace function messaging.guard_campaign_recipients() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+declare v_status text; v_campaign uuid := coalesce(new.campaign_id, old.campaign_id);
+begin
+  select c.status into v_status from messaging.campaigns c where c.id = v_campaign;
+  -- The gateway's own updates (state) run as the owner through gw_campaign_mark; everyone else only touches drafts.
+  if v_status is distinct from 'draft' and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaign_recipients') then
+    raise exception 'numbers can be changed only while the campaign is a draft' using errcode = 'check_violation';
+  end if;
+  return coalesce(new, old);
+end $$;
+create trigger guard_campaign_recipients before insert or update or delete on messaging.campaign_recipients
+  for each row execute function messaging.guard_campaign_recipients();
+
+/*
+ * Starts, pauses, resumes or stops one of the caller's campaigns. Start: a draft with numbers becomes running (from
+ * p_start_at or now). Stop: queued and scheduled messages it made are cancelled (their charges stand, owner's rule);
+ * numbers not yet released are never sent. Returns false when the change isn't allowed from the current state.
+ */
+create or replace function messaging.set_campaign_state(p_id uuid, p_action text, p_start_at timestamptz default null) returns boolean
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare v record; n int;
+begin
+  if app.current_tenant() is null or app.current_role() not in ('owner','marketing_lead','marketing_member','system') then
+    raise exception 'set_campaign_state needs a business context' using errcode = 'insufficient_privilege';
+  end if;
+  select * into v from messaging.campaigns c where c.id = p_id and c.tenant_id = app.current_tenant() for update;
+  if v.id is null then return false; end if;
+  if p_action = 'start' and v.status = 'draft' then
+    if p_start_at is not null and (p_start_at > now() + interval '30 days') then return false; end if;
+    -- Counted here, not taken from the row, so the number shown and charged against is the real list.
+    select count(*) into n from messaging.campaign_recipients r where r.campaign_id = p_id;
+    if n = 0 then return false; end if;
+    update messaging.campaigns set status = 'running', status_reason = null, recipients = n, start_at = coalesce(p_start_at, now()), started_at = now() where id = p_id;
+  elsif p_action = 'pause' and v.status = 'running' then
+    update messaging.campaigns set status = 'paused', status_reason = 'by_business' where id = p_id;
+  elsif p_action = 'resume' and v.status = 'paused' then
+    update messaging.campaigns set status = 'running', status_reason = null where id = p_id;
+  elsif p_action = 'stop' and v.status in ('draft','running','paused') then
+    update messaging.campaigns set status = 'stopped', status_reason = 'by_business', finished_at = now() where id = p_id;
+    update messaging.messages set status = 'cancelled', done_at = now()
+     where campaign_id = p_id and tenant_id = v.tenant_id and status in ('scheduled','queued');
+  else
+    return false;
+  end if;
+  return true;
+end $$;
+revoke all on function messaging.set_campaign_state(uuid, text, timestamptz) from public;
+grant execute on function messaging.set_campaign_state(uuid, text, timestamptz) to proveandlaunch_app;
+
 -- Whether a business may send from this name in this country (finding S-027): approved for it, and not a protected
 -- name that belongs to someone else.
 create or replace function messaging.sender_ok(p_tenant uuid, p_country text, p_sender text) returns boolean
@@ -420,6 +547,15 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
 $$;
 revoke all on function messaging.my_price(text, text, text) from public;
 grant execute on function messaging.my_price(text, text, text) to proveandlaunch_app;
+
+-- The caller's business's SMS balance in µcr, less the carried fraction: what a campaign can still spend.
+create or replace function messaging.my_sms_balance() returns bigint
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select billing.sms_balance_ucr(app.current_tenant()) - coalesce((select c.ucr from messaging.charge_carry c where c.tenant_id = app.current_tenant()), 0)
+  where app.current_tenant() is not null
+$$;
+revoke all on function messaging.my_sms_balance() from public;
+grant execute on function messaging.my_sms_balance() to proveandlaunch_app;
 
 -- An SMPP login for the bind check. Returns nothing for an unknown system_id (the gateway answers the same either way).
 create or replace function messaging.gw_login(p_system_id text)
@@ -483,6 +619,10 @@ begin
   elsif p_door = 'http' then
     select k.tenant_id, k.classes, case when k.status = 'active' then 'active' else 'off' end, k.mode = 'test'
       into v_tenant, v_classes, v_status, v_test from messaging.api_keys k where k.id = p_cred;
+  elsif p_door = 'web' then
+    -- A campaign's numbers: only its own class, and only while it runs (a pause or stop takes effect at once).
+    select c.tenant_id, array[c.class], case when c.status = 'running' then 'active' else 'off' end
+      into v_tenant, v_classes, v_status from messaging.campaigns c where c.id = p_cred;
   end if;
   if v_tenant is null or v_status <> 'active' then return jsonb_build_object('ok', false, 'code', 'no_login'); end if;
   if not identity.can_text(v_tenant) then return jsonb_build_object('ok', false, 'code', 'not_allowed'); end if;
@@ -530,9 +670,10 @@ begin
   with src as (
     select e.value v, e.ord from jsonb_array_elements(p_items) with ordinality e(value, ord)
   ), ins as (
-    insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, customer_ref, report_url, sender, msisdn, country, network, class,
+    insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, campaign_id, customer_ref, report_url, sender, msisdn, country, network, class,
                                    parts, encoding, status, wants_receipt, price_ucr, release_at, expires_at)
     select v_tenant, v->>'ref', p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
+           case when p_door = 'web' then p_cred end,
            nullif(v->>'customer_ref', ''), case when p_door = 'http' then nullif(v->>'report_url', '') end, v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
            (v->>'parts')::smallint, v->>'encoding',
            -- Held by a content rule (finding S-033): saved as held, so a restart can never send it unreviewed.
@@ -571,7 +712,9 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select coalesce((select jsonb_build_object('ok', true, 'ids', jsonb_build_array(m.id), 'prices', jsonb_build_array(m.price_ucr))
      from messaging.messages m
     where m.ref = p_ref and m.door = p_door
-      and ((p_door = 'smpp' and m.login_id = p_cred) or (p_door = 'http' and m.api_key_id = p_cred))),
+      and ((p_door = 'smpp' and m.login_id = p_cred) or (p_door = 'http' and m.api_key_id = p_cred)
+           -- A campaign number taken again after a restart (its ref is fixed): the first acceptance stands.
+           or (p_door = 'web' and m.campaign_id = p_cred))),
     jsonb_build_object('ok', false, 'code', 'not_found'))
 $$;
 
@@ -621,10 +764,10 @@ grant execute on function messaging.decide_held(bigint, boolean) to proveandlaun
 create or replace function messaging.gw_open(p_after bigint, p_limit int, p_before timestamptz default null)
 returns table (id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
                country text, network text, class text, parts smallint, encoding text, status text, wants_receipt boolean,
-               accepted_at timestamptz, release_at timestamptz, expires_at timestamptz, text_enc text)
+               accepted_at timestamptz, release_at timestamptz, expires_at timestamptz, text_enc text, campaign_id uuid)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
-         m.parts, m.encoding, m.status, m.wants_receipt, m.accepted_at, m.release_at, m.expires_at, t.text_enc
+         m.parts, m.encoding, m.status, m.wants_receipt, m.accepted_at, m.release_at, m.expires_at, t.text_enc, m.campaign_id
   from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
   where m.status in ('scheduled','queued','submitting') and m.id > coalesce(p_after, 0)
     and m.accepted_at < coalesce(p_before, 'infinity')
@@ -866,6 +1009,55 @@ language sql volatile security definer set search_path = pg_catalog, pg_temp as 
    where id = p_key and (last_used_at is null or last_used_at < now() - interval '1 minute')
 $$;
 
+-- ---------- Campaign feeder (step 7, sms/design/queuing.md) ----------
+
+-- Running campaigns whose start has come, with what the feeder needs: sender names the business may use, its speed
+-- (the lower of the business's and the platform's), and whether it may text at all.
+create or replace function messaging.gw_campaigns_due()
+returns table (id uuid, tenant_id uuid, sender text, class text, text_enc text, per_minute int, can_text boolean, senders text[])
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select c.id, c.tenant_id, c.sender, c.class, c.text_enc, least(c.per_minute, coalesce(c.platform_cap_per_minute, c.per_minute)),
+         identity.can_text(c.tenant_id),
+         coalesce((select array_agg(distinct s.sender) from messaging.sender_ids s where s.tenant_id = c.tenant_id and s.status = 'approved'), '{}')
+  from messaging.campaigns c where c.status = 'running' and c.start_at <= now()
+  order by c.start_at limit 200
+$$;
+
+-- The next p_limit waiting numbers of a running campaign, in upload order. Nothing changes until gw_campaign_mark,
+-- so a gateway that stops mid-batch simply takes the same numbers again: their refs are fixed (campaign + seq), so gw_accept
+-- refuses them as duplicates and gw_accepted returns the first acceptance, with no second charge.
+create or replace function messaging.gw_campaign_take(p_campaign uuid, p_limit int)
+returns table (seq int, msisdn bigint)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select r.seq, r.msisdn from messaging.campaign_recipients r join messaging.campaigns c on c.id = r.campaign_id
+   where r.campaign_id = p_campaign and r.state = 0 and c.status = 'running'
+   order by r.seq limit least(greatest(p_limit, 0), 1000)
+$$;
+
+/*
+ * Records what happened to a batch of numbers ([{seq, ok}]) and updates the counts; a campaign with no number left
+ * waiting is done. p_pause (no_credit, not_allowed) pauses it with that reason, leaving the rest waiting, so the
+ * business can top up and resume.
+ */
+create or replace function messaging.gw_campaign_mark(p_campaign uuid, p_results jsonb, p_pause text) returns text
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare v_ok int; v_no int; v_status text;
+begin
+  if jsonb_typeof(p_results) <> 'array' or jsonb_array_length(p_results) > 1000 then raise exception 'gw_campaign_mark: bad batch'; end if;
+  with r as (select (e->>'seq')::int seq, (e->>'ok')::boolean ok from jsonb_array_elements(p_results) e),
+  u as (update messaging.campaign_recipients cr set state = case when r.ok then 1 else 2 end
+          from r where cr.campaign_id = p_campaign and cr.seq = r.seq and cr.state = 0 returning r.ok)
+  select count(*) filter (where ok), count(*) filter (where not ok) into v_ok, v_no from u;
+  update messaging.campaigns c set accepted = c.accepted + v_ok, refused = c.refused + v_no where c.id = p_campaign;
+  if p_pause is not null then
+    update messaging.campaigns c set status = 'paused', status_reason = left(p_pause, 40) where c.id = p_campaign and c.status = 'running';
+  elsif not exists (select 1 from messaging.campaign_recipients cr where cr.campaign_id = p_campaign and cr.state = 0) then
+    update messaging.campaigns c set status = 'done', finished_at = now() where c.id = p_campaign and c.status = 'running';
+  end if;
+  select c.status into v_status from messaging.campaigns c where c.id = p_campaign;
+  return v_status;
+end $$;
+
 -- ---------- Delivery reports to the business's webhooks (step 6b, sms/design/http-api.md) ----------
 
 -- The business's default webhook for HTTP API messages. The signing secret is never stored: it is derived from
@@ -1025,7 +1217,8 @@ begin
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
-    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()'] loop
+    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
+    'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -1045,7 +1238,8 @@ begin
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
-    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)'] loop
+    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
+    'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

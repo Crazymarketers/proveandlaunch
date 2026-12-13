@@ -8,6 +8,7 @@ import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
+import { encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -279,6 +280,156 @@ export function rotateWebhookSecret(actor: Actor, meta: Meta): Promise<Result<{ 
     return done("New signing secret made. Copy it now: it won't be shown again. The old one stops working at once.",
       { secret: webhookSecret(webhookKey(), tenantId, r.secret_version) });
   });
+}
+
+// ---------- Campaigns (business; step 7, sms/design/queuing.md) ----------
+
+/** A campaign as the business sees it. Never the encrypted text. */
+export type CampaignView = { id: string; name: string; sender: string; class: string; parts: number; encoding: string; status: string;
+  statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number; createdAt: Date };
+const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, created_at";
+const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as string, name: r.name as string, sender: r.sender as string,
+  class: r.class as string, parts: r.parts as number, encoding: r.encoding as string, status: r.status as string,
+  statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
+  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, createdAt: r.created_at as Date });
+
+/** Most numbers in one campaign, and in one upload call (bigger lists are sent in pieces). */
+export const CAMPAIGN_MAX_NUMBERS = 1_000_000;
+export const CAMPAIGN_UPLOAD_CHUNK = 50_000;
+
+const NewCampaign = z.object({
+  name: z.string().trim().min(1, "Give the campaign a name.").max(80),
+  sender: z.string().trim().min(1, "Choose an approved sender name.").max(15),
+  class: z.enum(["transactional", "marketing"]),
+  text: z.string().min(1, "Write the message.").max(1530, "Keep the message to 10 parts (about 1,530 characters)."),
+}).strict();
+
+/** Makes a draft campaign: a text from one of the business's approved sender names. Numbers are added next. */
+export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ campaign: CampaignView }>> {
+  return asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const p = NewCampaign.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const approved = (await q.query("select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved'", [p.data.sender])).rowCount;
+    if (!approved) return fail("That sender name isn't approved yet. Ask for it under Sender IDs, or choose an approved one.", "sender");
+    const { parts, encoding } = smsParts(p.data.text);
+    if (parts > 10) return fail("Keep the message to 10 parts.", "text");
+    const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
+    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning ${CAMPAIGN_COLS}`,
+      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId])).rows[0];
+    await audit(q, { action: "sms.campaign_created", targetType: "sms_campaign", targetId: id, ...meta4(meta),
+      metadata: { class: p.data.class, parts } });
+    return done("Campaign saved as a draft. Add the numbers next.", { campaign: toCampaign(row) });
+  });
+}
+
+/**
+ * Adds numbers to a draft campaign, up to [CAMPAIGN_UPLOAD_CHUNK] per call and [CAMPAIGN_MAX_NUMBERS] in all. Numbers
+ * are cleaned up (local 080… forms become 234…), and invalid ones and repeats are counted, not added.
+ */
+export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ added: number; invalid: number; repeated: number; total: number }>> {
+  return asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK) }).strict().safeParse(input);
+    if (!p.success) return fail(`Send 1 to ${CAMPAIGN_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
+    const c = (await q.query<{ status: string }>("select status from messaging.campaigns where id = $1 for update", [p.data.campaignId])).rows[0];
+    if (!c) return fail("That campaign wasn't found.");
+    if (c.status !== "draft") return fail("Numbers can be added only before the campaign starts.");
+    const clean = new Set<string>();
+    let invalid = 0;
+    for (const raw of p.data.numbers) { const n = normaliseMsisdn(raw); if (n) clean.add(n); else invalid++; }
+    const before = (await q.query<{ n: number; next: number }>(
+      "select count(*)::int n, coalesce(max(seq), 0)::int next from messaging.campaign_recipients where campaign_id = $1", [p.data.campaignId])).rows[0];
+    if (before.n + clean.size > CAMPAIGN_MAX_NUMBERS) return fail(`A campaign can have at most ${CAMPAIGN_MAX_NUMBERS.toLocaleString("en")} numbers.`, "numbers");
+    // One statement for the whole piece (no query per number), keeping upload order.
+    const added = (await q.query(`insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn)
+      select $1, $2 + o, $3, m::bigint from unnest($4::text[]) with ordinality u(m, o)
+      on conflict (campaign_id, msisdn) do nothing`, [p.data.campaignId, before.next, tenantId, [...clean]])).rowCount ?? 0;
+    const total = before.n + added;
+    await q.query("update messaging.campaigns set recipients = $2 where id = $1", [p.data.campaignId, total]);
+    await audit(q, { action: "sms.campaign_numbers_added", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
+      metadata: { added, invalid, total } });
+    return done(`${added.toLocaleString("en")} numbers added.`, { added, invalid, repeated: p.data.numbers.length - invalid - added, total });
+  });
+}
+
+/** One line of the breakdown shown before Send: numbers and cost on one network. */
+export type BreakdownLine = { country: string; network: string; numbers: number; priceUcr: number | null; costUcr: number | null };
+
+/**
+ * What a campaign will cost, per network (MTN, Airtel, Glo, 9mobile, other) with counts, before it is sent (owner's
+ * decision, 11 Dec 2026), and the balance it will be charged from. Numbers on the DND list are skipped when sent and
+ * never charged, so the real cost can be lower.
+ */
+export function campaignBreakdown(actor: Actor, input: unknown): Promise<Result<{ lines: BreakdownLine[]; totalUcr: number; unpriced: number; balanceUcr: number }>> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = z.object({ campaignId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("That campaign wasn't found.");
+    const c = (await q.query<{ class: string; parts: number }>("select class, parts from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+    if (!c) return fail("That campaign wasn't found.");
+    // Counted per prefix in SQL (a million numbers never leave the database), then named per network here.
+    const prefixes = (await q.query<{ prefix: string; n: number }>(`select case when msisdn between 2340000000000 and 2349999999999
+        then substr(msisdn::text, 4, 4) else 'x' end prefix, count(*)::int n
+      from messaging.campaign_recipients where campaign_id = $1 and state = 0 group by 1`, [p.data.campaignId])).rows;
+    const counts = new Map<string, number>();
+    for (const r of prefixes) {
+      const place = r.prefix === "x" ? { country: "XX", network: "other" } : numberPlace("234" + r.prefix + "000000");
+      const k = `${place.country}:${place.network}`;
+      counts.set(k, (counts.get(k) ?? 0) + r.n);
+    }
+    const lines: BreakdownLine[] = [];
+    let total = 0, unpriced = 0;
+    for (const [k, n] of [...counts.entries()].sort()) {
+      const [country, network] = k.split(":");
+      const price = country === "XX" ? null : (await q.query<{ p: string | null }>("select messaging.my_price($1,$2,$3)::text p", [country, network, c.class])).rows[0].p;
+      const per = price === null ? null : Number(price);
+      const cost = per === null ? null : per * c.parts * n;
+      if (cost === null) unpriced += n; else total += cost;
+      lines.push({ country, network, numbers: n, priceUcr: per, costUcr: cost });
+    }
+    const bal = (await q.query<{ b: string | null }>("select messaging.my_sms_balance()::text b")).rows[0];
+    return done("Breakdown ready.", { lines, totalUcr: total, unpriced, balanceUcr: Number(bal.b ?? 0) });
+  });
+}
+
+const StartCampaign = z.object({
+  campaignId: uuid,
+  perMinute: z.number().int().min(1).max(60_000).default(600),
+  startAt: z.coerce.date().optional(),
+}).strict();
+
+/** Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message as it is accepted. */
+export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = StartCampaign.safeParse(input);
+    if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
+    if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
+    const r = await q.query("update messaging.campaigns set per_minute = $2 where id = $1 and status = 'draft'", [p.data.campaignId, p.data.perMinute]);
+    if (!r.rowCount) return fail("Only a draft campaign can be started.");
+    const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [p.data.campaignId, p.data.startAt ?? null])).rows[0].ok;
+    if (!ok1) return fail("Add at least one number before starting.");
+    await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
+      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null } });
+    return done("Campaign started. Messages go out at the speed you chose.", undefined);
+  });
+}
+
+/** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
+export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]) }).strict().safeParse(input);
+    if (!p.success) return fail("That campaign wasn't found.");
+    const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, $2) ok", [p.data.campaignId, p.data.action])).rows[0].ok;
+    if (!ok1) return fail(`The campaign can't be ${p.data.action === "stop" ? "stopped" : p.data.action + "d"} now. Refresh to see its state.`);
+    await audit(q, { action: `sms.campaign_${p.data.action === "stop" ? "stopped" : p.data.action + "d"}`, targetType: "sms_campaign",
+      targetId: p.data.campaignId, ...meta4(meta) });
+    return done(p.data.action === "pause" ? "Campaign paused." : p.data.action === "resume" ? "Campaign resumed." :
+      "Campaign stopped. Messages not yet sent are cancelled.", undefined);
+  });
+}
+
+/** The business's campaigns, newest first. */
+export function listCampaigns(actor: Actor): Promise<CampaignView[]> {
+  return asBusiness(actor, "sms.send", async (q) => (await q.query(`select ${CAMPAIGN_COLS} from messaging.campaigns order by created_at desc limit 100`)).rows.map(toCampaign));
 }
 
 // ---------- Sender names ----------

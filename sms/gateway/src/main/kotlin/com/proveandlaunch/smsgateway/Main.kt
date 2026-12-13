@@ -143,7 +143,12 @@ private fun runDb(env: Map<String, String>) {
             // Plain http and local addresses only when developing on one machine.
             com.proveandlaunch.smsgateway.http.WebhookPoster(allowLocal = stage == "local"), audit, clock)
     }
-    serve(env, gw) { hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    // Campaigns from the web app, released at each campaign's speed. Feeding stops while the queue is three-quarters
+    // full, so SMPP and API traffic (and codes above all) still get in (sms/design/queuing.md, back-pressure).
+    val campaignsDb = Db(url, user, password, 1)
+    val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
+        { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
+    serve(env, gw) { feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**
