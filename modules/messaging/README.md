@@ -39,7 +39,11 @@ and the daily money check adds it in). Its functions are owner-only: no app, gat
 runs after the hourly roll-up from the scheduled check (system context only), and `partners.demoted_at` /
 `restored_at` record when a partner was demoted and put back. `message_resends` (platform only) records the first
 partner of each message re-sent once through another partner, and `resend_settings` (platform only, one row) holds
-the re-send switch and hourly cap (`resendSettings` / `setResendSettings`). Platform only: `partners`, `routes`,
+the re-send switch and hourly cap (`resendSettings` / `setResendSettings`). `message_retries` (business, support gate)
+records each failed message retried once (`retryFailedMessages`, into a sealed retry draft: `campaigns.retry` /
+`sealed`). `failure_alert_settings` (platform only, one row) holds when route failures alert and the last daily
+summary day; `route_failures(from, to)` and `failure_bursts()` (scheduled check only) feed `checkSmsFailures` and the
+super admin's `routeFailures`. Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 
@@ -54,7 +58,7 @@ member). The business ones need the `sms` add-on switched on.
 `sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
 `sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
-`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (drafts made from failed messages, with the skip counts).
+`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin).
 
 ## Events
 

@@ -131,6 +131,9 @@ export async function twoTenants() {
       values ($1, substr(md5(random()::text), 1, 16), 'smpp', $2, 'TestCo', 2348031234567, 'NG', 'mtn', 'transactional', 1, 'gsm7', 1000, now() + interval '1 day') returning id`, [t, login]);
     await asOwner("insert into messaging.message_texts(message_id, tenant_id, text_enc) values ($1, $2, 'v1.x.y.z')", [m.id, t]);
     await asOwner("insert into messaging.charge_carry(tenant_id, ucr) values ($1, 5)", [t]);
+    const [c] = await asOwner<{ id: string }>(`insert into messaging.campaigns(tenant_id, name, sender, class, text_enc, parts, encoding, retry)
+      values ($1, 'Retry', 'TestCo', 'transactional', 'v1.x.y.z', 1, 'gsm7', true) returning id`, [t]);
+    await asOwner("insert into messaging.message_retries(message_id, tenant_id, campaign_id) values ($1, $2, $3)", [m.id, t, c.id]);
   }
   return { a, b, ownerA, ownerB };
 }

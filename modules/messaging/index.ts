@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, can, type Actor, type Permission } from "@/modules/identity/permissions";
 import { hashPassword } from "@/modules/identity/passwords";
 import { getTenant } from "@/modules/identity/directory";
 import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
@@ -314,70 +314,100 @@ async function withLimits<T>(work: Promise<Result<T>>): Promise<Result<T>> {
 // ---------- Retrying failed messages (step 10, sms/design/lessons-from-current-platform.md) ----------
 
 /**
- * Error codes where sending again can't help: the number itself is wrong, barred or not in use, or the message was
- * refused for its content or the Do-Not-Disturb list (gw_error_meaning explains each). Retrying these only spends
- * credits.
+ * Error codes where sending again can't help or may send twice: the number is wrong, barred or not in use; the text or
+ * sender was refused (content rules, Do-Not-Disturb, or the network refusing the sender name); a restart left it
+ * unclear whether it went (the business was told it won't be sent again); or part of a long text already went out
+ * (gw_error_meaning explains each). Retrying these only spends credits (finding S-118).
  */
-const NO_RETRY_CODES = new Set(["1", "11", "73", "1025", "1026", "held_refused", "dlr:1", "dlr:9", "dlr:11", "dlr:13"]);
+const NO_RETRY_CODES = new Set(["1", "10", "11", "72", "73", "1025", "1026", "1042", "held_refused", "restart",
+  "dlr:1", "dlr:9", "dlr:11", "dlr:13"]);
 /** At most this many retry drafts from one call, so one retry can't use up the business's draft limit. */
 const RETRY_MAX_DRAFTS = 5;
+/** An "unknown" message may still be confirmed late, so it is retried only once it is this old (finding S-118). */
+const RETRY_UNKNOWN_AFTER_MS = 24 * 3_600_000;
+/** Ends the retry transaction with a refusal, so nothing it made is kept. */
+class RetryRefused extends Error { constructor(readonly result: { ok: false; error: string; field?: string }) { super(result.error); } }
 
 /**
  * Prepares failed messages to be sent again (a lesson from today's platform, which had no bulk fix). The business
  * picks failed, expired or unknown messages by id; those with the same sender, class and text become one draft
  * campaign, so the usual flow follows: the per-network count and cost (campaignBreakdown), then Send
  * (startCampaign). Nothing is sent or charged here. Each retry is a new message, charged when accepted (no refunds,
- * owner's decision 11 Dec 2026). Left out and counted: ids not found or not failed, messages whose text is gone
- * (kept 90 days), codes where a retry can't help, and people now on the opt-out list (left out by
- * addCampaignNumbers). The person retrying confirms these people agreed to get texts, as for any upload.
+ * owner's decision 11 Dec 2026).
+ *
+ * Safety (findings S-115 and S-118): the drafts are made, filled and sealed in one transaction, and a sealed retry
+ * draft can't take other numbers or a new text, so nobody can add their own number to read a message they never saw.
+ * Messages that came in through the API or SMPP need sms.manage (the permission that sees those doors). Each message
+ * is retried at most once. Left out and counted: ids not found, not failed (or "unknown" for under a day), already
+ * retried, needing sms.manage, codes where a retry can't help, texts gone (kept 90 days), and people now on the
+ * opt-out list. The person retrying confirms these people agreed to get texts, as for any upload.
  */
 export async function retryFailedMessages(actor: Actor, meta: Meta, input: unknown): Promise<Result<{
   drafts: { campaignId: string; numbers: number; optedOut: number }[];
-  skipped: { notFound: number; notFailed: number; wontHelp: number; textGone: number; tooManyGroups: number };
+  skipped: { notFound: number; notFailed: number; alreadyRetried: number; needsManage: number; wontHelp: number; textGone: number; tooManyGroups: number };
 }>> {
   const p = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1, "Choose at least one message.").max(1000, "Choose up to 1,000 messages at a time."),
     consent: z.boolean().optional() }).strict().safeParse(input);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Choose the messages to retry.", "ids");
   if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
-  // Read and group in one transaction; RLS keeps it to the business's own messages.
-  const read = await asBusiness(actor, "sms.send", async (q, tenantId) => {
-    const rows = (await q.query<{ ref: string; status: string; class: string; sender: string; error_code: string | null; msisdn: string; text_enc: string | null }>(
-      `select m.ref, m.status, m.class, m.sender, m.error_code, m.msisdn::text, t.text_enc
-         from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
-        where m.ref = any($1::text[])`, [[...new Set(p.data.ids)]])).rows;
-    const skipped = { notFound: new Set(p.data.ids).size - rows.length, notFailed: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0 };
-    const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; numbers: Set<string> }>();
-    for (const r of rows) {
-      // OTP isn't retried: a code that late is no use, and campaigns don't carry OTP.
-      if (!["failed", "expired", "unknown"].includes(r.status) || r.class === "otp") { skipped.notFailed++; continue; }
-      if (r.error_code && NO_RETRY_CODES.has(r.error_code)) { skipped.wontHelp++; continue; }
-      let text: string | null = null;
-      try { text = r.text_enc ? decryptSmsText(tenantId, r.ref, r.text_enc) : null; } catch { text = null; }
-      if (text === null) { skipped.textGone++; continue; }
-      const k = JSON.stringify([r.sender, r.class, text]);
-      const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, numbers: new Set<string>() };
-      g.numbers.add(r.msisdn);
-      groups.set(k, g);
-    }
-    return { skipped, groups: [...groups.values()] };
-  });
-  const { skipped } = read;
-  const groups = read.groups.slice(0, RETRY_MAX_DRAFTS);
-  for (const g of read.groups.slice(RETRY_MAX_DRAFTS)) skipped.tooManyGroups += g.numbers.size;
-  if (!groups.length) return fail("None of those messages can be retried. Check that they failed and were sent in the last 90 days.", "ids");
-  // Each draft through the usual steps, so the sender check, draft limits, opt-outs and audit entries all apply.
-  const day = new Date().toISOString().slice(0, 10);
-  const drafts: { campaignId: string; numbers: number; optedOut: number }[] = [];
-  for (const g of groups) {
-    const made = await createCampaign(actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text });
-    if (!made.ok) return drafts.length ? done(`Prepared ${drafts.length} retry draft(s); then: ${made.error}`, { drafts, skipped }) : made;
-    const added = await addCampaignNumbers(actor, meta, { campaignId: made.data.campaign.id, numbers: [...g.numbers], consent: true });
-    if (!added.ok) return fail(added.error);
-    drafts.push({ campaignId: made.data.campaign.id, numbers: added.data.added, optedOut: added.data.optedOut });
+  const ids = [...new Set(p.data.ids)];
+  const manage = can(actor, "sms.manage", { tenantId: actor.tenantId });
+  try {
+    return await withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
+      // One retry per business at a time, so two retries of the same messages can't both pass the "already retried"
+      // check (the primary key on message_retries would refuse the second anyway, with a less helpful error).
+      await q.query("select pg_advisory_xact_lock(hashtextextended('sms-retry:' || $1, 0))", [tenantId]);
+      const rows = (await q.query<{ id: string; ref: string; status: string; class: string; sender: string; door: string; error_code: string | null;
+        msisdn: string; text_enc: string | null; done_at: Date | null; accepted_at: Date; retried: boolean }>(
+        `select m.id::text, m.ref, m.status, m.class, m.sender, m.door, m.error_code, m.msisdn::text, t.text_enc, m.done_at, m.accepted_at,
+                exists (select 1 from messaging.message_retries r where r.message_id = m.id) retried
+           from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
+          where m.ref = any($1::text[]) order by m.id`, [ids])).rows;
+      const skipped = { notFound: ids.length - rows.length, notFailed: 0, alreadyRetried: 0, needsManage: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0 };
+      const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; numbers: Set<string>; messages: string[]; refs: string[] }>();
+      const now = Date.now();
+      for (const r of rows) {
+        const settled = r.status !== "unknown" || now - (r.done_at ?? r.accepted_at).getTime() >= RETRY_UNKNOWN_AFTER_MS;
+        // OTP isn't retried: a code that late is no use, and campaigns don't carry OTP.
+        if (!["failed", "expired", "unknown"].includes(r.status) || r.class === "otp" || !settled) { skipped.notFailed++; continue; }
+        if (r.retried) { skipped.alreadyRetried++; continue; }
+        if (r.door !== "web" && !manage) { skipped.needsManage++; continue; }
+        if (r.error_code && NO_RETRY_CODES.has(r.error_code)) { skipped.wontHelp++; continue; }
+        let text: string | null = null;
+        try { text = r.text_enc ? decryptSmsText(tenantId, r.ref, r.text_enc) : null; } catch { text = null; }
+        if (text === null) { skipped.textGone++; continue; }
+        const k = JSON.stringify([r.sender, r.class, text]);
+        const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, numbers: new Set<string>(), messages: [], refs: [] };
+        g.numbers.add(r.msisdn); g.messages.push(r.id); g.refs.push(r.ref);
+        groups.set(k, g);
+      }
+      const all = [...groups.values()];
+      for (const g of all.slice(RETRY_MAX_DRAFTS)) skipped.tooManyGroups += g.numbers.size;
+      const chosen = all.slice(0, RETRY_MAX_DRAFTS);
+      if (!chosen.length) throw new RetryRefused(fail("None of those messages can be retried. Check that they failed, weren't retried already and were sent in the last 90 days.", "ids"));
+      const day = new Date().toISOString().slice(0, 10);
+      const drafts: { campaignId: string; numbers: number; optedOut: number }[] = [];
+      for (const g of chosen) {
+        // The usual steps in this transaction, so the sender check, draft limits, opt-outs and audit entries all apply.
+        const made = await newCampaign(q, tenantId, actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text }, true);
+        if (!made.ok) throw new RetryRefused(made);
+        const id = made.data.campaign.id;
+        const added = await putNumbers(q, tenantId, meta, id, [...g.numbers]);
+        if (!added.ok) throw new RetryRefused(added);
+        await q.query("update messaging.campaigns set sealed = true where id = $1", [id]);
+        await q.query(`insert into messaging.message_retries(message_id, tenant_id, campaign_id, retried_by)
+          select unnest($1::bigint[]), $2, $3, $4`, [g.messages, tenantId, id, actor.userId]);
+        drafts.push({ campaignId: id, numbers: added.data.added, optedOut: added.data.optedOut });
+        // The messages each draft retries, by their public ids, so the evidence says what was sent again.
+        await audit(q, { action: "sms.retry_prepared", targetType: "sms_campaign", targetId: id, ...meta4(meta),
+          metadata: { messages: g.refs, numbers: added.data.added, optedOut: added.data.optedOut, ...skipped } });
+      }
+      return done("Retry drafts are ready. Check the count and cost for each, then send them.", { drafts, skipped });
+    }));
+  } catch (e) {
+    if (e instanceof RetryRefused) return e.result;
+    throw e;
   }
-  await asBusiness(actor, "sms.send", (q) => audit(q, { action: "sms.retry_prepared", targetType: "sms_campaign", ...meta4(meta),
-    metadata: { drafts: drafts.map((d) => d.campaignId), ...skipped } }));
-  return done("Retry drafts are ready. Check the count and cost for each, then send them.", { drafts, skipped });
 }
 
 /** Most numbers in one campaign, and in one upload call (bigger lists are sent in pieces). */
@@ -396,18 +426,29 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
   return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = NewCampaign.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    return newCampaign(q, tenantId, actor, meta, p.data, false);
+  }));
+}
+
+/**
+ * Saves a draft in the caller's transaction (createCampaign, and retryFailedMessages, which must make, fill and seal
+ * its drafts in one transaction, finding S-115). [retry] marks a retry draft: its message can never be changed.
+ */
+async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: Meta, data: z.infer<typeof NewCampaign>, retry: boolean): Promise<Result<{ campaign: CampaignView }>> {
+  const p = { data };
+  {
     const approved = (await q.query("select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved'", [p.data.sender])).rowCount;
     if (!approved) return fail("That sender name isn't approved yet. Ask for it under Sender IDs, or choose an approved one.", "sender");
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
-    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning ${CAMPAIGN_COLS}`,
-      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId])).rows[0];
+    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by, retry)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning ${CAMPAIGN_COLS}`,
+      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId, retry])).rows[0];
     await audit(q, { action: "sms.campaign_created", targetType: "sms_campaign", targetId: id, ...meta4(meta),
-      metadata: { class: p.data.class, parts } });
+      metadata: { class: p.data.class, parts, retry } });
     return done("Campaign saved as a draft. Add the numbers next.", { campaign: toCampaign(row) });
-  }));
+  }
 }
 
 /**
@@ -421,9 +462,18 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK), consent: z.boolean().optional() }).strict().safeParse(input);
     if (!p.success) return fail(`Send 1 to ${CAMPAIGN_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
     if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
-    const c = (await q.query<{ status: string }>("select status from messaging.campaigns where id = $1 for update", [p.data.campaignId])).rows[0];
+    return putNumbers(q, tenantId, meta, p.data.campaignId, p.data.numbers);
+  }));
+}
+
+/** Adds numbers in the caller's transaction (addCampaignNumbers, and retryFailedMessages before it seals the draft). */
+async function putNumbers(q: Queryable, tenantId: string, meta: Meta, campaignId: string, numbers: string[]): Promise<Result<{ added: number; invalid: number; repeated: number; optedOut: number; total: number }>> {
+  const p = { data: { campaignId, numbers } };
+  {
+    const c = (await q.query<{ status: string; sealed: boolean }>("select status, sealed from messaging.campaigns where id = $1 for update", [p.data.campaignId])).rows[0];
     if (!c) return fail("That campaign wasn't found.");
     if (c.status !== "draft") return fail("Numbers can be added only before the campaign starts.");
+    if (c.sealed) return fail("This retry draft already has its numbers. Make a new campaign to send to other people.");
     const clean = new Set<string>();
     let invalid = 0;
     for (const raw of p.data.numbers) { const n = normaliseMsisdn(raw); if (n) clean.add(n); else invalid++; }
@@ -446,7 +496,7 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     await audit(q, { action: "sms.campaign_numbers_added", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
       metadata: { added, invalid, optedOut, total, consentConfirmed: true } });
     return done(`${added.toLocaleString("en")} numbers added.`, { added, invalid, repeated: p.data.numbers.length - invalid - optedOut - added, optedOut, total });
-  }));
+  }
 }
 
 /** One line of the breakdown shown before Send: numbers and cost on one network. */
@@ -991,6 +1041,136 @@ export function setResendSettings(actor: Actor, meta: Meta, input: unknown): Pro
       [p.data.enabled, p.data.maxPerHour, actor.userId]);
     await audit(q, { action: "sms.resend_settings_changed", targetType: "sms_settings", targetId: "resend", ...meta4(meta), metadata: { was, now: p.data } });
     return done(p.data.enabled ? "Saved. Quiet messages are re-sent once, within the hourly limit." : "Saved. Re-sending is off.", undefined);
+  });
+}
+
+// ---------- Failure bursts and the daily failure summary (step 10c, sms/design/lessons-from-current-platform.md) ----------
+
+/** One route's failures: a country, network, class and partner (null: no partner took them), with the most common failure. */
+export type RouteFailures = {
+  country: string; network: string; class: string; partnerId: string | null; partnerName: string;
+  answered: number; failed: number; failedPct: number; topCode: string | null; topCodeCount: number; topMeaning: string | null;
+};
+type RouteFailureRow = { country: string; network: string; class: string; partner_id: string | null; partner_name: string; answered: string;
+  failed: string; failed_pct: string; top_code: string | null; top_code_count: string | null; top_meaning: string | null };
+const ROUTE_FAILURE_COLS = `country, network, class, partner_id, partner_name, answered::text, failed::text, failed_pct::text, top_code,
+  top_code_count::text, top_meaning`;
+const toRouteFailures = (r: RouteFailureRow): RouteFailures => ({
+  country: r.country, network: r.network, class: r.class, partnerId: r.partner_id, partnerName: r.partner_name,
+  answered: Number(r.answered), failed: Number(r.failed), failedPct: Number(r.failed_pct), topCode: r.top_code,
+  topCodeCount: Number(r.top_code_count ?? 0), topMeaning: r.top_meaning });
+// Partner names are cut so an alert's advice always fits in its 300 characters (finding S-120).
+const routeName = (f: RouteFailures) => `${f.country} ${f.network} ${f.class} via ${f.partnerName.slice(0, 40)}`;
+/** The UTC hour after which yesterday's summary is sent: 07:00 in Lagos, when late reports are in and people are up. */
+const SUMMARY_HOUR_UTC = 6;
+/** Most route alerts one tick raises; the rest go in one alert, so one outage can't flood the console (S-119). */
+const MAX_ROUTE_ALERTS = 5;
+
+/**
+ * The scheduled failure check (a lesson from today's platform, where a failing route was found only when customers
+ * complained). Every tick: a route failing over the super admin's bar in the last window raises a high alert, once
+ * an hour per route (the ref carries the hour), naming the most common failure; past [MAX_ROUTE_ALERTS] the rest go
+ * in one alert. Once a day after [SUMMARY_HOUR_UTC]: yesterday's routes over the bar in one medium alert, worst
+ * first; nothing when none were. The two parts run in separate transactions, so a slow summary can never undo the
+ * burst alerts (finding S-116). System context; these alerts reach the super admin only, so partner names are allowed.
+ */
+export async function checkSmsFailures(now = new Date()): Promise<{ bursts: number; summary: boolean }> {
+  const bursts = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    await q.query("set local statement_timeout = '15s'");
+    // One tick at a time, so two overlapping ticks can't both raise the same alert (S-119).
+    if (!(await q.query<{ ok: boolean }>("select pg_try_advisory_xact_lock(hashtext('messaging.failure_bursts')) ok")).rows[0].ok) return 0;
+    const rows = (await q.query<RouteFailureRow & { window_minutes: number }>(
+      `select ${ROUTE_FAILURE_COLS}, window_minutes from messaging.failure_bursts()`)).rows;
+    const hour = now.toISOString().slice(0, 13);
+    let raised = 0;
+    for (const r of rows.slice(0, MAX_ROUTE_ALERTS)) {
+      const f = toRouteFailures(r);
+      const top = f.topMeaning ? ` Mostly: ${f.topMeaning.slice(0, 90)} (${f.topCode}).` : "";
+      if (await raiseAlert(q, { kind: "sms", severity: "high", ref: `route-failures:${f.country}:${f.network}:${f.class}:${f.partnerId ?? "none"}:${hour}`,
+        label: "SMS route failing",
+        summary: `${routeName(f)}: ${f.failedPct}% of ${f.answered} failed in the last ${r.window_minutes} min. Check the partner or move the route.${top}` })) raised++;
+    }
+    if (rows.length > MAX_ROUTE_ALERTS && await raiseAlert(q, { kind: "sms", severity: "high", ref: `route-failures-many:${hour}`, label: "Many SMS routes failing",
+      summary: `${rows.length} SMS routes are failing over the bar right now, more than the ${MAX_ROUTE_ALERTS} alerted one by one. That points at a network or our own side. Check route failures and the gateway.` })) raised++;
+    return raised;
+  });
+  if (now.getUTCHours() < SUMMARY_HOUR_UTC) return { bursts, summary: false };
+  const summary = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    await q.query("set local statement_timeout = '60s'");
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const day = new Date(today.getTime() - 86_400_000).toISOString().slice(0, 10);
+    // Claimed by moving summary_day forward, so two ticks can't both send it; a failure rolls the claim back and the
+    // next tick tries again.
+    const claim = (await q.query<{ min_answered: number; failed_pct: number }>(
+      `update messaging.failure_alert_settings set summary_day = $1::date
+        where enabled and (summary_day is null or summary_day < $1::date) returning min_answered, failed_pct`, [day])).rows[0];
+    if (!claim) return false;
+    // Whole UTC days as timestamps, never a bare date, so the session's time zone can't move the day (S-121).
+    const worst = (await q.query<RouteFailureRow>(`select ${ROUTE_FAILURE_COLS} from messaging.route_failures($1::timestamptz, $2::timestamptz)`,
+      [`${day}T00:00:00Z`, today.toISOString()])).rows
+      .map(toRouteFailures).filter((f) => f.answered >= claim.min_answered && f.failedPct >= claim.failed_pct);
+    if (!worst.length) return false;
+    // As many routes as fit in an alert's 300 characters, worst first, then how many more (S-120).
+    const head = `${worst.length} SMS route(s) failed over the bar on ${day} (UTC): `;
+    const lines: string[] = [];
+    for (const f of worst) {
+      const line = `${routeName(f)} ${f.failedPct}% of ${f.answered}`;
+      if (head.length + [...lines, line].join("; ").length + 40 > 300) break;
+      lines.push(line);
+    }
+    const more = worst.length > lines.length ? `; and ${worst.length - lines.length} more` : "";
+    return raiseAlert(q, { kind: "sms", severity: "medium", ref: `sms-failures-daily:${day}`, label: "SMS failures yesterday",
+      summary: `${head}${lines.join("; ")}${more}. See route failures in the console.` });
+  });
+  return { bursts, summary };
+}
+
+/**
+ * Failures per route for the super admin's console and investigations: messages sent between [from] and [to] (at
+ * most 31 days), worst first. Names partners, so platform only.
+ */
+export function routeFailures(actor: Actor, input: unknown): Promise<Result<RouteFailures[]>> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ from: z.coerce.date(), to: z.coerce.date() }).strict()
+      .refine((x) => x.to > x.from && x.to.getTime() - x.from.getTime() <= 31 * 86_400_000, "Choose a period of up to 31 days.").safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Choose a period of up to 31 days.", "from");
+    // A month of messages is a big read: bounded, so a console request can't hold the database (S-122).
+    await q.query("set local statement_timeout = '20s'");
+    const rows = (await q.query<RouteFailureRow>(`select ${ROUTE_FAILURE_COLS} from messaging.route_failures($1, $2) limit 500`, [p.data.from, p.data.to])).rows;
+    return done("", rows.map(toRouteFailures));
+  });
+}
+
+const FailureAlertSettings = z.object({
+  enabled: z.boolean(),
+  windowMinutes: z.number().int().min(5, "Use a window of 5 to 240 minutes.").max(240, "Use a window of 5 to 240 minutes."),
+  // Fewer answered messages than this and the route is left alone, so a few bad numbers can't raise an alert.
+  minAnswered: z.number().int().min(10, "Judge on at least 10 messages.").max(1_000_000),
+  failedPct: z.number().int().min(1, "Use a bar between 1 and 100 percent.").max(100, "Use a bar between 1 and 100 percent."),
+}).strict();
+
+/** When route failures raise an alert (super admin). */
+export function failureAlertSettings(actor: Actor): Promise<z.infer<typeof FailureAlertSettings>> {
+  return asPlatform(actor, async (q) => {
+    const r = (await q.query<{ enabled: boolean; window_minutes: number; min_answered: number; failed_pct: number }>(
+      "select enabled, window_minutes, min_answered, failed_pct from messaging.failure_alert_settings")).rows[0];
+    // A missing row (migration not run) reads as off with the defaults, rather than an error on the settings page.
+    if (!r) return { enabled: false, windowMinutes: 30, minAnswered: 50, failedPct: 30 };
+    return { enabled: r.enabled, windowMinutes: r.window_minutes, minAnswered: r.min_answered, failedPct: r.failed_pct };
+  });
+}
+
+/** Changes when route failures raise an alert (super admin, audited with the old and new values). */
+export function setFailureAlertSettings(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = FailureAlertSettings.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the settings.", p.error.issues[0]?.path.join("."));
+    const was = (await q.query("select enabled, window_minutes, min_answered, failed_pct from messaging.failure_alert_settings for update")).rows[0];
+    if (!was) return fail("The failure alert settings are missing. Run the database migration again.");
+    await q.query(`update messaging.failure_alert_settings set enabled = $1, window_minutes = $2, min_answered = $3, failed_pct = $4,
+      updated_by = $5, updated_at = now()`, [p.data.enabled, p.data.windowMinutes, p.data.minAnswered, p.data.failedPct, actor.userId]);
+    await audit(q, { action: "sms.failure_alerts_changed", targetType: "sms_settings", targetId: "failure_alerts", ...meta4(meta), metadata: { was, now: p.data } });
+    return done(p.data.enabled ? "Saved. Failing routes raise an alert." : "Saved. Route failure alerts are off.", undefined);
   });
 }
 

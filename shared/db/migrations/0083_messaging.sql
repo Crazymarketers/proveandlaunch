@@ -158,6 +158,11 @@ create table messaging.campaigns (
   created_at timestamptz not null default now(),
   started_at timestamptz,
   finished_at timestamptz,
+  -- A retry draft made from failed messages (retryFailedMessages, step 10b). Its text, sender and class can't be
+  -- changed, and once sealed (in the same transaction that made it) its numbers can't be changed either, so nobody can
+  -- add their own number to read another message's text (finding S-115).
+  retry boolean not null default false,
+  sealed boolean not null default false,
   -- Lets campaign_recipients tie its tenant_id to the campaign's (finding S-074).
   unique (id, tenant_id)
 );
@@ -256,6 +261,19 @@ create table messaging.message_texts (
 );
 create index on messaging.message_texts(tenant_id);
 create index on messaging.message_texts(created_at);
+
+-- Messages already retried (step 10b), one row each, so the same failed message can't be retried twice and charged
+-- twice (finding S-118). Goes with the message when it is archived.
+create table messaging.message_retries (
+  message_id bigint primary key references messaging.messages(id) on delete cascade,
+  tenant_id uuid not null references identity.tenants(id),
+  campaign_id uuid not null,
+  retried_by uuid,
+  retried_at timestamptz not null default now(),
+  foreign key (campaign_id, tenant_id) references messaging.campaigns(id, tenant_id) on delete cascade
+);
+create index on messaging.message_retries(tenant_id);
+create index on messaging.message_retries(campaign_id);
 
 -- Micro-credits charged but not yet written to the ledger (always under one credit).
 create table messaging.charge_carry (
@@ -407,7 +425,7 @@ begin
     using (tenant_id = (select app.current_tenant())) with check (tenant_id = (select app.current_tenant()));
   -- Business content: what the business sent and to whom. Staff read it only in a support session the owner opened,
   -- and never write it (support gate, migrations 0053 and 0061).
-  foreach t in array array['messages','message_texts','campaigns','campaign_recipients'] loop
+  foreach t in array array['messages','message_texts','campaigns','campaign_recipients','message_retries'] loop
     execute format('alter table messaging.%I enable row level security', t);
     execute format('alter table messaging.%I force row level security', t);
     execute format($p$create policy tenant_isolation on messaging.%I
@@ -446,9 +464,10 @@ grant select, insert on messaging.partner_prices, messaging.rate_cards, messagin
 -- functions below, which check the state change (a running campaign's text or list can't be changed under it).
 -- Inserts name their columns (finding S-074): the app can't write a recipient's state or a campaign's counters.
 grant select on messaging.campaigns, messaging.campaign_recipients to proveandlaunch_app;
-grant insert (id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, start_at, created_by) on messaging.campaigns to proveandlaunch_app;
+grant insert (id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, start_at, created_by, retry) on messaging.campaigns to proveandlaunch_app;
+grant select, insert (message_id, tenant_id, campaign_id, retried_by) on messaging.message_retries to proveandlaunch_app;
 grant insert (campaign_id, seq, tenant_id, msisdn) on messaging.campaign_recipients to proveandlaunch_app;
-grant update (name, sender, class, text_enc, parts, encoding, per_minute, start_at, recipients, platform_cap_per_minute)
+grant update (name, sender, class, text_enc, parts, encoding, per_minute, start_at, recipients, platform_cap_per_minute, sealed)
   on messaging.campaigns to proveandlaunch_app;
 grant delete on messaging.campaign_recipients to proveandlaunch_app;
 alter table messaging.campaign_limits enable row level security;
@@ -519,7 +538,7 @@ begin
   if tg_op = 'INSERT' then
     if not app.is_platform() then
       new.status := 'draft'; new.platform_cap_per_minute := null; new.accepted := 0; new.refused := 0; new.recipients := 0;
-      new.status_reason := null; new.started_at := null; new.finished_at := null; new.reviewed := false;
+      new.status_reason := null; new.started_at := null; new.finished_at := null; new.reviewed := false; new.sealed := false;
       -- Who made it comes from the signed session, never from the insert (accountability rule).
       new.created_by := app.current_user_id();
       -- Drafts are capped per business (finding S-071); the lock stops two inserts both counting 19.
@@ -537,6 +556,17 @@ begin
   if not app.is_platform() and (new.reviewed is distinct from old.reviewed or new.created_by is distinct from old.created_by) then
     raise exception 'only the platform marks a campaign reviewed' using errcode = 'insufficient_privilege';
   end if;
+  -- A retry draft keeps the failed messages' text, sender and class, and a seal never comes off (finding S-115).
+  if not app.is_platform() and (new.retry is distinct from old.retry or (old.sealed and not new.sealed)
+       or (old.retry and (new.text_enc, new.sender, new.class, new.parts, new.encoding)
+                         is distinct from (old.text_enc, old.sender, old.class, old.parts, old.encoding)))
+     and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaigns') then
+    raise exception 'a retry draft''s message can''t be changed' using errcode = 'check_violation';
+  end if;
+  if old.sealed and new.recipients is distinct from old.recipients
+     and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaigns') then
+    raise exception 'a sealed campaign''s numbers can''t be changed' using errcode = 'check_violation';
+  end if;
   -- The owner (the definer functions: the 90-day purge blanks a finished campaign's text) is the only exception.
   if old.status <> 'draft' and (new.text_enc, new.sender, new.class, new.parts, new.encoding, new.recipients)
        is distinct from (old.text_enc, old.sender, old.class, old.parts, old.encoding, old.recipients)
@@ -551,9 +581,12 @@ create trigger guard_campaign before insert or update on messaging.campaigns for
 -- from the app.
 create or replace function messaging.guard_campaign_recipients() returns trigger
 language plpgsql set search_path = pg_catalog, pg_temp as $$
-declare v_status text; v_campaign uuid := coalesce(new.campaign_id, old.campaign_id);
+declare v_status text; v_sealed boolean; v_campaign uuid := coalesce(new.campaign_id, old.campaign_id);
 begin
-  select c.status into v_status from messaging.campaigns c where c.id = v_campaign;
+  select c.status, c.sealed into v_status, v_sealed from messaging.campaigns c where c.id = v_campaign;
+  if v_sealed and tg_op = 'DELETE' and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaign_recipients') then
+    raise exception 'a sealed campaign''s numbers can''t be changed' using errcode = 'check_violation';
+  end if;
   -- The gateway's own updates (state) run as the owner through gw_campaign_mark; everyone else only touches drafts.
   if v_status is distinct from 'draft' and current_user <> (select tableowner from pg_tables where schemaname = 'messaging' and tablename = 'campaign_recipients') then
     raise exception 'numbers can be changed only while the campaign is a draft' using errcode = 'check_violation';
@@ -573,6 +606,9 @@ begin
   if exists (select 1 from (select distinct campaign_id from new_rows) n
                left join messaging.campaigns c on c.id = n.campaign_id where c.status is distinct from 'draft') then
     raise exception 'numbers can be changed only while the campaign is a draft' using errcode = 'check_violation';
+  end if;
+  if exists (select 1 from (select distinct campaign_id from new_rows) n join messaging.campaigns c on c.id = n.campaign_id where c.sealed) then
+    raise exception 'a sealed campaign''s numbers can''t be changed' using errcode = 'check_violation';
   end if;
   for v_tenant in select distinct tenant_id from new_rows loop
     if (select count(*) from messaging.campaign_recipients r where r.tenant_id = v_tenant and r.state = 0)
@@ -1913,6 +1949,107 @@ language sql immutable set search_path = pg_catalog, pg_temp as $$
     else 'It couldn''t be sent (code ' || left(p_code, 20) || '). Contact support if this keeps happening.'
   end
 $$;
+
+-- ---------- Failure bursts and the daily failure summary (step 10c, sms/design/lessons-from-current-platform.md) ----------
+
+-- When a route's failures count as a burst, set by the super admin (one row). A route here is a country, network,
+-- class and partner. Small numbers are ignored so a handful of bad numbers can't raise an alert. summary_day is the
+-- last UTC day the daily summary covered, so it runs once a day however often the scheduled check ticks.
+create table messaging.failure_alert_settings (
+  id boolean primary key default true check (id),
+  enabled boolean not null default true,
+  window_minutes int not null default 30 check (window_minutes between 5 and 240),
+  min_answered int not null default 50 check (min_answered between 10 and 1000000),
+  failed_pct int not null default 30 check (failed_pct between 1 and 100),
+  summary_day date,
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+insert into messaging.failure_alert_settings default values;
+alter table messaging.failure_alert_settings enable row level security;
+alter table messaging.failure_alert_settings force row level security;
+create policy platform_only on messaging.failure_alert_settings using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, update (enabled, window_minutes, min_answered, failed_pct, summary_day, updated_by, updated_at)
+  on messaging.failure_alert_settings to proveandlaunch_app;
+
+/*
+ * Answered and failed messages per route (country, network, class, partner) for messages sent in [p_from, p_to), with
+ * the most common failure code and its plain meaning (plus messages no partner took, with partner_id null). Platform only: it names partners. Answered means delivered, failed, expired or
+ * unknown; a message still waiting for its report isn't counted yet. As in roll_partner_health, only messages a
+ * partner took (partner_ref set) count, and re-sent messages are left out (their first partner's silence is already
+ * in partner health). At most 31 days, read through the submitted_at index.
+ */
+create or replace function messaging.route_failures(p_from timestamptz, p_to timestamptz)
+returns table (country text, network text, class text, partner_id uuid, partner_name text, answered bigint, failed bigint,
+               failed_pct numeric, top_code text, top_code_count bigint, top_meaning text)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+#variable_conflict use_column
+begin
+  if not (select app.is_platform()) then
+    raise exception 'route_failures is for the platform' using errcode = 'insufficient_privilege';
+  end if;
+  if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '31 days' then
+    raise exception 'route_failures covers 1 second to 31 days' using errcode = '22023';
+  end if;
+  return query
+  with x as (
+    select m.country, m.network, m.class, r.partner_id, m.status, coalesce(m.error_code, m.status) as code
+      from messaging.messages m join messaging.message_routes r on r.message_id = m.id and r.partner_ref is not null
+     where m.submitted_at >= p_from and m.submitted_at < p_to
+       and m.status in ('delivered','failed','expired','unknown')
+       and not exists (select 1 from messaging.message_resends s where s.message_id = m.id)
+    union all
+    -- Messages no partner took: every partner refused the submit, or there was no route or capacity. They show as a
+    -- route with no partner, by when they were accepted (they were never submitted), so a network nobody can reach
+    -- still raises an alert (finding S-117). Codes the business caused (Do-Not-Disturb, blocked words, credit) are not
+    -- route failures and are left out.
+    select m.country, m.network, m.class, null::uuid, m.status, coalesce(m.error_code, m.status)
+      from messaging.messages m
+     where m.accepted_at >= p_from and m.accepted_at < p_to
+       and m.status in ('failed','rejected') and m.error_code in ('8','10','20','69','72','88','1040','1041')
+       and not exists (select 1 from messaging.message_routes r where r.message_id = m.id and r.partner_ref is not null)
+  ), g as (
+    select x.country, x.network, x.class, x.partner_id, count(*) as answered,
+           count(*) filter (where x.status <> 'delivered') as failed
+      from x group by 1, 2, 3, 4
+  ), c as (
+    select distinct on (x.country, x.network, x.class, x.partner_id) x.country, x.network, x.class, x.partner_id, x.code, count(*) as n
+      from x where x.status <> 'delivered'
+     group by 1, 2, 3, 4, 5
+     order by x.country, x.network, x.class, x.partner_id, count(*) desc, x.code
+  )
+  select g.country, g.network, g.class, g.partner_id, coalesce(p.name, 'no partner'), g.answered, g.failed,
+         round(100.0 * g.failed / g.answered, 1), c.code, c.n,
+         -- A status stands in for a missing code (coalesce above); the meaning reads it as a status then.
+         messaging.gw_error_meaning(case when c.code in ('failed','expired','unknown') then null else c.code end, c.code)
+    from g left join messaging.partners p on p.id = g.partner_id
+    left join c on c.country = g.country and c.network = g.network and c.class = g.class and c.partner_id is not distinct from g.partner_id
+   order by g.failed desc, g.country, g.network, g.class, p.name;
+end $$;
+
+/*
+ * Routes failing now: over the settings' window, at least min_answered answered and failed_pct failed. For the
+ * scheduled check only (system context), which raises one alert per route an hour. Nothing when switched off.
+ */
+create or replace function messaging.failure_bursts()
+returns table (country text, network text, class text, partner_id uuid, partner_name text, answered bigint, failed bigint,
+               failed_pct numeric, top_code text, top_code_count bigint, top_meaning text, window_minutes int)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+#variable_conflict use_column
+declare s messaging.failure_alert_settings;
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'failure_bursts is for the scheduled check' using errcode = 'insufficient_privilege';
+  end if;
+  select * into s from messaging.failure_alert_settings;
+  if s is null or not s.enabled then return; end if;
+  return query
+  select f.country, f.network, f.class, f.partner_id, f.partner_name, f.answered, f.failed, f.failed_pct, f.top_code, f.top_code_count, f.top_meaning, s.window_minutes
+    from messaging.route_failures(now() - make_interval(mins => s.window_minutes), now()) f
+   where f.answered >= s.min_answered and f.failed_pct >= s.failed_pct;
+end $$;
+revoke all on function messaging.route_failures(timestamptz, timestamptz), messaging.failure_bursts() from public;
+grant execute on function messaging.route_failures(timestamptz, timestamptz), messaging.failure_bursts() to proveandlaunch_app;
 
 /*
  * One message's status for GET /v1/messages/{id}, or nothing when the id isn't this business's. Never the text, the

@@ -72,6 +72,7 @@ const TENANT_TABLES = [
   "messaging.sender_ids",
   "messaging.messages",
   "messaging.message_texts",
+  "messaging.message_retries",
   "messaging.charge_carry",
 ];
 const PLATFORM_ONLY = [
@@ -119,6 +120,7 @@ const PLATFORM_ONLY = [
   "messaging.demotion_settings",
   "messaging.message_resends",
   "messaging.resend_settings",
+  "messaging.failure_alert_settings",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -319,7 +321,9 @@ describe("database roles and RLS coverage", () => {
             -- The first partner of a re-sent message: partner ids, references and costs only.
             'messaging.message_resends',
             -- The re-send switch and hourly limit: one platform row.
-            'messaging.resend_settings')
+            'messaging.resend_settings',
+            -- When route failures raise an alert, and the last daily summary day: one platform row.
+            'messaging.failure_alert_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {
