@@ -97,3 +97,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-07 | Speed sweep: RLS checked once per query; verified send address | Pages were slow; sending from an unverified address is a spoofing risk | 67 |
 | 2026-12-08 | SMS as an add-on switch (`sms`), not a separate app; platform default routing | The person chose "a switch that adds texting" | 78, landed via 91 |
 | 2026-12-11 | Extended roles (sales manager, front desk, co-admins) enforced in the database; all live | Owners delegate sales work without sharing their login | 76, 91 |
+| 2026-12-13 | Opt-outs match a phone on its full number with country code; old last-10 entries and numbers without a code still block on the last 10 digits | A STOP in one country was blocking the same 10 digits in another | 100 |

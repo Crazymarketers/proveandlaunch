@@ -9,6 +9,16 @@ One opt-out list for every business, and deletion of a person's data within 30 d
 `optouts.ts` (`isOptedOut`, `optedOutAmong`, `recordOptOut`, called by sales and integrations before any contact),
 `subject.ts` (normalise, hash, mask), `repo.ts` (all SQL for the schema).
 
+## How phone numbers match (migration 0084)
+
+A phone written with its + country code is stored and checked by its full number (SHA-256 of `phone:+<digits>`), so
+a STOP from +44 20 7946 0958 no longer blocks +1 207 946 0958. Every phone entry also keeps its last-10 fingerprint
+(`loose_hash`). Entries from before 0084, and numbers typed without a country code, are matched on their last 10
+digits against everything: blocking too many is a nuisance, texting someone who said STOP is a breach. Old entries are
+never removed by this. Other modules keep storing the last-10 fingerprint (`hashSubject`) to link and erase records;
+`isOptedOutHashed` and `optedOutAmong` therefore match those on the last 10 digits too. The rule lives in one SQL
+function, `privacy.opted_out_subjects`. Callers get the precise match by passing numbers with their `+`.
+
 ## Tables (`privacy` schema)
 
 `opt_outs`, `deletion_requests`, `public_hits` (rate limiting the public page by hashed IP).
