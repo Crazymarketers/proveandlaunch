@@ -29,7 +29,7 @@ const OPERATIONAL = new Set([
   "marketing.budgets", "marketing.notifications", "marketing.spend",
   // SMS gateway set-up the super admin runs from the console (migration 0083): logins and keys (hashes hidden by column
   // grants), sender names, the charge carry, and per-business price and route overrides. Messages and texts are gated.
-  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.routes",
+  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.tenant_price_plans", "messaging.routes",
   "payments.accounts", "payments.products", "payments.stripe_events",
   "platform.audit_log", "platform.events_outbox", "platform.failed_jobs", "platform.webhook_deliveries",
   "privacy.deletion_requests", "privacy.opt_outs",

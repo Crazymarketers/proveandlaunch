@@ -120,6 +120,24 @@ class PgGatewayIT {
         while (!check()) { check(System.nanoTime() < until) { "timed out waiting for $what" }; Thread.sleep(50) }
     }
 
+    @Test fun `prices come in three levels - the business's own, then its shared plan's, then the platform's`() {
+        seed(10)
+        val suffix = HexFormat.of().formatHex(ByteArray(4).also(SecureRandom()::nextBytes))
+        val plan = one("insert into messaging.price_plans(name) values (?) returning id::text", "IT plan $suffix")!!
+        exec("insert into messaging.tenant_price_plans(tenant_id, plan_id) values (?::uuid, ?::uuid)", tenant, plan)
+        // The plan has an exact MTN marketing price and a GH price; the business's own override is NG * * (seed).
+        exec("insert into messaging.rate_cards(plan_id, country, network, class, price_ucr) values (?::uuid, 'NG', 'mtn', 'marketing', 1100000), (?::uuid, 'GH', '*', '*', 4400000)", plan, plan)
+        withDb { db ->
+            val book = PgPriceBook(db, Clock.systemUTC())
+            // The business's own '*' price wins over the plan's exact line: levels first, then detail (as price_for).
+            assertEquals(2_500_000L, book.pricePerPart(tenant, "NG", com.proveandlaunch.smsgateway.text.Network.MTN, MessageClass.MARKETING, "NGN"))
+            // No override for Ghana: the plan's price.
+            assertEquals(4_400_000L, book.pricePerPart(tenant, "GH", null, MessageClass.MARKETING, "NGN"))
+            val dbPrice = one("select messaging.price_for(?::uuid, 'GH', 'other', 'marketing')::text", tenant)
+            assertEquals("4400000", dbPrice)
+        }
+    }
+
     @Test fun `a submit over SMPP is saved, charged, sent and tracked in the database`() {
         seed(credits = 6)
         withDb { db ->

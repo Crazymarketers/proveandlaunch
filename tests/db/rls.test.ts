@@ -105,6 +105,9 @@ const PLATFORM_ONLY = [
   "messaging.routes",
   "messaging.partner_prices",
   "messaging.rate_cards",
+  // Shared price plans and which business is on which (step 10d): prices and margins, super admin only.
+  "messaging.price_plans",
+  "messaging.tenant_price_plans",
   "messaging.fx_rates",
   "messaging.content_rules",
   "messaging.protected_senders",
@@ -323,7 +326,9 @@ describe("database roles and RLS coverage", () => {
             -- The re-send switch and hourly limit: one platform row.
             'messaging.resend_settings',
             -- When route failures raise an alert, and the last daily summary day: one platform row.
-            'messaging.failure_alert_settings')
+            'messaging.failure_alert_settings',
+            -- Shared price plans: names and notes only; their prices are rate_cards lines.
+            'messaging.price_plans')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

@@ -7,6 +7,9 @@ customer views). These are the lessons, written generally; names, figures and sc
 
 1. **Packages**: one bundle per customer type that sets the route, DND handling, sender rules and price. We keep the
    idea as reusable **plans** that many businesses share, plus per-business overrides, instead of a copy per customer.
+   Built (step 10d) for prices: `price_plans`, `tenant_price_plans` and plan lines in `rate_cards`; a business pays its
+   own override, then its plan's price, then the platform's. Routes, DND handling and sender rules stay platform-wide
+   or per business for now.
 2. **Per-network failover routes** ("proxy" routes): an ordered fallback per network. Our route table does this, with
    quality scores and automatic demotion added.
 3. **Blocked-word lists for both sender names and message text**, per network. We keep them, with block / hold / warn

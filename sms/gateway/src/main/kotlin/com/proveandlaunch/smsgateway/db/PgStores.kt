@@ -98,20 +98,28 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
 }
 
 /**
- * Today's prices from messaging.gw_prices, reloaded every [ttl]. Used for the early "no price" refusal and the
- * expected charge; the database prices each message again when it saves it, so a stale cache never mischarges.
+ * Today's prices from messaging.gw_prices, with each business's shared plan from messaging.gw_tenant_plans, reloaded
+ * every [ttl]. Used for the early "no price" refusal and the expected charge; the database prices each message again
+ * when it saves it, so a stale cache never mischarges.
  */
 class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(60)) : PriceBook {
-    private data class Key(val tenant: String?, val country: String, val network: String, val cls: String)
-    @Volatile private var loaded: Pair<Map<Key, Long>, Instant>? = null
+    /** A price line's owner: a business ([tenant]), a shared plan ([plan]) or the platform (both null). */
+    private data class Key(val tenant: String?, val plan: String?, val country: String, val network: String, val cls: String)
+    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>)
+    @Volatile private var loaded: Pair<Book, Instant>? = null
 
-    private fun prices(): Map<Key, Long> {
+    private fun book(): Book {
         val now = clock.instant()
         val cur = loaded
         cur?.takeIf { it.second.plus(ttl).isAfter(now) }?.let { return it.first }
         return try {
-            val fresh = db.use { c -> c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
-                ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } } }
+            val fresh = db.use { c ->
+                val prices = c.prepareStatement("select tenant_id::text, plan_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
+                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)), rs.getLong(6)) } } }
+                val plans = c.prepareStatement("select tenant_id::text, plan_id::text from messaging.gw_tenant_plans()").use { ps ->
+                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }
+                Book(prices, plans)
+            }
             loaded = fresh to now
             fresh
         } catch (e: Exception) {
@@ -121,11 +129,13 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
     }
 
     override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long? {
-        val p = prices()
+        val b = book()
         val n = networkKey(network)
         val c = classKey(messageClass)
-        // The same order as messaging.price_for: the business's own price first, then exact network, then exact class.
-        for (t in listOf(tenantId, null)) for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) p[Key(t, countryIso, nn, cc)]?.let { return it }
+        // The same order as messaging.price_for: the business's own price, then its plan's, then the platform's; within
+        // each, exact network before '*', then exact class before '*'.
+        val levels = listOfNotNull(tenantId to null, b.plans[tenantId]?.let { null to it }, null to null)
+        for ((t, pl) in levels) for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) b.prices[Key(t, pl, countryIso, nn, cc)]?.let { return it }
         return null
     }
 }

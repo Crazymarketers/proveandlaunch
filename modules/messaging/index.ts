@@ -669,23 +669,165 @@ const Rate = z.object({
   // µcr per part (1 credit = 1,000,000). Integers only: money is never a float (sms/guidelines/billing.md).
   priceUcr: z.number().int().positive().max(1_000_000_000),
   tenantId: uuid.optional(),
+  // A shared plan's price line (step 10d); a line is for one business, one plan, or the whole platform.
+  planId: uuid.optional(),
   startsAt: z.coerce.date().optional(),
-}).strict();
+}).strict().refine((r) => !(r.tenantId && r.planId), { message: "Set a price for one business or one plan, not both.", path: ["planId"] });
 
 /**
- * Publishes a sell price per part from a date (now by default). Messages accepted before then keep their price; the
- * newest started price wins, a business's own price before the platform's, exact network and class before '*'.
+ * Publishes a sell price per part from a date (now by default), for the platform, one shared plan or one business.
+ * Messages accepted before then keep their price. The order (messaging.price_for): the business's own price, then its
+ * plan's, then the platform's; within each, exact network and class before '*', then the newest that has started.
  */
 export function publishRate(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
   return asPlatform(actor, async (q) => {
     const p = Rate.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the price.", p.error.issues[0]?.path.join("."));
-    const row = (await q.query<{ id: string }>(`insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr, starts_at, created_by)
-      values ($1,$2,$3,$4,$5,coalesce($6, now()),$7) returning id::text`,
-      [p.data.tenantId ?? null, p.data.country, p.data.network, p.data.class, p.data.priceUcr, p.data.startsAt ?? null, actor.userId])).rows[0];
+    // A price from the past would change what messages already charged "should" have cost; a minute's grace covers
+    // clock drift between the browser and the server (sms/guidelines/billing.md rule 9, finding S-126).
+    if (p.data.startsAt && p.data.startsAt.getTime() < Date.now() - 60_000) return fail("Choose a start time from now on. Past prices can't be changed.", "startsAt");
+    let reaches = p.data.tenantId ? 1 : null;
+    if (p.data.planId) {
+      // Share-locked, so the plan can't be retired between this check and the insert (S-124; the database checks too).
+      const plan = (await q.query<{ archived_at: Date | null }>("select archived_at from messaging.price_plans where id = $1 for share", [p.data.planId])).rows[0];
+      if (!plan) return fail("That price plan wasn't found.", "planId");
+      if (plan.archived_at) return fail("That price plan is retired. Bring it back or use another plan.", "planId");
+      reaches = (await q.query<{ n: number }>("select count(*)::int n from messaging.tenant_price_plans where plan_id = $1", [p.data.planId])).rows[0].n;
+    }
+    const row = (await q.query<{ id: string }>(`insert into messaging.rate_cards(tenant_id, plan_id, country, network, class, price_ucr, starts_at, created_by)
+      values ($1,$2,$3,$4,$5,$6,coalesce($7, now()),$8) returning id::text`,
+      [p.data.tenantId ?? null, p.data.planId ?? null, p.data.country, p.data.network, p.data.class, p.data.priceUcr, p.data.startsAt ?? null, actor.userId])).rows[0];
     await audit(q, { tenantId: p.data.tenantId ?? null, action: "sms.rate_published", targetType: "rate_card", targetId: row.id, ...meta4(meta),
-      metadata: { country: p.data.country, network: p.data.network, class: p.data.class, priceUcr: p.data.priceUcr } });
+      metadata: { country: p.data.country, network: p.data.network, class: p.data.class, priceUcr: p.data.priceUcr, planId: p.data.planId ?? null,
+        startsAt: (p.data.startsAt ?? new Date()).toISOString(), businessesReached: reaches } });
     return done("Price published.", { id: row.id });
+  });
+}
+
+// ---------- Shared price plans (step 10d, sms/design/lessons-from-current-platform.md "Packages") ----------
+
+/** A shared price plan as the super admin sees it: how many businesses are on it and how many price lines it has. */
+/** lines counts countries, networks and classes the plan prices (each with its history), matching pricePlanPrices' rows in force. */
+export type PricePlan = { id: string; name: string; note: string | null; archived: boolean; businesses: number; lines: number; createdAt: Date };
+
+/** Every price plan, live ones first (super admin). */
+export function listPricePlans(actor: Actor): Promise<PricePlan[]> {
+  return asPlatform(actor, async (q) => (await q.query<{ id: string; name: string; note: string | null; archived_at: Date | null; businesses: number; lines: number; created_at: Date }>(
+    `select p.id, p.name, p.note, p.archived_at, p.created_at,
+            (select count(*)::int from messaging.tenant_price_plans t where t.plan_id = p.id) businesses,
+            (select count(distinct (r.country, r.network, r.class))::int from messaging.rate_cards r where r.plan_id = p.id) lines
+       from messaging.price_plans p order by (p.archived_at is not null), lower(p.name) limit 500`)).rows
+    .map((r) => ({ id: r.id, name: r.name, note: r.note, archived: r.archived_at !== null, businesses: r.businesses, lines: r.lines, createdAt: r.created_at })));
+}
+
+const PlanInput = z.object({
+  id: uuid.optional(),
+  name: z.string().trim().min(1, "Give the plan a name.").max(60, "Keep the name to 60 characters."),
+  note: z.string().trim().max(300, "Keep the note to 300 characters.").optional(),
+}).strict();
+
+/** Makes a price plan, or renames one (super admin, audited). Names are unique among live plans. */
+export function savePricePlan(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = PlanInput.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the plan.", p.error.issues[0]?.path.join("."));
+    const taken = (await q.query("select 1 from messaging.price_plans where lower(name) = lower($1) and archived_at is null and id is distinct from $2",
+      [p.data.name, p.data.id ?? null])).rowCount;
+    if (taken) return fail("A live plan already has that name. Choose another.", "name");
+    let id = p.data.id;
+    let was: { name: string; note: string | null } | null = null;
+    // A save point, so a name taken by a save at the same moment (the unique index) is a plain message, not an error.
+    await q.query("savepoint plan_save");
+    try {
+      if (id) {
+        was = (await q.query<{ name: string; note: string | null }>("select name, note from messaging.price_plans where id = $1 for update", [id])).rows[0] ?? null;
+        if (!was) return fail("That price plan wasn't found.");
+        await q.query("update messaging.price_plans set name = $2, note = $3, updated_at = now() where id = $1", [id, p.data.name, p.data.note ?? null]);
+      } else {
+        id = (await q.query<{ id: string }>("insert into messaging.price_plans(name, note, created_by) values ($1, $2, $3) returning id",
+          [p.data.name, p.data.note ?? null, actor.userId])).rows[0].id;
+      }
+    } catch (e) {
+      if ((e as { code?: string }).code !== "23505") throw e;
+      await q.query("rollback to savepoint plan_save");
+      return fail("A live plan already has that name. Choose another.", "name");
+    }
+    await audit(q, { action: p.data.id ? "sms.price_plan_changed" : "sms.price_plan_created", targetType: "sms_price_plan", targetId: id, ...meta4(meta),
+      metadata: { was, now: { name: p.data.name, note: p.data.note ?? null } } });
+    return done(p.data.id ? "Plan saved." : "Plan made. Add its prices next.", { id });
+  });
+}
+
+/**
+ * Retires a plan, or brings it back (super admin, audited). A plan with businesses on it can't be retired: move them
+ * first, so nobody's prices change without someone choosing it.
+ */
+export function retirePricePlan(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ planId: uuid, retire: z.boolean() }).strict().safeParse(input);
+    if (!p.success) return fail("Choose a plan.", "planId");
+    const plan = (await q.query<{ name: string; archived_at: Date | null }>("select name, archived_at from messaging.price_plans where id = $1 for update", [p.data.planId])).rows[0];
+    if (!plan) return fail("That price plan wasn't found.");
+    if (p.data.retire) {
+      const on = (await q.query<{ n: number }>("select count(*)::int n from messaging.tenant_price_plans where plan_id = $1", [p.data.planId])).rows[0].n;
+      if (on) return fail(`${on} business(es) are on this plan. Move them to another plan first.`);
+    } else if ((await q.query("select 1 from messaging.price_plans where lower(name) = lower($1) and archived_at is null and id <> $2", [plan.name, p.data.planId])).rowCount) {
+      return fail("A live plan already has this name. Rename that one first.");
+    }
+    await q.query("update messaging.price_plans set archived_at = $2, updated_at = now() where id = $1", [p.data.planId, p.data.retire ? new Date() : null]);
+    await audit(q, { action: p.data.retire ? "sms.price_plan_retired" : "sms.price_plan_restored", targetType: "sms_price_plan", targetId: p.data.planId, ...meta4(meta),
+      metadata: { name: plan.name, wasRetiredAt: plan.archived_at?.toISOString() ?? null } });
+    return done(p.data.retire ? "Plan retired." : "Plan brought back.", undefined);
+  });
+}
+
+/**
+ * Puts a business on a plan, or takes it off (planId null: platform prices and its own overrides only). Super admin
+ * only, audited against the business with the plan before and after, because it changes what the business pays.
+ */
+export function setBusinessPricePlan(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ tenantId: uuid, planId: uuid.nullable() }).strict().safeParse(input);
+    if (!p.success) return fail("Choose a business and a plan.", "planId");
+    if (!(await getTenant(q, p.data.tenantId))) return fail("That business wasn't found.", "tenantId");
+    // One move per business at a time, so two moves at once can't both record the same plan as the one before (S-124).
+    await q.query("select pg_advisory_xact_lock(hashtextextended('sms-price-plan:' || $1, 0))", [p.data.tenantId]);
+    if (p.data.planId) {
+      // Share-locked against a retire at the same moment (the database refuses a retired plan too).
+      const plan = (await q.query<{ archived_at: Date | null }>("select archived_at from messaging.price_plans where id = $1 for share", [p.data.planId])).rows[0];
+      if (!plan) return fail("That price plan wasn't found.", "planId");
+      if (plan.archived_at) return fail("That price plan is retired. Choose a live plan.", "planId");
+    }
+    const was = (await q.query<{ plan_id: string }>("select plan_id from messaging.tenant_price_plans where tenant_id = $1 for update", [p.data.tenantId])).rows[0]?.plan_id ?? null;
+    if (p.data.planId) {
+      await q.query(`insert into messaging.tenant_price_plans(tenant_id, plan_id, set_by) values ($1, $2, $3)
+        on conflict (tenant_id) do update set plan_id = excluded.plan_id, set_by = excluded.set_by, set_at = now()`, [p.data.tenantId, p.data.planId, actor.userId]);
+    } else {
+      await q.query("delete from messaging.tenant_price_plans where tenant_id = $1", [p.data.tenantId]);
+    }
+    // The business is the target: its prices changed. Applies to messages accepted from now on (no back-dating).
+    await audit(q, { tenantId: p.data.tenantId, action: "sms.price_plan_assigned", targetType: "tenant", targetId: p.data.tenantId,
+      ...meta4(meta), metadata: { was, now: p.data.planId } });
+    return done(p.data.planId ? "Business moved to the plan. New prices apply to messages from now on." : "Business taken off its plan.", undefined);
+  });
+}
+
+/**
+ * A plan's price lines: the one in force now per country, network and class, plus every line scheduled to start
+ * later (scheduled: true), so a wrong future price can be seen before it charges anyone (finding S-126). Super admin.
+ */
+export function pricePlanPrices(actor: Actor, input: unknown): Promise<Result<{ country: string; network: string; class: string; priceUcr: number; startsAt: Date; scheduled: boolean }[]>> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ planId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("Choose a plan.", "planId");
+    const rows = (await q.query<{ country: string; network: string; class: string; price_ucr: string; starts_at: Date; scheduled: boolean }>(
+      `(select distinct on (country, network, class) country, network, class, price_ucr::text, starts_at, false scheduled
+          from messaging.rate_cards where plan_id = $1 and starts_at <= now()
+         order by country, network, class, starts_at desc, id desc)
+       union all
+       (select country, network, class, price_ucr::text, starts_at, true from messaging.rate_cards where plan_id = $1 and starts_at > now())
+       order by country, network, class, starts_at limit 2000`, [p.data.planId])).rows;
+    return done("", rows.map((r) => ({ country: r.country, network: r.network, class: r.class, priceUcr: Number(r.price_ucr), startsAt: r.starts_at, scheduled: r.scheduled })));
   });
 }
 
