@@ -16,7 +16,10 @@ async function main() {
   await a.connect();
   try {
     const exists = (await a.query("select 1 from pg_roles where rolname = 'proveandlaunch_smsgw'")).rowCount;
-    await a.query(`${exists ? "ALTER" : "CREATE"} ROLE proveandlaunch_smsgw LOGIN PASSWORD ${lit} NOBYPASSRLS${exists ? "" : " NOCREATEDB NOCREATEROLE"}`);
+    // A few connections and short statements: the gateway batches its writes, so anything slower is a fault or abuse
+    // (finding S-026). Also allow the role only from the gateway's fixed IP in Supabase's network restrictions.
+    await a.query(`${exists ? "ALTER" : "CREATE"} ROLE proveandlaunch_smsgw LOGIN PASSWORD ${lit} NOBYPASSRLS CONNECTION LIMIT 10${exists ? "" : " NOCREATEDB NOCREATEROLE"}`);
+    await a.query("ALTER ROLE proveandlaunch_smsgw SET statement_timeout = '5s'");
     const db = new URL(admin).pathname.slice(1) || "postgres";
     await a.query(`GRANT CONNECT ON DATABASE "${db.replace(/"/g, '""')}" TO proveandlaunch_smsgw`);
   } finally { await a.end(); }

@@ -123,6 +123,30 @@ describe("API keys (business)", () => {
   });
 });
 
+describe("a business can't do the super admin's jobs in the database (S-024)", () => {
+  const ctx = () => ({ tenantId: a, userId: ownerA.userId, role: "owner" as const });
+  it("can't make, widen, unlock or re-password an SMPP login", async () => {
+    const { login } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.20"] }));
+    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values ($1, 'plmine123', '$argon2id$x', '{0.0.0.0/0}')", [a]))).rejects.toThrow(/row-level security/);
+    for (const set of ["allowed_cidrs = '{0.0.0.0/0}'", "status = 'active'", "tps = 1000", "password_hash = '$argon2id$x'"]) {
+      const r = await withTenant(ctx(), (q) => q.query(`update messaging.smpp_logins set ${set} where id = $1`, [login.id]));
+      expect(r.rowCount).toBe(0);
+    }
+  });
+  it("can't approve its own sender name", async () => {
+    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'MTN', 'NG', 'approved')", [a]))).rejects.toThrow(/row-level security/);
+    const { id } = ok(await M.requestSenderId(ownerA, meta, { sender: "AlphaTwo" }));
+    const r = await withTenant(ctx(), (q) => q.query("update messaging.sender_ids set status = 'approved' where id = $1", [id]));
+    expect(r.rowCount).toBe(0);
+  });
+  it("can't turn a revoked key back on or raise its speed", async () => {
+    const { apiKey } = ok(await M.createApiKey(ownerA, meta, { label: "Old app" }));
+    await expect(withTenant(ctx(), (q) => q.query("update messaging.api_keys set tps = 1000 where id = $1", [apiKey.id]))).rejects.toThrow(/speed/);
+    ok(await M.revokeApiKey(ownerA, meta, { keyId: apiKey.id }));
+    await expect(withTenant(ctx(), (q) => q.query("update messaging.api_keys set status = 'active', revoked_at = null where id = $1", [apiKey.id]))).rejects.toThrow(/stays revoked/);
+  });
+});
+
 describe("sender names", () => {
   it("a business asks, the super admin decides, and a refusal needs a reason", async () => {
     const { id } = ok(await M.requestSenderId(ownerA, meta, { sender: "AlphaDent" }));
@@ -157,6 +181,9 @@ describe("the gateway's database role", () => {
     await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
     login = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.9"] })).login.id;
     await credits(t, 10);
+    const tOwner = await person(t, "owner");
+    const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "TestCo" }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
   });
   const accept = async (items: unknown[], door = "smpp", cred = login) =>
     (await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accept($1, $2, $3::jsonb) r", [door, cred, JSON.stringify(items)]))[0].r;
@@ -197,6 +224,7 @@ describe("the gateway's database role", () => {
   });
   it("refuses a message with no price, a class the login may not send, and bad items, all or nothing", async () => {
     const n0 = (await asOwner<{ n: number }>("select count(*)::int n from messaging.messages where tenant_id = $1", [t]))[0].n;
+    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo', 'GH', 'approved') on conflict do nothing", [t]);
     expect(await accept([item(), item({ country: "GH" })])).toMatchObject({ ok: false, code: "no_price", index: 1 });
     expect(await accept([item({ class: "otp" })])).toMatchObject({ ok: false, code: "not_allowed" });
     expect(await accept([item({ msisdn: "not a number" })])).toMatchObject({ ok: false, code: "bad_item" });
@@ -211,6 +239,7 @@ describe("the gateway's database role", () => {
     expect(await accept([item()], "smpp", l2.id)).toEqual({ ok: false, code: "no_login" });
     const off = await makeTenant();
     const lOff = ok(await M.createSmppLogin(admin, meta, { tenantId: off, allowedCidrs: ["203.0.113.11"] })).login.id;
+    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo', 'NG', 'approved')", [off]);
     expect(await accept([item()], "smpp", lOff)).toEqual({ ok: false, code: "not_allowed" });
   });
   it("a test key runs every check but saves and charges nothing", async () => {
@@ -240,6 +269,41 @@ describe("the gateway's database role", () => {
     const routes = await withTenant(tOwner, async (q) => (await q.query("select * from messaging.message_routes")).rows);
     expect(routes).toEqual([]);
   });
+  it("refuses a sender name the business hasn't had approved, or someone else's protected name", async () => {
+    expect(await accept([item({ sender: "OtherName" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
+    await db("insert into messaging.protected_senders(sender_lower, owner_tenant_id) values ('testco2', $1) on conflict do nothing", [a]);
+    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo2', 'NG', 'approved')", [t]);
+    expect(await accept([item({ sender: "TestCo2" })])).toMatchObject({ ok: false, code: "bad_sender" });
+  });
+  it("refuses messages that could only expire, or are set too far ahead (S-028)", async () => {
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    expect(await accept([item({ release_at: at(5), expires_at: at(4) })])).toMatchObject({ ok: false, code: "bad_item" });
+    expect(await accept([item({ release_at: at(24 * 31), expires_at: at(24 * 31 + 1) })])).toMatchObject({ ok: false, code: "bad_item" });
+    expect(await accept([item({ expires_at: at(100) })])).toMatchObject({ ok: false, code: "bad_item" });
+  });
+  it("refuses unknown statuses and partners in gw_mark, and freezes a partner's reference (S-030)", async () => {
+    await credits(t, 5);
+    const id = ((await accept([item()])).ids as number[])[0];
+    const P = "00000000-0000-0000-0000-0000000000a1";
+    await expect(asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "sent!" }])])).rejects.toThrow(/bad status/);
+    await expect(asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: "00000000-0000-0000-0000-0000000000ff" }])])).rejects.toThrow(/partner/);
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: P, partner_ref: "first" }])]);
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "unknown", partner_id: P, partner_ref: "second" }])]);
+    const [r] = await db<{ partner_ref: string }>("select partner_ref from messaging.message_routes where message_id = $1", [id]);
+    expect(r.partner_ref).toBe("first");
+  });
+  it("a business can cancel a queued message, but can't change a status itself (S-023)", async () => {
+    await credits(t, 5);
+    const id = ((await accept([item()])).ids as number[])[0];
+    const tOwner = await person(t, "owner");
+    const ctx = { tenantId: t, userId: tOwner.userId, role: "owner" as const };
+    await expect(withTenant(ctx, (q) => q.query("update messaging.messages set status = 'queued' where id = $1", [id]))).rejects.toThrow(/permission denied/);
+    ok(await M.cancelMessage(tOwner, meta, { messageId: id }));
+    no(await M.cancelMessage(tOwner, meta, { messageId: id }));
+    const other = await person(b, "owner");
+    no(await M.cancelMessage(other, meta, { messageId: id }));
+  });
+
   it("hands back unfinished messages to rebuild the queue after a restart", async () => {
     const rows = await asGateway<{ id: string; status: string; text_enc: string }>("select * from messaging.gw_open(0, 100)");
     expect(rows.length).toBeGreaterThan(0);

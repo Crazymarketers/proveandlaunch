@@ -7,7 +7,7 @@ import { hashToken } from "@/shared/security/crypto";
 
 /**
  * SMPP 3.4 allows at most 8 password characters (a 9-octet C-string with its terminator), so the password is 8 random
- * characters from 54 that are easy to read aloud (no 0/O, 1/l/I). About 46 bits: enough because a login also needs an
+ * characters from 56 that are easy to read aloud (no 0/O, 1/l/I). About 46 bits (8 × log2 56): enough because a login also needs an
  * allowed IP range, is locked after 5 failures and the stored hash is Argon2id.
  */
 const SMPP_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";

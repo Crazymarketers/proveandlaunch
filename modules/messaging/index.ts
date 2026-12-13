@@ -288,3 +288,21 @@ export function priceFor(actor: Actor, input: { country: string; network: string
     return r.p === null ? null : Number(r.p);
   });
 }
+
+// ---------- Messages ----------
+
+/**
+ * Cancels one of the business's messages that hasn't gone yet (scheduled or queued). The charge stands: refunds are
+ * the super admin's, by hand (sms/design/money.md). Goes through messaging.cancel_message(), because the app may not
+ * change a message's status directly (finding S-023).
+ */
+export function cancelMessage(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = z.object({ messageId: z.number().int().positive() }).strict().safeParse(input);
+    if (!p.success) return fail("That message wasn't found.");
+    const done1 = (await q.query<{ ok: boolean }>("select messaging.cancel_message($1) ok", [p.data.messageId])).rows[0].ok;
+    if (!done1) return fail("That message has already gone, or wasn't found, so it can't be cancelled.");
+    await audit(q, { action: "sms.message_cancelled", targetType: "sms_message", targetId: String(p.data.messageId), ...meta4(meta) });
+    return done("Message cancelled. It won't be sent.", undefined);
+  });
+}

@@ -8,7 +8,10 @@
 -- The gateway (sms/gateway, a separate JVM service) connects as its own role, proveandlaunch_smsgw, which has no grant
 -- on any table: it may only execute the messaging.gw_* functions below. Those are security definer and run as the
 -- owner, which bypasses RLS, so each one scopes every statement to the business the login or key belongs to itself.
--- A leaked gateway password therefore reaches only what these functions allow.
+-- A leaked gateway password reaches only what these functions allow, but that is a lot: it can charge any business for
+-- messages (gw_accept trusts the login or key id it is given), read queued numbers and encrypted texts, login and key
+-- hashes and partner credentials (encrypted). So the role is limited to the gateway's address, a few connections and
+-- short statements (scripts/sms-gateway-role.ts), its password is rotated, and SMS spend spikes raise an alert.
 --
 -- Money (sms/design/money.md): prices are in micro-credits (µcr, 1 credit = 1,000,000 µcr). gw_accept adds a batch's
 -- µcr to the business's carry and writes each whole credit to billing.credit_ledger as one usage line (op 'sms'), in the
@@ -25,21 +28,21 @@ grant usage on schema messaging to proveandlaunch_app;
 
 -- identity: whether a business may send texts now (SMS add-on on and the business active). For the gateway's checks.
 create or replace function identity.can_text(t uuid) returns boolean
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select exists (select 1 from identity.tenants where id = t and status = 'active' and coalesce((products->>'sms')::boolean, false))
 $$;
 revoke all on function identity.can_text(uuid) from public;
 
 -- billing: a business's balance in µcr (ledger credits × 1,000,000). The SMS carry is subtracted by the caller.
 create or replace function billing.sms_balance_ucr(t uuid) returns bigint
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select coalesce(sum(delta), 0)::bigint * 1000000 from billing.credit_ledger where tenant_id = t
 $$;
 revoke all on function billing.sms_balance_ucr(uuid) from public;
 
 -- billing: one SMS usage line (whole credits, op 'sms', units = parts). Only ever called from messaging.gw_accept.
 create or replace function billing.sms_charge(t uuid, credits int, parts int) returns void
-language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 begin
   if credits <= 0 then return; end if;
   insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units)
@@ -262,14 +265,23 @@ create unique index message_routes_ref on messaging.message_routes(partner_id, p
 do $$
 declare t text;
 begin
-  -- Business configuration: the business and the platform (the super admin makes SMPP logins and decides sender IDs).
+  -- Business configuration. Everyone in the business (and the platform) may read; who may write differs per table
+  -- (finding S-024): SMPP logins only the platform; sender names the business may only request; API keys the business
+  -- makes and revokes (a trigger keeps a revoked key revoked and its limits the platform's); the carry only the gateway.
   foreach t in array array['smpp_logins','api_keys','sender_ids','charge_carry'] loop
     execute format('alter table messaging.%I enable row level security', t);
     execute format('alter table messaging.%I force row level security', t);
-    execute format($p$create policy tenant_isolation on messaging.%I
-      using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
-      with check ((select app.is_platform()) or tenant_id = (select app.current_tenant()))$p$, t);
+    execute format($p$create policy tenant_read on messaging.%I for select
+      using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))$p$, t);
+    execute format($p$create policy platform_write on messaging.%I for all
+      using ((select app.is_platform())) with check ((select app.is_platform()))$p$, t);
   end loop;
+  create policy tenant_request on messaging.sender_ids for insert
+    with check (tenant_id = (select app.current_tenant()) and status = 'requested' and decided_by is null and decided_at is null);
+  create policy tenant_make on messaging.api_keys for insert
+    with check (tenant_id = (select app.current_tenant()) and status = 'active' and revoked_at is null);
+  create policy tenant_revoke on messaging.api_keys for update
+    using (tenant_id = (select app.current_tenant())) with check (tenant_id = (select app.current_tenant()));
   -- Business content: what the business sent and to whom. Staff read it only in a support session the owner opened,
   -- and never write it (support gate, migrations 0053 and 0061).
   foreach t in array array['messages','message_texts'] loop
@@ -308,14 +320,62 @@ grant insert, update (name, kind, host, port, tls, system_id, credentials_enc, b
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
 grant select on messaging.messages, messaging.message_texts, messaging.charge_carry, messaging.message_routes,
   messaging.dnd_fingerprints to proveandlaunch_app;
-grant update (status, done_at) on messaging.messages to proveandlaunch_app;   -- cancel a scheduled message
+-- No update on messages for the app (finding S-023): a status change could resend a message without a new charge.
+-- Cancelling goes through messaging.cancel_message(), which only moves scheduled or queued to cancelled.
+
+-- API keys: a revoked key stays revoked, and only the platform sets a key's speed (finding S-024).
+create or replace function messaging.guard_api_key() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    if not app.is_platform() then new.tps := 10; end if;
+    return new;
+  end if;
+  if old.status = 'revoked' and (new.status <> 'revoked' or new.revoked_at is distinct from old.revoked_at) then
+    raise exception 'a revoked key stays revoked' using errcode = 'check_violation';
+  end if;
+  if not app.is_platform() and new.tps <> old.tps then
+    raise exception 'only the platform sets a key''s speed' using errcode = 'insufficient_privilege';
+  end if;
+  if new.status = 'revoked' and new.revoked_at is null then new.revoked_at := now(); end if;
+  return new;
+end $$;
+create trigger guard_api_key before insert or update on messaging.api_keys for each row execute function messaging.guard_api_key();
+
+-- Cancels one of the caller's own messages that hasn't gone yet (scheduled or queued). Anything further along can't be
+-- cancelled. Returns true when it was. The caller writes the audit entry in the same transaction.
+create or replace function messaging.cancel_message(p_id bigint) returns boolean
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int;
+begin
+  if app.current_tenant() is null or app.current_role() not in ('owner','marketing_lead','marketing_member','system') then
+    raise exception 'cancel_message needs a business context' using errcode = 'insufficient_privilege';
+  end if;
+  update messaging.messages set status = 'cancelled', done_at = now()
+   where id = p_id and tenant_id = app.current_tenant() and status in ('scheduled','queued');
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+revoke all on function messaging.cancel_message(bigint) from public;
+grant execute on function messaging.cancel_message(bigint) to proveandlaunch_app;
+
+-- Whether a business may send from this name in this country (finding S-027): approved for it, and not a protected
+-- name that belongs to someone else.
+create or replace function messaging.sender_ok(p_tenant uuid, p_country text, p_sender text) returns boolean
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select exists (select 1 from messaging.sender_ids s where s.tenant_id = p_tenant and s.country = p_country
+                   and s.status = 'approved' and lower(s.sender) = lower(p_sender))
+     and not exists (select 1 from messaging.protected_senders p where p.sender_lower = lower(p_sender)
+                   and p.owner_tenant_id is distinct from p_tenant)
+$$;
+revoke all on function messaging.sender_ok(uuid, text, text) from public;
 
 -- ---------- The gateway's functions ----------
 
 -- A price per part in µcr: the business's own price before the platform's; an exact network and class before '*';
 -- the newest that has started. Null when nothing matches (the message is refused, never sent free).
 create or replace function messaging.price_for(p_tenant uuid, p_country text, p_network text, p_class text) returns bigint
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select price_ucr from messaging.rate_cards
   where country = p_country and network in (p_network, '*') and class in (p_class, '*')
     and (tenant_id = p_tenant or tenant_id is null) and starts_at <= now()
@@ -326,7 +386,7 @@ revoke all on function messaging.price_for(uuid, text, text, text) from public;
 
 -- The calling business's own price (the app's estimate), so the app can never ask about another business's price.
 create or replace function messaging.my_price(p_country text, p_network text, p_class text) returns bigint
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select messaging.price_for(app.current_tenant(), p_country, p_network, p_class) where app.current_tenant() is not null
 $$;
 revoke all on function messaging.my_price(text, text, text) from public;
@@ -336,28 +396,28 @@ grant execute on function messaging.my_price(text, text, text) to proveandlaunch
 create or replace function messaging.gw_login(p_system_id text)
 returns table (login_id uuid, tenant_id uuid, password_hash text, allowed_cidrs text[], tps int, max_binds int,
                classes text[], status text, can_text boolean)
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select l.id, l.tenant_id, l.password_hash, l.allowed_cidrs, l.tps, l.max_binds, l.classes, l.status, identity.can_text(l.tenant_id)
   from messaging.smpp_logins l where l.system_id = lower(p_system_id)
 $$;
 
 -- Every allowed range of every active login: the front door closes connections from anywhere else before a bind.
 create or replace function messaging.gw_allowed_ranges() returns setof text
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select distinct unnest(allowed_cidrs) from messaging.smpp_logins where status = 'active'
 $$;
 
 -- An HTTP key by its prefix, for the gateway to compare the secret's hash in constant time.
 create or replace function messaging.gw_api_key(p_prefix text)
 returns table (key_id uuid, tenant_id uuid, secret_hash text, mode text, allowed_cidrs text[], tps int, status text, can_text boolean)
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select k.id, k.tenant_id, k.secret_hash, k.mode, k.allowed_cidrs, k.tps, k.status, identity.can_text(k.tenant_id)
   from messaging.api_keys k where k.prefix = p_prefix
 $$;
 
 -- Records a successful bind (for the console) without giving the gateway any table rights.
 create or replace function messaging.gw_bound(p_login uuid) returns void
-language sql volatile security definer set search_path = pg_catalog, public as $$
+language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
   update messaging.smpp_logins set last_bind_at = now() where id = p_login
 $$;
 
@@ -365,10 +425,10 @@ $$;
  * Saves an accepted batch and charges it, all or nothing. p_door 'smpp' or 'http'; p_cred the login or key id; p_items
  * a JSON array (at most 1,000) of {msisdn, country, network, class, sender, parts, encoding, expires_at, release_at?,
  * customer_ref?, text_enc}. Returns {"ok":true,"ids":[…],"prices":[…]} in item order, or {"ok":false,"code":…,"index":…}
- * with code no_login | not_allowed | no_price | no_credit | bad_item. Nothing is saved or charged on a refusal.
+ * with code no_login | not_allowed | bad_sender | no_price | no_credit | bad_item. Nothing is saved or charged on a refusal.
  */
 create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
-language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare
   v_tenant uuid; v_classes text[]; v_status text; v_test boolean := false;
   v_n int; v_total bigint := 0; v_parts int := 0; v_prices bigint[] := '{}'; v_price bigint;
@@ -390,6 +450,17 @@ begin
   for it in select value from jsonb_array_elements(p_items) loop
     if not (it->>'class' = any(v_classes)) then return jsonb_build_object('ok', false, 'code', 'not_allowed', 'index', i); end if;
     if coalesce((it->>'parts')::int, 0) not between 1 and 10 then return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', i); end if;
+    -- Times (finding S-028): the message must be able to go before it expires, at most 30 days ahead, and live at most
+    -- 72 hours after its release, so nothing is charged that can only expire.
+    if (it->>'expires_at') is null
+       or (it->>'expires_at')::timestamptz <= coalesce((it->>'release_at')::timestamptz, now())
+       or coalesce((it->>'release_at')::timestamptz, now()) > now() + interval '30 days'
+       or (it->>'expires_at')::timestamptz > coalesce((it->>'release_at')::timestamptz, now()) + interval '72 hours' then
+      return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', i);
+    end if;
+    if not messaging.sender_ok(v_tenant, it->>'country', it->>'sender') then
+      return jsonb_build_object('ok', false, 'code', 'bad_sender', 'index', i);
+    end if;
     v_price := messaging.price_for(v_tenant, it->>'country', it->>'network', it->>'class');
     if v_price is null then return jsonb_build_object('ok', false, 'code', 'no_price', 'index', i); end if;
     v_price := v_price * (it->>'parts')::int;
@@ -447,7 +518,7 @@ create or replace function messaging.gw_open(p_after bigint, p_limit int)
 returns table (id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
                country text, network text, class text, parts smallint, encoding text, status text, release_at timestamptz,
                expires_at timestamptz, text_enc text)
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select m.id, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
          m.parts, m.encoding, m.status, m.release_at, m.expires_at, t.text_enc
   from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
@@ -460,11 +531,16 @@ $$;
  * error_code?}]. Only forward moves are applied (a late "submitted" never overwrites "delivered"). Returns rows changed.
  */
 create or replace function messaging.gw_mark(p_updates jsonb) returns int
-language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare it jsonb; n int := 0; c int;
 begin
   if jsonb_typeof(p_updates) <> 'array' or jsonb_array_length(p_updates) > 5000 then raise exception 'gw_mark: bad batch'; end if;
   for it in select value from jsonb_array_elements(p_updates) loop
+    -- Refuse, don't ignore, a status we don't know (finding S-030): a typo in the gateway must show up in its logs.
+    if messaging.status_rank(it->>'status') = 0 or it->>'status' = 'scheduled' then raise exception 'gw_mark: bad status'; end if;
+    if it ? 'partner_id' and not exists (select 1 from messaging.partners p where p.id = (it->>'partner_id')::uuid and p.status <> 'paused') then
+      raise exception 'gw_mark: unknown or paused partner';
+    end if;
     update messaging.messages m set
       status = it->>'status',
       error_code = coalesce(left(it->>'error_code', 40), m.error_code),
@@ -478,7 +554,9 @@ begin
       insert into messaging.message_routes(message_id, partner_id, partner_ref, cost_milli_minor, cost_currency)
       values ((it->>'id')::bigint, (it->>'partner_id')::uuid, it->>'partner_ref', (it->>'cost_milli_minor')::bigint, it->>'cost_currency')
       on conflict (message_id) do update set partner_id = excluded.partner_id,
-        partner_ref = coalesce(excluded.partner_ref, messaging.message_routes.partner_ref),
+        -- A partner's reference is frozen once set; it changes only when the message moves to another partner.
+        partner_ref = case when excluded.partner_id <> messaging.message_routes.partner_id then excluded.partner_ref
+                           else coalesce(messaging.message_routes.partner_ref, excluded.partner_ref) end,
         cost_milli_minor = coalesce(excluded.cost_milli_minor, messaging.message_routes.cost_milli_minor),
         cost_currency = coalesce(excluded.cost_currency, messaging.message_routes.cost_currency),
         attempts = least(messaging.message_routes.attempts + case when excluded.partner_id <> messaging.message_routes.partner_id then 1 else 0 end, 5),
@@ -490,18 +568,19 @@ end $$;
 
 -- How far along a status is. Finished states share the top rank, so one final answer is never replaced by another.
 create or replace function messaging.status_rank(s text) returns int
-language sql immutable set search_path = pg_catalog, public as $$
+language sql immutable set search_path = pg_catalog, pg_temp as $$
   select case s when 'scheduled' then 1 when 'queued' then 2 when 'submitting' then 3 when 'submitted' then 4
                 when 'unknown' then 5 when 'delivered' then 9 when 'failed' then 9 when 'expired' then 9
                 when 'rejected' then 9 when 'cancelled' then 9 else 0 end
 $$;
+revoke all on function messaging.status_rank(text) from public;
 
 -- A partner's delivery report: finds the message by the partner's own id and moves it on. Returns what the gateway
 -- needs to pass the report to the customer (null when the id is unknown, for example a report from before a restart
 -- whose submit was never recorded).
 create or replace function messaging.gw_report(p_partner uuid, p_partner_ref text, p_status text, p_error text)
 returns table (message_id bigint, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, status text)
-language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare v_id bigint;
 begin
   if p_status not in ('delivered','failed','expired','rejected','unknown') then raise exception 'gw_report: bad status'; end if;
@@ -515,7 +594,7 @@ end $$;
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
 -- and protected sender names. Re-read every minute and on demand.
 create or replace function messaging.gw_config() returns jsonb
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select jsonb_build_object(
     'routes', coalesce((select jsonb_agg(jsonb_build_object('tenant', tenant_id, 'country', country, 'network', network,
         'class', class, 'partners', partner_ids, 'weights', weights)) from messaging.routes), '[]'),
@@ -530,13 +609,13 @@ $$;
 
 -- One partner's encrypted credentials. Decrypted only inside the gateway, which holds the vault key.
 create or replace function messaging.gw_partner_secret(p_partner uuid) returns text
-language sql stable security definer set search_path = pg_catalog, public as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select credentials_enc from messaging.partners where id = p_partner
 $$;
 
 -- Daily: texts older than 90 days are deleted (owner's decision, 11 Dec 2026). Returns how many.
 create or replace function messaging.purge_old_texts() returns int
-language plpgsql volatile security definer set search_path = pg_catalog, public as $$
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare n int;
 begin
   delete from messaging.message_texts where created_at < now() - interval '90 days';
@@ -551,7 +630,7 @@ begin
   foreach f in array array['messaging.gw_login(text)','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
     'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
-    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop
+    'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.guard_api_key()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -560,7 +639,7 @@ end $$;
 -- (local and CI, before migrations) or by scripts/sms-gateway-role.ts on Supabase, which calls this afterwards. Does
 -- nothing while the role doesn't exist, so the migration applies either way. Run as the owner; nobody else may call it.
 create or replace function messaging.grant_gateway() returns boolean
-language plpgsql volatile set search_path = pg_catalog, public as $$
+language plpgsql volatile set search_path = pg_catalog, pg_temp as $$
 declare f text;
 begin
   if not exists (select 1 from pg_roles where rolname = 'proveandlaunch_smsgw') then return false; end if;
