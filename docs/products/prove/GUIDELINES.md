@@ -54,7 +54,7 @@ switches to demo data.
 5. **A person approves the focus group** (owner or marketing lead) before anything runs. A typed persona is a
    suggestion, not the whole group. No sensitive attribute is ever inferred.
 6. **Prompt-injection guards** on everything that reaches an engine: briefs, ad copy, website text, uploaded files,
-   online discussions (`ad-guard.ts`, `modules/ai/guard.ts`, `media/facts.ts`).
+   online discussions (`ad-guard.ts`, `shared/security/prompt-guard.ts`, `media/facts.ts`).
 7. **Online sources only through proper access.** Use official APIs under their terms (Hacker News, YouTube Data API,
    Bluesky, Reddit's commercial Data API once signed). No scraping services. Research uses the business's own country
    and language, not only US sources. Each discussion source is off until its key and flag are set on the console.
@@ -123,3 +123,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-10 | Grounded personas from online discussion in the business's own country, biases, up to three improvements with estimates, reruns (0080) | Personas should sound like real buyers, and a result should say how to do better | 90 |
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
 | 2026-12-11 | Typed personas as suggestions, local news, edit people, living table (0081) | Typing "CEO" made every persona a CEO | 92 |
+| 2026-12-12 | Learning counts every approve / edit / reject on AI work from sales, marketing and agents (`learning.ai_decisions`, migration 0083, `aiFeedback()`) | Nothing listened to AI decisions, so nobody could see which AI work people trust (AI layer map R6) | 98 |

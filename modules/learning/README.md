@@ -11,13 +11,16 @@ model, business and segment → real customer language back to that business's p
 
 ## Tables (`learning` schema)
 
-`signals`, `experiments`, `accuracy`, `changes`, `phrases`, `grounding_state`, `manual_signals`, `ad_campaigns`, `ad_results`.
+`signals`, `experiments`, `accuracy`, `changes`, `phrases`, `grounding_state`, `manual_signals`, `ad_campaigns`, `ad_results`, `ai_decisions` (each
+person's approve / edit / reject on AI work, ids and labels only).
 
 ## Events
 
 Consumes (`learning.loop`): `research.experiment_completed`, `research.buyer_profile.approved`,
 `research.personas_refreshed`, `prospect_list.drafted`, `prospect_list.approved`, `sales.lead_signal`,
-`sales.objection_heard`, `ad.draft_created`, `ad.results_reported`.
+`sales.objection_heard`, `ad.draft_created`, `ad.results_reported`, and the AI layer's feedback: `ai.draft_approved`,
+`ai.draft_rejected`, `marketing.approval_decided` (AI drafts only) and `approval.decided` (agents' hand-offs), read by
+`aiFeedback()` (owner only).
 Publishes `learning.accuracy_updated`, `learning.grounding_updated`, `learning.manual_signal_recorded`.
 
 ## Privacy

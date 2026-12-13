@@ -118,8 +118,13 @@ export type EventPayloads = {
   "leads.transfer_undone": { transferId: string; count: number };
   // AI sales assistant
   "ai.suggestion_created": { suggestionId: string; leadId: string; kind: string };
-  "ai.draft_approved": { suggestionId: string; leadId: string; kind: string };
-  "ai.draft_rejected": { suggestionId: string; leadId: string; kind: string };
+  /**
+   * A person approved or rejected AI work in sales. via: the rep asked the assistant, or Autopilot prepared it. edited: the
+   * person changed the wording before approving. Learning counts these (docs/ai-layer-map.md R6); optional so older
+   * outbox rows still parse.
+   */
+  "ai.draft_approved": { suggestionId: string; leadId: string; kind: string; via?: "assistant" | "autopilot"; edited?: boolean };
+  "ai.draft_rejected": { suggestionId: string; leadId: string; kind: string; via?: "assistant" | "autopilot" };
   // Research (never the brief, audience or results in a payload: read them through the research module)
   "research.experiment_created": { experimentId: string; modelType: string };
   "research.experiment_queued": { experimentId: string };

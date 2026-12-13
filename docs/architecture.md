@@ -33,6 +33,7 @@ browser ──► proxy.ts ──► app/ (page or server action) ──► modu
 | `shared/` | Cross-cutting infrastructure: database access, events, security, mail, formatting. See `shared/README.md`. |
 | `shared/db/migrations/` | Numbered SQL migrations, applied in order by the owner role. |
 | `engines/` | Research engine services (Python), each wrapping a pinned upstream project. See `engines/README.md`. |
+| `services/` | Other services outside the Worker: the agents planner (`agents-orchestrator`) and the personal assistant tools (`assistant`). |
 | `tests/` | Vitest suites (RLS, permissions, module behaviour, architecture guards). See `tests/README.md`. |
 | `docs/` | Plans, design hand-off, screen notes, audits and this page. |
 | `worker.ts`, `wrangler.jsonc`, `open-next.config.ts` | Cloudflare Workers entry and config (OpenNext). |
@@ -45,6 +46,7 @@ browser ──► proxy.ts ──► app/ (page or server action) ──► modu
 | Owner | `/app`, plus `/sales` and `/marketing` | Assigns Marketing lead, Marketing member and Sales. MFA required. |
 | Marketing lead / member | `/marketing` | Members submit work; leads approve. Nobody approves their own work. |
 | Sales | `/sales` | Works their own leads. Never sees research data, provider names or billing. |
+| Research, co-admins, sales manager, front desk, specialist | `/app`, `/sales`, `/marketing` as permitted | See `docs/decisions/0001-extended-roles.md`. |
 
 Permissions per role are defined once in `modules/identity/permissions.ts`.
 
@@ -64,6 +66,14 @@ research (experiment completed, buyer profile approved)
                                                                  └─► learning (prediction vs reality, accuracy)
                                                                          └─► research (personas grounded in real language)
 ```
+
+## The AI layer
+
+Every model call, whichever product makes it: the sales assistant and Autopilot (`modules/ai`), the research model
+calls and engines (`modules/research`, `engines/`), and the agents (`modules/agents`, `services/agents-orchestrator`).
+Its rules are in `docs/products/ai-layer/GUIDELINES.md`; the full map of who calls whom, which events carry AI work
+between products, the gaps and the plan to bring it under one gateway, guard, autonomy scale and approvals inbox are in
+`docs/ai-layer-map.md`.
 
 ## Integrations
 
@@ -99,4 +109,6 @@ flag and, during roll-out, limited to listed businesses with `*_TENANTS`.
 `app/api/jobs/run/route.ts` is called every few minutes by the Worker's Cron Trigger (`worker.ts`) with
 `Authorization: Bearer $JOBS_SECRET`. It runs live provider key checks and credit sync, due job retries, cache retention,
 saved signal searches, calendar sync, privacy deadline alerts, alert notifications to Slack/email, event delivery to
-consumers, call summaries and research jobs. The file's header comment has the full, current list.
+consumers, call summaries, Autopilot, research, media and smart-brief jobs, agent planning and agent jobs, and
+retention purges. A failed step goes on the ops problem list (`modules/ops`) for the automatic fixer. The file's header
+comment has the full, current list; `docs/ai-layer-map.md` section 2.4 has the order.

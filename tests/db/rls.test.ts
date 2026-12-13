@@ -57,6 +57,7 @@ const TENANT_TABLES = [
   "learning.phrases",
   "learning.ad_campaigns",
   "learning.ad_results",
+  "learning.ai_decisions",
   "learning.accuracy",
   "learning.changes",
   "learning.grounding_state",
