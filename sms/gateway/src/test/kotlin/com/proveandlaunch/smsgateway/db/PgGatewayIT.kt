@@ -85,7 +85,7 @@ class PgGatewayIT {
         systemId = "it$suffix"
         loginId = one("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values (?::uuid, ?, ?, '{127.0.0.1/32}') returning id::text",
             tenant, systemId, PasswordHasher.hash(password))!!
-        exec("insert into messaging.sender_ids(tenant_id, sender, country, status) values (?::uuid, 'ACME', 'NG', 'approved')", tenant)
+        exec("with b as (insert into messaging.transactional_businesses(tenant_id) values (?::uuid) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values (?::uuid, 'ACME', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", tenant, tenant)
         // 2.5 credits a part, so two messages cost 5 credits and one leaves half a credit carried.
         exec("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values (?::uuid, 'NG', '*', '*', 2500000)", tenant)
         exec("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values (?::uuid, ?, 'test top-up', 'purchase')", tenant, credits)

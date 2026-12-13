@@ -49,7 +49,7 @@ beforeAll(async () => {
   [partner, quiet] = [randomUUID(), randomUUID()];
   for (const id of [partner, quiet])
     await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ($1, $2, 'smpp', 'smsc.example.test', 2775, 'NGN', 'active')", [id, `Fail ${id.slice(0, 8)}`]);
-  await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'ShopNG', 'NG', 'approved')", [t]);
+  await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'ShopNG', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000000)", [t]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 200, 'test top-up', 'purchase', null)", [t]);
   key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",

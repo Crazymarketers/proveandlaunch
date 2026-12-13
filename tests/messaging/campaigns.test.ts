@@ -37,7 +37,8 @@ beforeAll(async () => {
   otherOwner = await person(other, "owner");
   const admin: Actor = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   const { id } = ok(await M.requestSenderId(owner, meta, { sender: "ShopNG" }));
-  ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+  ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
+  await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
   for (const [net, cls, ucr] of [["*", "*", 2_000_000], ["mtn", "marketing", 3_000_000]] as const)
     await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', $2, $3, $4)", [t, net, cls, ucr]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 100, 'test top-up', 'purchase', null)", [t]);
@@ -195,7 +196,7 @@ describe("campaign review fixes (S-066, S-068 to S-076)", () => {
   });
 
   it("caps drafts, numbers waiting and campaigns running per business (S-070, S-071)", async () => {
-    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'ShopNG', 'NG', 'approved')", [other]);
+    await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'ShopNG', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [other]);
     await db("insert into messaging.campaign_limits(tenant_id, max_drafts, max_waiting, max_running) values ($1, 2, 3, 1)", [other]);
     const a = await draft(otherOwner, "A");
     await draft(otherOwner, "B");

@@ -100,3 +100,17 @@ first tool for "why did this go that way?".
 Phase 1 uses prefix tables (a ported number may be routed by its old network; partners usually still deliver it).
 Later: a number-lookup (HLR) partner behind the same port, with results cached for 30 days, used for routes where the
 price difference between networks is worth it.
+
+## Who may send what, from which name (owner, 13 Dec 2026)
+
+- Transactional (and OTP) messages go out only when all three hold: the super admin turned transactional on for the
+  business (`transactional_businesses`, the owner's answer to finding S-067), the sender name was approved for
+  transactional after its documents were checked (at least a company registration and a letter authorising the name),
+  and the route allows the name.
+- A route is open to `any` approved name, or `listed`: only the names in `route_senders` (some networks and partners
+  carry only registered names). The super admin chooses per route.
+- `messaging.sender_allowed()` checks this in `gw_accept` for every message from every door; `createCampaign` checks
+  the first two before a draft is made. Refusal codes: `business_not_transactional`, `sender_not_transactional`,
+  `sender_not_on_route`.
+- Document files are not uploaded yet: the super admin records which documents were checked. Upload comes with the
+  Sender IDs screen.

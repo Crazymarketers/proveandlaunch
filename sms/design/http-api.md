@@ -43,7 +43,9 @@ Request body for a send:
 HTTP status for the request (`202` accepted, `400` bad input, `401` bad key, `402` no credit, `403` not allowed,
 `409` idempotency clash, `429` too fast with `Retry-After`, `503` busy). Each refused number carries the same code
 and plain meaning as SMPP (`sms/gateway/README.md`), for example `dnd`, `blocked_content`, `no_credit`,
-`sender_not_registered`.
+`sender_not_registered`, `sender_not_transactional` (the sender name isn't approved for transactional messages),
+`sender_not_allowed_here` (the route for that number carries only listed sender names) and `class_not_allowed`
+(transactional messages aren't turned on for the business).
 
 ## Delivery reports to webhooks
 

@@ -437,8 +437,14 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
 async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: Meta, data: z.infer<typeof NewCampaign>, retry: boolean): Promise<Result<{ campaign: CampaignView }>> {
   const p = { data };
   {
-    const approved = (await q.query("select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved'", [p.data.sender])).rowCount;
+    const approved = (await q.query<{ transactional: boolean }>("select bool_or(transactional) transactional from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved' having count(*) > 0", [p.data.sender])).rows[0];
     if (!approved) return fail("That sender name isn't approved yet. Ask for it under Sender IDs, or choose an approved one.", "sender");
+    // Transactional only for a business the super admin turned it on for, from a sender approved for it with
+    // documents (owner, 13 Dec 2026); the gateway's database check refuses each message again otherwise.
+    if (p.data.class === "transactional" && !(await q.query("select messaging.my_transactional() ok")).rows[0].ok)
+      return fail("Transactional messages aren't turned on for your business yet. Ask us to turn them on, or choose marketing.", "class");
+    if (p.data.class === "transactional" && !approved.transactional)
+      return fail("That sender name isn't approved for transactional messages yet. Send us its documents under Sender IDs, or choose marketing.", "sender");
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
@@ -626,37 +632,106 @@ export function listCampaigns(actor: Actor): Promise<CampaignView[]> {
 const SenderReq = z.object({
   sender: z.string().trim().regex(/^([A-Za-z0-9 .&-]{1,11}|[0-9]{3,15})$/, "Use up to 11 letters, digits, spaces or . & - (or a number of up to 15 digits)."),
   country: z.string().regex(/^[A-Z]{2}$/).default("NG"),
+  /** Asks to send transactional messages (alerts, receipts) from it too; approved only after its documents are checked. */
+  wantsTransactional: z.boolean().optional(),
 }).strict();
+
+/**
+ * Documents the super admin can check before a sender name may send transactional messages (owner, 13 Dec 2026). A
+ * company registration and a letter authorising the name are the minimum; the database holds the same rule.
+ */
+export const SENDER_DOCUMENTS = ["company_registration", "sender_authorisation", "telco_approval", "sample_messages", "regulator_licence"] as const;
+const REQUIRED_DOCUMENTS = ["company_registration", "sender_authorisation"] as const;
+const Documents = z.array(z.enum(SENDER_DOCUMENTS)).max(SENDER_DOCUMENTS.length)
+  .refine((d) => new Set(d).size === d.length, "List each document once.");
+const missingDocs = (d: readonly string[]) => REQUIRED_DOCUMENTS.filter((r) => !d.includes(r));
 
 /** Asks to use a sender name in a country. The super admin decides; nobody decides their own request. */
 export function requestSenderId(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
   return asBusiness(actor, "sms.manage", async (q, tenantId) => {
     const p = SenderReq.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the sender name.", "sender");
-    const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by) values ($1,$2,$3,$4)
-      on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId])).rows[0];
+    const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by, wants_transactional) values ($1,$2,$3,$4,$5)
+      on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId, p.data.wantsTransactional ?? false])).rows[0];
     if (!row) return fail("You've already asked for that sender name in that country.", "sender");
     await audit(q, { action: "sms.sender_requested", targetType: "sender_id", targetId: row.id, ...meta4(meta), metadata: p.data });
     return done("Request sent. We'll check it and tell you when it's approved, usually within a day.", { id: row.id });
   });
 }
 
-/** Approves or refuses a sender name request (super admin), with a note the business sees. */
+/**
+ * Approves or refuses a sender name request (super admin), with a note the business sees. Approving it for
+ * transactional messages too needs the documents checked (`documents`), at least a company registration and a letter
+ * authorising the name (owner, 13 Dec 2026).
+ */
 export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
   return asPlatform(actor, async (q) => {
-    const p = z.object({ senderId: uuid, approve: z.boolean(), note: z.string().trim().max(300).optional() }).strict().safeParse(input);
-    if (!p.success) return fail("That request wasn't found.");
+    const p = z.object({ senderId: uuid, approve: z.boolean(), note: z.string().trim().max(300).optional(),
+      transactional: z.boolean().optional(), documents: Documents.optional() }).strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "That request wasn't found.", p.error.issues[0]?.path.join("."));
     if (!p.data.approve && !p.data.note) return fail("Say why it's refused, so the business knows what to change.", "note");
+    const txn = p.data.approve && p.data.transactional === true;
+    const docs = p.data.documents ?? [];
+    if (txn && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name before allowing transactional messages.", "documents");
     const row = (await q.query<{ tenant_id: string; requested_by: string | null; sender: string }>(
-      `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now()
+      `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now(),
+         transactional = $5, documents = $6, transactional_by = case when $5 then $4::uuid end, transactional_at = case when $5 then now() end
        where id = $1 and status = 'requested' returning tenant_id, requested_by, sender`,
-      [p.data.senderId, p.data.approve ? "approved" : "refused", p.data.note ?? null, actor.userId])).rows[0];
+      [p.data.senderId, p.data.approve ? "approved" : "refused", p.data.note ?? null, actor.userId, txn, txn ? docs : []])).rows[0];
     if (!row) return fail("That request wasn't found or was already decided.");
     // Belt and braces: platform staff never belong to a business, but nobody decides a request they made themselves.
     if (row.requested_by === actor.userId) throw new Error("decideSenderId: a person can't decide their own request");
     await audit(q, { tenantId: row.tenant_id, action: p.data.approve ? "sms.sender_approved" : "sms.sender_refused", targetType: "sender_id",
-      targetId: p.data.senderId, ...meta4(meta), metadata: { sender: row.sender } });
+      targetId: p.data.senderId, ...meta4(meta), metadata: { sender: row.sender, transactional: txn, documents: txn ? docs : [] } });
     return done(p.data.approve ? "Sender name approved." : "Sender name refused.", undefined);
+  });
+}
+
+/**
+ * Allows or stops transactional messages from an approved sender name (super admin), for example once its documents
+ * arrive, or when its authorisation lapses. Allowing needs the documents checked; stopping needs a reason the business
+ * sees. Takes effect on the next message: the gateway's database check refuses it otherwise.
+ */
+export function setSenderTransactional(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ senderId: uuid, transactional: z.boolean(), documents: Documents.optional(), note: z.string().trim().max(300).optional() })
+      .strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const docs = d.documents ?? [];
+    if (d.transactional && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name first.", "documents");
+    if (!d.transactional && !d.note) return fail("Say why, so the business knows what to send.", "note");
+    const row = (await q.query<{ tenant_id: string; sender: string; was: boolean }>(
+      `update messaging.sender_ids s set transactional = $2, documents = $3, note = coalesce($4, s.note),
+         transactional_by = $5, transactional_at = now()
+       from (select id, transactional was from messaging.sender_ids where id = $1 for update) old
+       where s.id = old.id and s.status = 'approved' returning s.tenant_id, s.sender, old.was`,
+      [d.senderId, d.transactional, d.transactional ? docs : [], d.note ?? null, actor.userId])).rows[0];
+    if (!row) return fail("Only an approved sender name can send transactional messages.");
+    await audit(q, { tenantId: row.tenant_id, action: d.transactional ? "sms.sender_transactional_allowed" : "sms.sender_transactional_stopped",
+      targetType: "sender_id", targetId: d.senderId, ...meta4(meta),
+      metadata: { sender: row.sender, was: row.was, documents: d.transactional ? docs : [], note: d.note ?? null } });
+    return done(d.transactional ? "Transactional messages allowed." : "Transactional messages stopped.", undefined);
+  });
+}
+
+/**
+ * Turns transactional messages on or off for one business (super admin; the owner's decision on finding S-067). Off
+ * by default. Turning it on needs a note of what was checked; turning it off needs a reason. Takes effect on the next
+ * message: the gateway's database check refuses transactional messages from a business that is off.
+ */
+export function setBusinessTransactional(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ tenantId: uuid, enabled: z.boolean(), note: z.string().trim().min(1, "Say what you checked, or why.").max(300) }).strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const changed = d.enabled
+      ? (await q.query("insert into messaging.transactional_businesses(tenant_id, note, enabled_by) values ($1,$2,$3) on conflict do nothing", [d.tenantId, d.note, actor.userId])).rowCount
+      : (await q.query("delete from messaging.transactional_businesses where tenant_id = $1", [d.tenantId])).rowCount;
+    if (!changed) return fail(d.enabled ? "Transactional messages are already on for that business." : "Transactional messages are already off for that business.");
+    await audit(q, { tenantId: d.tenantId, action: d.enabled ? "sms.transactional_enabled" : "sms.transactional_disabled",
+      targetType: "tenant", targetId: d.tenantId, ...meta4(meta), metadata: { note: d.note } });
+    return done(d.enabled ? "Transactional messages turned on." : "Transactional messages turned off.", undefined);
   });
 }
 
@@ -997,12 +1072,16 @@ const RouteIn = z.object({
    * buying price plus a fixed µcr amount. Left out, the route is priced from the rate cards only. Never negative, so a
    * cost-plus price is never below the buying price.
    */
+  /** 'listed': only the sender names in `senders` may use this route; 'any' (default): every approved name. */
+  senderMode: z.enum(["any", "listed"]).optional(),
+  senders: z.array(z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9 .&-]+$/, "Use letters, digits, spaces or . & -")).max(500).optional(),
   markups: z.array(z.object({
     pct: z.number().min(0, "A markup can't be negative.").max(1000).multipleOf(0.01, "Use at most two decimals."),
     ucr: z.number().int().min(0, "A markup can't be negative.").max(1_000_000_000),
   }).strict()).optional(),
 }).strict().refine((r) => !r.weights || r.weights.length === r.partnerIds.length, { message: "Give one weight per partner.", path: ["weights"] })
   .refine((r) => !r.markups || r.markups.length === r.partnerIds.length, { message: "Give one markup per partner.", path: ["markups"] })
+  .refine((r) => r.senderMode !== "listed" || (r.senders?.length ?? 0) > 0, { message: "List at least one sender name, or allow any.", path: ["senders"] })
   .refine((r) => new Set(r.partnerIds).size === r.partnerIds.length, { message: "A partner can be on a route once.", path: ["partnerIds"] });
 
 /**
@@ -1022,15 +1101,20 @@ export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Res
       where coalesce(tenant_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000')
         and country = $2 and network = $3 and class = $4`, [d.tenantId ?? null, d.country, d.network, d.class])).rows[0] ?? null;
     // Saved with the partner list in one statement, so a markup can never sit against the wrong partner.
-    const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, markup_pct, markup_ucr, updated_by)
-      values ($1,$2,$3,$4,$5,$6,$7::numeric[],$8::bigint[],$9)
+    const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, markup_pct, markup_ucr, updated_by, sender_mode)
+      values ($1,$2,$3,$4,$5,$6,$7::numeric[],$8::bigint[],$9,$10)
       on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class)
       do update set partner_ids = excluded.partner_ids, weights = excluded.weights, markup_pct = excluded.markup_pct,
-                    markup_ucr = excluded.markup_ucr, updated_by = excluded.updated_by, updated_at = now()
+                    markup_ucr = excluded.markup_ucr, sender_mode = excluded.sender_mode, updated_by = excluded.updated_by, updated_at = now()
       returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null,
-        d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId])).rows[0];
+        d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId, d.senderMode ?? "any"])).rows[0];
+    // The route's sender list is replaced whole, in the same transaction, so a route is never briefly open to any name.
+    const senders = [...new Set((d.senders ?? []).map((x) => x.toLowerCase()))];
+    const wasSenders = (await q.query<{ s: string }>("delete from messaging.route_senders where route_id = $1 returning sender_lower s", [row.id])).rows.map((r) => r.s).sort();
+    if (d.senderMode === "listed") await q.query("insert into messaging.route_senders(route_id, sender_lower, added_by) select $1, unnest($2::text[]), $3", [row.id, senders, actor.userId]);
     await audit(q, { tenantId: d.tenantId ?? null, action: "sms.route_saved", targetType: "sms_route", targetId: row.id, ...meta4(meta),
       metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds, markups: d.markups ?? null,
+        senderMode: d.senderMode ?? "any", senders: d.senderMode === "listed" ? senders.sort() : [], wasSenders,
         was: before && { partners: before.partners, markups: before.pct?.map((pct, i) => ({ pct: Number(pct), ucr: Number(before.ucr![i]) })) ?? null } } });
     return done("Route saved.", { id: row.id });
   });

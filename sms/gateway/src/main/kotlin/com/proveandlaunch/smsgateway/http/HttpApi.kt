@@ -401,7 +401,11 @@ class HttpApi(
             SmppStatus.VENDOR_DND -> "dnd"
             SmppStatus.VENDOR_BLOCKED_CONTENT -> "blocked_content"
             SmppStatus.VENDOR_NO_CREDIT -> "no_credit"
-            SmppStatus.ESME_RINVSRCADR -> "sender_not_registered"
+            SmppStatus.ESME_RINVSRCADR -> when {
+                reason.contains("transactional") -> "sender_not_transactional"
+                reason.contains("destination") -> "sender_not_allowed_here"
+                else -> "sender_not_registered"
+            }
             SmppStatus.ESME_RINVDSTADR -> when {
                 reason.startsWith("no price") -> "no_price"
                 reason.contains("country") -> "country_not_allowed"

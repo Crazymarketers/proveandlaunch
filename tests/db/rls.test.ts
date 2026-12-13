@@ -109,6 +109,9 @@ const PLATFORM_ONLY = [
   "messaging.price_plans",
   "messaging.tenant_price_plans",
   "messaging.credit_value",
+  // Route sender lists and the per-business transactional switch (owner, 13 Dec 2026).
+  "messaging.route_senders",
+  "messaging.transactional_businesses",
   "messaging.fx_rates",
   "messaging.content_rules",
   "messaging.protected_senders",
@@ -331,7 +334,9 @@ describe("database roles and RLS coverage", () => {
             -- Shared price plans: names and notes only; their prices are rate_cards lines.
             'messaging.price_plans',
             -- What one credit is worth, for cost-plus prices: one platform row.
-            'messaging.credit_value')
+            'messaging.credit_value',
+            -- The sender names a 'listed' route may carry: route rows, no business.
+            'messaging.route_senders')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

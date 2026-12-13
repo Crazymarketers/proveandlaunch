@@ -198,6 +198,11 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
     private fun refusal(code: String?): SaveResult.Refused = when (code) {
         "no_credit" -> SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
         "bad_sender" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
+        // Owner, 13 Dec 2026: transactional only from a sender approved for it with documents; a route may carry only
+        // the sender names on its list.
+        "business_not_transactional" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "transactional messages not turned on for this account")
+        "sender_not_transactional" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved for transactional messages")
+        "sender_not_on_route" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not allowed for this destination")
         "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
         "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")
         "no_login" -> SaveResult.Refused(SmppStatus.ESME_RBINDFAIL, "login no longer active")

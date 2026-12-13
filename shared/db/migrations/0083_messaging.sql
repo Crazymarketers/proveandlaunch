@@ -126,6 +126,16 @@ create table messaging.sender_ids (
   decided_by uuid,
   created_at timestamptz not null default now(),
   decided_at timestamptz,
+  -- Transactional sending (owner, 13 Dec 2026): only a sender name the super admin approved for it after checking its
+  -- documents. The business asks (wants_transactional); the super admin records which documents were checked. A
+  -- company registration and a letter authorising the sender name are the minimum.
+  wants_transactional boolean not null default false,
+  transactional boolean not null default false,
+  documents text[] not null default '{}'
+    check (documents <@ array['company_registration','sender_authorisation','telco_approval','sample_messages','regulator_licence']),
+  transactional_by uuid,
+  transactional_at timestamptz,
+  check (not transactional or (status = 'approved' and documents @> array['company_registration','sender_authorisation'])),
   unique (tenant_id, country, sender)
 );
 
@@ -334,6 +344,9 @@ create table messaging.routes (
   -- rate cards only. The sell price follows the partner that will carry the message, so when a backup partner takes
   -- over, the price is that partner's buying price plus its own markup (messaging.markup_price). A markup is never
   -- negative, so a cost-plus price is never below the buying price.
+  -- Which sender names may use this route (owner, 13 Dec 2026): 'any' approved sender, or only those 'listed' in
+  -- messaging.route_senders (some networks and partners carry only registered names). The super admin chooses.
+  sender_mode text not null default 'any' check (sender_mode in ('any','listed')),
   markup_pct numeric(7,2)[],
   markup_ucr bigint[],
   check ((markup_pct is null) = (markup_ucr is null)),
@@ -344,6 +357,15 @@ create table messaging.routes (
   updated_at timestamptz not null default now()
 );
 create unique index routes_one on messaging.routes(coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class);
+
+-- The sender names a 'listed' route may carry, matched without case. Platform only; saved with the route.
+create table messaging.route_senders (
+  route_id uuid not null references messaging.routes(id) on delete cascade,
+  sender_lower text not null check (sender_lower = lower(sender_lower) and char_length(sender_lower) between 1 and 15),
+  added_by uuid,
+  added_at timestamptz not null default now(),
+  primary key (route_id, sender_lower)
+);
 
 -- What a partner charges us per part, in its currency (minor units × 1000 for sub-kobo/sub-cent prices).
 create table messaging.partner_prices (
@@ -383,6 +405,16 @@ create table messaging.tenant_price_plans (
   set_at timestamptz not null default now()
 );
 create index on messaging.tenant_price_plans(plan_id);
+
+-- Businesses the super admin has allowed to send transactional messages (owner's decision on finding S-067, 13 Dec
+-- 2026): a row = on. Off by default, so an unchecked business can only send marketing, which DND and promotional
+-- hours protect. Platform only: a business can't turn itself on.
+create table messaging.transactional_businesses (
+  tenant_id uuid primary key references identity.tenants(id),
+  note text check (char_length(note) <= 300),
+  enabled_by uuid,
+  enabled_at timestamptz not null default now()
+);
 
 create table messaging.rate_cards (
   id bigint generated always as identity primary key,
@@ -492,7 +524,8 @@ begin
       using ((select app.is_platform())) with check ((select app.is_platform()))$p$, t);
   end loop;
   create policy tenant_request on messaging.sender_ids for insert
-    with check (tenant_id = (select app.current_tenant()) and status = 'requested' and decided_by is null and decided_at is null);
+    with check (tenant_id = (select app.current_tenant()) and status = 'requested' and decided_by is null and decided_at is null
+                and not transactional and documents = '{}' and transactional_by is null);
   create policy tenant_make on messaging.api_keys for insert
     with check (tenant_id = (select app.current_tenant()) and status = 'active' and revoked_at is null);
   create policy tenant_revoke on messaging.api_keys for update
@@ -509,7 +542,7 @@ begin
       using (not (select app.is_staff()) or app.support_open(tenant_id)) with check (not (select app.is_staff()))$p$, t);
   end loop;
   -- Platform only: partners, routes, costs and rules. A business never sees a partner, a route or a cost.
-  foreach t in array array['partners','routes','partner_prices','rate_cards','price_plans','tenant_price_plans','fx_rates','credit_value','content_rules','protected_senders',
+  foreach t in array array['partners','routes','route_senders','partner_prices','rate_cards','price_plans','tenant_price_plans','transactional_businesses','fx_rates','credit_value','content_rules','protected_senders',
                            'dnd_fingerprints','message_routes'] loop
     execute format('alter table messaging.%I enable row level security', t);
     execute format('alter table messaging.%I force row level security', t);
@@ -528,6 +561,8 @@ grant insert, update (label, allowed_cidrs, tps, status, revoked_at) on messagin
 grant select, insert, update on messaging.sender_ids, messaging.routes, messaging.content_rules,
   messaging.protected_senders to proveandlaunch_app;
 grant delete on messaging.content_rules, messaging.protected_senders, messaging.routes to proveandlaunch_app;
+grant select, insert, delete on messaging.route_senders to proveandlaunch_app;
+grant select, insert, delete on messaging.transactional_businesses to proveandlaunch_app;
 grant select (id, name, kind, host, port, tls, private_link, report_id_format, system_id, binds, tps, window_size, currency, status,
   demoted_at, demoted_by_hand, restored_at, has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
 grant insert, update (name, kind, host, port, tls, private_link, report_id_format, system_id, credentials_enc, binds, tps, window_size,
@@ -837,6 +872,25 @@ $$;
 revoke all on function messaging.route_for_message(uuid, text, text, text) from public;
 grant execute on function messaging.route_for_message(uuid, text, text, text) to proveandlaunch_app;
 
+-- Whether this sender may send this class on the route that would carry it (owner, 13 Dec 2026): transactional only
+-- for a business the super admin turned it on for, from a sender name approved for it with documents, and on a 'listed' route only a name on its list. No route = the
+-- built-in fallback, which has no list. Security definer: the business never sees the route or its list.
+create or replace function messaging.sender_allowed(p_tenant uuid, p_country text, p_network text, p_class text, p_sender text) returns text
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select case
+    when p_class in ('transactional', 'otp') and not exists (select 1 from messaging.transactional_businesses b where b.tenant_id = p_tenant)
+      then 'business_not_transactional'
+    when p_class in ('transactional', 'otp') and not exists (select 1 from messaging.sender_ids s where s.tenant_id = p_tenant
+           and s.country = p_country and s.status = 'approved' and s.transactional and lower(s.sender) = lower(p_sender))
+      then 'sender_not_transactional'
+    when exists (select 1 from messaging.routes r where r.id = messaging.route_for_message(p_tenant, p_country, p_network, p_class)
+           and r.sender_mode = 'listed'
+           and not exists (select 1 from messaging.route_senders x where x.route_id = r.id and x.sender_lower = lower(p_sender)))
+      then 'sender_not_on_route'
+  end
+$$;
+revoke all on function messaging.sender_allowed(uuid, text, text, text, text) from public;
+
 -- The cost-plus price per part in µcr: each partner on the route that can carry (active or demoted; paused never) is
 -- priced at its buying price plus its own markup, and the highest of those is charged. We charge at acceptance with no
 -- refunds, and the gateway may still fail over, trickle to a demoted partner or meet a partner with no price, so the
@@ -908,6 +962,14 @@ revoke all on function messaging.my_price(text, text, text) from public;
 grant execute on function messaging.my_price(text, text, text) to proveandlaunch_app;
 
 -- The caller's business's SMS balance in µcr, less the carried fraction: what a campaign can still spend.
+-- Whether the caller's business may send transactional messages (the super admin's switch), for the app's checks.
+create or replace function messaging.my_transactional() returns boolean
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select exists (select 1 from messaging.transactional_businesses b where b.tenant_id = app.current_tenant())
+$$;
+revoke all on function messaging.my_transactional() from public;
+grant execute on function messaging.my_transactional() to proveandlaunch_app;
+
 create or replace function messaging.my_sms_balance() returns bigint
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select billing.sms_balance_ucr(app.current_tenant()) - coalesce((select c.ucr from messaging.charge_carry c where c.tenant_id = app.current_tenant()), 0)
@@ -999,7 +1061,7 @@ $$;
 create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare
-  v_tenant uuid; v_classes text[]; v_status text; v_test boolean := false;
+  v_tenant uuid; v_classes text[]; v_status text; v_test boolean := false; v_why text;
   v_n int; v_total bigint := 0; v_parts int := 0; v_prices bigint[] := '{}'; v_price bigint;
   v_carry bigint; v_avail bigint; v_new bigint; v_ids bigint[];
   it jsonb; i int := 0;
@@ -1034,6 +1096,9 @@ begin
     if not messaging.sender_ok(v_tenant, it->>'country', it->>'sender') then
       return jsonb_build_object('ok', false, 'code', 'bad_sender', 'index', i);
     end if;
+    -- Transactional only from a documented sender; a 'listed' route only from a name on its list.
+    v_why := messaging.sender_allowed(v_tenant, it->>'country', it->>'network', it->>'class', it->>'sender');
+    if v_why is not null then return jsonb_build_object('ok', false, 'code', v_why, 'index', i); end if;
     v_price := messaging.price_for(v_tenant, it->>'country', it->>'network', it->>'class');
     if v_price is null then return jsonb_build_object('ok', false, 'code', 'no_price', 'index', i); end if;
     v_price := v_price * (it->>'parts')::int;

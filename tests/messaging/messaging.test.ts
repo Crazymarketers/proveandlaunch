@@ -136,7 +136,7 @@ describe("a business can't do the super admin's jobs in the database (S-024)", (
     }
   });
   it("can't approve its own sender name", async () => {
-    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'MTN', 'NG', 'approved')", [a]))).rejects.toThrow(/row-level security/);
+    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'MTN', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [a]))).rejects.toThrow(/row-level security/);
     const { id } = ok(await M.requestSenderId(ownerA, meta, { sender: "AlphaTwo" }));
     const r = await withTenant(ctx(), (q) => q.query("update messaging.sender_ids set status = 'approved' where id = $1", [id]));
     expect(r.rowCount).toBe(0);
@@ -155,7 +155,8 @@ describe("sender names", () => {
     no(await M.requestSenderId(ownerA, meta, { sender: "AlphaDent" }));
     await expect(M.decideSenderId(ownerA, meta, { senderId: id, approve: true })).rejects.toThrow(ForbiddenError);
     expect(no(await M.decideSenderId(admin, meta, { senderId: id, approve: false })).field).toBe("note");
-    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
+    await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
     const [s] = await withTenant({ tenantId: a, userId: ownerA.userId, role: "owner" }, async (q) => (await q.query("select status from messaging.sender_ids where id = $1", [id])).rows);
     expect(s.status).toBe("approved");
   });
@@ -185,7 +186,8 @@ describe("the gateway's database role", () => {
     await credits(t, 10);
     const tOwner = await person(t, "owner");
     const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "TestCo" }));
-    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
+    await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
   });
   const accept = async (items: unknown[], door = "smpp", cred = login) =>
     (await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accept($1, $2, $3::jsonb) r", [door, cred, JSON.stringify(items)]))[0].r;
@@ -226,7 +228,7 @@ describe("the gateway's database role", () => {
   });
   it("refuses a message with no price, a class the login may not send, and bad items, all or nothing", async () => {
     const n0 = (await asOwner<{ n: number }>("select count(*)::int n from messaging.messages where tenant_id = $1", [t]))[0].n;
-    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo', 'GH', 'approved') on conflict do nothing", [t]);
+    await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo', 'GH', 'approved', true, '{company_registration,sender_authorisation}') on conflict do nothing", [t]);
     expect(await accept([item(), item({ country: "GH" })])).toMatchObject({ ok: false, code: "no_price", index: 1 });
     expect(await accept([item({ class: "otp" })])).toMatchObject({ ok: false, code: "not_allowed" });
     expect(await accept([item({ msisdn: "not a number" })])).toMatchObject({ ok: false, code: "bad_item" });
@@ -241,7 +243,7 @@ describe("the gateway's database role", () => {
     expect(await accept([item()], "smpp", l2.id)).toEqual({ ok: false, code: "no_login" });
     const off = await makeTenant();
     const lOff = ok(await M.createSmppLogin(admin, meta, { tenantId: off, allowedCidrs: ["203.0.113.11"] })).login.id;
-    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo', 'NG', 'approved')", [off]);
+    await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [off]);
     expect(await accept([item()], "smpp", lOff)).toEqual({ ok: false, code: "not_allowed" });
   });
   it("a test key runs every check but saves and charges nothing", async () => {
@@ -292,7 +294,7 @@ describe("the gateway's database role", () => {
   it("refuses a sender name the business hasn't had approved, or someone else's protected name", async () => {
     expect(await accept([item({ sender: "OtherName" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
     await db("insert into messaging.protected_senders(sender_lower, owner_tenant_id) values ('testco2', $1) on conflict do nothing", [a]);
-    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'TestCo2', 'NG', 'approved')", [t]);
+    await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo2', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
     expect(await accept([item({ sender: "TestCo2" })])).toMatchObject({ ok: false, code: "bad_sender" });
   });
   it("refuses messages that could only expire, or are set too far ahead (S-028)", async () => {
@@ -387,7 +389,8 @@ describe("the HTTP API's database functions", () => {
     await credits(t, 10);
     const tOwner = await person(t, "owner");
     const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "ApiCo" }));
-    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
+    await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
     key = ok(await M.createApiKey(tOwner, meta, { label: "Shop" })).apiKey.id;
     testKey = ok(await M.createApiKey(tOwner, meta, { label: "Shop test", mode: "test" })).apiKey.id;
     otherKey = ok(await M.createApiKey(ownerB, meta, { label: "Other" })).apiKey.id;
@@ -474,7 +477,8 @@ describe("delivery reports to the business's webhook (step 6b)", () => {
     await credits(t, 100);
     owner = await person(t, "owner");
     const { id } = ok(await M.requestSenderId(owner, meta, { sender: "HookCo" }));
-    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
+    await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
     key = ok(await M.createApiKey(owner, meta, { label: "Hooks" })).apiKey.id;
   });
   const send = async (over: Record<string, unknown> = {}) => {

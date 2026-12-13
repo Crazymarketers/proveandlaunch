@@ -54,7 +54,7 @@ beforeAll(async () => {
     await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ($1, $2, 'smpp', 'smsc.example.test', 2775, 'NGN', 'active')", [id, `Replies ${id.slice(0, 8)}`]);
   own = "5" + digits(4); shared = "4" + digits(4);
   for (const tenant of [t, other]) {
-    for (const s of tenant === t ? [own, shared] : [shared]) await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, $2, 'NG', 'approved')", [tenant, s]);
+    for (const s of tenant === t ? [own, shared] : [shared]) await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, $2, 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [tenant, s]);
     await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000000)", [tenant]);
     await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 20, 'test top-up', 'purchase', null)", [tenant]);
   }
@@ -84,7 +84,7 @@ describe("held numbers (S-089)", () => {
   it("can't be sent from by another business, and move only when confirmed, staying nobody's for 72 hours", async () => {
     const held = "6" + digits(4);
     ok(await M.saveReplyNumber(admin, meta, { number: held, country: "NG", tenantId: t, partnerIds: [partner] }));
-    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, $2, 'NG', 'approved')", [other, held]);
+    await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, $2, 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [other, held]);
     const [{ ok: allowed }] = await asOwner<{ ok: boolean }>("select messaging.sender_ok($1, 'NG', $2) ok", [other, held]);
     expect(allowed).toBe(false);
     expect((await M.saveReplyNumber(admin, meta, { number: held, country: "NG", tenantId: other, partnerIds: [partner] })).ok).toBe(false);
