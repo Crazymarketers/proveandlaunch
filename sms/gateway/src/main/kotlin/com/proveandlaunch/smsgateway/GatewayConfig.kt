@@ -36,6 +36,8 @@ data class GatewayConfig(
     val maxPendingReports: Int = 10_000,
     /** Messages waiting in memory across all logins. Sized for the 256 MiB heap in the Dockerfile. */
     val maxQueuedTotal: Int = 50_000,
+    /** Database mode: how often the sweep looks for released and orphaned messages. */
+    val sweepEveryMs: Long = 30_000,
 ) {
     companion object {
         /** Reads SMSGW_* variables; anything missing keeps its default. */

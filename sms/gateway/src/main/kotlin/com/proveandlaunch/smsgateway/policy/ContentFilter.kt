@@ -16,6 +16,8 @@ data class ContentRule(
     val level: RuleLevel,
     val classes: Set<MessageClass> = MessageClass.entries.toSet(),
     val isUrl: Boolean = false,
+    /** Checked against the sender name instead of the text (a super admin "sender" rule), finding S-040. */
+    val forSender: Boolean = false,
 )
 
 /** The outcome: the strictest level matched and the rule that caused it (shown to the super admin, not the client). */
@@ -27,8 +29,28 @@ data class FilterResult(val level: RuleLevel, val rule: ContentRule?)
  * ours to keep, per country and network, in the console.
  */
 class ContentFilter(rules: List<ContentRule>) {
-    private val words = rules.filter { !it.isUrl }.map { it to tokens(it.phrase) }.filter { it.second.isNotEmpty() }
-    private val links = rules.filter { it.isUrl }.map { it to it.phrase.lowercase() }
+    /** The rules compiled once; swapped whole by [replace] so a check never sees half a list. */
+    private class Compiled(rules: List<ContentRule>) {
+        val words = rules.filter { !it.isUrl && !it.forSender }.map { it to tokens(it.phrase) }.filter { it.second.isNotEmpty() }
+        val links = rules.filter { it.isUrl && !it.forSender }.map { it to it.phrase.lowercase() }
+        val senders = rules.filter { it.forSender }.map { it to tokens(it.phrase).joinToString("") }.filter { it.second.isNotEmpty() }
+    }
+    @Volatile private var compiled = Compiled(rules)
+
+    /** Swaps in a fresh rule list (the super admin changed the rules; reloaded on a timer in database mode). */
+    fun replace(rules: List<ContentRule>) { compiled = Compiled(rules) }
+
+    /**
+     * Checks a sender name against the sender rules: the rule's letters and digits anywhere in the name, after the
+     * same look-alike mapping, so "B4NK" matches a rule for "bank".
+     */
+    fun checkSender(sender: String, messageClass: MessageClass): FilterResult {
+        val name = tokens(sender).joinToString("")
+        var best = FilterResult(RuleLevel.ALLOW, null)
+        for ((rule, needle) in compiled.senders)
+            if (messageClass in rule.classes && rule.level > best.level && name.contains(needle)) best = FilterResult(rule.level, rule)
+        return best
+    }
 
     /** Links to a bare IP address are a phishing pattern on every route; they are always blocked. */
     private val ipLink = Regex("""https?://\d{1,3}(\.\d{1,3}){3}""", RegexOption.IGNORE_CASE)
@@ -40,10 +62,11 @@ class ContentFilter(rules: List<ContentRule>) {
             if (messageClass in rule.classes && rule.level > best.level) best = FilterResult(rule.level, rule)
         }
         if (ipLink.containsMatchIn(text)) consider(ipLinkRule)
+        val c = compiled
         val lower = text.lowercase()
-        for ((rule, needle) in links) if (lower.contains(needle)) consider(rule)
+        for ((rule, needle) in c.links) if (lower.contains(needle)) consider(rule)
         val t = tokens(text)
-        for ((rule, phrase) in words) if (containsRun(t, phrase)) consider(rule)
+        for ((rule, phrase) in c.words) if (containsRun(t, phrase)) consider(rule)
         return best
     }
 

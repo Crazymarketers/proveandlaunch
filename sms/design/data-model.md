@@ -47,7 +47,10 @@ of `messaging.gw_*` functions:
 | `gw_allowed_ranges()` | Every allowed range of every active login, so the front door can close strangers before a bind |
 | `gw_report(partner, ref, status, error)` | Records a partner's delivery report and says which customer to tell |
 | `gw_accept(batch)` | Saves accepted messages and charges them in one transaction; refuses the whole batch if the balance is short |
-| `gw_open(after, n)` | Hands unfinished messages back after a restart, to rebuild the queue |
+| `gw_open(after, n, before)` | Hands unfinished messages back after a restart, and to the 30-second sweep (released and orphaned messages); held ones are not open |
+| `gw_accepted(door, cred, ref)` | Answers a save whose reply was lost, for the same login or key only, so a retry is charged once |
+| `gw_claim(ids)` | Moves messages to `submitting` before they leave; only one caller gets each, so nothing is sent twice |
+| `gw_lease()` | The single-sender lock, held on its own connection while the gateway runs |
 | `gw_mark(updates)` | Records submits, partner ids, costs and failures, in batches; only forward moves apply |
 | `gw_partner_secret(id)` | Returns one partner's encrypted credentials (decrypted only inside the gateway) |
 
@@ -67,3 +70,7 @@ always with its charge.
   removed after the export is checked. Kept 2 years in total.
 - `messages` is partitioned by month so old months drop cheaply (phase 2; phase 1 uses an index on accepted time).
 - The `messaging` schema is listed in `scripts/backup/backup.ts`.
+
+Held messages (a content rule's `hold`) are saved with status `held` and leave it only through
+`messaging.decide_held`, which only the super admin can call (app: `decideHeldMessage`, audited): released to
+`queued` for the sweep, or refused to `rejected` (the charge stands; refunds are manual).

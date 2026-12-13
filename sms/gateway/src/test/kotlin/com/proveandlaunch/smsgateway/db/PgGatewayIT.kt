@@ -33,6 +33,7 @@ import java.time.Instant
 import java.util.HexFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -40,6 +41,7 @@ import kotlin.test.assertTrue
 class PgGatewayIT {
     private val ownerUrl = System.getenv("SMSGW_IT_OWNER_URL")
     private val gwUrl = System.getenv("SMSGW_IT_GW_URL")
+    private val gwPassword = System.getenv("SMSGW_IT_GW_PASSWORD") ?: "smsgw-test-pw"
     private val crypto = TenantCrypto(ByteArray(32) { 3 })
     private val password = "Pq7xY2mz"
     private lateinit var tenant: String
@@ -73,11 +75,11 @@ class PgGatewayIT {
         exec("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values (?::uuid, ?, 'test top-up', 'purchase')", tenant, credits)
     }
 
-    private fun gateway(db: Db, audit: MemoryAuditSink, status: StatusWriter, recovered: List<com.proveandlaunch.smsgateway.queue.QueuedMessage> = emptyList()): Gateway {
+    private fun gateway(db: Db, audit: MemoryAuditSink, status: StatusWriter, filter: ContentFilter = ContentFilter(emptyList()), sweepMs: Long = 30_000): Gateway {
         val clock = Clock.systemUTC()
-        return Gateway.start(GatewayConfig(host = "127.0.0.1", port = 0), PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(),
-            InMemoryDnd(emptySet()), ContentFilter(emptyList()), LoopbackSender(), audit, clock,
-            store = PgMessageStore(db, crypto), status = status, recovered = recovered)
+        return Gateway.start(GatewayConfig(host = "127.0.0.1", port = 0, sweepEveryMs = sweepMs), PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(),
+            InMemoryDnd(emptySet()), filter, LoopbackSender(), audit, clock,
+            store = PgMessageStore(db, crypto), status = status, durable = PgDurable(db, crypto, status, audit, clock))
     }
 
     private fun bind(port: Int) = SMPPSession().apply {
@@ -94,7 +96,7 @@ class PgGatewayIT {
     private fun carry() = one("select coalesce((select ucr from messaging.charge_carry where tenant_id = ?::uuid),0)::text", tenant)!!.toLong()
 
     /** Db.use lends a connection, so the pool itself is closed here. */
-    private fun withDb(block: (Db) -> Unit) { val db = Db(gwUrl!!, null, null); try { block(db) } finally { db.close() } }
+    private fun withDb(block: (Db) -> Unit) { val db = Db(gwUrl!!, "proveandlaunch_smsgw", gwPassword); try { block(db) } finally { db.close() } }
 
     private fun waitFor(what: String, check: () -> Boolean) {
         val until = System.nanoTime() + 5_000_000_000
@@ -141,17 +143,78 @@ class PgGatewayIT {
             // Two messages accepted by a gateway that then stopped: one waiting, one caught while being submitted.
             val waiting = accept(db, "Waiting text")
             val mid = accept(db, "Mid-send text")
-            db.use { c -> c.prepareStatement("select messaging.gw_mark(?::jsonb)").use { ps ->
-                ps.setString(1, jsonArray(listOf(mapOf("id" to mid.second, "status" to "submitting")))); ps.executeQuery().close() } }
-            val recovered = Recovery(db, crypto, status, audit).load(10_000).filter { it.tenantId == tenant }
-            assertEquals(listOf(waiting.first), recovered.map { it.messageId })
-            assertEquals("Waiting text", recovered.single().message.text)
-            assertEquals(MessageClass.TRANSACTIONAL, recovered.single().messageClass)
-            gateway(db, audit, status, recovered).use {
+            assertTrue(PgDurable(db, crypto, status, audit, Clock.systemUTC()).claim(mid.second))
+            gateway(db, audit, status).use {
                 waitFor("recovered message sent") { one("select status from messaging.messages where ref = ?", waiting.first) == "delivered" }
             }
             status.close()
             assertEquals("unknown", one("select status from messaging.messages where ref = ?", mid.first))
+        }
+    }
+
+    @Test fun `a message is claimed once, so a second sender or a retry never sends it twice (S-032)`() {
+        seed(credits = 5)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            val d = PgDurable(db, crypto, status, audit, Clock.systemUTC())
+            val m = accept(db, "Once only")
+            assertTrue(d.claim(m.second))
+            assertFalse(d.claim(m.second))
+            status.close()
+        }
+    }
+
+    @Test fun `a save whose answer was lost returns the first result and charges once (S-031)`() {
+        seed(credits = 5)
+        withDb { db ->
+            val store = PgMessageStore(db, crypto)
+            val account = PgAccountStore(db, Clock.systemUTC()).findBySystemId(systemId)!!
+            val draft = com.proveandlaunch.smsgateway.accept.Draft("%016x".format(SecureRandom().nextLong()), MessageClass.TRANSACTIONAL, "ACME",
+                2348031234567, "NG", com.proveandlaunch.smsgateway.text.Network.MTN, com.proveandlaunch.smsgateway.text.SmsText.fromString("Hi"),
+                com.proveandlaunch.smsgateway.billing.Money(2_500_000, UCR), Instant.now(), Instant.now().plusSeconds(3600))
+            val first = store.save(account, draft) as com.proveandlaunch.smsgateway.accept.SaveResult.Saved
+            val before = balance()
+            // The same message again, as after a lost answer: same row, no second charge.
+            val again = store.save(account, draft) as com.proveandlaunch.smsgateway.accept.SaveResult.Saved
+            assertEquals(first.dbId, again.dbId)
+            assertEquals(before, balance())
+        }
+    }
+
+    @Test fun `a held message stays in the database until released, then the sweep sends it (S-033)`() {
+        seed(credits = 5)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            val hold = ContentFilter(listOf(com.proveandlaunch.smsgateway.policy.ContentRule("shipped", com.proveandlaunch.smsgateway.policy.RuleLevel.HOLD)))
+            gateway(db, audit, status, hold, sweepMs = 200).use { gw ->
+                val s = bind(gw.port)
+                try {
+                    val ref = s.send()
+                    Thread.sleep(500)
+                    assertEquals("held", one("select status from messaging.messages where ref = ?", ref))
+                    // The super admin releases it (the app's decide_held); the sweep sends messages over a minute old.
+                    exec("update messaging.messages set status = 'queued', accepted_at = now() - interval '2 minutes' where ref = ?", ref)
+                    waitFor("released message sent") { one("select status from messaging.messages where ref = ?", ref) == "delivered" }
+                } finally { runCatching { s.unbindAndClose() } }
+            }
+            status.close()
+        }
+    }
+
+    @Test fun `one refused status change doesn't hold back the rest of its batch (S-036)`() {
+        seed(credits = 5)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val good = accept(db, "Good")
+            val status = StatusWriter(db, audit, intervalMs = 1_000)
+            // "queued" is refused by gw_mark; written in the same batch as a valid change.
+            status.record(good.second, "queued", null)
+            status.record(good.second, "failed", "x")
+            status.close()
+            assertEquals("failed", one("select status from messaging.messages where ref = ?", good.first))
+            assertTrue(audit.events().any { it.contains("status.refused") })
         }
     }
 

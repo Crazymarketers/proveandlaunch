@@ -17,6 +17,7 @@ import com.proveandlaunch.smsgateway.text.SmsAlphabet
 import java.net.InetAddress
 import java.time.Clock
 import java.time.Duration
+import java.sql.SQLException
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
@@ -39,7 +40,8 @@ fun classKey(c: MessageClass): String = when (c) {
  * change made on the console (lock, new password, new addresses) is therefore seen within [ttl]. Unknown system ids
  * are not cached, so a new login works at once; the bind guard limits how often strangers can ask.
  */
-class PgAccountStore(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(30), private val maxQueued: Int = 10_000) : AccountStore {
+class PgAccountStore(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(30), private val maxQueued: Int = 10_000,
+                     private val staleFor: Duration = Duration.ofMinutes(10)) : AccountStore {
     private data class Cached(val account: SmppAccount?, val at: Instant)
     private val cache = ConcurrentHashMap<String, Cached>()
     @Volatile private var ranges: Pair<List<IpAllowList>, Instant>? = null
@@ -82,11 +84,14 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
     override fun anyLoginAllows(address: InetAddress): Boolean {
         val now = clock.instant()
         val cur = ranges
-        val lists = if (cur != null && cur.second.plus(ttl).isAfter(now)) cur.first else {
+        val lists = if (cur != null && cur.second.plus(ttl).isAfter(now)) cur.first else try {
             val fresh = db.use { c -> c.prepareStatement("select r from messaging.gw_allowed_ranges() r").use { ps ->
                 ps.executeQuery().use { rs -> buildList { while (rs.next()) add(IpAllowList.parse(listOf(rs.getString(1)))) } } } }
             ranges = fresh to now
             fresh
+        } catch (e: Exception) {
+            // Database briefly unreachable: keep the last good list for up to [staleFor] (finding S-041), then refuse.
+            if (cur != null && cur.second.plus(staleFor).isAfter(now)) cur.first else throw e
         }
         return lists.any { it.allows(address) }
     }
@@ -102,11 +107,17 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
 
     private fun prices(): Map<Key, Long> {
         val now = clock.instant()
-        loaded?.takeIf { it.second.plus(ttl).isAfter(now) }?.let { return it.first }
-        val fresh = db.use { c -> c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
-            ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } } }
-        loaded = fresh to now
-        return fresh
+        val cur = loaded
+        cur?.takeIf { it.second.plus(ttl).isAfter(now) }?.let { return it.first }
+        return try {
+            val fresh = db.use { c -> c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
+                ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5)) } } } }
+            loaded = fresh to now
+            fresh
+        } catch (e: Exception) {
+            // Keep the last good prices for a while (finding S-041); the database prices every message again on saving.
+            if (cur != null && cur.second.plus(Duration.ofMinutes(10)).isAfter(now)) cur.first else throw e
+        }
     }
 
     override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long? {
@@ -122,6 +133,11 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
 /**
  * Saves and charges through messaging.gw_accept, encrypting the text with the business's own key first. One call per
  * message for now; batching several submits into one call is the next speed-up (sms/design/queuing.md, Durability).
+ *
+ * A save whose answer is lost (the connection drops after the database committed) is retried once with the same ref
+ * and the same encrypted text. The database refuses the ref as a duplicate, and gw_accepted returns the first result,
+ * so the customer gets their message id and is charged once (finding S-031). If even that fails, the client gets a
+ * temporary error; a message that was in fact saved is picked up by the gateway's sweep and still sent.
  */
 class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : MessageStore {
     override fun save(account: SmppAccount, draft: Draft): SaveResult {
@@ -130,17 +146,26 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
             "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
             "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
+            "held" to draft.held, "receipt" to draft.wantsReceipt,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
-        return db.use { c ->
-            c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0 from (select messaging.gw_accept('smpp', ?::uuid, ?::jsonb) r) x").use { ps ->
-                ps.setString(1, account.id)
-                ps.setString(2, "[$item]")
-                ps.executeQuery().use { rs ->
-                    rs.next()
-                    if (rs.getString(1) == "true") SaveResult.Saved(rs.getString(3).toLong(), Money(rs.getString(4).toLong(), UCR))
-                    else refusal(rs.getString(2))
-                }
+        val first = try { call("select messaging.gw_accept('smpp', ?::uuid, ?::jsonb)", account.id, "[$item]") } catch (e: SQLException) {
+            // The same item again: either it was never saved (saved now) or it was (duplicate, answered below).
+            call("select messaging.gw_accept('smpp', ?::uuid, ?::jsonb)", account.id, "[$item]")
+        }
+        val r = if (first.code == "duplicate") call("select messaging.gw_accepted('smpp', ?::uuid, ?)", account.id, draft.ref) else first
+        return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR)) else refusal(r.code)
+    }
+
+    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?)
+
+    private fun call(sql: String, cred: String, arg: String): Answer = db.use { c ->
+        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0 from ($sql) as x(r)").use { ps ->
+            ps.setString(1, cred)
+            ps.setString(2, arg)
+            ps.executeQuery().use { rs ->
+                rs.next()
+                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong())
             }
         }
     }

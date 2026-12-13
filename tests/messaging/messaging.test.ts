@@ -325,4 +325,51 @@ describe("the gateway's database role", () => {
     expect(rows.every((x) => ["scheduled", "queued", "submitting"].includes(x.status))).toBe(true);
     expect(rows[0].text_enc).toMatch(/^v1\./);
   });
+
+  it("answers a lost save from the first result, only for the same login, never charging twice (S-031)", async () => {
+    await credits(t, 5);
+    const ref = randomBytes(8).toString("hex");
+    const first = await accept([item({ ref })]);
+    const before = await balance();
+    expect(await accept([item({ ref })])).toEqual({ ok: false, code: "duplicate" });
+    const [again] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [login, ref]);
+    expect(again.r).toEqual({ ok: true, ids: first.ids, prices: first.prices });
+    expect(await balance()).toBe(before);
+    const otherLogin = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.12"] })).login.id;
+    const [other] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [otherLogin, ref]);
+    expect(other.r).toEqual({ ok: false, code: "not_found" });
+  });
+  it("claims a message for sending once only, and only one gateway holds the lease (S-032)", async () => {
+    await credits(t, 5);
+    const id = ((await accept([item()])).ids as number[])[0];
+    const [c1] = await asGateway<{ c: string[] }>("select messaging.gw_claim($1::bigint[]) c", [[id]]);
+    expect(c1.c.map(Number)).toEqual([id]);
+    const [c2] = await asGateway<{ c: string[] }>("select messaging.gw_claim($1::bigint[]) c", [[id]]);
+    expect(c2.c).toEqual([]);
+    await expect(asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "queued" }])])).rejects.toThrow(/bad status/);
+    const one = new Client({ connectionString: process.env.SMSGW_TEST_DATABASE_URL });
+    await one.connect();
+    try {
+      expect((await one.query("select messaging.gw_lease() l")).rows[0].l).toBe(true);
+      expect((await asGateway<{ l: boolean }>("select messaging.gw_lease() l"))[0].l).toBe(false);
+    } finally { await one.end(); }
+    // The lease ends with the session that held it.
+    expect((await asGateway<{ l: boolean }>("select messaging.gw_lease() l"))[0].l).toBe(true);
+  });
+  it("keeps a held message out of the queue until the super admin releases it (S-033), and keeps the receipt choice", async () => {
+    await credits(t, 5);
+    const [held, quiet] = (await accept([item({ held: true }), item({ receipt: false })])).ids as number[];
+    const open = await asGateway<{ id: string; wants_receipt: boolean }>("select id, wants_receipt from messaging.gw_open(0, 5000)");
+    expect(open.find((r) => Number(r.id) === held)).toBeUndefined();
+    expect(open.find((r) => Number(r.id) === quiet)?.wants_receipt).toBe(false);
+    const tOwner = await person(t, "owner");
+    await expect(M.decideHeldMessage(tOwner, meta, { messageId: held, release: true })).rejects.toThrow(ForbiddenError);
+    await expect(withTenant({ tenantId: t, userId: tOwner.userId, role: "owner" }, (q) => q.query("select messaging.decide_held($1, true)", [held]))).rejects.toThrow(/super admin/);
+    ok(await M.decideHeldMessage(admin, meta, { messageId: held, release: true }));
+    no(await M.decideHeldMessage(admin, meta, { messageId: held, release: true }));
+    const [row] = await asOwner<{ status: string }>("select status from messaging.messages where id = $1", [held]);
+    expect(row.status).toBe("queued");
+    const [log] = await db<{ action: string }>("select action from platform.audit_log where target_id = $1 order by id desc limit 1", [String(held)]);
+    expect(log.action).toBe("sms.held_released");
+  });
 });

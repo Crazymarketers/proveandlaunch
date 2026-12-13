@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
  * call has a time limit (socket and statement) so a slow database never holds a client's submit for long.
  */
 class Db(private val url: String, private val user: String?, private val password: String?, size: Int = 4) : AutoCloseable {
+    init { checkUrl(url) }
+
     private val idle = ArrayBlockingQueue<Connection>(size)
     @Volatile private var open = 0
     private val max = size
@@ -22,7 +24,7 @@ class Db(private val url: String, private val user: String?, private val passwor
             user?.let { put("user", it) }
             password?.let { put("password", it) }
             put("connectTimeout", "5")       // seconds
-            put("socketTimeout", "10")       // seconds: a hung query fails instead of blocking a worker forever
+            put("socketTimeout", "5")        // seconds: a hung query fails fast; a lost save answer is retried once (S-031)
             put("ApplicationName", "sms-gateway")
         }
         return DriverManager.getConnection(url, props).apply { autoCommit = true }
@@ -66,4 +68,21 @@ class Db(private val url: String, private val user: String?, private val passwor
     }
 
     override fun close() { while (true) { (idle.poll() ?: break).close() } }
+}
+
+/**
+ * Refuses a connection string that would leak or expose secrets (findings S-038, S-039): a password inside the URL (it
+ * ends up in logs and process lists; use SMSGW_DATABASE_PASSWORD), and, for any host but this machine, anything less
+ * than `sslmode=verify-full`, which encrypts and checks the server's certificate.
+ */
+internal fun checkUrl(url: String) {
+    require(url.startsWith("jdbc:postgresql://")) { "the database URL must start with jdbc:postgresql://" }
+    val rest = url.removePrefix("jdbc:postgresql://")
+    val authority = rest.substringBefore('/').substringBefore('?')
+    val query = rest.substringAfter('?', "")
+    val params = query.split('&').filter { it.isNotEmpty() }.associate { it.substringBefore('=').lowercase() to it.substringAfter('=', "") }
+    require(!authority.contains('@') && "password" !in params) { "don't put the password in the database URL; set SMSGW_DATABASE_PASSWORD" }
+    val host = if (authority.startsWith("[")) authority.substringAfter('[').substringBefore(']') else authority.substringBefore(':')
+    val local = host == "localhost" || host == "127.0.0.1" || host == "::1"
+    require(local || params["sslmode"] == "verify-full") { "a remote database needs sslmode=verify-full in the URL" }
 }

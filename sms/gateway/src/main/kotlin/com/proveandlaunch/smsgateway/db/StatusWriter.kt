@@ -4,57 +4,80 @@ package com.proveandlaunch.smsgateway.db
 
 import com.proveandlaunch.smsgateway.StatusSink
 import com.proveandlaunch.smsgateway.ops.AuditSink
-import java.util.concurrent.LinkedBlockingQueue
+import java.sql.SQLException
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 
 /**
- * Collects changes and flushes them every [intervalMs] or when [batch] are waiting. If a flush fails the changes are
- * kept and tried again (the database moves statuses forward only, so a repeat is harmless). The buffer is capped at
- * [maxBuffered]; past it the oldest changes are dropped and logged, because memory must stay bounded (finding S-019),
- * and a restart re-reads unfinished messages anyway.
+ * Collects changes and flushes them every [intervalMs] or when [batch] are waiting, on its own connection pool so a
+ * busy accept path can't starve it (finding S-041). Finding S-036:
+ * - When [maxBuffered] changes are waiting, [record] waits for room (slowing the sender) instead of dropping one;
+ *   only after 5 seconds is a change given up, and then the message's id is logged.
+ * - If the database is unreachable, the whole batch is kept, in order, and tried again a second later.
+ * - If the database refuses the batch (one bad item), it is split and each change written alone; a change still
+ *   refused is logged with its message id and skipped, so one bad item never blocks the rest.
+ * - [close] writes everything still waiting before it returns, and logs how many it couldn't.
  */
 class StatusWriter(private val db: Db, private val audit: AuditSink, private val intervalMs: Long = 200, private val batch: Int = 500,
-                   private val maxBuffered: Int = 50_000) : StatusSink, AutoCloseable {
+                   maxBuffered: Int = 50_000) : StatusSink, AutoCloseable {
     private data class Change(val id: Long, val status: String, val error: String?)
-    private val pending = LinkedBlockingQueue<Change>(maxBuffered)
+    private val pending = LinkedBlockingDeque<Change>(maxBuffered)
     @Volatile private var running = true
     private val thread = Thread.ofPlatform().daemon(true).name("smsgw-status-writer").start { loop() }
 
     override fun record(dbId: Long, status: String, errorCode: String?) {
-        if (!pending.offer(Change(dbId, status, errorCode))) {
-            pending.poll()
-            pending.offer(Change(dbId, status, errorCode))
-            audit.record("status.dropped", mapOf("reason" to "buffer full"))
-        }
+        if (!pending.offer(Change(dbId, status, errorCode), 5, TimeUnit.SECONDS))
+            audit.record("status.dropped", mapOf("message_id" to dbId, "status" to status, "reason" to "buffer full"))
     }
 
     private fun loop() {
         val buf = ArrayList<Change>(batch)
-        while (running || pending.isNotEmpty()) {
-            val first = pending.poll(intervalMs, TimeUnit.MILLISECONDS) ?: continue
+        while (running) {
+            val first = try { pending.poll(intervalMs, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
             buf.add(first)
             pending.drainTo(buf, batch - 1)
-            try {
-                flush(buf)
+            if (!write(buf)) {
+                // Unreachable: put them back at the front, in order, and wait a moment.
+                for (c in buf.asReversed()) pending.offerFirst(c)
                 buf.clear()
-            } catch (e: Exception) {
-                audit.record("status.flush_failed", mapOf("error" to e.javaClass.simpleName, "count" to buf.size))
-                buf.forEach { pending.offer(it) }
-                buf.clear()
-                try { Thread.sleep(1_000) } catch (_: InterruptedException) { return }
+                try { Thread.sleep(1_000) } catch (_: InterruptedException) { break }
+                continue
             }
+            buf.clear()
         }
     }
 
+    /** Writes [list]; false only when the database couldn't be reached (the caller keeps the changes). */
+    private fun write(list: List<Change>): Boolean {
+        if (list.isEmpty()) return true
+        try { flush(list); return true } catch (e: SQLException) {
+            if (isConnectionProblem(e)) { audit.record("status.flush_failed", mapOf("error" to e.javaClass.simpleName, "count" to list.size)); return false }
+        }
+        // Refused: write one at a time so a single bad change can't hold back the rest.
+        for (c in list) try { flush(listOf(c)) } catch (e: SQLException) {
+            if (isConnectionProblem(e)) return false.also { audit.record("status.flush_failed", mapOf("error" to e.javaClass.simpleName)) }
+            audit.record("status.refused", mapOf("message_id" to c.id, "status" to c.status, "error" to (e.sqlState ?: "unknown")))
+        }
+        return true
+    }
+
+    /** SQLSTATE class 08 is a connection problem; a raise from gw_mark (P0001) or a bad value is the item's fault. */
+    private fun isConnectionProblem(e: SQLException) = e.sqlState?.startsWith("08") ?: true
+
     private fun flush(list: List<Change>) {
-        if (list.isEmpty()) return
         val json = jsonArray(list.map { linkedMapOf("id" to it.id, "status" to it.status, "error_code" to it.error) })
         db.use { c -> c.prepareStatement("select messaging.gw_mark(?::jsonb)").use { ps -> ps.setString(1, json); ps.executeQuery().close() } }
     }
 
-    /** Stops after writing what is waiting (graceful stop). */
+    /** Graceful stop: stops the timer, then writes everything still waiting, here and now. */
     override fun close() {
         running = false
+        thread.interrupt()
         thread.join(5_000)
+        val rest = ArrayList<Change>()
+        pending.drainTo(rest)
+        var lost = 0
+        for (chunk in rest.chunked(batch)) if (!write(chunk)) lost += chunk.size
+        if (lost > 0) audit.record("status.lost_at_shutdown", mapOf("count" to lost))
     }
 }

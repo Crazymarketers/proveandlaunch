@@ -16,11 +16,22 @@ fun interface MessageSender {
 }
 
 /**
- * Development and tests only: every message "delivers" at once without leaving the server. Main refuses to start
- * with it unless SMSGW_MODE=dev, so it can never swallow real traffic.
+ * Development, local and staging only: every message gets [state] at once without leaving the server. Main allows it
+ * in database mode only for SMSGW_ENV local or staging, and there it reports UNKNOWN, never a delivery that didn't
+ * happen (finding S-035).
  */
-class LoopbackSender : MessageSender {
-    override fun send(msg: QueuedMessage) = SendOutcome(ReportState.DELIVRD)
+class LoopbackSender(private val state: ReportState = ReportState.DELIVRD) : MessageSender {
+    override fun send(msg: QueuedMessage) = SendOutcome(state)
+}
+
+/**
+ * Production: the database side of sending. [claim] moves a message to submitting before it leaves and says whether
+ * this gateway got it; [scan] passes every open message accepted before [before] (all when null) that [known]
+ * doesn't already hold to [add], which returns false when the queue is full. Returns how many were added.
+ */
+interface Durable {
+    fun claim(dbId: Long): Boolean
+    fun scan(before: java.time.Instant?, known: (Long) -> Boolean, add: (QueuedMessage) -> Boolean): Int
 }
 
 /** Where a message's progress is recorded (the database in production; nowhere in development mode). */

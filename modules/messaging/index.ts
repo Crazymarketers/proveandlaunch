@@ -306,3 +306,21 @@ export function cancelMessage(actor: Actor, meta: Meta, input: unknown): Promise
     return done("Message cancelled. It won't be sent.", undefined);
   });
 }
+
+/**
+ * Releases or refuses a message a content rule held for review (super admin; finding S-033). Released messages go back
+ * in the queue and the gateway's sweep sends them within a minute; refused ones are marked rejected and keep their
+ * charge (refunds are manual, sms/design/money.md). Goes through messaging.decide_held(), since the app may not
+ * change a message's status directly (finding S-023).
+ */
+export function decideHeldMessage(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ messageId: z.number().int().positive(), release: z.boolean() }).strict().safeParse(input);
+    if (!p.success) return fail("That message wasn't found.");
+    const ok = (await q.query<{ ok: boolean }>("select messaging.decide_held($1, $2) ok", [p.data.messageId, p.data.release])).rows[0].ok;
+    if (!ok) return fail("That message isn't waiting for review any more.");
+    await audit(q, { action: p.data.release ? "sms.held_released" : "sms.held_refused", targetType: "sms_message",
+      targetId: String(p.data.messageId), ...meta4(meta) });
+    return done(p.data.release ? "Message released. It will go out within a minute." : "Message refused. It won't be sent.", undefined);
+  });
+}

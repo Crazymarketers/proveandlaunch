@@ -68,6 +68,9 @@ class AcceptPipeline(
 
         // Sender IDs are registered per business; an exact match (ignoring case) stops one business using another's name.
         if (account.senders.none { it.equals(req.source.trim(), ignoreCase = true) }) return reject(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
+        // The super admin's sender rules apply even to approved names (finding S-040).
+        val senderRule = filter.checkSender(req.source.trim(), cls)
+        if (senderRule.level == RuleLevel.BLOCK) return reject(SmppStatus.VENDOR_BLOCKED_CONTENT, "blocked sender name")
 
         if (req.message.text.isEmpty()) return reject(SmppStatus.ESME_RINVMSGLEN, "empty message")
         if (req.message.parts > maxParts) return reject(SmppStatus.ESME_RINVMSGLEN, "more than $maxParts parts")
@@ -95,8 +98,10 @@ class AcceptPipeline(
         val id = newMessageId()
         val now = clock.instant()
         val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(now, country.iso) else now
+        val held = content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
-            Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(validity(cls)))
+            Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(validity(cls)),
+            held = held, wantsReceipt = req.wantsReceipt)
         val saved = try { store.save(account, draft) } catch (e: Exception) {
             // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
             queue.unreserve(account.id)
@@ -108,9 +113,14 @@ class AcceptPipeline(
         }
         saved as SaveResult.Saved
 
-        val held = content.level == RuleLevel.HOLD
         val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
             now, releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt)
+        if (held && saved.dbId != null) {
+            // Saved as held in the database: it stays there until the super admin releases it, and the gateway's sweep
+            // then sends it. Nothing in memory, so a restart can't send it unreviewed (finding S-033).
+            queue.unreserve(account.id)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = true)
+        }
         onAccepted(queued)
         queue.add(queued, hold = held)
         return AcceptResult.Accepted(id, saved.charged, releaseAt, held)

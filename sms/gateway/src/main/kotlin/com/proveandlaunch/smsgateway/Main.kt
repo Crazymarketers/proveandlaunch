@@ -11,7 +11,8 @@ import com.proveandlaunch.smsgateway.db.Db
 import com.proveandlaunch.smsgateway.db.PgAccountStore
 import com.proveandlaunch.smsgateway.db.PgMessageStore
 import com.proveandlaunch.smsgateway.db.PgPriceBook
-import com.proveandlaunch.smsgateway.db.Recovery
+import com.proveandlaunch.smsgateway.db.Lease
+import com.proveandlaunch.smsgateway.db.PgDurable
 import com.proveandlaunch.smsgateway.db.StatusWriter
 import com.proveandlaunch.smsgateway.db.TenantCrypto
 import com.proveandlaunch.smsgateway.ops.HealthServer
@@ -64,26 +65,50 @@ private fun runDev(env: Map<String, String>) {
 }
 
 /**
- * Database mode. Needs SMSGW_DATABASE_URL (jdbc:postgresql://…?sslmode=require), SMSGW_DATABASE_PASSWORD for the
- * gateway's own role, and SMSGW_TEXT_KEY (the app's RECORDINGS_ENCRYPTION_KEY, base64, 32 bytes) to encrypt texts.
+ * Database mode. Needs SMSGW_DATABASE_URL (jdbc:postgresql://host/db?sslmode=verify-full; no password in it),
+ * SMSGW_DATABASE_PASSWORD for the gateway's own role, and SMSGW_TEXT_KEY (SMS_TEXT_KEY: base64, 32 bytes, used for SMS
+ * texts only, finding S-034).
+ *
+ * Until sending to partners is built (step 5) the only sender is the loopback, which never sends anything. It is
+ * allowed only when SMSGW_ENV is local or staging and SMSGW_ALLOW_LOOPBACK=true, and every message is then reported
+ * as unknown, never as delivered (finding S-035).
  */
 private fun runDb(env: Map<String, String>) {
     fun need(k: String) = env[k]?.takeIf { it.isNotBlank() } ?: run { System.err.println("$k is required in db mode."); exitProcess(2) }
-    if (env["SMSGW_ALLOW_LOOPBACK"] != "true") {
-        System.err.println("Sending to partners isn't built yet. For staging only, set SMSGW_ALLOW_LOOPBACK=true (messages are not really sent).")
+    val stage = env["SMSGW_ENV"]
+    if (env["SMSGW_ALLOW_LOOPBACK"] != "true" || stage !in setOf("local", "staging")) {
+        System.err.println("Sending to partners isn't built yet. For local or staging only, set SMSGW_ENV=local|staging and SMSGW_ALLOW_LOOPBACK=true (nothing is really sent).")
         exitProcess(2)
     }
     val config = GatewayConfig.fromEnv(env)
     val clock = Clock.systemUTC()
     val audit = StdoutAuditSink(clock)
-    val db = Db(need("SMSGW_DATABASE_URL"), env["SMSGW_DATABASE_USER"] ?: "proveandlaunch_smsgw", need("SMSGW_DATABASE_PASSWORD"),
-        env["SMSGW_DATABASE_POOL"]?.toInt() ?: 4)
+    val url = need("SMSGW_DATABASE_URL")
+    val user = env["SMSGW_DATABASE_USER"] ?: "proveandlaunch_smsgw"
+    val password = need("SMSGW_DATABASE_PASSWORD")
+    // Only one gateway sends at a time (finding S-032). The lease lives on its own connection; if that connection
+    // is lost the lease is too, so the gateway stops rather than risk two senders.
+    val lease = Lease(url, user, password, audit)
+    if (!lease.acquire()) { System.err.println("Another gateway holds the sending lease. Stop it first."); exitProcess(3) }
+    val db = Db(url, user, password, env["SMSGW_DATABASE_POOL"]?.toInt() ?: 4)
+    // The status writer has its own connection, so a busy accept path can't starve it (finding S-041).
+    val statusDb = Db(url, user, password, 1)
     val crypto = TenantCrypto(java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))
-    val status = StatusWriter(db, audit)
-    val recovered = Recovery(db, crypto, status, audit).load(config.maxQueuedTotal / 2)
+    val status = StatusWriter(statusDb, audit)
+    val filter = ContentFilter(loadContentRules(db))
+    audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
     val gw = Gateway.start(config, PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(), InMemoryDnd(emptySet()),
-        ContentFilter(loadContentRules(db)), LoopbackSender(), audit, clock, store = PgMessageStore(db, crypto), status = status, recovered = recovered)
-    serve(env, gw) { status.close(); db.close() }
+        filter, LoopbackSender(ReportState.UNKNOWN), audit, clock, store = PgMessageStore(db, crypto), status = status,
+        durable = PgDurable(db, crypto, status, audit, clock))
+    // The super admin's rules are reloaded every minute, like prices (finding S-040); a failed reload keeps the last.
+    Thread.ofPlatform().daemon(true).name("smsgw-rules").start {
+        while (true) {
+            try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@start }
+            try { filter.replace(loadContentRules(db)) } catch (e: Exception) { audit.record("rules.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
+        }
+    }
+    lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
+    serve(env, gw) { status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 private fun serve(env: Map<String, String>, gw: Gateway, onStop: () -> Unit) {
@@ -117,14 +142,17 @@ internal fun loadDevAccounts(path: Path): List<SmppAccount> {
 }
 
 /**
- * The super admin's content rules (messaging.content_rules through gw_config), read at start. Country- and
- * network-specific rules apply everywhere for now (stricter, never looser); reloading without a restart comes later.
+ * The super admin's content rules (messaging.content_rules through gw_config), text and sender rules both. Country-
+ * and network-specific rules apply everywhere for now (stricter, never looser). An action we don't recognise blocks,
+ * so a new kind of rule never fails open (finding S-040).
  */
 internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
-    c.prepareStatement("select e->>'pattern', e->>'action' from jsonb_array_elements(messaging.gw_config()->'content_rules') e where e->>'applies_to' = 'text'").use { ps ->
+    c.prepareStatement("select e->>'pattern', e->>'action', e->>'applies_to' from jsonb_array_elements(messaging.gw_config()->'content_rules') e").use { ps ->
         ps.executeQuery().use { rs -> buildList { while (rs.next()) {
-            val level = when (rs.getString(2)) { "block" -> RuleLevel.BLOCK; "hold" -> RuleLevel.HOLD; else -> RuleLevel.WARN }
-            add(ContentRule(rs.getString(1), level))
+            add(ContentRule(rs.getString(1), ruleLevel(rs.getString(2)), forSender = rs.getString(3) == "sender"))
         } } }
     }
 }
+
+/** A rule's action as a level; anything unknown is the strictest. */
+internal fun ruleLevel(action: String?): RuleLevel = when (action) { "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; else -> RuleLevel.BLOCK }

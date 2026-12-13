@@ -117,7 +117,14 @@ class SmppFrontDoor(
         val address = conn.inetAddress
         // Only addresses some login allows get any further: a stranger can't use our CPU or connection slots, and
         // learns nothing about any login because the socket simply closes (finding S-018).
-        if (!accounts.anyLoginAllows(address)) {
+        // If the check itself fails (database down) the socket is closed too, so clients reconnecting in a loop can't
+        // pile up open connections (finding S-041).
+        val allowed = try { accounts.anyLoginAllows(address) } catch (e: Exception) {
+            audit.record("connection.refused", mapOf("reason" to "check_failed", "error" to e.javaClass.simpleName))
+            conn.close()
+            return
+        }
+        if (!allowed) {
             audit.record("connection.refused", mapOf("reason" to "address_unknown", "ip" to addressKey(address)))
             conn.close()
             return

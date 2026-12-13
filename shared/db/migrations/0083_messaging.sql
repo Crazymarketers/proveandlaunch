@@ -127,7 +127,9 @@ create table messaging.messages (
   parts smallint not null check (parts between 1 and 10),
   encoding text not null check (encoding in ('gsm7','ucs2')),
   status text not null default 'queued' check (status in
-    ('scheduled','queued','submitting','submitted','delivered','failed','expired','rejected','unknown','cancelled')),
+    ('held','scheduled','queued','submitting','submitted','delivered','failed','expired','rejected','unknown','cancelled')),
+  -- Whether the customer asked for a delivery report (SMPP registered_delivery), so a restart keeps the answer.
+  wants_receipt boolean not null default true,
   price_ucr bigint not null check (price_ucr >= 0),
   error_code text check (char_length(error_code) <= 40),
   accepted_at timestamptz not null default now(),
@@ -144,8 +146,9 @@ create index on messaging.messages(tenant_id, msisdn);
 -- The gateway's restart scan: only unfinished messages, so the index stays small.
 create index messages_open on messaging.messages(release_at, id) where status in ('scheduled','queued','submitting');
 
--- The text, encrypted by the gateway with the business's own key (HKDF of RECORDINGS_ENCRYPTION_KEY, as
--- shared/security/crypto.ts encryptForTenant, aad "<tenant>:sms:<message ref>"). Deleted after 90 days.
+-- The text, encrypted by the gateway with the business's own key: HKDF of SMS_TEXT_KEY (a key used for SMS texts
+-- only, finding S-034; the same AES-256-GCM format as shared/security/crypto.ts encryptForTenant, salt
+-- "proveandlaunch-sms-v1", aad "<tenant>:sms:<message ref>"). Deleted after 90 days.
 create table messaging.message_texts (
   message_id bigint primary key references messaging.messages(id) on delete cascade,
   tenant_id uuid not null references identity.tenants(id),
@@ -505,11 +508,14 @@ begin
     select e.value v, e.ord from jsonb_array_elements(p_items) with ordinality e(value, ord)
   ), ins as (
     insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, customer_ref, sender, msisdn, country, network, class,
-                                   parts, encoding, status, price_ucr, release_at, expires_at)
+                                   parts, encoding, status, wants_receipt, price_ucr, release_at, expires_at)
     select v_tenant, v->>'ref', p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
            nullif(v->>'customer_ref', ''), v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
            (v->>'parts')::smallint, v->>'encoding',
-           case when coalesce((v->>'release_at')::timestamptz, now()) > now() then 'scheduled' else 'queued' end,
+           -- Held by a content rule (finding S-033): saved as held, so a restart can never send it unreviewed.
+           case when coalesce((v->>'held')::boolean, false) then 'held'
+                when coalesce((v->>'release_at')::timestamptz, now()) > now() then 'scheduled' else 'queued' end,
+           coalesce((v->>'receipt')::boolean, true),
            v_prices[ord], coalesce((v->>'release_at')::timestamptz, now()), (v->>'expires_at')::timestamptz
     from src order by ord
     returning id, msisdn
@@ -529,20 +535,76 @@ exception
        or invalid_datetime_format or datetime_field_overflow then
     return jsonb_build_object('ok', false, 'code', 'bad_item');
   when unique_violation then
-    -- A ref the gateway already used (a retried batch): refuse rather than save twice. The gateway makes a new ref.
+    -- A ref already saved: refuse rather than save twice. When the gateway retries a save whose answer it lost, it
+    -- asks gw_accepted for the first result instead of charging again (finding S-031).
     return jsonb_build_object('ok', false, 'code', 'duplicate');
 end $$;
 
--- Unfinished messages, oldest first, for the gateway to rebuild its queue after a restart (paged by id).
-create or replace function messaging.gw_open(p_after bigint, p_limit int)
+-- The result of a save the gateway made but never heard back from (a lost answer, finding S-031): the message's
+-- row id and price, only if it was saved under this same login or key. Lets a retry return the first answer
+-- instead of charging twice.
+create or replace function messaging.gw_accepted(p_door text, p_cred uuid, p_ref text) returns jsonb
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select coalesce((select jsonb_build_object('ok', true, 'ids', jsonb_build_array(m.id), 'prices', jsonb_build_array(m.price_ucr))
+     from messaging.messages m
+    where m.ref = p_ref and m.door = p_door
+      and ((p_door = 'smpp' and m.login_id = p_cred) or (p_door = 'http' and m.api_key_id = p_cred))),
+    jsonb_build_object('ok', false, 'code', 'not_found'))
+$$;
+
+-- Claims messages for sending (finding S-032): moves them from queued to submitting before anything leaves, and
+-- returns only the ones it moved. A message claimed once is never claimed again, so a crash, a restart or a second
+-- gateway can't send it twice; one caught mid-send is reported as unknown, not resent.
+create or replace function messaging.gw_claim(p_ids bigint[]) returns bigint[]
+language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
+  with c as (
+    update messaging.messages set status = 'submitting', submitted_at = coalesce(submitted_at, now())
+     where id = any(p_ids) and status in ('queued','scheduled') and cardinality(p_ids) <= 1000
+    returning id)
+  select coalesce(array_agg(id), '{}') from c
+$$;
+
+-- Only one gateway sends at a time (finding S-032): a session lock the gateway takes at start on its own connection
+-- and holds while it runs. A second gateway (for example during a deploy) gets false and refuses to start.
+create or replace function messaging.gw_lease() returns boolean
+language sql volatile set search_path = pg_catalog, pg_temp as $$
+  select pg_try_advisory_lock(hashtextextended('messaging.gateway', 0))
+$$;
+
+-- The super admin releases or refuses a message a content rule held (finding S-033). Released messages go back to
+-- queued and the gateway's sweep sends them; refused ones are rejected (charged at acceptance, refunds are manual).
+-- The caller writes the audit entry in the same transaction (modules/messaging releaseHeldMessage).
+create or replace function messaging.decide_held(p_id bigint, p_release boolean) returns boolean
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int;
+begin
+  if not app.is_platform() then
+    raise exception 'decide_held is for the super admin' using errcode = 'insufficient_privilege';
+  end if;
+  update messaging.messages
+     set status = case when p_release then 'queued' else 'rejected' end,
+         error_code = case when p_release then error_code else 'held_refused' end,
+         done_at = case when p_release then null else now() end
+   where id = p_id and status = 'held';
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+revoke all on function messaging.decide_held(bigint, boolean) from public;
+grant execute on function messaging.decide_held(bigint, boolean) to proveandlaunch_app;
+
+-- Unfinished messages, oldest first (paged by id): to rebuild the queue after a restart, and for the sweep that
+-- picks up released messages and saves whose answer was lost (accepted before p_before). Held messages are not
+-- open: they wait for the super admin.
+create or replace function messaging.gw_open(p_after bigint, p_limit int, p_before timestamptz default null)
 returns table (id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, sender text, msisdn bigint,
-               country text, network text, class text, parts smallint, encoding text, status text, release_at timestamptz,
-               expires_at timestamptz, text_enc text)
+               country text, network text, class text, parts smallint, encoding text, status text, wants_receipt boolean,
+               accepted_at timestamptz, release_at timestamptz, expires_at timestamptz, text_enc text)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.sender, m.msisdn, m.country, m.network, m.class,
-         m.parts, m.encoding, m.status, m.release_at, m.expires_at, t.text_enc
+         m.parts, m.encoding, m.status, m.wants_receipt, m.accepted_at, m.release_at, m.expires_at, t.text_enc
   from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
   where m.status in ('scheduled','queued','submitting') and m.id > coalesce(p_after, 0)
+    and m.accepted_at < coalesce(p_before, 'infinity')
   order by m.id limit least(greatest(p_limit, 1), 5000)
 $$;
 
@@ -557,7 +619,8 @@ begin
   if jsonb_typeof(p_updates) <> 'array' or jsonb_array_length(p_updates) > 5000 then raise exception 'gw_mark: bad batch'; end if;
   for it in select value from jsonb_array_elements(p_updates) loop
     -- Refuse, don't ignore, a status we don't know (finding S-030): a typo in the gateway must show up in its logs.
-    if messaging.status_rank(it->>'status') = 0 or it->>'status' = 'scheduled' then raise exception 'gw_mark: bad status'; end if;
+    -- Held, scheduled and queued are set only on saving or by the super admin (decide_held), never by the gateway.
+    if messaging.status_rank(it->>'status') = 0 or it->>'status' in ('scheduled','held','queued') then raise exception 'gw_mark: bad status'; end if;
     if it ? 'partner_id' and not exists (select 1 from messaging.partners p where p.id = (it->>'partner_id')::uuid and p.status <> 'paused') then
       raise exception 'gw_mark: unknown or paused partner';
     end if;
@@ -589,7 +652,7 @@ end $$;
 -- How far along a status is. Finished states share the top rank, so one final answer is never replaced by another.
 create or replace function messaging.status_rank(s text) returns int
 language sql immutable set search_path = pg_catalog, pg_temp as $$
-  select case s when 'scheduled' then 1 when 'queued' then 2 when 'submitting' then 3 when 'submitted' then 4
+  select case s when 'held' then 1 when 'scheduled' then 1 when 'queued' then 2 when 'submitting' then 3 when 'submitted' then 4
                 when 'unknown' then 5 when 'delivered' then 9 when 'failed' then 9 when 'expired' then 9
                 when 'rejected' then 9 when 'cancelled' then 9 else 0 end
 $$;
@@ -648,7 +711,8 @@ do $$
 declare f text;
 begin
   foreach f in array array['messaging.gw_login(text)','messaging.gw_prices()','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
-    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
+    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_accepted(text, uuid, text)','messaging.gw_claim(bigint[])',
+    'messaging.gw_lease()','messaging.gw_open(bigint, int, timestamptz)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.guard_api_key()'] loop
     execute format('revoke all on function %s from public', f);
@@ -665,7 +729,8 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'proveandlaunch_smsgw') then return false; end if;
   execute 'grant usage on schema messaging to proveandlaunch_smsgw';
   foreach f in array array['messaging.gw_login(text)','messaging.gw_prices()','messaging.gw_allowed_ranges()','messaging.gw_api_key(text)',
-    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_open(bigint, int)',
+    'messaging.gw_bound(uuid)','messaging.gw_accept(text, uuid, jsonb)','messaging.gw_accepted(text, uuid, text)','messaging.gw_claim(bigint[])',
+    'messaging.gw_lease()','messaging.gw_open(bigint, int, timestamptz)',
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);

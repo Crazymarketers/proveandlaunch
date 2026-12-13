@@ -13,11 +13,19 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * AES-256-GCM with a key per business derived by HKDF-SHA256 from the master key (RECORDINGS_ENCRYPTION_KEY in the
- * app; SMSGW_TEXT_KEY here, the same value). Output `v1.<iv>.<ciphertext>.<tag>`, base64url without padding. The
- * additional data `<tenant>:sms:<ref>` binds a text to its message, so a ciphertext copied to another row won't open.
+ * AES-256-GCM with a key per business derived by HKDF-SHA256 from a master key, in the app's format
+ * `v1.<iv>.<ciphertext>.<tag>` (base64url without padding). The additional data `<tenant>:sms:<ref>` binds a text to
+ * its message, so a ciphertext copied to another row won't open.
+ *
+ * The gateway's master key is SMS_TEXT_KEY, used for SMS texts only, with its own salt [SMS_SALT] (finding S-034): a
+ * leaked gateway key opens message texts, never the app's recordings, transcripts or mailboxes.
  */
-class TenantCrypto(master: ByteArray) {
+class TenantCrypto(master: ByteArray, private val salt: String = SMS_SALT) {
+    companion object {
+        /** HKDF salt for SMS texts; the app must use the same to show a business its texts. */
+        const val SMS_SALT = "proveandlaunch-sms-v1"
+    }
+
     private val master = master.copyOf()
     private val keys = ConcurrentHashMap<String, SecretKeySpec>()
     private val random = SecureRandom()
@@ -29,7 +37,7 @@ class TenantCrypto(master: ByteArray) {
     private fun key(tenantId: String) = keys.getOrPut(tenantId) {
         val out = ByteArray(32)
         HKDFBytesGenerator(SHA256Digest()).apply {
-            init(HKDFParameters(master, "proveandlaunch-recordings-v1".toByteArray(), "tenant:$tenantId".toByteArray()))
+            init(HKDFParameters(master, salt.toByteArray(), "tenant:$tenantId".toByteArray()))
         }.generateBytes(out, 0, 32)
         SecretKeySpec(out, "AES")
     }

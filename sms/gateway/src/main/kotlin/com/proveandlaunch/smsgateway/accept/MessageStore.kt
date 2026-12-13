@@ -24,6 +24,10 @@ data class Draft(
     val expectedCharge: Money,
     val releaseAt: Instant,
     val expiresAt: Instant,
+    /** Held by a content rule for the super admin's review: saved as held and never sent until released (S-033). */
+    val held: Boolean = false,
+    /** Whether the customer asked for a delivery report, kept with the message so a restart remembers it. */
+    val wantsReceipt: Boolean = true,
 )
 
 /** Saved and charged, or refused with the SMPP status the client gets. */

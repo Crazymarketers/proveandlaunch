@@ -33,16 +33,20 @@ migration 0083 (no table rights). In this mode:
 | --- | --- | --- |
 | Logins | `gw_login` by system id, cached 30 seconds; a login works only while it is active **and** its business has the SMS add-on on. IP ranges for the first check come from `gw_allowed_ranges` | `db/PgStores.kt` |
 | Prices | `gw_prices` every 60 seconds, the same order as the app: the business's own price first, then the most specific network and class | `db/PgStores.kt` |
-| Saving and charging | Each accepted message goes through `gw_accept` **before** its id is returned: one transaction checks the sender name and times, prices it, saves it and charges it (whole credits to the ledger, fractions carried). The text is encrypted with the business's own key, the same way the app does it | `db/PgStores.kt`, `db/TenantCrypto.kt` |
-| Progress | `queued` → `submitting` → `delivered`/`failed`/`expired`, written in batches every 200 ms by `gw_mark`; status only moves forward | `db/StatusWriter.kt` |
-| Restart | `gw_open` reloads what was accepted but not finished. Messages caught mid-send are marked `unknown`, never sent twice | `db/Recovery.kt` |
-| Content rules | The super admin's text rules from `gw_config`, read at start | `Main.kt` |
+| Saving and charging | Each accepted message goes through `gw_accept` **before** its id is returned: one transaction checks the sender name and times, prices it, saves it and charges it (whole credits to the ledger, fractions carried). The text is encrypted with the business's own key derived from `SMS_TEXT_KEY`. A save whose answer is lost is retried once with the same ref; the database answers the duplicate from `gw_accepted`, so the customer is charged once | `db/PgStores.kt`, `db/TenantCrypto.kt` |
+| Sending once | `gw_claim` moves a message to `submitting` before it leaves and answers only one caller; only one gateway runs at a time (`gw_lease`, a lock held on its own connection) | `Gateway.kt`, `db/PgDurable.kt`, `db/Lease.kt` |
+| Progress | `submitting` → `delivered`/`failed`/`expired`/`unknown`, written in batches every 200 ms by `gw_mark` on its own connection; status only moves forward; a refused change is logged and skipped, never blocks the rest | `db/StatusWriter.kt` |
+| Restart and sweep | At start `gw_open` reloads everything accepted but not finished; every 30 seconds the sweep picks up messages the super admin released and any saved message the gateway lost track of. Messages caught mid-send are marked `unknown`, never sent twice; expired ones are marked expired | `db/PgDurable.kt` |
+| Held messages | A `hold` rule saves the message as `held`. It is never in memory and never sent until the super admin releases it (`decideHeldMessage` in the app, audited) | `accept/AcceptPipeline.kt` |
+| Content rules | The super admin's text **and sender** rules from `gw_config`, reloaded every minute; an action we don't know blocks | `Main.kt` |
 
-Settings: `SMSGW_DATABASE_URL` (JDBC), `SMSGW_DATABASE_USER` (default `proveandlaunch_smsgw`),
-`SMSGW_DATABASE_PASSWORD`, `SMSGW_DATABASE_POOL` (default 4) and `SMSGW_TEXT_KEY` (the app's
-`RECORDINGS_ENCRYPTION_KEY`, so both sides can read the texts). The role is made by `npm run db:up` locally and by
-`scripts/sms-gateway-role.ts` on Supabase. Until step 5 (sending to partners) the database mode also needs
-`SMSGW_ALLOW_LOOPBACK=true`, because messages are "delivered" without leaving the server.
+Settings (all in `.env.example`): `SMSGW_DATABASE_URL` (JDBC; a remote host needs `sslmode=verify-full`, and a
+password in the URL is refused), `SMSGW_DATABASE_USER` (default `proveandlaunch_smsgw`), `SMSGW_DATABASE_PASSWORD`,
+`SMSGW_DATABASE_POOL` (default 4) and `SMSGW_TEXT_KEY` (the app's `SMS_TEXT_KEY`, used for SMS texts only; the
+gateway never holds the recordings key). The role is made by `npm run db:up` locally and by
+`scripts/sms-gateway-role.ts` on Supabase. Until step 5 (sending to partners) database mode also needs
+`SMSGW_ENV=local` or `staging` and `SMSGW_ALLOW_LOOPBACK=true`: nothing is really sent, and every message reports
+`unknown`, never delivered.
 
 ## Not built yet (next steps, in order)
 
@@ -70,14 +74,16 @@ every message at once without it leaving the server. Settings are listed in `.en
 ```bash
 ./gradlew test
 # Also against Postgres, after `npm test` has built the app's test database:
+# (the owner URL is test-only; the gateway's own URL never carries a password, its password defaults to the test one)
 SMSGW_IT_OWNER_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test?user=proveandlaunch_owner&password=owner-test-pw' \
-SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test?user=proveandlaunch_smsgw&password=smsgw-test-pw' \
+SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-83 tests (2 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
-delivered; an unapproved sender and too little credit refused with nothing charged; restart recovery; text encryption
-matching the app's (a ciphertext made by the app opens here); JSON escaping. Then: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
+93 tests (7 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
+delivered; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
+only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption
+in the app's format, JSON escaping, database URL rules, rule loading. Then: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
 and part counting, number cleaning and Nigerian networks, blocked words, the acceptance rules and charging, lane order
 and promo hours, and end-to-end SMPP over TCP and TLS with a real jSMPP client (bind answers, throttling, delivery
 reports on the same or a later receiver connection, long messages, refused operations, oversized PDUs, strangers'
