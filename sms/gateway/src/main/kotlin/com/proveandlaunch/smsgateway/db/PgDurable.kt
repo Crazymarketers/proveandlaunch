@@ -5,6 +5,7 @@ package com.proveandlaunch.smsgateway.db
 
 import com.proveandlaunch.smsgateway.Durable
 import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.reportWord
 import com.proveandlaunch.smsgateway.billing.Money
 import com.proveandlaunch.smsgateway.ops.AuditSink
 import com.proveandlaunch.smsgateway.queue.QueuedMessage
@@ -73,6 +74,20 @@ class PgDurable(private val db: Db, private val crypto: TenantCrypto, private va
         audit.record("recovery.scanned", mapOf("added" to added, "unknown" to unknown, "expired" to expired, "unreadable" to unreadable,
             "queue_full" to (waiting > 0), "sweep" to (before != null)))
         return added
+    }
+
+    override fun report(receipt: com.proveandlaunch.smsgateway.PartnerReceipt): com.proveandlaunch.smsgateway.ReportedMessage? = db.use { c ->
+        c.prepareStatement("select message_id, ref, door, coalesce(login_id, api_key_id)::text, sender, msisdn, parts, accepted_at, wants_receipt, status from messaging.gw_report(?::uuid, ?, ?, ?)").use { ps ->
+            ps.setString(1, receipt.partnerId)
+            ps.setString(2, receipt.partnerRef)
+            ps.setString(3, receipt.state.reportWord())
+            ps.setString(4, receipt.error.takeIf { it != 0 }?.toString())
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) null else com.proveandlaunch.smsgateway.ReportedMessage(rs.getLong(1), rs.getString(2), rs.getString(4), rs.getString(3),
+                    rs.getString(5), rs.getLong(6), rs.getInt(7), rs.getTimestamp(8).toInstant(), rs.getBoolean(9),
+                    com.proveandlaunch.smsgateway.reportStateOf(rs.getString(10)))
+            }
+        }
     }
 
     private data class Row(val id: Long, val ref: String, val tenantId: String, val door: String, val accountId: String, val sender: String,

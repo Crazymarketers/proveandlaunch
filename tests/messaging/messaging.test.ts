@@ -9,6 +9,7 @@ import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
+import { decryptSecret } from "@/shared/security/crypto";
 
 /**
  * The SMS gateway's data (migration 0083, modules/messaging): permissions on the server, tenant isolation, secrets
@@ -258,8 +259,12 @@ describe("the gateway's database role", () => {
     const P = "00000000-0000-0000-0000-0000000000a1";
     await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted", partner_id: P, partner_ref: "abc123", cost_milli_minor: 2_100_000, cost_currency: "NGN" }])]);
     const [rep] = await asGateway<{ message_id: string; tenant_id: string; status: string }>("select * from messaging.gw_report($1, 'abc123', 'delivered', null)", [P]);
-    expect(rep).toMatchObject({ message_id: String(id), tenant_id: t, status: "delivered" });
+    expect(rep).toMatchObject({ message_id: String(id), status: "delivered" });
     expect(rep).toHaveProperty("ref");
+    // Only what the gateway needs to pass the report on (S-051), and a repeat of the same report returns nothing.
+    expect(rep).not.toHaveProperty("tenant_id");
+    expect(rep).not.toHaveProperty("customer_ref");
+    expect(await asGateway("select * from messaging.gw_report($1, 'abc123', 'failed', null)", [P])).toEqual([]);
     // A late "submitted" never overwrites the final answer.
     const [n] = await asGateway<{ n: number }>("select messaging.gw_mark($1::jsonb) n", [JSON.stringify([{ id, status: "submitted" }])]);
     expect(n.n).toBe(0);
@@ -373,3 +378,51 @@ describe("the gateway's database role", () => {
     expect(log.action).toBe("sms.held_released");
   });
 });
+
+describe("partners and routes (super admin)", () => {
+  const key = Buffer.alloc(32, 5);
+  beforeAll(() => { process.env.SMS_PARTNER_KEY = key.toString("base64"); });
+  const partner = (over: Record<string, unknown> = {}) => ({ name: "Route " + randomBytes(3).toString("hex"), kind: "smpp", host: "smsc.example.test",
+    port: 2775, tls: true, systemId: "plgw", binds: 2, tps: 50, windowSize: 20, currency: "NGN", status: "active", ...over });
+
+  it("only the super admin adds partners; a new one starts paused until its password is set", async () => {
+    await expect(M.savePartner(ownerA, meta, partner())).rejects.toThrow(ForbiddenError);
+    const { id } = ok(await M.savePartner(admin, meta, partner()));
+    const [row] = await db<{ status: string }>("select status from messaging.partners where id = $1", [id]);
+    expect(row.status).toBe("paused");
+    no(await M.savePartner(admin, meta, partner({ host: "smsc.example.test:2775" })));
+  });
+  it("stores the password encrypted for the gateway only, readable with the partner key and this partner's id", async () => {
+    const { id } = ok(await M.savePartner(admin, meta, partner()));
+    // SMPP 3.4 allows 8 characters; a longer one would fail every bind, so it is refused when saved.
+    no(await M.setPartnerPassword(admin, meta, { partnerId: id, password: "ninechars" }));
+    ok(await M.setPartnerPassword(admin, meta, { partnerId: id, password: "s3cret!" }));
+    await expect(db("select credentials_enc from messaging.partners where id = $1", [id])).rejects.toThrow(/permission denied/);
+    const [s] = await asGateway<{ s: string }>("select messaging.gw_partner_secret($1) s", [id]);
+    expect(decryptSecret(s.s, key, `sms-partner:${id}`)).toBe("s3cret!");
+    expect(() => decryptSecret(s.s, key, "sms-partner:00000000-0000-0000-0000-000000000000")).toThrow();
+    ok(await M.savePartner(admin, meta, { ...partner(), partnerId: id, status: "active" }));
+    const [row] = await db<{ status: string }>("select status from messaging.partners where id = $1", [id]);
+    expect(row.status).toBe("active");
+    // A new address must not take the stored password with it (S-049): cleared and paused until entered again.
+    ok(await M.savePartner(admin, meta, { ...partner(), partnerId: id, status: "active", host: "other.example.test" }));
+    const [moved] = await db<{ status: string; has_credentials: boolean }>("select status, has_credentials from messaging.partners where id = $1", [id]);
+    expect(moved).toEqual({ status: "paused", has_credentials: false });
+    // Ports below 1024 belong to other services (S-045).
+    no(await M.savePartner(admin, meta, partner({ port: 25 })));
+  });
+  it("saves ordered routes and partner costs, and the gateway sees them", async () => {
+    const p1 = ok(await M.savePartner(admin, meta, partner())).id;
+    const p2 = ok(await M.savePartner(admin, meta, partner())).id;
+    no(await M.saveRoute(admin, meta, { country: "KE", network: "*", class: "*", partnerIds: [p1, p1] }));
+    no(await M.saveRoute(admin, meta, { country: "KE", network: "*", class: "*", partnerIds: [p1], weights: [1, 2] }));
+    ok(await M.saveRoute(admin, meta, { country: "KE", network: "*", class: "*", partnerIds: [p2, p1] }));
+    ok(await M.saveRoute(admin, meta, { country: "KE", network: "*", class: "*", partnerIds: [p1, p2] }));
+    ok(await M.publishPartnerPrice(admin, meta, { partnerId: p1, country: "KE", network: "*", class: "*", costMilliMinor: 900_000 }));
+    await expect(M.saveRoute(ownerA, meta, { country: "KE", network: "*", class: "*", partnerIds: [p1] })).rejects.toThrow(ForbiddenError);
+    const [cfg] = await asGateway<{ c: { routes: { country: string; partners: string[] }[]; partner_prices: { partner: string; cost: number }[] } }>("select messaging.gw_config() c");
+    expect(cfg.c.routes.find((r) => r.country === "KE")?.partners).toEqual([p1, p2]);
+    expect(cfg.c.partner_prices.find((x) => x.partner === p1)?.cost).toBe(900_000);
+  });
+});
+

@@ -31,7 +31,11 @@ class Gateway private constructor(
     val binds: BindRegistry,
     val reports: ReportDispatcher,
     val queue: LaneQueue,
+    private val intake: ReceiptIntake,
 ) : AutoCloseable {
+    /** A partner's delivery report. Called by partner links on their own threads; returns at once. */
+    fun receipt(r: PartnerReceipt) = intake.accept(r)
+
     @Volatile private var running = true
 
     /** The port actually listened on (differs from the config when it asked for port 0). */
@@ -42,6 +46,7 @@ class Gateway private constructor(
         sendLoop.interrupt()
         sweeper?.interrupt()
         front.close()
+        intake.close()
         workers.shutdownNow()
         workers.awaitTermination(5, TimeUnit.SECONDS)
     }
@@ -70,6 +75,8 @@ class Gateway private constructor(
             val reports = ReportDispatcher(audit, clock, workers, config.maxPendingReports)
             // Database rows this gateway already has in memory (queued or being sent), so the sweep never adds one twice.
             val known = ConcurrentHashMap.newKeySet<Long>()
+            // Messages with a partner, waiting for its report, by the partner's id for them.
+            val inFlight = InFlightRefs(config.maxInFlight)
             val track: (com.proveandlaunch.smsgateway.queue.QueuedMessage) -> Unit = { m ->
                 m.dbId?.let(known::add)
                 if (m.wantsReceipt) reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
@@ -104,6 +111,13 @@ class Gateway private constructor(
                         reports.report(msg.messageId, ReportState.EXPIRED, 0)
                         continue
                     }
+                    // No partner for it is up: wait (still queued in the database, nothing claimed) and look again in
+                    // ten seconds, rather than fail a message the customer has paid for.
+                    if (!sender.ready(msg)) {
+                        if (queue.tryReserve(msg.accountId, Int.MAX_VALUE)) queue.add(msg.copy(releaseAt = clock.instant().plusSeconds(10)), hold = false)
+                        else id?.let(known::remove) // queue full: the sweep brings it back
+                        continue
+                    }
                     workers.execute {
                         // Claimed in the database before it leaves (finding S-032): if another gateway, a cancel or an
                         // earlier run got there first, it is not sent. If the database can't answer, it stays queued
@@ -122,8 +136,17 @@ class Gateway private constructor(
                             audit.record("send.failed", mapOf("account" to msg.accountId, "error" to e.javaClass.simpleName))
                             SendOutcome(ReportState.UNKNOWN, 0)
                         }
-                        id?.let { status?.record(it, outcome.state.statusWord(), outcome.error.takeIf { e -> e != 0 }?.toString()); known.remove(it) }
-                        reports.report(msg.messageId, outcome.state, outcome.error)
+                        if (outcome.submitted) {
+                            // With a partner now: its delivery report settles the message (receipt() below).
+                            inFlight.put(outcome.partnerId!!, outcome.partnerRef!!, InFlight(msg.messageId, id))
+                            id?.let { status?.recordSubmitted(it, outcome.partnerId, outcome.partnerRef, outcome.cost, outcome.costCurrency); known.remove(it) }
+                        } else {
+                            // Partly sent: which partner and what it cost us are recorded before the final status.
+                            if (outcome.partnerId != null && outcome.partnerRefSent != null)
+                                id?.let { status?.recordSubmitted(it, outcome.partnerId, outcome.partnerRefSent, outcome.cost, outcome.costCurrency) }
+                            id?.let { status?.record(it, outcome.state.statusWord(), outcome.error.takeIf { e -> e != 0 }?.toString()); known.remove(it) }
+                            reports.report(msg.messageId, outcome.state, outcome.error)
+                        }
                     }
                 }
             }
@@ -139,7 +162,7 @@ class Gateway private constructor(
                     }
                 }
             }
-            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue)
+            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit))
             front.start()
             loop.start()
             sweeper?.start()
@@ -147,4 +170,88 @@ class Gateway private constructor(
             return gw
         }
     }
+}
+
+/** What the gateway remembers about a message it handed to a partner. */
+internal data class InFlight(val messageId: String, val dbId: Long?)
+
+/**
+ * Messages with partners, by partner + the partner's id in our stored form (PartnerIds). Bounded: past [max] the
+ * oldest are forgotten, and their reports are settled through the database instead (the same path as after a
+ * restart). Lookups are exact: a report never matches a message by guessing at another form of its id (S-042).
+ */
+internal class InFlightRefs(private val max: Int) {
+    private val map = object : LinkedHashMap<String, InFlight>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, InFlight>?) = size > max
+    }
+
+    @Synchronized fun put(partnerId: String, ref: String, v: InFlight) { map["$partnerId|$ref"] = v }
+
+    @Synchronized fun take(partnerId: String, ref: String): InFlight? = map.remove("$partnerId|$ref")
+}
+
+/**
+ * Settles partner reports. A report for a message still in memory is recorded in order with its submit (the status
+ * writer is first in, first out, so "submitted" is always written before "delivered"). A report the gateway doesn't
+ * hold goes to the database (gw_report), which answers only when the report moved the message on, with what is
+ * needed to pass it to the customer after a restart; a duplicate or contradicting report therefore never reaches the
+ * customer (finding S-048). A report that arrives before its submit's answer is looked up again after 1 s and 4 s, on
+ * a small timer rather than a sleeping thread each, and at most [maxPending] wait at once: past that a report goes
+ * straight to the database check, so a flood of unknown ids can't exhaust threads (finding S-043).
+ */
+internal class ReceiptIntake(
+    private val inFlight: InFlightRefs,
+    private val status: StatusSink?,
+    private val reports: com.proveandlaunch.smsgateway.smpp.ReportDispatcher,
+    private val durable: Durable?,
+    private val audit: AuditSink,
+    private val maxPending: Int = 20_000,
+) : AutoCloseable {
+    private val timer = java.util.concurrent.ScheduledThreadPoolExecutor(2, Thread.ofPlatform().name("smsgw-receipts-", 0).daemon(true).factory())
+    private val pending = java.util.concurrent.atomic.AtomicInteger()
+
+    fun accept(r: PartnerReceipt) {
+        if (settle(r)) return
+        if (pending.incrementAndGet() > maxPending) {
+            pending.decrementAndGet()
+            audit.record("receipt.dropped", mapOf("partner" to r.partnerId, "reason" to "too many waiting"))
+            return
+        }
+        try {
+            timer.schedule({ retry(r, 1) }, 1, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.RejectedExecutionException) { pending.decrementAndGet() }
+    }
+
+    private fun retry(r: PartnerReceipt, attempt: Int) {
+        try {
+            if (settle(r)) { pending.decrementAndGet(); return }
+            if (attempt == 1) {
+                timer.schedule({ retry(r, 2) }, 3, java.util.concurrent.TimeUnit.SECONDS)
+                return
+            }
+            pending.decrementAndGet()
+            fromDatabase(r)
+        } catch (e: java.util.concurrent.RejectedExecutionException) { pending.decrementAndGet() }
+    }
+
+    private fun fromDatabase(r: PartnerReceipt) {
+        val m = try { durable?.report(r) } catch (e: Exception) {
+            audit.record("receipt.failed", mapOf("partner" to r.partnerId, "error" to e.javaClass.simpleName)); return
+        }
+        if (m == null) { audit.record("receipt.unmatched", mapOf("partner" to r.partnerId)); return }
+        if (m.door == "smpp" && m.wantsReceipt) {
+            reports.track(m.ref, m.accountId, m.source, m.destination, m.acceptedAt, m.parts)
+            // What the database settled on, not what this report said.
+            reports.report(m.ref, m.state, r.error)
+        }
+    }
+
+    private fun settle(r: PartnerReceipt): Boolean {
+        val hit = inFlight.take(r.partnerId, r.partnerRef) ?: return false
+        hit.dbId?.let { status?.record(it, r.state.reportWord(), r.error.takeIf { e -> e != 0 }?.toString()) }
+        reports.report(hit.messageId, r.state, r.error)
+        return true
+    }
+
+    override fun close() { timer.shutdownNow() }
 }

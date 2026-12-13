@@ -38,6 +38,8 @@ data class GatewayConfig(
     val maxQueuedTotal: Int = 50_000,
     /** Database mode: how often the sweep looks for released and orphaned messages. */
     val sweepEveryMs: Long = 30_000,
+    /** Messages remembered while waiting for a partner's report; older ones are settled through the database. */
+    val maxInFlight: Int = 200_000,
 ) {
     companion object {
         /** Reads SMSGW_* variables; anything missing keeps its default. */

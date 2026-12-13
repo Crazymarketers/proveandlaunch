@@ -20,14 +20,20 @@ import java.util.concurrent.TimeUnit
  */
 class StatusWriter(private val db: Db, private val audit: AuditSink, private val intervalMs: Long = 200, private val batch: Int = 500,
                    maxBuffered: Int = 50_000) : StatusSink, AutoCloseable {
-    private data class Change(val id: Long, val status: String, val error: String?)
+    private data class Change(val id: Long, val status: String, val error: String?, val partnerId: String? = null,
+                              val partnerRef: String? = null, val cost: Long? = null, val currency: String? = null)
     private val pending = LinkedBlockingDeque<Change>(maxBuffered)
     @Volatile private var running = true
     private val thread = Thread.ofPlatform().daemon(true).name("smsgw-status-writer").start { loop() }
 
-    override fun record(dbId: Long, status: String, errorCode: String?) {
-        if (!pending.offer(Change(dbId, status, errorCode), 5, TimeUnit.SECONDS))
-            audit.record("status.dropped", mapOf("message_id" to dbId, "status" to status, "reason" to "buffer full"))
+    override fun record(dbId: Long, status: String, errorCode: String?) = put(Change(dbId, status, errorCode))
+
+    override fun recordSubmitted(dbId: Long, partnerId: String, partnerRef: String, cost: Long?, currency: String?) =
+        put(Change(dbId, "submitted", null, partnerId, partnerRef, cost, currency))
+
+    private fun put(c: Change) {
+        if (!pending.offer(c, 5, TimeUnit.SECONDS))
+            audit.record("status.dropped", mapOf("message_id" to c.id, "status" to c.status, "reason" to "buffer full"))
     }
 
     private fun loop() {
@@ -65,7 +71,12 @@ class StatusWriter(private val db: Db, private val audit: AuditSink, private val
     private fun isConnectionProblem(e: SQLException) = e.sqlState?.startsWith("08") ?: true
 
     private fun flush(list: List<Change>) {
-        val json = jsonArray(list.map { linkedMapOf("id" to it.id, "status" to it.status, "error_code" to it.error) })
+        val json = jsonArray(list.map { c ->
+            linkedMapOf<String, Any?>("id" to c.id, "status" to c.status, "error_code" to c.error).apply {
+                // gw_mark validates the partner (active or demoted) and freezes its id once set (finding S-030).
+                if (c.partnerId != null) { put("partner_id", c.partnerId); put("partner_ref", c.partnerRef); put("cost_milli_minor", c.cost); put("cost_currency", c.currency) }
+            }
+        })
         db.use { c -> c.prepareStatement("select messaging.gw_mark(?::jsonb)").use { ps -> ps.setString(1, json); ps.executeQuery().close() } }
     }
 

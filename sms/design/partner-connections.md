@@ -20,21 +20,31 @@ Every partner sits behind the same port (`MessageSender`), with a timeout, retri
   trip time). A full window means the next message waits.
 - **Keep-alive**: `enquire_link` every 30 seconds; no answer in 10 seconds closes and rebinds.
 - **Rebind** with growing waits (1 s, 2 s, 4 s … up to 60 s) and an alert after 1 minute down.
-- **TLS** when the partner supports it; otherwise a private link or IP allow-listing, recorded per partner.
-- **Credentials** are stored encrypted (vault key) and only the gateway can read them; the console shows them masked.
+- **TLS** when the partner supports it; otherwise a private line or VPN, recorded per partner (`private_link`). In
+  production a partner with neither is refused. Only a private-line partner may sit on a private address.
+- **Addresses** are checked at every connect, on the address actually used; ports below 1024 are refused.
+- **Credentials** are stored encrypted with their own key (`SMS_PARTNER_KEY`, bound to the partner id), never the vault
+  key; only the gateway can read them and the console never shows them. SMPP passwords are at most 8 characters.
 
 ## Submit
 
 1. Encode the text (GSM-7 or UCS-2), split into parts with our own concatenation header (UDH) so we control the part
    count we charged for.
-2. Set source address type from the sender (alphanumeric, short code, or number), registered delivery on.
+2. Set source address type from the sender (alphanumeric, short code, or number). Registered delivery is asked on the
+   first part only, and that part's report settles the whole message (one report a message, like the customer sees).
 3. Store the partner's message id from `submit_sm_resp` against our part id. Some partners give ids in hex and report
-   them in decimal (or the reverse); the adapter normalises both.
+   them in decimal (or the reverse). Each partner has one stated rule (`report_id_format`: same, dec_to_hex,
+   hex_to_dec) and both ids are turned into one form by it; never guessed both ways, which could match another
+   message. Ids must be 1 to 65 printable characters.
+4. Each part takes its own place in the partner's speed limit. A later part the partner is briefly too busy for is
+   tried again on the same bind; if it can't go, the message ends failed with our code 0x412 (partly sent).
 
 ## Delivery reports
 
 - Partners send `deliver_sm` with a receipt (`id:… stat:DELIVRD err:…`) or the TLV fields
   (`receipted_message_id`, `message_state`). Both are read.
+- ENROUTE and ACCEPTED are not answers and are skipped. A partner may push at most 4× its sending speed (at least 50
+  a second); more is answered "throttled".
 - A report can arrive **before** the submit response, **twice**, or **days late**. Reports are matched by partner +
   partner message id; an early report waits briefly for its submit response; duplicates are ignored.
 - Partner states map to ours: delivered, undeliverable, expired, rejected, unknown, with the partner's error code kept
@@ -50,6 +60,14 @@ later the Inbox). Phase 1 stores them; the inbox and two-way flows come later (n
 
 Where a partner offers a balance check, the gateway reads it hourly and alerts when it runs low. Health (binds up,
 window use, errors, throttling, report rate) is recorded per minute for the console.
+
+## As built (step 5, 13 Dec 2026)
+
+Built: binds, windows, speed limits, keep-alive, rebind with backoff, TLS with host-name checks, route order, two
+failover rounds, permanent refusals not retried, no-answer as `unknown`, reports by text or TLV, hex/decimal ids,
+early reports waited for (1 s, then 4 s), reports after a restart matched in the database (within 72 hours), our cost
+stored per message, the review fixes S-042 to S-051. Not yet: inbound messages are only audited (not stored),
+partner balance and per-minute health, the alert after 1 minute down, automatic demotion, and the transactional re-send.
 
 ## Testing partners
 

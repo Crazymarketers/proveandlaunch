@@ -1,0 +1,237 @@
+// Sending out through partners end to end, with fake partners: the customer binds to us, we route to a partner,
+// fail over when it is busy, stop when it refuses for good, wait when nobody is up, and pass its report back.
+package com.proveandlaunch.smsgateway.partners
+
+import com.proveandlaunch.smsgateway.Gateway
+import com.proveandlaunch.smsgateway.GatewayConfig
+import com.proveandlaunch.smsgateway.InMemoryAccountStore
+import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.TestAccounts
+import com.proveandlaunch.smsgateway.billing.InMemoryLedger
+import com.proveandlaunch.smsgateway.billing.InMemoryPriceBook
+import com.proveandlaunch.smsgateway.ops.MemoryAuditSink
+import com.proveandlaunch.smsgateway.policy.ContentFilter
+import com.proveandlaunch.smsgateway.policy.InMemoryDnd
+import com.proveandlaunch.smsgateway.text.Network
+import org.jsmpp.bean.AlertNotification
+import org.jsmpp.bean.BindType
+import org.jsmpp.bean.DataSm
+import org.jsmpp.bean.DeliverSm
+import org.jsmpp.bean.ESMClass
+import org.jsmpp.bean.GeneralDataCoding
+import org.jsmpp.bean.NumberingPlanIndicator
+import org.jsmpp.bean.RegisteredDelivery
+import org.jsmpp.bean.SMSCDeliveryReceipt
+import org.jsmpp.bean.TypeOfNumber
+import org.jsmpp.session.BindParameter
+import org.jsmpp.session.DataSmResult
+import org.jsmpp.session.MessageReceiverListener
+import org.jsmpp.session.SMPPSession
+import org.jsmpp.session.Session
+import org.jsmpp.util.DeliveryReceiptState
+import java.time.Clock
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RoutingTest {
+    private val closers = mutableListOf<AutoCloseable>()
+    private fun <T : AutoCloseable> T.closeLater() = also { closers += it }
+    @AfterTest fun tearDown() { closers.asReversed().forEach { runCatching { it.close() } } }
+
+    private fun partner(id: String, smsc: FakeSmsc, status: String = "active", idFormat: String = "same") =
+        Partner(id, "fake-$id", "127.0.0.1", smsc.port, false, "plgw", 1, 100, 10, "NGN", status, idFormat = idFormat)
+
+    /** A gateway whose only route for Nigeria is [order], with fake partners behind it. */
+    private fun gateway(partners: List<Partner>, order: List<String>, passwords: Map<String, String> = emptyMap()): Pair<Gateway, MemoryAuditSink> {
+        val audit = MemoryAuditSink()
+        val clock = Clock.systemUTC()
+        var gw: Gateway? = null
+        val source = object : PartnerSource {
+            override fun load() = Triple(partners, listOf(Route(null, "NG", "*", "*", order)), partners.map { PartnerPrice(it.id, "NG", "*", "*", 2_000_000) })
+            override fun password(partnerId: String) = passwords[partnerId] ?: "partnrpw"
+        }
+        val pool = PartnerPool(source, { r -> gw?.receipt(r) }, audit, clock, allowPrivate = true).closeLater()
+        pool.reload()
+        val prices = InMemoryPriceBook().apply { MessageClass.entries.forEach { c -> Network.entries.forEach { n -> set("NG", n, c, "NGN", 400) } } }
+        gw = Gateway.start(GatewayConfig(host = "127.0.0.1", port = 0), InMemoryAccountStore(listOf(TestAccounts.acme())), prices,
+            InMemoryLedger().apply { credit("tenant-1", "NGN", 10_000_000) }, InMemoryDnd(emptySet()), ContentFilter(emptyList()),
+            RoutingSender(pool, audit, roundPauseMs = 100), audit, clock).closeLater()
+        // Wait for the partners that can bind to do so.
+        val until = System.nanoTime() + 5_000_000_000
+        while (partners.any { p -> passwords[p.id] == null && pool.link(p.id)?.isUp() != true } && System.nanoTime() < until) Thread.sleep(20)
+        return gw to audit
+    }
+
+    private fun customer(gw: Gateway, receipts: LinkedBlockingQueue<DeliverSm>) = SMPPSession().closeLater().apply {
+        setMessageReceiverListener(object : MessageReceiverListener {
+            override fun onAcceptDeliverSm(deliverSm: DeliverSm) { receipts.add(deliverSm) }
+            override fun onAcceptAlertNotification(alertNotification: AlertNotification) {}
+            override fun onAcceptDataSm(dataSm: DataSm, source: Session): DataSmResult? = null
+        })
+        connectAndBind("127.0.0.1", gw.port, BindParameter(BindType.BIND_TRX, "acme01", TestAccounts.PASSWORD, "", TypeOfNumber.UNKNOWN, NumberingPlanIndicator.UNKNOWN, null), 5000)
+    }
+
+    private fun SMPPSession.send(text: String = "Your order shipped"): String = submitShortMessage(
+        "TXN", TypeOfNumber.ALPHANUMERIC, NumberingPlanIndicator.UNKNOWN, "ACME", TypeOfNumber.INTERNATIONAL, NumberingPlanIndicator.ISDN,
+        "2348031234567", ESMClass(), 0, 1, null, null, RegisteredDelivery(SMSCDeliveryReceipt.SUCCESS_FAILURE), 0, GeneralDataCoding(), 0,
+        text.toByteArray(Charsets.US_ASCII)).messageId
+
+    private fun stateOf(d: DeliverSm) = d.shortMessageAsDeliveryReceipt
+
+    @Test fun `a message goes to the partner and its report comes back to the customer under our id`() {
+        val a = FakeSmsc().closeLater()
+        val (gw, _) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        val id = customer(gw, receipts).send()
+        val r = assertNotNull(receipts.poll(5, TimeUnit.SECONDS))
+        assertEquals(id, stateOf(r).id)
+        assertEquals(DeliveryReceiptState.DELIVRD, stateOf(r).finalStatus)
+        assertEquals(1, a.submits.size)
+        assertEquals("ACME", a.submits[0].sourceAddr)
+    }
+
+    @Test fun `a busy partner passes the message to the next one`() {
+        val a = FakeSmsc().closeLater().apply { behaviour = Behaviour.THROTTLE }
+        val b = FakeSmsc().closeLater()
+        val (gw, audit) = gateway(listOf(partner("a", a), partner("b", b)), listOf("a", "b"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertEquals(DeliveryReceiptState.DELIVRD, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).finalStatus)
+        assertEquals(1, a.submits.size)
+        assertEquals(1, b.submits.size)
+        assertTrue(audit.events().any { it.contains("route.failover") })
+    }
+
+    @Test fun `a partner that refuses the number for good ends the message, without trying others`() {
+        val a = FakeSmsc().closeLater().apply { behaviour = Behaviour.REFUSE_NUMBER }
+        val b = FakeSmsc().closeLater()
+        val (gw, _) = gateway(listOf(partner("a", a), partner("b", b)), listOf("a", "b"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertEquals(DeliveryReceiptState.UNDELIV, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).finalStatus)
+        assertEquals(0, b.submits.size)
+    }
+
+    @Test fun `when every partner is busy the message fails after two rounds`() {
+        val a = FakeSmsc().closeLater().apply { behaviour = Behaviour.SYSTEM_ERROR }
+        val (gw, _) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertEquals(DeliveryReceiptState.UNDELIV, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).finalStatus)
+        assertEquals(2, a.submits.size)
+    }
+
+    @Test fun `with no partner up the message waits instead of failing`() {
+        val a = FakeSmsc().closeLater()
+        val (gw, _) = gateway(listOf(partner("a", a)), listOf("a"), passwords = mapOf("a" to "wrong"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertNull(receipts.poll(1500, TimeUnit.MILLISECONDS))
+        assertEquals(1, gw.queue.size())
+        assertEquals(0, a.submits.size)
+    }
+
+    @Test fun `a report given in hex for a decimal id settles the message when the partner is set up that way`() {
+        val a = FakeSmsc().closeLater().apply { reportInHex = true }
+        val (gw, _) = gateway(listOf(partner("a", a, idFormat = "dec_to_hex")), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        val id = customer(gw, receipts).send()
+        assertEquals(id, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).id)
+    }
+
+    @Test fun `without that setting a report in another form is never matched by guessing (S-042)`() {
+        val a = FakeSmsc().closeLater().apply { reportInHex = true }
+        val (gw, audit) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertNull(receipts.poll(1_500, TimeUnit.MILLISECONDS))
+        assertTrue(audit.events().none { it.contains("receipt.unmatched") }) // still waiting for its second look
+    }
+
+    @Test fun `a report on the way is skipped and only the final one reaches the customer (S-048)`() {
+        val a = FakeSmsc().closeLater().apply { interimFirst = true }
+        val (gw, audit) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send()
+        assertEquals(DeliveryReceiptState.DELIVRD, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).finalStatus)
+        assertNull(receipts.poll(500, TimeUnit.MILLISECONDS))
+        assertTrue(audit.events().any { it.contains("receipt.interim") })
+    }
+
+    @Test fun `a later part the partner is briefly too busy for is tried again, not lost (S-046)`() {
+        val a = FakeSmsc().closeLater().apply { throttleLaterParts = 1 }
+        val (gw, _) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send("x".repeat(200))
+        assertEquals(DeliveryReceiptState.DELIVRD, stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS))).finalStatus)
+        assertEquals(3, a.submits.size) // part 1, part 2 throttled, part 2 again
+    }
+
+    @Test fun `a message whose later part is refused ends as failed, not delivered (S-046)`() {
+        val a = FakeSmsc().closeLater().apply { refuseLaterParts = true }
+        val (gw, audit) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send("x".repeat(200))
+        val r = stateOf(assertNotNull(receipts.poll(5, TimeUnit.SECONDS)))
+        assertEquals(DeliveryReceiptState.UNDELIV, r.finalStatus)
+        assertTrue(audit.events().any { it.contains("route.partial") })
+        assertNull(receipts.poll(500, TimeUnit.MILLISECONDS)) // the first part's own report changes nothing
+    }
+
+    @Test fun `in production a partner with neither TLS nor a private line is refused (S-044)`() {
+        val a = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val parts = listOf(partner("a", a))
+        val source = object : PartnerSource {
+            override fun load() = Triple(parts, emptyList<Route>(), emptyList<PartnerPrice>())
+            override fun password(partnerId: String) = "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true, requireSecure = true).closeLater()
+        pool.reload()
+        assertNull(pool.link("a"))
+        assertTrue(audit.events().any { it.contains("neither TLS nor a private line") })
+    }
+
+    @Test fun `a long message goes in the parts we charged for, with a report asked for the first only`() {
+        val a = FakeSmsc().closeLater()
+        val (gw, _) = gateway(listOf(partner("a", a)), listOf("a"))
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        customer(gw, receipts).send("x".repeat(200))
+        assertNotNull(receipts.poll(5, TimeUnit.SECONDS))
+        assertEquals(2, a.submits.size)
+        assertTrue(a.submits.all { it.esmClass.toInt() and 0x40 != 0 })
+        assertEquals(listOf(true, false), a.submits.map { it.registeredDelivery.toInt() != 0 })
+    }
+
+    @Test fun `a partner password too long for SMPP is refused when loaded, not retried at every bind`() {
+        val a = FakeSmsc().closeLater()
+        val (_, audit) = gateway(listOf(partner("a", a)), listOf("a"), passwords = mapOf("a" to "ninechars"))
+        assertTrue(audit.events().any { it.contains("partner.refused") && it.contains("too long") })
+        Thread.sleep(300)
+        assertEquals(0, a.binds.get())
+    }
+
+    @Test fun `a partner whose password can't be opened is skipped and the others still bind`() {
+        val a = FakeSmsc().closeLater()
+        val b = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val parts = listOf(partner("a", a), partner("b", b))
+        val source = object : PartnerSource {
+            override fun load() = Triple(parts, listOf(Route(null, "NG", "*", "*", listOf("a", "b"))), emptyList<PartnerPrice>())
+            override fun password(partnerId: String) = if (partnerId == "a") throw javax.crypto.AEADBadTagException("Tag mismatch") else "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true).closeLater()
+        pool.reload()
+        val until = System.nanoTime() + 5_000_000_000
+        while (pool.link("b")?.isUp() != true && System.nanoTime() < until) Thread.sleep(20)
+        assertTrue(pool.link("b")?.isUp() == true)
+        assertNull(pool.link("a"))
+        assertTrue(audit.events().any { it.contains("partner.refused") && it.contains("can't be opened") })
+    }
+}

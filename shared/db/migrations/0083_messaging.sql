@@ -172,10 +172,20 @@ create table messaging.partners (
   name text not null unique check (char_length(name) between 1 and 60),
   kind text not null check (kind in ('smpp','http')),
   host text not null check (char_length(host) between 1 and 253),
-  port int not null check (port between 1 and 65535),
+  -- No well-known service ports: a partner address is typed by a person, and the gateway must not be pointed at a mail,
+  -- web or database port on someone's network (finding S-045).
+  port int not null check (port between 1024 and 65535),
   tls boolean not null default false,
+  -- A partner reached over a private line or VPN instead of TLS. Only then may its address be private, and only then
+  -- may it run without TLS in production; set and audited by the super admin (finding S-044).
+  private_link boolean not null default false,
+  -- How the ids in its delivery reports relate to the ids it gives on submit: the same, given in decimal and reported
+  -- in hex, or the reverse. One rule per partner, so a report never matches another message by guessing (S-042).
+  report_id_format text not null default 'same' check (report_id_format in ('same','dec_to_hex','hex_to_dec')),
   system_id text check (char_length(system_id) <= 15),
-  credentials_enc text check (credentials_enc like 'v1.%'),   -- vault key, aad "sms-partner:<id>"; never shown
+  credentials_enc text check (credentials_enc like 'v1.%'),   -- SMS_PARTNER_KEY, aad "sms-partner:<id>"; never shown
+  -- Whether a password is set, so the app can check it without being able to read the secret itself.
+  has_credentials boolean generated always as (credentials_enc is not null) stored,
   binds int not null default 1 check (binds between 1 and 20),
   tps int not null default 10 check (tps between 1 and 5000),
   window_size int not null default 10 check (window_size between 1 and 500),
@@ -322,9 +332,10 @@ grant insert, update (label, allowed_cidrs, tps, status, revoked_at) on messagin
 grant select, insert, update on messaging.sender_ids, messaging.routes, messaging.content_rules,
   messaging.protected_senders to proveandlaunch_app;
 grant delete on messaging.content_rules, messaging.protected_senders, messaging.routes to proveandlaunch_app;
-grant select (id, name, kind, host, port, tls, system_id, binds, tps, window_size, currency, status, created_at, updated_at)
-  on messaging.partners to proveandlaunch_app;
-grant insert, update (name, kind, host, port, tls, system_id, credentials_enc, binds, tps, window_size, currency, status, updated_at)
+grant select (id, name, kind, host, port, tls, private_link, report_id_format, system_id, binds, tps, window_size, currency, status,
+  has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
+grant insert, update (name, kind, host, port, tls, private_link, report_id_format, system_id, credentials_enc, binds, tps, window_size,
+  currency, status, updated_at)
   on messaging.partners to proveandlaunch_app;
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
 grant select on messaging.messages, messaging.message_texts, messaging.charge_carry, messaging.message_routes,
@@ -662,16 +673,23 @@ revoke all on function messaging.status_rank(text) from public;
 -- needs to pass the report to the customer (null when the id is unknown, for example a report from before a restart
 -- whose submit was never recorded).
 create or replace function messaging.gw_report(p_partner uuid, p_partner_ref text, p_status text, p_error text)
-returns table (message_id bigint, ref text, tenant_id uuid, door text, login_id uuid, api_key_id uuid, customer_ref text, status text)
+returns table (message_id bigint, ref text, door text, login_id uuid, api_key_id uuid, status text,
+               sender text, msisdn bigint, parts smallint, accepted_at timestamptz, wants_receipt boolean)
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare v_id bigint;
 begin
   if p_status not in ('delivered','failed','expired','rejected','unknown') then raise exception 'gw_report: bad status'; end if;
+  if p_partner_ref is null or char_length(p_partner_ref) > 65 then return; end if;
   select r.message_id into v_id from messaging.message_routes r where r.partner_id = p_partner and r.partner_ref = p_partner_ref;
   if v_id is null then return; end if;
-  update messaging.messages m set status = p_status, error_code = coalesce(left(p_error, 40), m.error_code), done_at = now()
-   where m.id = v_id and messaging.status_rank(p_status) > messaging.status_rank(m.status);
-  return query select m.id, m.ref, m.tenant_id, m.door, m.login_id, m.api_key_id, m.customer_ref, m.status from messaging.messages m where m.id = v_id;
+  -- Only a report that moves a recent message on returns anything (finding S-051): a duplicate, a contradiction of a
+  -- final answer, or a guess at an old id reveals nothing and changes nothing. 72 hours is the longest a partner may
+  -- take to report (sms/design/partner-connections.md).
+  return query
+    update messaging.messages m set status = p_status, error_code = coalesce(left(p_error, 40), m.error_code), done_at = now()
+     where m.id = v_id and m.accepted_at > now() - interval '72 hours'
+       and messaging.status_rank(p_status) > messaging.status_rank(m.status)
+    returning m.id, m.ref, m.door, m.login_id, m.api_key_id, m.status, m.sender, m.msisdn, m.parts, m.accepted_at, m.wants_receipt;
 end $$;
 
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
@@ -682,15 +700,26 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
     'routes', coalesce((select jsonb_agg(jsonb_build_object('tenant', tenant_id, 'country', country, 'network', network,
         'class', class, 'partners', partner_ids, 'weights', weights)) from messaging.routes), '[]'),
     'partners', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'kind', kind, 'host', host, 'port', port,
-        'tls', tls, 'system_id', system_id, 'binds', binds, 'tps', tps, 'window', window_size, 'currency', currency, 'status', status))
+        'tls', tls, 'system_id', system_id, 'binds', binds, 'tps', tps, 'window', window_size, 'currency', currency, 'status', status,
+        'private_link', private_link, 'id_format', report_id_format,
+        -- Changes whenever the partner or its password changes, so the gateway rebinds with a rotated password (S-049).
+        'version', (extract(epoch from updated_at) * 1000000)::bigint::text))
         from messaging.partners where status <> 'paused'), '[]'),
     'content_rules', coalesce((select jsonb_agg(jsonb_build_object('country', country, 'network', network, 'applies_to', applies_to,
         'pattern', pattern, 'action', action, 'reason', reason)) from messaging.content_rules), '[]'),
     'protected_senders', coalesce((select jsonb_agg(jsonb_build_object('sender', sender_lower, 'owner', owner_tenant_id))
-        from messaging.protected_senders), '[]'))
+        from messaging.protected_senders), '[]'),
+    -- What each partner costs us now (newest started price per partner, country, network, class): recorded on each
+    -- message, and the built-in fallback route's order (cheapest first).
+    'partner_prices', coalesce((select jsonb_agg(jsonb_build_object('partner', partner_id, 'country', country, 'network', network,
+        'class', class, 'cost', cost_milli_minor))
+        from (select distinct on (partner_id, country, network, class) partner_id, country, network, class, cost_milli_minor
+                from messaging.partner_prices where starts_at <= now()
+               order by partner_id, country, network, class, starts_at desc) pp), '[]'))
 $$;
 
--- One partner's encrypted credentials. Decrypted only inside the gateway, which holds the vault key.
+-- One partner's encrypted credentials (encryptSecret with SMS_PARTNER_KEY, aad "sms-partner:<id>"). Decrypted only
+-- inside the gateway, which holds SMS_PARTNER_KEY and never the platform's vault key (as finding S-034).
 create or replace function messaging.gw_partner_secret(p_partner uuid) returns text
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select credentials_enc from messaging.partners where id = p_partner

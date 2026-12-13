@@ -68,4 +68,11 @@ class SmsTextTest {
         assertEquals("a".repeat(153), msg.text)
         assertEquals(Concat(ref = 0x42, total = 2, seq = 1), msg.concat)
     }
+
+    @Test fun `parts are counted by the same cutting that sends them, so an extension character is never split (S-047)`() {
+        val text = "a".repeat(152) + "€" + "a".repeat(152)
+        val msg = SmsText.fromString(text)
+        assertEquals(3, msg.parts)
+        assertEquals(msg.parts, SmsText.encodeParts(msg, 1).size)
+    }
 }

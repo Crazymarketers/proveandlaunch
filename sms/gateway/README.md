@@ -44,14 +44,28 @@ Settings (all in `.env.example`): `SMSGW_DATABASE_URL` (JDBC; a remote host need
 password in the URL is refused), `SMSGW_DATABASE_USER` (default `proveandlaunch_smsgw`), `SMSGW_DATABASE_PASSWORD`,
 `SMSGW_DATABASE_POOL` (default 4) and `SMSGW_TEXT_KEY` (the app's `SMS_TEXT_KEY`, used for SMS texts only; the
 gateway never holds the recordings key). The role is made by `npm run db:up` locally and by
-`scripts/sms-gateway-role.ts` on Supabase. Until step 5 (sending to partners) database mode also needs
-`SMSGW_ENV=local` or `staging` and `SMSGW_ALLOW_LOOPBACK=true`: nothing is really sent, and every message reports
-`unknown`, never delivered.
+`scripts/sms-gateway-role.ts` on Supabase. `SMSGW_ENV` (local, staging or production) is required. Database mode sends
+through partners (below); `SMSGW_ALLOW_LOOPBACK=true`, allowed only with `SMSGW_ENV=local` or `staging`, answers every
+message "unknown" without sending it, for trying the gateway without a partner.
+
+## Sending to partners (step 5)
+
+| What | How | Where |
+| --- | --- | --- |
+| Partners, routes, costs | The super admin saves them in the app (`savePartner`, `setPartnerPassword`, `saveRoute`, `publishPartnerPrice` in `modules/messaging`, audited, no screens yet). The gateway reads them from `gw_config` every minute; changed partners are rebound, removed ones closed | `db/PgPartners.kt`, `partners/PartnerPool.kt` |
+| Partner passwords | Sealed by the app with `SMS_PARTNER_KEY` (AES-256-GCM, bound to the partner's id) and opened only by the gateway (`SMSGW_PARTNER_KEY`, read through `gw_partner_secret`). A new partner stays paused until its password is set. SMPP allows 8 characters: a longer one is refused when saved and skipped when loaded, and one partner whose password can't be opened never stops the others | `db/PgPartners.kt` |
+| Binds | Each partner gets its set number of transceiver binds, kept up with enquire_link every 30 s and rebound with backoff (1 s to 60 s). Each bind has a window (unanswered submits) and the partner has a speed limit, one place per part. TLS checks the partner's certificate and host name | `partners/PartnerLink.kt` |
+| Where it may connect | The host is resolved and checked at every connect, and the socket goes to the checked address: public addresses only; RFC 1918 and IPv6 unique-local only for a partner marked `private_link`; loopback, metadata, carrier NAT, reserved and tunnelled forms never (except local development). Ports 1024 and up. In production a partner needs TLS or a private line | `partners/PartnerAddress.kt`, `partners/PartnerPool.kt` |
+| Choosing a partner | The business's own route first, then the platform route, the exact network and class before `*`. With no route, any partner with a cost for that country, cheapest first. Demoted partners go last | `partners/Routes.kt` |
+| Failover | Busy or temporary errors (throttled, queue full, system error) move to the next partner, up to two rounds; a permanent refusal (bad number) ends the message without trying others; no answer at all is `unknown`, never re-sent. With no partner up the message waits in the queue | `partners/RoutingSender.kt` |
+| Parts | Sent in exactly the parts we charged for (GSM-7 or UCS-2, 153 or 67 characters a part, never splitting an escape or an emoji; counted by the same cutting), with a report asked for the first part only. A later part the partner is briefly too busy for is tried again 3 times; if it still can't go the message ends failed (our code 0x412) with our cost for the parts sent. No automatic refund (owner's rule) | `text/SmsText.kt`, `partners/PartnerLink.kt` |
+| Reports | A partner's report is matched exactly by partner and its message id, after that partner's stated id rule (`report_id_format`: same, decimal given and hex reported, or the reverse; never guessed). Reports on the way (ENROUTE, ACCEPTED) are skipped. It settles the status and is passed to the customer under our id. After a restart the match comes from the database (`gw_report`), which answers only when the report moved the message on, so duplicates never reach the customer. Early reports wait on a small timer (1 s, then 4 s), at most 20 000 at once; a partner may push at most 4× its speed. Ids must be 1 to 65 printable characters. Our cost per message is saved with the partner and its reference | `Gateway.kt` (ReceiptIntake), `partners/PartnerIds.kt`, `db/PgDurable.kt` |
+| Replies from phones | Received and audited only; storing them and the inbox come later | `partners/PartnerLink.kt` |
 
 ## Not built yet (next steps, in order)
 
-1. **Routes out** (step 5): SMPP client binds to licensed partners, ordered provider lists per network and class,
-   failover, one re-send through another provider for transactional messages, inbound DLRs and replies.
+1. **From step 5, later:** one re-send through another partner for transactional and OTP messages, automatic
+   demotion by delivery rate, storing replies from phones.
 2. **HTTP API** (step 6) with keys, using the same acceptance rules (`SubmitRequest` is already protocol-neutral).
 3. `query_sm` and `cancel_sm`; `submit_multi` (one message to many numbers).
 4. Screens, when the owner says (sms/design/build-plan.md).
@@ -80,10 +94,16 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-93 tests (7 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
-delivered; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
+117 tests (8 need the database and are skipped without it). Database: an SMPP submit saved, charged and tracked to
+delivered; a message sent through a partner from the database with its cost recorded, and its report matched after a
+restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption
-in the app's format, JSON escaping, database URL rules, rule loading. Then: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
+in the app's format, JSON escaping, database URL rules, rule loading. Partners, against fake partners over real SMPP:
+the report back under our id, failover when busy, a permanent refusal ends it, two rounds then failed, waiting with
+no partner up, reports in hex only under that partner's rule (never guessed), reports on the way skipped, a busy later
+part tried again, a refused later part ending failed, long messages in charged parts, over-long and unreadable
+passwords skipped, plain-text partners refused in production; route order; allowed addresses (v4, v6, tunnelled forms);
+id rules; a flood of unknown reports capped. Then: password hashing (including a hash made by the app), IP lists, lockout, connection caps, speed limit, text
 and part counting, number cleaning and Nigerian networks, blocked words, the acceptance rules and charging, lane order
 and promo hours, and end-to-end SMPP over TCP and TLS with a real jSMPP client (bind answers, throttling, delivery
 reports on the same or a later receiver connection, long messages, refused operations, oversized PDUs, strangers'

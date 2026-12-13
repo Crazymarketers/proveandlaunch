@@ -5,6 +5,7 @@ import { hashPassword } from "@/modules/identity/passwords";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
+import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { newApiKey, newSmppPassword, newSystemId } from "./secrets";
 
@@ -322,5 +323,147 @@ export function decideHeldMessage(actor: Actor, meta: Meta, input: unknown): Pro
     await audit(q, { action: p.data.release ? "sms.held_released" : "sms.held_refused", targetType: "sms_message",
       targetId: String(p.data.messageId), ...meta4(meta) });
     return done(p.data.release ? "Message released. It will go out within a minute." : "Message refused. It won't be sent.", undefined);
+  });
+}
+
+// ---------- Partners and routes (super admin) ----------
+
+/**
+ * The key partner credentials are encrypted with. Its own key, not the platform vault key, because the SMS gateway
+ * must decrypt them and the internet-facing gateway must never hold the key to every other provider's secrets
+ * (as finding S-034).
+ */
+function partnerKey(): Buffer {
+  const k = process.env.SMS_PARTNER_KEY;
+  if (!k) throw new Error("SMS_PARTNER_KEY is not set");
+  const key = Buffer.from(k, "base64");
+  if (key.length !== 32) throw new Error("SMS_PARTNER_KEY must be 32 bytes, base64");
+  return key;
+}
+
+const Partner = z.object({
+  partnerId: uuid.optional(),
+  name: z.string().trim().min(1, "Give the partner a name.").max(60),
+  kind: z.literal("smpp"),
+  host: z.string().trim().regex(/^[A-Za-z0-9.-]{1,253}$/, "Use a host name or IPv4 address, without a port."),
+  // Ports below 1024 are other services (mail, web, databases); no partner uses them for SMPP (finding S-045).
+  port: z.number().int().min(1024, "Use the partner's SMPP port (1024 or above).").max(65535),
+  tls: z.boolean(),
+  /** Reached over a private line or VPN instead of TLS (finding S-044). Defaults to off. */
+  privateLink: z.boolean().default(false),
+  /** How report ids relate to submit ids at this partner (finding S-042). Ask the partner; most are "same". */
+  reportIdFormat: z.enum(["same", "dec_to_hex", "hex_to_dec"]).default("same"),
+  systemId: z.string().trim().min(1).max(15, "SMPP system ids are at most 15 characters."),
+  binds: z.number().int().min(1).max(20),
+  tps: z.number().int().min(1).max(5000),
+  windowSize: z.number().int().min(1).max(500),
+  currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like NGN."),
+  status: z.enum(["active", "paused", "demoted"]),
+}).strict();
+
+/**
+ * Adds or changes a partner we send through (super admin). The password is set separately with setPartnerPassword,
+ * so editing a partner never shows or resends it. A new partner starts paused until its password is set.
+ */
+export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = Partner.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the partner's details.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat];
+    let row: { id: string } | undefined;
+    let passwordCleared = false;
+    if (d.partnerId) {
+      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null }>(
+        "select host, port, tls, private_link, system_id from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
+      if (!was) return fail("That partner wasn't found.");
+      // A new address, login or weaker transport must not take the stored password with it (finding S-049): the
+      // password is cleared and the partner paused until it is entered again for the new place.
+      passwordCleared = was.host !== d.host || was.port !== d.port || was.system_id !== d.systemId || (was.tls && !d.tls)
+        || (!was.private_link && d.privateLink);
+      row = (await q.query<{ id: string }>(`update messaging.partners set name=$2, kind=$3, host=$4, port=$5, tls=$6, system_id=$7, binds=$8, tps=$9,
+          window_size=$10, currency=$11, private_link=$12, report_id_format=$13,
+          status = case when has_credentials and not $15 then $14 else 'paused' end, updated_at=now()
+          where id=$1 returning id::text`, [d.partnerId, ...args, d.status, passwordCleared])).rows[0];
+      // Its own statement: the app may write the secret but never read it, so it can't appear in an expression.
+      if (passwordCleared) await q.query("update messaging.partners set credentials_enc = null where id = $1", [d.partnerId]);
+    } else {
+      row = (await q.query<{ id: string }>(`insert into messaging.partners(name, kind, host, port, tls, system_id, binds, tps, window_size, currency,
+          private_link, report_id_format, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'paused') returning id::text`, args)).rows[0];
+    }
+    if (!row) return fail("That partner wasn't found.");
+    await audit(q, { action: d.partnerId ? "sms.partner_changed" : "sms.partner_added", targetType: "sms_partner", targetId: row.id, ...meta4(meta),
+      metadata: { name: d.name, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
+        binds: d.binds, tps: d.tps, status: d.status, passwordCleared } });
+    if (passwordCleared) return done("Partner saved and paused: its address or login changed, so enter its password again.", { id: row.id });
+    return done(d.partnerId ? "Partner saved." : "Partner added. Set its password, then turn it on.", { id: row.id });
+  });
+}
+
+/** Sets a partner's SMPP password (super admin). Stored encrypted for the gateway only; never shown again. */
+export function setPartnerPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ partnerId: uuid, password: z.string().min(1).max(64) }).strict().safeParse(input);
+    if (!p.success) return fail("Enter the password the partner gave you (up to 64 characters).", "password");
+    // The password alone, so the gateway needs no JSON reader to open it.
+    const kind = (await q.query<{ kind: string }>("select kind from messaging.partners where id = $1", [p.data.partnerId])).rows[0]?.kind;
+    if (!kind) return fail("That partner wasn't found.");
+    // SMPP 3.4 carries the password as a C-octet string of at most 9 bytes with its ending zero, so 8 characters.
+    // A longer one would be refused by our own SMPP library at every bind, which looks like a dead partner.
+    if (kind === "smpp" && Buffer.byteLength(p.data.password, "latin1") > 8)
+      return fail("SMPP passwords are at most 8 characters. Check the password the partner gave you.", "password");
+    const enc = encryptSecret(p.data.password, partnerKey(), `sms-partner:${p.data.partnerId}`);
+    await q.query("update messaging.partners set credentials_enc = $2, updated_at = now() where id = $1", [p.data.partnerId, enc]);
+    await audit(q, { action: "sms.partner_password_set", targetType: "sms_partner", targetId: p.data.partnerId, ...meta4(meta) });
+    return done("Password saved. It won't be shown again.", undefined);
+  });
+}
+
+const RouteIn = z.object({
+  tenantId: uuid.optional(),
+  country: z.string().regex(/^[A-Z]{2}$/, "Use a two-letter country code, like NG."),
+  network: z.string().regex(/^([a-z0-9_]{1,20}|\*)$/),
+  class: z.enum([...CLASSES, "*"]),
+  partnerIds: z.array(uuid).min(1, "Pick at least one partner.").max(10),
+  weights: z.array(z.number().int().min(0).max(100)).optional(),
+}).strict().refine((r) => !r.weights || r.weights.length === r.partnerIds.length, { message: "Give one weight per partner.", path: ["weights"] })
+  .refine((r) => new Set(r.partnerIds).size === r.partnerIds.length, { message: "A partner can be on a route once.", path: ["partnerIds"] });
+
+/**
+ * Sets the ordered partner list for a country + network + class, for everyone or for one business (super admin).
+ * The gateway tries partners in this order and fails over to the next (sms/design/routing-and-failover.md).
+ */
+export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = RouteIn.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the route.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const known = (await q.query<{ n: number }>("select count(*)::int n from messaging.partners where id = any($1)", [d.partnerIds])).rows[0].n;
+    if (known !== d.partnerIds.length) return fail("One of those partners wasn't found.", "partnerIds");
+    const row = (await q.query<{ id: string }>(`insert into messaging.routes(tenant_id, country, network, class, partner_ids, weights, updated_by)
+      values ($1,$2,$3,$4,$5,$6,$7)
+      on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class)
+      do update set partner_ids = excluded.partner_ids, weights = excluded.weights, updated_by = excluded.updated_by, updated_at = now()
+      returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null, actor.userId])).rows[0];
+    await audit(q, { tenantId: d.tenantId ?? null, action: "sms.route_saved", targetType: "sms_route", targetId: row.id, ...meta4(meta),
+      metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds } });
+    return done("Route saved.", { id: row.id });
+  });
+}
+
+/** Records what a partner charges us per part from a date, in thousandths of its currency's minor unit (super admin). */
+export function publishPartnerPrice(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ id: string }>> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ partnerId: uuid, country: z.string().regex(/^[A-Z]{2}$/), network: z.string().regex(/^([a-z0-9_]{1,20}|\*)$/),
+      class: z.enum([...CLASSES, "*"]), costMilliMinor: z.number().int().min(0).max(1_000_000_000), startsAt: z.coerce.date().optional() })
+      .strict().safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the cost.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const row = (await q.query<{ id: string }>(`insert into messaging.partner_prices(partner_id, country, network, class, cost_milli_minor, starts_at, created_by)
+      values ($1,$2,$3,$4,$5,coalesce($6, now()),$7) returning id::text`,
+      [d.partnerId, d.country, d.network, d.class, d.costMilliMinor, d.startsAt ?? null, actor.userId])).rows[0];
+    await audit(q, { action: "sms.partner_price_published", targetType: "sms_partner", targetId: d.partnerId, ...meta4(meta),
+      metadata: { country: d.country, network: d.network, class: d.class, costMilliMinor: d.costMilliMinor } });
+    return done("Cost saved.", { id: row.id });
   });
 }

@@ -7,6 +7,12 @@ package com.proveandlaunch.smsgateway.db
 import com.proveandlaunch.smsgateway.Gateway
 import com.proveandlaunch.smsgateway.GatewayConfig
 import com.proveandlaunch.smsgateway.LoopbackSender
+import com.proveandlaunch.smsgateway.MessageSender
+import com.proveandlaunch.smsgateway.PartnerReceipt
+import com.proveandlaunch.smsgateway.ReportState
+import com.proveandlaunch.smsgateway.partners.FakeSmsc
+import com.proveandlaunch.smsgateway.partners.PartnerPool
+import com.proveandlaunch.smsgateway.partners.RoutingSender
 import com.proveandlaunch.smsgateway.MessageClass
 import com.proveandlaunch.smsgateway.auth.PasswordHasher
 import com.proveandlaunch.smsgateway.billing.InMemoryLedger
@@ -30,7 +36,11 @@ import java.security.SecureRandom
 import java.sql.DriverManager
 import java.time.Clock
 import java.time.Instant
+import java.util.Base64
 import java.util.HexFormat
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -75,10 +85,11 @@ class PgGatewayIT {
         exec("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values (?::uuid, ?, 'test top-up', 'purchase')", tenant, credits)
     }
 
-    private fun gateway(db: Db, audit: MemoryAuditSink, status: StatusWriter, filter: ContentFilter = ContentFilter(emptyList()), sweepMs: Long = 30_000): Gateway {
+    private fun gateway(db: Db, audit: MemoryAuditSink, status: StatusWriter, filter: ContentFilter = ContentFilter(emptyList()), sweepMs: Long = 30_000,
+                        sender: MessageSender = LoopbackSender()): Gateway {
         val clock = Clock.systemUTC()
         return Gateway.start(GatewayConfig(host = "127.0.0.1", port = 0, sweepEveryMs = sweepMs), PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(),
-            InMemoryDnd(emptySet()), filter, LoopbackSender(), audit, clock,
+            InMemoryDnd(emptySet()), filter, sender, audit, clock,
             store = PgMessageStore(db, crypto), status = status, durable = PgDurable(db, crypto, status, audit, clock))
     }
 
@@ -215,6 +226,73 @@ class PgGatewayIT {
             status.close()
             assertEquals("failed", one("select status from messaging.messages where ref = ?", good.first))
             assertTrue(audit.events().any { it.contains("status.refused") })
+        }
+    }
+
+    /** The app's encryptSecret format, so the test stores a partner password exactly as the console would. */
+    private fun sealPartnerPassword(key: ByteArray, partnerId: String, password: String): String {
+        val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+        val out = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)); updateAAD("sms-partner:$partnerId".toByteArray())
+        }.doFinal(password.toByteArray())
+        val e = Base64.getUrlEncoder().withoutPadding()
+        return listOf("v1", e.encodeToString(iv), e.encodeToString(out.copyOfRange(0, out.size - 16)), e.encodeToString(out.copyOfRange(out.size - 16, out.size))).joinToString(".")
+    }
+
+    /** A partner for this test's business only (its own route), with its password sealed under [key]. */
+    private fun seedPartner(smsc: FakeSmsc, key: ByteArray): String {
+        val id = one("""insert into messaging.partners(name, kind, host, port, tls, system_id, binds, tps, window_size, currency, status)
+            values (?, 'smpp', '127.0.0.1', ?, false, 'plgw', 1, 50, 10, 'NGN', 'active') returning id::text""", "IT partner $tenant", smsc.port)!!
+        // This fake gives ids in decimal; the restart test reports them in hex, as some partners do (S-042).
+        exec("update messaging.partners set report_id_format = 'dec_to_hex' where id = ?::uuid", id)
+        exec("update messaging.partners set credentials_enc = ? where id = ?::uuid", sealPartnerPassword(key, id, "partnrpw"), id)
+        exec("insert into messaging.routes(tenant_id, country, network, class, partner_ids) values (?::uuid, 'NG', '*', '*', array[?::uuid])", tenant, id)
+        exec("insert into messaging.partner_prices(partner_id, country, network, class, cost_milli_minor) values (?::uuid, 'NG', '*', '*', 2000000)", id)
+        return id
+    }
+
+    @Test fun `a message goes out through a partner from the database, and a report after a restart still settles it`() {
+        seed(credits = 6)
+        val key = ByteArray(32) { 7 }
+        FakeSmsc().use { smsc ->
+            val partnerId = seedPartner(smsc, key)
+            withDb { db ->
+                val audit = MemoryAuditSink()
+                val clock = Clock.systemUTC()
+                val source = PgPartnerSource(db, key)
+                assertEquals("partnrpw", source.password(partnerId))
+                // First run: the partner answers but its report hasn't come yet when we stop.
+                smsc.reportState = null
+                var gw: Gateway? = null
+                val status = StatusWriter(db, audit, intervalMs = 100)
+                PartnerPool(source, { r -> gw?.receipt(r) }, audit, clock, allowPrivate = true).use { pool ->
+                    pool.reload()
+                    waitFor("partner bind") { pool.link(partnerId)?.isUp() == true }
+                    gw = gateway(db, audit, status, sender = RoutingSender(pool, audit))
+                    gw!!.use { g ->
+                        val s = bind(g.port)
+                        try { s.send() } finally { runCatching { s.unbindAndClose() } }
+                        waitFor("submitted to the partner") { one("select status from messaging.messages m where tenant_id = ?::uuid", tenant) == "submitted" }
+                    }
+                }
+                status.close()
+                val row = owner("""select r.partner_id::text, r.partner_ref, r.cost_milli_minor, r.cost_currency from messaging.message_routes r
+                    join messaging.messages m on m.id = r.message_id where m.tenant_id = ?::uuid""", tenant) { rs -> rs.next(); listOf(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)) }
+                assertEquals(partnerId, row[0])
+                assertEquals("2000000", row[2])
+                assertEquals("NGN", row[3])
+                // Second run: memory is empty, so the report is matched through the database. The partner sends it in hex;
+                // its link turns that into the stored decimal form by the partner's rule.
+                assertEquals(row[1], com.proveandlaunch.smsgateway.partners.PartnerIds.fromReport("dec_to_hex", row[1].toLong().toString(16)))
+                val status2 = StatusWriter(db, audit, intervalMs = 100)
+                gateway(db, audit, status2).use { g2 ->
+                    g2.receipt(PartnerReceipt(partnerId, row[1], ReportState.DELIVRD, 0))
+                    waitFor("delivered after restart") { one("select status from messaging.messages where tenant_id = ?::uuid", tenant) == "delivered" }
+                }
+                status2.close()
+                // The stored password opens only as this partner's: copied onto another partner row it would not decrypt.
+                assertFailsWith<Exception> { PgPartnerSource.openSecret(SecretKeySpec(key, "AES"), one("select credentials_enc from messaging.partners where id = ?::uuid", partnerId)!!, "sms-partner:00000000-0000-0000-0000-000000000000") }
+            }
         }
     }
 

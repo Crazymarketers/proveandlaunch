@@ -40,13 +40,16 @@ object SmsText {
     /** Parts needed for [text]. Empty text still costs one part if sent. */
     fun parts(text: String): Int = parts(text, alphabetFor(text))
 
-    private fun parts(text: String, alphabet: SmsAlphabet): Int {
-        val (units, single, multi) = when (alphabet) {
-            SmsAlphabet.GSM7 -> Triple(text.sumOf { if (it in extSet) 2L else 1L }.toInt(), 160, 153)
-            // Kotlin strings are UTF-16, so length is already UCS-2 units (an emoji counts two, as on the network).
-            SmsAlphabet.UCS2 -> Triple(text.length, 70, 67)
-        }
-        return if (units <= single) 1 else ceil(units / multi.toDouble()).toInt()
+    /**
+     * Charged parts are counted by the same cutting that sends them (finding S-047): an extension character or an
+     * emoji is never split, so a text can need one part more than its units divided by 153 or 67.
+     */
+    private fun parts(text: String, alphabet: SmsAlphabet): Int = if (fitsOne(text, alphabet)) 1 else chunk(text, alphabet).size
+
+    private fun fitsOne(text: String, alphabet: SmsAlphabet): Boolean = when (alphabet) {
+        SmsAlphabet.GSM7 -> text.sumOf { if (it in extSet) 2L else 1L } <= 160
+        // Kotlin strings are UTF-16, so length is already UCS-2 units (an emoji counts two, as on the network).
+        SmsAlphabet.UCS2 -> text.length <= 70
     }
 
     /** A message built from text (the HTTP API and tests). */
@@ -102,6 +105,65 @@ object SmsText {
             i = d + len
         }
         return null
+    }
+
+    /** One part as it goes to a partner: the bytes (header first when [udh]), and the data_coding to send it with. */
+    data class OutPart(val bytes: ByteArray, val udh: Boolean, val dataCoding: Int)
+
+    /**
+     * Splits [msg] into the parts we charged for, with our own concatenation header (reference [ref]), so the part
+     * count a partner sees is the one the customer paid for. GSM-7 goes one septet per byte (data_coding 0, which every
+     * SMSC packs itself), UCS-2 as UTF-16BE (data_coding 8). A two-septet extension character and a surrogate pair are
+     * never cut in half. A part the customer split themselves keeps their own part numbers.
+     */
+    fun encodeParts(msg: SmsMessage, ref: Int): List<OutPart> {
+        val dc = if (msg.alphabet == SmsAlphabet.GSM7) 0x00 else 0x08
+        fun bytesOf(t: String) = if (msg.alphabet == SmsAlphabet.GSM7) gsmBytes(t) else t.toByteArray(Charsets.UTF_16BE)
+        msg.concat?.let { c ->
+            val udh = byteArrayOf(5, 0, 3, (c.ref and 0xFF).toByte(), c.total.toByte(), c.seq.toByte())
+            return listOf(OutPart(udh + bytesOf(msg.text), true, dc))
+        }
+        val chunks = chunk(msg.text, msg.alphabet)
+        if (chunks.size == 1) return listOf(OutPart(bytesOf(chunks[0]), false, dc))
+        return chunks.mapIndexed { i, t ->
+            OutPart(byteArrayOf(5, 0, 3, (ref and 0xFF).toByte(), chunks.size.toByte(), (i + 1).toByte()) + bytesOf(t), true, dc)
+        }
+    }
+
+    /** Cuts text into single-part pieces: whole when it fits one SMS, else 153 septets or 67 UCS-2 units a piece. */
+    private fun chunk(text: String, alphabet: SmsAlphabet): List<String> {
+        if (fitsOne(text, alphabet)) return listOf(text)
+        val max = if (alphabet == SmsAlphabet.GSM7) 153 else 67
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            val pair = alphabet == SmsAlphabet.UCS2 && Character.isHighSurrogate(ch) && i + 1 < text.length
+            val units = if (alphabet == SmsAlphabet.GSM7) (if (ch in extSet) 2 else 1) else (if (pair) 2 else 1)
+            if (used + units > max) { out += cur.toString(); cur.clear(); used = 0 }
+            cur.append(ch); if (pair) cur.append(text[i + 1])
+            used += units
+            i += if (pair) 2 else 1
+        }
+        if (cur.isNotEmpty()) out += cur.toString()
+        return out
+    }
+
+    /** GSM-7 text as one septet per byte, extension characters as escape + code. */
+    private fun gsmBytes(t: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream(t.length + 8)
+        val ext = EXT.entries.associate { (k, v) -> v to k }
+        for (ch in t) {
+            val e = ext[ch]
+            if (e != null) { out.write(0x1B); out.write(e) } else {
+                val idx = BASIC.indexOf(ch)
+                require(idx >= 0 && ch != '\u001B') { "not a GSM-7 character" }
+                out.write(idx)
+            }
+        }
+        return out.toByteArray()
     }
 
     /**

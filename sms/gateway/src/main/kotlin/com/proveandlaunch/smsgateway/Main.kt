@@ -13,6 +13,9 @@ import com.proveandlaunch.smsgateway.db.PgMessageStore
 import com.proveandlaunch.smsgateway.db.PgPriceBook
 import com.proveandlaunch.smsgateway.db.Lease
 import com.proveandlaunch.smsgateway.db.PgDurable
+import com.proveandlaunch.smsgateway.db.PgPartnerSource
+import com.proveandlaunch.smsgateway.partners.PartnerPool
+import com.proveandlaunch.smsgateway.partners.RoutingSender
 import com.proveandlaunch.smsgateway.db.StatusWriter
 import com.proveandlaunch.smsgateway.db.TenantCrypto
 import com.proveandlaunch.smsgateway.ops.HealthServer
@@ -69,15 +72,16 @@ private fun runDev(env: Map<String, String>) {
  * SMSGW_DATABASE_PASSWORD for the gateway's own role, and SMSGW_TEXT_KEY (SMS_TEXT_KEY: base64, 32 bytes, used for SMS
  * texts only, finding S-034).
  *
- * Until sending to partners is built (step 5) the only sender is the loopback, which never sends anything. It is
- * allowed only when SMSGW_ENV is local or staging and SMSGW_ALLOW_LOOPBACK=true, and every message is then reported
- * as unknown, never as delivered (finding S-035).
+ * Messages go out through the partners the super admin set up (SMSGW_PARTNER_KEY opens their passwords). For trying
+ * the gateway without partners, the loopback sender never sends anything: allowed only when SMSGW_ENV is local or
+ * staging and SMSGW_ALLOW_LOOPBACK=true, and every message is then reported as unknown, never delivered (S-035).
  */
 private fun runDb(env: Map<String, String>) {
     fun need(k: String) = env[k]?.takeIf { it.isNotBlank() } ?: run { System.err.println("$k is required in db mode."); exitProcess(2) }
-    val stage = env["SMSGW_ENV"]
-    if (env["SMSGW_ALLOW_LOOPBACK"] != "true" || stage !in setOf("local", "staging")) {
-        System.err.println("Sending to partners isn't built yet. For local or staging only, set SMSGW_ENV=local|staging and SMSGW_ALLOW_LOOPBACK=true (nothing is really sent).")
+    val stage = env["SMSGW_ENV"] ?: run { System.err.println("Set SMSGW_ENV to local, staging or production."); exitProcess(2) }
+    val loopback = env["SMSGW_ALLOW_LOOPBACK"] == "true"
+    if (loopback && stage !in setOf("local", "staging")) {
+        System.err.println("The loopback sender sends nothing, so it is only for SMSGW_ENV local or staging.")
         exitProcess(2)
     }
     val config = GatewayConfig.fromEnv(env)
@@ -96,19 +100,34 @@ private fun runDb(env: Map<String, String>) {
     val crypto = TenantCrypto(java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))
     val status = StatusWriter(statusDb, audit)
     val filter = ContentFilter(loadContentRules(db))
-    audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
+    // Partner reports reach the gateway once it exists; until then (start-up) they are looked up again shortly.
+    var gwRef: Gateway? = null
+    val pool = if (loopback) null else PartnerPool(
+        PgPartnerSource(db, java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY"))),
+        onReceipt = { r -> gwRef?.receipt(r) ?: audit.record("receipt.early", mapOf("partner" to r.partnerId)) },
+        audit = audit, clock = clock, allowPrivate = stage == "local",
+        // Production: TLS or a private line for every partner (finding S-044).
+        requireSecure = stage == "production",
+    ).also { it.reload() }
+    val sender: MessageSender = if (pool != null) RoutingSender(pool, audit) else {
+        audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
+        LoopbackSender(ReportState.UNKNOWN)
+    }
     val gw = Gateway.start(config, PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(), InMemoryDnd(emptySet()),
-        filter, LoopbackSender(ReportState.UNKNOWN), audit, clock, store = PgMessageStore(db, crypto), status = status,
+        filter, sender, audit, clock, store = PgMessageStore(db, crypto), status = status,
         durable = PgDurable(db, crypto, status, audit, clock))
+    gwRef = gw
     // The super admin's rules are reloaded every minute, like prices (finding S-040); a failed reload keeps the last.
     Thread.ofPlatform().daemon(true).name("smsgw-rules").start {
         while (true) {
             try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@start }
             try { filter.replace(loadContentRules(db)) } catch (e: Exception) { audit.record("rules.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
+            // Partners and routes on the same timer: new partners bind, paused ones unbind.
+            try { pool?.reload() } catch (e: Exception) { audit.record("partners.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
         }
     }
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
-    serve(env, gw) { status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 private fun serve(env: Map<String, String>, gw: Gateway, onStop: () -> Unit) {
