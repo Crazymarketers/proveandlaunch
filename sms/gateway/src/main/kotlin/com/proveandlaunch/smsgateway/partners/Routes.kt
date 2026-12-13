@@ -34,9 +34,18 @@ data class PartnerPrice(val partnerId: String, val country: String, val network:
  * Chooses the partners for a message, best first:
  * 1. the business's own route, then the platform's, most specific first (exact network and class before '*');
  * 2. if no route is set, any loaded partner that has a cost for the country, cheapest first (the built-in fallback);
- * 3. demoted partners move to the end of the list, so they are used only when nothing healthy is left.
+ * 3. demoted partners move to the end of the list, so they are used only when nothing healthy is left;
+ * 4. except for a small share of marketing messages ([TRICKLE_PCT]), which try the demoted partners first, so their
+ *    hourly figures show when they recover (design "Recovery trickle"). Never OTP or transactional messages: a bank
+ *    alert or a sign-in code is not a test.
+ * [trickle] decides each time whether this message is in that share; tests pass a fixed answer.
  */
-class RouteTable(partners: List<Partner>, private val routes: List<Route>, private val prices: List<PartnerPrice>) {
+class RouteTable(
+    partners: List<Partner>,
+    private val routes: List<Route>,
+    private val prices: List<PartnerPrice>,
+    private val trickle: () -> Boolean = { java.util.concurrent.ThreadLocalRandom.current().nextInt(100) < TRICKLE_PCT },
+) {
     val partners: Map<String, Partner> = partners.associateBy { it.id }
 
     fun candidates(tenantId: String, country: String, network: String, cls: String): List<Partner> {
@@ -46,7 +55,8 @@ class RouteTable(partners: List<Partner>, private val routes: List<Route>, priva
         }.firstOrNull()?.partners?.mapNotNull { partners[it] }
         val chosen = listed ?: partners.values.filter { cost(it.id, country, network, cls) != null }
             .sortedBy { cost(it.id, country, network, cls) }
-        return chosen.filter { it.status != "demoted" } + chosen.filter { it.status == "demoted" }
+        val (demoted, healthy) = chosen.partition { it.status == "demoted" }
+        return if (demoted.isNotEmpty() && healthy.isNotEmpty() && cls == "marketing" && trickle()) demoted + healthy else healthy + demoted
     }
 
     /** The partner's cost per part for this destination, most specific price first; null if it has none. */
@@ -54,5 +64,10 @@ class RouteTable(partners: List<Partner>, private val routes: List<Route>, priva
         for (n in listOf(network, "*")) for (c in listOf(cls, "*"))
             prices.firstOrNull { it.partnerId == partnerId && it.country == country && it.network == n && it.cls == c }?.let { return it.cost }
         return null
+    }
+
+    companion object {
+        /** Percent of marketing messages a demoted partner still gets first (sms/design/routing-and-failover.md). */
+        const val TRICKLE_PCT = 5
     }
 }

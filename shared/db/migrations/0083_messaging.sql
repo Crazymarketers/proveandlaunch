@@ -290,6 +290,11 @@ create table messaging.partners (
   window_size int not null default 10 check (window_size between 1 and 500),
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   status text not null default 'paused' check (status in ('active','paused','demoted')),
+  -- When it was last demoted (automatically or by hand); cleared when it is active again. Demotion never touches
+  -- updated_at, which the gateway reads as "rebind", so binds stay up while the order changes.
+  demoted_at timestamptz,
+  -- When the super admin last put a demoted partner back: hours before it no longer count towards demoting it again.
+  restored_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -432,9 +437,9 @@ grant select, insert, update on messaging.sender_ids, messaging.routes, messagin
   messaging.protected_senders to proveandlaunch_app;
 grant delete on messaging.content_rules, messaging.protected_senders, messaging.routes to proveandlaunch_app;
 grant select (id, name, kind, host, port, tls, private_link, report_id_format, system_id, binds, tps, window_size, currency, status,
-  has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
+  demoted_at, restored_at, has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
 grant insert, update (name, kind, host, port, tls, private_link, report_id_format, system_id, credentials_enc, binds, tps, window_size,
-  currency, status, updated_at)
+  currency, status, demoted_at, restored_at, updated_at)
   on messaging.partners to proveandlaunch_app;
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
 -- Campaigns: the business makes and edits drafts and adds numbers; starting, pausing and stopping go through the
@@ -1204,21 +1209,123 @@ begin
   if not pg_try_advisory_xact_lock(hashtext('messaging.roll_partner_health')) then return -1; end if;
   if exists (select 1 from messaging.partner_health where rolled_at > now() - interval '55 minutes') then return -1; end if;
   delete from messaging.partner_health where hour >= v_from;
-  -- Hours in UTC whatever the session's time zone. Each message counts against the partner that last carried it
-  -- (message_routes keeps one row a message); per-attempt figures come with auto-demotion (S-084, partly).
+  -- Hours in UTC whatever the session's time zone. Only messages the partner took count against it: those with its
+  -- message reference (partner_ref). A partner that refused a submit passed the message on (failover) and never had
+  -- it, so the next partner's result is the next partner's own; a message every partner refused counts against
+  -- nobody (S-084). 'rejected' is our own or the number's refusal, never a partner's delivery result.
   insert into messaging.partner_health(partner_id, network, hour, sent, delivered, failed, report_delay_s)
   select r.partner_id, m.network, date_trunc('hour', m.submitted_at, 'UTC'), count(*),
          count(*) filter (where m.status = 'delivered'),
-         count(*) filter (where m.status in ('failed','rejected','expired','unknown')),
+         count(*) filter (where m.status in ('failed','expired','unknown')),
          round(avg(extract(epoch from m.done_at - m.submitted_at)) filter (where m.status = 'delivered'), 1)
   from messaging.message_routes r join messaging.messages m on m.id = r.message_id
-  where m.submitted_at >= v_from
+  where m.submitted_at >= v_from and r.partner_ref is not null
   group by 1, 2, 3;
   get diagnostics n = row_count;
   return n;
 end $$;
 revoke all on function messaging.partner_problems(), messaging.roll_partner_health() from public;
 grant execute on function messaging.partner_problems(), messaging.roll_partner_health() to proveandlaunch_app;
+
+-- ---------- Automatic demotion of weak partners (step 8, sms/design/routing-and-failover.md) ----------
+
+-- The quality bar, set by the super admin. One row. A partner whose delivered share of answered messages (delivered
+-- ÷ delivered + failed, from partner_health) over the last window_hours is below bar_pct, on at least min_answered
+-- messages, is demoted: moved after every healthy partner on each route (the gateway still sends it a small share
+-- of marketing traffic, so recovery shows). min_answered keeps a quiet partner's few failures from demoting it.
+create table messaging.demotion_settings (
+  id boolean primary key default true check (id),
+  enabled boolean not null default true,
+  bar_pct int not null default 80 check (bar_pct between 1 and 99),
+  min_answered int not null default 200 check (min_answered between 20 and 1000000),
+  window_hours int not null default 3 check (window_hours between 1 and 24),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+insert into messaging.demotion_settings default values;
+alter table messaging.demotion_settings enable row level security;
+alter table messaging.demotion_settings force row level security;
+create policy platform_only on messaging.demotion_settings using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, update (enabled, bar_pct, min_answered, window_hours, updated_by, updated_at) on messaging.demotion_settings to proveandlaunch_app;
+
+-- Demotes at most one active partner per run and names demoted ones that are back above the bar (never restored
+-- automatically: the super admin restores, design "Recovery trickle"). Run by the scheduled check right after the
+-- hourly roll-up, in the same transaction. Each partner is judged against its peers on the same networks, never
+-- against a pool it is part of (S-103):
+--   * its own figures: delivered ÷ answered per network over the window (hours wholly after a restore only);
+--   * its peers' figures: every other active partner on those networks, weighted to the partner's own network mix,
+--     so a network having a bad day lowers both alike.
+-- It is demoted only when it is below the bar, at least 15 points below its peers, and the peers are at or above the
+-- bar on enough messages to judge. If the peers are below the bar too, that points at a network or our own side:
+-- 'all_low', nobody demoted. Traffic every partner fails (a business sending to dead numbers) lowers whichever
+-- partner carries it, so: one demotion an hour at most, and never the last healthy partner on any route it is on, so
+-- such a flood can't walk down a route demoting each partner in turn (S-102). Returns one row per change or notice:
+--   demoted / recovered / all_low (partner = the one that looked weak).
+create or replace function messaging.demote_weak_partners()
+returns table (action text, partner_id uuid, partner_name text, delivered_pct numeric, answered bigint, demoted_at timestamptz)
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare st messaging.demotion_settings; v_from timestamptz; v_to timestamptz; c record; v_done boolean := false;
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'demote_weak_partners is for the scheduled check' using errcode = 'insufficient_privilege';
+  end if;
+  select * into st from messaging.demotion_settings;
+  if not found or not st.enabled then return; end if;
+  -- Whole UTC hours only: the current hour is still filling.
+  v_to := date_trunc('hour', now(), 'UTC');
+  v_from := v_to - make_interval(hours => st.window_hours);
+  for c in
+    with f as (   -- each usable partner's answered and delivered per network in the window
+      select h.partner_id pid, p.status, h.network, sum(h.delivered) d, sum(h.delivered + h.failed) a
+        from messaging.partner_health h join messaging.partners p on p.id = h.partner_id
+       where h.hour >= v_from and h.hour < v_to and p.status <> 'paused'
+         and (p.restored_at is null or h.hour >= date_trunc('hour', p.restored_at, 'UTC') + interval '1 hour')
+       group by 1, 2, 3
+    ), peer as (  -- per candidate and network: the other active partners' delivered share there
+      select x.pid, x.network, x.a, x.d,
+             (select sum(o.d) from f o where o.network = x.network and o.pid <> x.pid and o.status = 'active') pd,
+             (select sum(o.a) from f o where o.network = x.network and o.pid <> x.pid and o.status = 'active') pa
+        from f x where x.status = 'active'
+    )
+    select pr.pid, p.name, sum(pr.a) a, round(100.0 * sum(pr.d) / nullif(sum(pr.a), 0), 1) own,
+           -- Peers' share on each network, weighted by how much this partner sent there; networks with no peers left out.
+           round(100.0 * sum(pr.a * pr.pd / nullif(pr.pa, 0)) filter (where pr.pa > 0) / nullif(sum(pr.a) filter (where pr.pa > 0), 0), 1) peers,
+           coalesce(sum(pr.pa), 0) peer_a
+      from peer pr join messaging.partners p on p.id = pr.pid
+     group by pr.pid, p.name
+    having sum(pr.a) >= st.min_answered and 100.0 * sum(pr.d) / nullif(sum(pr.a), 0) < st.bar_pct
+     order by 4 asc
+  loop
+    -- Too few peer messages to compare with (a partner alone on its networks): left alone.
+    if c.peers is null or c.peer_a < st.min_answered then continue; end if;
+    if c.peers < st.bar_pct then
+      return query select 'all_low'::text, c.pid, c.name, c.own, c.a::bigint, null::timestamptz;
+      continue;
+    end if;
+    if v_done or c.own > c.peers - 15 then continue; end if;
+    -- Never the last healthy partner on a route (any business's or the platform's).
+    if exists (select 1 from messaging.routes r where c.pid = any(r.partner_ids)
+                and not exists (select 1 from messaging.partners o where o.id = any(r.partner_ids) and o.id <> c.pid and o.status = 'active')) then
+      continue;
+    end if;
+    update messaging.partners p set status = 'demoted', demoted_at = now() where p.id = c.pid and p.status = 'active';
+    if found then
+      v_done := true;
+      return query select 'demoted'::text, c.pid, c.name, c.own, c.a::bigint, (select p.demoted_at from messaging.partners p where p.id = c.pid);
+    end if;
+  end loop;
+  return query
+  select 'recovered'::text, p.id, p.name, round(100.0 * sum(h.delivered) / nullif(sum(h.delivered + h.failed), 0), 1),
+         sum(h.delivered + h.failed)::bigint, p.demoted_at
+    from messaging.partners p join messaging.partner_health h on h.partner_id = p.id
+   where p.status = 'demoted' and p.demoted_at is not null
+     and h.hour = v_to - interval '1 hour' and h.hour > p.demoted_at
+   group by p.id, p.name, p.demoted_at
+  having sum(h.delivered + h.failed) >= greatest(st.min_answered / 10, 20)
+     and 100.0 * sum(h.delivered) / nullif(sum(h.delivered + h.failed), 0) >= st.bar_pct;
+end $$;
+revoke all on function messaging.demote_weak_partners() from public;
+grant execute on function messaging.demote_weak_partners() to proveandlaunch_app;
 
 -- ---------- Inbound messages (replies, MO; step 8, sms/design/partner-connections.md) ----------
 

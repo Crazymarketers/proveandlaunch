@@ -659,17 +659,29 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
     const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat];
     let row: { id: string } | undefined;
     let passwordCleared = false;
+    // The status before this save, in the audit entry: a form opened before an automatic demotion and saved after it
+    // puts the partner back, and the log must show that (S-104).
+    let wasStatus: string | null = null;
     if (d.partnerId) {
-      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null }>(
-        "select host, port, tls, private_link, system_id from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
+      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null; status: string }>(
+        "select host, port, tls, private_link, system_id, status from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
       if (!was) return fail("That partner wasn't found.");
+      wasStatus = was.status;
       // A new address, login or weaker transport must not take the stored password with it (finding S-049): the
       // password is cleared and the partner paused until it is entered again for the new place.
       passwordCleared = was.host !== d.host || was.port !== d.port || was.system_id !== d.systemId || (was.tls && !d.tls)
         || (!was.private_link && d.privateLink);
       row = (await q.query<{ id: string }>(`update messaging.partners set name=$2, kind=$3, host=$4, port=$5, tls=$6, system_id=$7, binds=$8, tps=$9,
           window_size=$10, currency=$11, private_link=$12, report_id_format=$13,
-          status = case when has_credentials and not $15 then $14 else 'paused' end, updated_at=now()
+          status = case when has_credentials and not $15 then $14 else 'paused' end,
+          -- Demoted (by hand or not) keeps the first demotion time, and so does a pause, so a partner demoted, paused
+          -- and then turned on again still counts as put back (S-104). Back to active clears it and starts its figures
+          -- afresh, so the hours that demoted it can't demote it again at once.
+          demoted_at = case when (case when has_credentials and not $15 then $14 else 'paused' end) = 'demoted' then coalesce(demoted_at, now())
+                            when (case when has_credentials and not $15 then $14 else 'paused' end) = 'paused' then demoted_at
+                            else null end,
+          restored_at = case when demoted_at is not null and $14 = 'active' and has_credentials and not $15 then now() else restored_at end,
+          updated_at=now()
           where id=$1 returning id::text`, [d.partnerId, ...args, d.status, passwordCleared])).rows[0];
       // Its own statement: the app may write the secret but never read it, so it can't appear in an expression.
       if (passwordCleared) await q.query("update messaging.partners set credentials_enc = null where id = $1", [d.partnerId]);
@@ -680,7 +692,7 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
     if (!row) return fail("That partner wasn't found.");
     await audit(q, { action: d.partnerId ? "sms.partner_changed" : "sms.partner_added", targetType: "sms_partner", targetId: row.id, ...meta4(meta),
       metadata: { name: d.name, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
-        binds: d.binds, tps: d.tps, status: d.status, passwordCleared } });
+        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared } });
     if (passwordCleared) return done("Partner saved and paused: its address or login changed, so enter its password again.", { id: row.id });
     return done(d.partnerId ? "Partner saved." : "Partner added. Set its password, then turn it on.", { id: row.id });
   });
@@ -811,9 +823,10 @@ export function settleSmsMoney(actor: Actor, meta: Meta, input: unknown): Promis
  * never lose an outage alert (S-081). One open alert per partner and kind, with a ref that has no time in it, so a
  * partner that keeps dropping and coming back raises one alert, not one a tick (S-082); once a person resolves it, the
  * next outage raises a new one. Then the hourly roll-up of sent, delivered and failed messages per partner, network
- * and hour. Alerts are the super admin's, so they may name the partner; never a business, a number or a text.
+ * and hour, and right after it the automatic demotion of partners below the quality bar (demoteWeakPartners).
+ * Alerts are the super admin's, so they may name the partner; never a business, a number or a text.
  */
-export async function checkSmsPartners(): Promise<{ rolled: number; alerts: number }> {
+export async function checkSmsPartners(): Promise<{ rolled: number; alerts: number; demoted: number }> {
   const alerts = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
     await q.query("set local statement_timeout = '10s'");
     const problems = (await q.query<{ kind: "down" | "unreported" | "silent"; partner_id: string | null; partner_name: string | null; since: Date | null }>(
@@ -834,12 +847,79 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
     }
     return raised;
   });
-  // -1 when another tick holds it or it ran within the hour.
-  const rolled = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+  // -1 when another tick holds it or it ran within the hour. Demotion runs only after a real roll-up, in the same
+  // transaction, so it reads the hour just worked out and runs about once an hour.
+  const { rolled, demoted } = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
     await q.query("set local statement_timeout = '30s'");
-    return (await q.query<{ n: number }>("select messaging.roll_partner_health() n")).rows[0].n;
+    const n = (await q.query<{ n: number }>("select messaging.roll_partner_health() n")).rows[0].n;
+    return { rolled: n, demoted: n < 0 ? 0 : await demoteWeakPartners(q) };
   });
-  return { rolled, alerts };
+  return { rolled, alerts, demoted };
+}
+
+/**
+ * Acts on messaging.demote_weak_partners: each automatic demotion is audited (by the system) and raises a high alert
+ * for the super admin; a demoted partner back above the bar, and a drop across every partner at once, raise alerts
+ * too. Partners are never put back automatically: the super admin does that with savePartner (design "Recovery
+ * trickle"). Returns how many partners were demoted.
+ */
+async function demoteWeakPartners(q: Queryable): Promise<number> {
+  const rows = (await q.query<{ action: "demoted" | "recovered" | "all_low"; partner_id: string | null; partner_name: string | null;
+    delivered_pct: string; answered: string; demoted_at: Date | null }>(
+    "select action, partner_id, partner_name, delivered_pct::text, answered::text, demoted_at from messaging.demote_weak_partners()")).rows;
+  let demoted = 0;
+  for (const r of rows) {
+    if (r.action === "demoted") {
+      demoted++;
+      await audit(q, { action: "sms.partner_demoted", targetType: "sms_partner", targetId: r.partner_id!,
+        metadata: { deliveredPct: Number(r.delivered_pct), answered: Number(r.answered), automatic: true } });
+      // Once per demotion: the ref carries its time, so a later demotion of the same partner alerts again.
+      await raiseAlert(q, { kind: "sms", severity: "high", ref: `partner-demoted:${r.partner_id}:${r.demoted_at!.getTime()}`, label: "SMS partner demoted",
+        summary: `SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages, below the bar, so it now comes after every healthy partner on its routes. Put it back on the partner's settings once it is fixed.` });
+    } else if (r.action === "recovered") {
+      await raiseAlert(q, { kind: "sms", severity: "medium", ref: `partner-recovered:${r.partner_id}:${r.demoted_at!.getTime()}`, label: "SMS partner recovered",
+        summary: `Demoted SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages in the last hour, above the bar. Put it back on the partner's settings if you're happy it is fixed.` });
+    } else {
+      await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-all-partners-low", label: "SMS delivery low everywhere",
+        summary: `SMS partner ${r.partner_name} delivered ${r.delivered_pct}% of ${r.answered} answered messages, but the other partners on the same networks are below the bar too. That points at a network or our own side, so no partner was demoted. Check the gateway and the networks.` });
+    }
+  }
+  return demoted;
+}
+
+const DemotionSettings = z.object({
+  enabled: z.boolean(),
+  // Percent of answered messages (delivered ÷ delivered + failed) a partner must deliver to stay in place.
+  barPct: z.number().int().min(1, "Use a bar between 1 and 99 percent.").max(99, "Use a bar between 1 and 99 percent."),
+  // Fewer answered messages than this in the window and the partner is left alone (too few to judge).
+  minAnswered: z.number().int().min(20, "Judge on at least 20 messages.").max(1_000_000),
+  windowHours: z.number().int().min(1, "Use a window of 1 to 24 hours.").max(24, "Use a window of 1 to 24 hours."),
+}).strict();
+
+/** The quality bar for automatic demotion (super admin). */
+export function demotionSettings(actor: Actor): Promise<z.infer<typeof DemotionSettings>> {
+  return asPlatform(actor, async (q) => {
+    const r = (await q.query<{ enabled: boolean; bar_pct: number; min_answered: number; window_hours: number }>(
+      "select enabled, bar_pct, min_answered, window_hours from messaging.demotion_settings")).rows[0];
+    return { enabled: r.enabled, barPct: r.bar_pct, minAnswered: r.min_answered, windowHours: r.window_hours };
+  });
+}
+
+/** Changes the quality bar for automatic demotion (super admin, audited with the old and new values). */
+export function setDemotionSettings(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = DemotionSettings.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the settings.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const was = (await q.query("select enabled, bar_pct, min_answered, window_hours from messaging.demotion_settings for update")).rows[0];
+    // The migration writes the one row; without it nothing would be saved, so say so rather than report success.
+    if (!was) return fail("The demotion settings are missing. Run the database migration again.");
+    await q.query(`update messaging.demotion_settings set enabled = $1, bar_pct = $2, min_answered = $3, window_hours = $4,
+        updated_by = $5, updated_at = now()`, [d.enabled, d.barPct, d.minAnswered, d.windowHours, actor.userId]);
+    await audit(q, { action: "sms.demotion_settings_changed", targetType: "sms_settings", targetId: "demotion", ...meta4(meta),
+      metadata: { was, now: d } });
+    return done(d.enabled ? "Saved. Partners below the bar are demoted at the next hourly check." : "Saved. Automatic demotion is off.", undefined);
+  });
 }
 
 // ---------- Replies from phones (inbound, MO; step 8, sms/design/partner-connections.md) ----------

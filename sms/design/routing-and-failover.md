@@ -44,9 +44,31 @@ The score and its parts are stored per hour so the console can show trends.
 
 Re-send is off for marketing. Every failover and re-send is recorded on the message so its history is clear.
 
+### As built (step 8)
+
+- The hourly roll-up (`messaging.roll_partner_health`) counts a message against a partner only if that partner took
+  it (its message reference is recorded). A partner that refused a submit passed the message on and is not blamed.
+  `rejected` (our refusal, or a bad number) is never a partner's failure.
+- After each roll-up, `messaging.demote_weak_partners` compares each active partner's delivered share of answered
+  messages with the other active partners on the same networks. The window is the last whole hours, 3 by default.
+  It demotes a partner only when all of these hold:
+  - the partner is below the bar (80% by default);
+  - it is at least 15 points below its peers;
+  - it has enough messages to judge (200 answered by default).
+  If the peers are below the bar too, nobody is demoted and the super admin gets one "delivery low" alert.
+- Limits that stop one business's bad traffic (dead numbers) from walking down a route:
+  - at most one demotion an hour;
+  - the last active partner on a route is never demoted.
+- Each demotion is audited (`sms.partner_demoted`, by the system) and raises a high alert.
+- Demotion changes only the order, never the partner's connections.
+- The super admin sets the bar, the minimum, the window, and on/off with `setDemotionSettings`.
+- The super admin puts a partner back with `savePartner`. Only hours after that count again.
+
 ## Recovery trickle
 
-A demoted partner still gets a small share (5%) of traffic on routes where it is listed, so we see when it recovers.
+A demoted partner still gets a small share (5%) of **marketing** traffic on routes where it is listed, so we see when it
+recovers. OTP and transactional messages never try a demoted partner first. To keep all traffic away from a partner,
+pause it.
 When its score is back above the bar for an hour, the super admin is told and can restore it (automatic restore is a
 later option).
 

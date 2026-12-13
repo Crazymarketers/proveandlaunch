@@ -238,6 +238,29 @@ class RoutingTest {
         assertTrue(audit.events().any { it.contains("partner.refused") && it.contains("can't be opened") })
     }
 
+    @Test fun `a demoted partner keeps its connections and moves last, another change still rebinds`() {
+        val a = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        var parts = listOf(partner("a", a))
+        val source = object : PartnerSource {
+            override fun load() = Triple(parts, emptyList<Route>(), emptyList<PartnerPrice>())
+            override fun password(partnerId: String) = "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true).closeLater()
+        pool.reload()
+        val until = System.nanoTime() + 5_000_000_000
+        while (pool.link("a")?.isUp() != true && System.nanoTime() < until) Thread.sleep(20)
+        val first = assertNotNull(pool.link("a"))
+        parts = listOf(parts[0].copy(status = "demoted"))
+        pool.reload()
+        assertTrue(pool.link("a") === first, "demotion must not rebind")
+        assertEquals("demoted", pool.table().partners["a"]?.status)
+        assertTrue(audit.events().none { it.contains("partner.closed") })
+        parts = listOf(parts[0].copy(version = "2"))
+        pool.reload()
+        assertTrue(pool.link("a") !== first, "a changed partner rebinds")
+    }
+
     /** A pool with one partner that hands replies to [onInbound], bound and ready. */
     private fun replyPool(smsc: FakeSmsc, audit: MemoryAuditSink, onInbound: (com.proveandlaunch.smsgateway.PartnerInbound) -> Unit): PartnerPool {
         val source = object : PartnerSource {

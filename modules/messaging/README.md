@@ -34,7 +34,10 @@ phones reply to: one business's or shared, and the partners that carry them; a b
 (`scripts/sms-archive/archive.ts`, `.github/workflows/sms-archive.yml`) uses `archive_exports` and `archive_export_ids`
 (platform only: each export's month, count, checksum and R2 name, and exactly which messages it holds) and
 `archived_totals` (what each business was priced for messages that have left, per month; a business reads its own,
-and the daily money check adds it in). Its functions are owner-only: no app, gateway or business role can run them. Platform only: `partners`, `routes`,
+and the daily money check adds it in). Its functions are owner-only: no app, gateway or business role can run them.
+`demotion_settings` (platform only, one row) holds the quality bar for automatic demotion; `demote_weak_partners()`
+runs after the hourly roll-up from the scheduled check (system context only), and `partners.demoted_at` /
+`restored_at` record when a partner was demoted and put back. Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 

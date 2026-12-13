@@ -32,4 +32,23 @@ class RouteTableTest {
         val t = RouteTable(listOf(p("a", "demoted"), p("b")), listOf(Route(null, "NG", "*", "*", listOf("a", "gone", "b"))), prices)
         assertEquals(listOf("b", "a"), t.candidates("shop", "NG", "mtn", "otp").map { it.id })
     }
+
+    @Test fun `a small share of marketing tries demoted partners first, never OTP or transactional`() {
+        val routes = listOf(Route(null, "NG", "*", "*", listOf("a", "b")))
+        val t = RouteTable(listOf(p("a", "demoted"), p("b")), routes, prices, trickle = { true })
+        assertEquals(listOf("a", "b"), t.candidates("shop", "NG", "mtn", "marketing").map { it.id })
+        assertEquals(listOf("b", "a"), t.candidates("shop", "NG", "mtn", "transactional").map { it.id })
+        assertEquals(listOf("b", "a"), t.candidates("shop", "NG", "mtn", "otp").map { it.id })
+        val usual = RouteTable(listOf(p("a", "demoted"), p("b")), routes, prices, trickle = { false })
+        assertEquals(listOf("b", "a"), usual.candidates("shop", "NG", "mtn", "marketing").map { it.id })
+        // Only demoted partners: nothing to put them in front of.
+        val onlyDemoted = RouteTable(listOf(p("a", "demoted")), routes, prices, trickle = { true })
+        assertEquals(listOf("a"), onlyDemoted.candidates("shop", "NG", "mtn", "marketing").map { it.id })
+    }
+
+    @Test fun `about one marketing message in twenty goes to the demoted partner first`() {
+        val t = RouteTable(listOf(p("a", "demoted"), p("b")), listOf(Route(null, "NG", "*", "*", listOf("a", "b"))), prices)
+        val first = (1..20_000).count { t.candidates("shop", "NG", "mtn", "marketing").first().id == "a" }
+        kotlin.test.assertTrue(first in 700..1300, "got $first of 20000")
+    }
 }

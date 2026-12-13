@@ -166,7 +166,13 @@ describe("partner health per hour", () => {
         sender: "ShopNG", parts: 1, encoding: "gsm7", expires_at: new Date(Date.now() + 3_600_000).toISOString(), text_enc: "v1.aa.bb.cc" }])]);
       ids.push(String(r.ids[0]));
     }
-    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify(ids.map((id) => ({ id: Number(id), status: "submitted", partner_id: partner })))]);
+    // The partner took all three (its reference is recorded)...
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify(ids.map((id) => ({ id: Number(id), status: "submitted", partner_id: partner, partner_ref: `h${id}` })))]);
+    // ...and a fourth it refused (no reference: passed on, never its own) doesn't count against it (S-084).
+    const [{ r: r4 }] = await asGateway<{ r: { ids: string[] } }>("select messaging.gw_accept('http', $1, $2::jsonb) r", [key, JSON.stringify([{
+      ref: randomBytes(8).toString("hex"), msisdn: "2348031234569", country: "NG", network: "mtn", class: "transactional",
+      sender: "ShopNG", parts: 1, encoding: "gsm7", expires_at: new Date(Date.now() + 3_600_000).toISOString(), text_enc: "v1.aa.bb.cc" }])]);
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id: Number(r4.ids[0]), status: "failed", partner_id: partner }])]);
     await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id: Number(ids[0]), status: "delivered" }, { id: Number(ids[1]), status: "failed" }])]);
     // An earlier tick may have rolled up within the hour; this test wants a fresh one.
     await asOwner("update messaging.partner_health set rolled_at = now() - interval '2 hours'");

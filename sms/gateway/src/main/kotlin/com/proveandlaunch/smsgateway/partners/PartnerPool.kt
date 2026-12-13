@@ -65,7 +65,11 @@ class PartnerPool(
             reason == null
         }
         val wanted = usable.associateBy { it.id }
-        for ((id, link) in links) if (wanted[id] != link.partner) { link.close(); links.remove(id); audit.record("partner.closed", mapOf("partner" to id)) }
+        // A change of status alone (demoted, or back to active) changes only the order, never the binds: comparing
+        // without it keeps an automatic demotion from dropping and rebinding a partner's connections.
+        for ((id, link) in links) if (wanted[id]?.copy(status = link.partner.status) != link.partner) {
+            link.close(); links.remove(id); audit.record("partner.closed", mapOf("partner" to id))
+        }
         for (p in usable) if (!links.containsKey(p.id)) {
             // One partner whose password can't be opened (wrong key, a copied row) is skipped, never the whole reload.
             val pw = try { source.password(p.id) } catch (e: Exception) {
