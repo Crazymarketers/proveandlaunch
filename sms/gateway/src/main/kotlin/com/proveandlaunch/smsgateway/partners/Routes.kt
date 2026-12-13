@@ -22,6 +22,8 @@ data class Partner(
     val idFormat: String = "same",
     /** Changes when the partner or its password changes, so a rotated password rebinds (finding S-049). */
     val version: String = "",
+    /** Demoted automatically, so it gets the recovery trickle; false when demoted by hand (finding S-105). */
+    val trickle: Boolean = false,
 )
 
 /** An ordered partner list for country + network + class ('*' = any), for everyone or one business. */
@@ -56,7 +58,9 @@ class RouteTable(
         val chosen = listed ?: partners.values.filter { cost(it.id, country, network, cls) != null }
             .sortedBy { cost(it.id, country, network, cls) }
         val (demoted, healthy) = chosen.partition { it.status == "demoted" }
-        return if (demoted.isNotEmpty() && healthy.isNotEmpty() && cls == "marketing" && trickle()) demoted + healthy else healthy + demoted
+        // Only partners demoted automatically are tried first; one demoted by hand stays last for every message (S-105).
+        val (trickled, kept) = demoted.partition { it.trickle }
+        return if (trickled.isNotEmpty() && healthy.isNotEmpty() && cls == "marketing" && trickle()) trickled + healthy + kept else healthy + demoted
     }
 
     /** The partner's cost per part for this destination, most specific price first; null if it has none. */

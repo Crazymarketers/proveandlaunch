@@ -5,7 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class RouteTableTest {
-    private fun p(id: String, status: String = "active") = Partner(id, id, "h", 1, false, "s", 1, 1, 1, "NGN", status)
+    /** A partner; a demoted one was demoted automatically (gets the trickle) unless [byHand]. */
+    private fun p(id: String, status: String = "active", byHand: Boolean = false) =
+        Partner(id, id, "h", 1, false, "s", 1, 1, 1, "NGN", status, trickle = status == "demoted" && !byHand)
     private val prices = listOf(PartnerPrice("a", "NG", "*", "*", 3), PartnerPrice("b", "NG", "*", "*", 1), PartnerPrice("c", "NG", "mtn", "otp", 9))
 
     @Test fun `the business's own route first, then the most specific platform route`() {
@@ -44,6 +46,14 @@ class RouteTableTest {
         // Only demoted partners: nothing to put them in front of.
         val onlyDemoted = RouteTable(listOf(p("a", "demoted")), routes, prices, trickle = { true })
         assertEquals(listOf("a"), onlyDemoted.candidates("shop", "NG", "mtn", "marketing").map { it.id })
+    }
+
+    @Test fun `a partner demoted by hand never gets the trickle (S-105)`() {
+        val routes = listOf(Route(null, "NG", "*", "*", listOf("a", "c", "b")))
+        val t = RouteTable(listOf(p("a", "demoted", byHand = true), p("c", "demoted"), p("b")), routes, prices, trickle = { true })
+        assertEquals(listOf("c", "b", "a"), t.candidates("shop", "NG", "mtn", "marketing").map { it.id })
+        val onlyByHand = RouteTable(listOf(p("a", "demoted", byHand = true), p("b")), routes, prices, trickle = { true })
+        assertEquals(listOf("b", "a"), onlyByHand.candidates("shop", "NG", "mtn", "marketing").map { it.id })
     }
 
     @Test fun `about one marketing message in twenty goes to the demoted partner first`() {

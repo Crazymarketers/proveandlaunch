@@ -171,6 +171,8 @@ describe("automatic demotion", () => {
     await figures(weak, 3, 1_000, 50);
     await system("select * from messaging.demote_weak_partners()");
     expect((await statusOf(weak)).status).toBe("demoted");
+    // Demoted automatically: the gateway gives it the recovery trickle.
+    expect((await asOwner<{ t: boolean }>("select (e->>'trickle')::boolean t from jsonb_array_elements(messaging.gw_config()->'partners') e where e->>'id' = $1", [weak]))[0].t).toBe(true);
     const p = { name: `Weak ${weak.slice(0, 8)}`, kind: "smpp", host: "smsc.example.test", port: 2775, tls: true, systemId: "plgw",
       binds: 1, tps: 10, windowSize: 10, currency: "NGN" };
     ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "active" }));
@@ -187,6 +189,14 @@ describe("automatic demotion", () => {
     const [log] = await db<{ metadata: { wasStatus: string } }>(
       "select metadata from platform.audit_log where target_id = $1 and action = 'sms.partner_changed' order by id desc limit 1", [weak]);
     expect(log.metadata.wasStatus).toBe("active");
+    // By hand means no recovery trickle for it in the gateway's config, and a pause keeps that (S-105).
+    const trickle = async () => (await asOwner<{ t: boolean | null }>(
+      "select (e->>'trickle')::boolean t from jsonb_array_elements(messaging.gw_config()->'partners') e where e->>'id' = $1", [weak]))[0]?.t;
+    expect(await trickle()).toBe(false);
+    ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "paused" }));
+    expect((await db<{ h: boolean }>("select demoted_by_hand h from messaging.partners where id = $1", [weak]))[0].h).toBe(true);
+    ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "active" }));
+    expect((await db<{ h: boolean }>("select demoted_by_hand h from messaging.partners where id = $1", [weak]))[0].h).toBe(false);
     // Demoted, paused, then turned on again: still counts as put back, so it starts afresh (S-104).
     ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "paused" }));
     ok(await M.savePartner(admin, meta, { ...p, partnerId: weak, status: "active" }));

@@ -311,6 +311,9 @@ create table messaging.partners (
   -- When it was last demoted (automatically or by hand); cleared when it is active again. Demotion never touches
   -- updated_at, which the gateway reads as "rebind", so binds stay up while the order changes.
   demoted_at timestamptz,
+  -- Demoted by the super admin by hand (a trust or compliance reason, not delivery), so it gets none of the 5% recovery
+  -- trickle of marketing messages that an automatically demoted partner gets (finding S-105).
+  demoted_by_hand boolean not null default false,
   -- When the super admin last put a demoted partner back: hours before it no longer count towards demoting it again.
   restored_at timestamptz,
   created_at timestamptz not null default now(),
@@ -500,9 +503,9 @@ grant select, insert, update on messaging.sender_ids, messaging.routes, messagin
   messaging.protected_senders to proveandlaunch_app;
 grant delete on messaging.content_rules, messaging.protected_senders, messaging.routes to proveandlaunch_app;
 grant select (id, name, kind, host, port, tls, private_link, report_id_format, system_id, binds, tps, window_size, currency, status,
-  demoted_at, restored_at, has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
+  demoted_at, demoted_by_hand, restored_at, has_credentials, created_at, updated_at) on messaging.partners to proveandlaunch_app;
 grant insert, update (name, kind, host, port, tls, private_link, report_id_format, system_id, credentials_enc, binds, tps, window_size,
-  currency, status, demoted_at, restored_at, updated_at)
+  currency, status, demoted_at, demoted_by_hand, restored_at, updated_at)
   on messaging.partners to proveandlaunch_app;
 grant select, insert on messaging.partner_prices, messaging.rate_cards, messaging.fx_rates to proveandlaunch_app;
 grant select, insert, update (name, note, archived_at, updated_at) on messaging.price_plans to proveandlaunch_app;
@@ -1190,6 +1193,8 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
     'partners', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'kind', kind, 'host', host, 'port', port,
         'tls', tls, 'system_id', system_id, 'binds', binds, 'tps', tps, 'window', window_size, 'currency', currency, 'status', status,
         'private_link', private_link, 'id_format', report_id_format,
+        -- Only an automatically demoted partner gets the recovery trickle (S-105).
+        'trickle', status = 'demoted' and not demoted_by_hand,
         -- Changes whenever the partner or its password changes, so the gateway rebinds with a rotated password (S-049).
         'version', (extract(epoch from updated_at) * 1000000)::bigint::text))
         from messaging.partners where status <> 'paused'), '[]'),
@@ -1554,7 +1559,7 @@ begin
                 and not exists (select 1 from messaging.partners o where o.id = any(r.partner_ids) and o.id <> c.pid and o.status = 'active')) then
       continue;
     end if;
-    update messaging.partners p set status = 'demoted', demoted_at = now() where p.id = c.pid and p.status = 'active';
+    update messaging.partners p set status = 'demoted', demoted_at = now(), demoted_by_hand = false where p.id = c.pid and p.status = 'active';
     if found then
       v_done := true;
       return query select 'demoted'::text, c.pid, c.name, c.own, c.a::bigint, (select p.demoted_at from messaging.partners p where p.id = c.pid);

@@ -18,11 +18,12 @@ class PgPartnerSource(private val db: Db, partnerKey: ByteArray) : PartnerSource
     override fun load(): Triple<List<Partner>, List<Route>, List<PartnerPrice>> = db.use { c ->
         val partners = c.prepareStatement("""select e->>'id', e->>'name', e->>'host', (e->>'port')::int, (e->>'tls')::boolean, coalesce(e->>'system_id',''),
             (e->>'binds')::int, (e->>'tps')::int, (e->>'window')::int, e->>'currency', e->>'status',
-            coalesce((e->>'private_link')::boolean, false), coalesce(e->>'id_format', 'same'), coalesce(e->>'version', '')
+            coalesce((e->>'private_link')::boolean, false), coalesce(e->>'id_format', 'same'), coalesce(e->>'version', ''),
+            coalesce((e->>'trickle')::boolean, false)
             from jsonb_array_elements(messaging.gw_config()->'partners') e where e->>'kind' = 'smpp'""").use { ps ->
             ps.executeQuery().use { rs -> buildList { while (rs.next()) add(Partner(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4),
                 rs.getBoolean(5), rs.getString(6), rs.getInt(7), rs.getInt(8), rs.getInt(9), rs.getString(10), rs.getString(11),
-                rs.getBoolean(12), rs.getString(13), rs.getString(14))) } }
+                rs.getBoolean(12), rs.getString(13), rs.getString(14), rs.getBoolean(15))) } }
         }
         val routes = c.prepareStatement("""select e->>'tenant', e->>'country', e->>'network', e->>'class',
             array(select jsonb_array_elements_text(e->'partners')) from jsonb_array_elements(messaging.gw_config()->'routes') e""").use { ps ->

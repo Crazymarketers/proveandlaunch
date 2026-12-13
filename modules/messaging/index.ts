@@ -944,6 +944,11 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
                             when (case when has_credentials and not $15 then $14 else 'paused' end) = 'paused' then demoted_at
                             else null end,
           restored_at = case when demoted_at is not null and $14 = 'active' and has_credentials and not $15 then now() else restored_at end,
+          -- Demoted here is by hand (no recovery trickle, S-105) unless it was already demoted automatically; a pause
+          -- keeps the flag, anything else clears it. Column names on the right are the values before this update.
+          demoted_by_hand = case (case when has_credentials and not $15 then $14 else 'paused' end)
+                              when 'demoted' then (status <> 'demoted' or demoted_by_hand)
+                              when 'paused' then demoted_by_hand else false end,
           updated_at=now()
           where id=$1 returning id::text`, [d.partnerId, ...args, d.status, passwordCleared])).rows[0];
       // Its own statement: the app may write the secret but never read it, so it can't appear in an expression.
