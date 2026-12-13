@@ -1,0 +1,46 @@
+# Money
+
+## The rule
+
+Charge when we accept a message, from the platform's one credit ledger. No automatic refunds. DND, opted-out and refused
+messages are not accepted, so never charged. The super admin can refund by hand, with a reason, audited.
+
+## Prices are in micro-credits
+
+The platform wallet is in credits (`billing.credit_ledger`, whole credits). One SMS part to Nigeria costs a small
+fraction of a credit, so SMS prices are kept in **micro-credits** (1 credit = 1,000,000 µcr):
+
+- `rate_cards` hold the sell price per part, per country + network + class, in µcr, from a start date.
+- Each accepted message stores the exact µcr charged.
+- Each business has a `charge_carry` (µcr not yet written to the ledger). On acceptance, the batch's µcr is added to
+  the carry; every whole credit in the carry is written to the ledger as one `usage` line (op `sms`, units = parts),
+  and the remainder stays in the carry. Charge and save happen in the same transaction.
+- The balance check is: ledger balance − carry ≥ price of the batch. So a business can never send more than it has,
+  and the ledger stays in whole credits with exact totals over time.
+
+## Currencies
+
+- **Partner costs** are in the partner's currency (`partner_prices`), because partners bill us that way.
+- **Business prices** are in credits; a business sees them in its billing currency using the credit's price in that
+  currency and a dated FX rate (`fx_rates`).
+- Every message stores: µcr charged, partner cost in minor units and its currency, and the FX rate date used, so the
+  margin per message, partner, network and country can be checked later even after prices change.
+- Money is always integers (µcr, minor units). No floating point anywhere money is computed.
+
+## Price changes
+
+A new rate card starts at a set time. Messages accepted before it keep their price. Campaigns show the price at the
+time of sending; a campaign scheduled across a price change shows both.
+
+## Reconciliation
+
+| When | Check | On a difference |
+| --- | --- | --- |
+| Daily | Sum of µcr on accepted messages = ledger SMS usage + change in carry | Alert, no automatic fix |
+| Daily | Messages sent per partner (ours) vs partner's own count where available | Alert |
+| Monthly | Our cost per partner vs the partner's invoice | Report for the super admin |
+
+## Later (backlog, not built now)
+
+Reseller price tiers, top-up bonuses, partial refunds by a set percentage, and not charging for DND failures that
+slip through (numbers that become DND after our list was refreshed).

@@ -10,7 +10,7 @@ SMPP binds out to licensed partners, delivery reports and replies back. Research
 
 ## Decision
 - **Own engine, not Jasmin or Kannel.** Kotlin on Java 21 with jSMPP 3.0.2 (Apache-2.0) for the protocol only. Every
-  rule (logins, limits, content, DND, charging, lanes) is our code, tested, in `services/sms-gateway`.
+  rule (logins, limits, content, DND, charging, lanes) is our code, tested, in `sms/gateway`.
 - **A separate long-running service**, because Cloudflare Workers can't hold SMPP's TCP connections. Lean hosting
   target under $10 a month (one small server with a snapshot standby) is still the owner's open choice.
 - **Charge at acceptance, no automatic refunds** (owner, 2026-12-11). Everything that can refuse a message (sender,

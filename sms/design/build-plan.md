@@ -1,0 +1,19 @@
+# Build plan
+
+One step at a time; each step has its tests, a security review and its docs before the next starts. Screens come last
+(owner, 13 Dec 2026: not now).
+
+| Step | What | Status |
+| --- | --- | --- |
+| 1 | SMPP server: binds, Argon2id logins, IP allow-lists, lock-outs, safe PDU reading, TLS, acceptance rules in memory, lanes, dev-mode loopback sending | Done (PR 99) |
+| 2 | SMS folder, rules and this design | Done (PR 99) |
+| 3 | Database: `messaging` schema with RLS, gateway role and `gw_*` functions, charging through the ledger with µcr carry, SMPP logins and API keys made from the console (server actions, no screens) | In progress |
+| 4 | Gateway uses the database: logins, prices and rules loaded from it, accepted messages saved and charged, queue rebuilt on restart | Next |
+| 5 | Sending out: SMPP client binds to partners, windows and rates, route table, failover, delivery reports back to customers, inbound messages | Next |
+| 6 | HTTP API: keys, endpoints, idempotency, webhooks for reports | Next |
+| 7 | Campaign feeder from the web app, scheduled release, promo hours | Later |
+| 8 | Health, alerts, reconciliation, archive to R2 | Later |
+| 9 | Screens (console SMS gateway, Marketing SMS tabs) from the approved mockups | When the owner says |
+
+Before going live: TLS required on customer binds (finding S-020), real partner credentials and IP allow-listing,
+sender ID registration, test SIMs, and a fresh backup with a passed restore check before migration 0083 is applied.

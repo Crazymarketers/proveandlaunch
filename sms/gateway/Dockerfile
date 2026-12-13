@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# SMS gateway (SMPP server). Build context: services/sms-gateway.
-#   docker build -t sms-gateway services/sms-gateway
+# SMS gateway (SMPP server). Build context: sms/gateway.
+#   docker build -t sms-gateway sms/gateway
 #   docker run --rm -p 2775:2775 -e SMSGW_MODE=dev -e SMSGW_DEV_ACCOUNTS=/cfg/dev.properties \
 #     -v $PWD/dev-accounts.properties:/cfg/dev.properties:ro sms-gateway
 FROM eclipse-temurin:21-jdk AS build

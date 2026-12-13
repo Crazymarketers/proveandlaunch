@@ -1,5 +1,5 @@
 // Settings for the gateway, read from environment variables (Twelve-Factor). Names are listed in the README and
-// in services/sms-gateway/.env.example; values never go in the repo.
+// in sms/gateway/.env.example; values never go in the repo.
 package com.proveandlaunch.smsgateway
 
 import com.proveandlaunch.smsgateway.smpp.TlsSettings

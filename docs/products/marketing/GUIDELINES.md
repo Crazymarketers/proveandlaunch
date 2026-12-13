@@ -23,7 +23,7 @@ Product switch: the Marketing workspace (`/marketing`) currently needs `prove` o
 | `modules/ads/` | Winning option → campaign draft → approval → launch on the business's own account → real results |
 | `app/marketing/`, `components/marketing/` | The Marketing workspace screens |
 | `modules/integrations/` (shared) | Texting through the calling contract (Telnyx), until the SMS gateway exists |
-| `services/sms-gateway/` | Our own SMS gateway (Kotlin, jSMPP): SMPP server, acceptance rules, lanes, delivery reports. See its README |
+| `sms/gateway/` | Our own SMS gateway (Kotlin, jSMPP): SMPP server, acceptance rules, lanes, delivery reports. See its README |
 
 ## Rules for Marketing
 

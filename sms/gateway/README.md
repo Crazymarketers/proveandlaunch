@@ -39,7 +39,7 @@ decision behind it are in `/mnt/project-files/sms-gateway/reports/SMS gateway bu
 ## Run it (development)
 
 ```bash
-cd services/sms-gateway
+cd sms/gateway
 ./gradlew installDist
 echo 'Ab3dEf9h' | build/install/sms-gateway/bin/sms-gateway hash-password   # copy the hash
 cp dev-accounts.example.properties dev-accounts.properties                  # git-ignored; paste the hash

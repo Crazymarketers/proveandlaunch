@@ -1,12 +1,12 @@
-# SMS gateway (services/sms-gateway): Gradle wrapper check and the full test suite on Java 21.
+# SMS gateway (sms/gateway): Gradle wrapper check and the full test suite on Java 21.
 name: SMS gateway
 
 on:
   pull_request:
-    paths: ["services/sms-gateway/**", ".github/workflows/sms-gateway.yml"]
+    paths: ["sms/gateway/**", ".github/workflows/sms-gateway.yml"]
   push:
     branches: [main]
-    paths: ["services/sms-gateway/**", ".github/workflows/sms-gateway.yml"]
+    paths: ["sms/gateway/**", ".github/workflows/sms-gateway.yml"]
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: services/sms-gateway
+        working-directory: sms/gateway
     steps:
       - uses: actions/checkout@v4
       # The wrapper jar is a binary in the repo; check it is Gradle's own before running it.

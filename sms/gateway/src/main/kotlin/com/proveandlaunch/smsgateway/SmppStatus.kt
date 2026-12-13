@@ -2,7 +2,7 @@
 // (section 5.1.3); our own refusals use the vendor range 0x400-0x4FF so clients can tell them apart.
 package com.proveandlaunch.smsgateway
 
-/** The command_status codes we send back. Documented for customers in services/sms-gateway/README.md. */
+/** The command_status codes we send back. Documented for customers in sms/gateway/README.md. */
 object SmppStatus {
     const val ESME_ROK = 0x00
     const val ESME_RINVMSGLEN = 0x01
