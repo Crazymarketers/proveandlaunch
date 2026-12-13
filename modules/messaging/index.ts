@@ -7,7 +7,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
-import { newApiKey, newSmppPassword, newSystemId } from "./secrets";
+import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -212,6 +212,73 @@ export function revokeApiKey(actor: Actor, meta: Meta, input: unknown): Promise<
 /** The business's API keys, newest first. */
 export function listApiKeys(actor: Actor): Promise<ApiKeyView[]> {
   return asBusiness(actor, "sms.manage", async (q) => (await q.query(`select ${KEY_COLS} from messaging.api_keys order by created_at desc limit 100`)).rows.map(toKey));
+}
+
+// ---------- Webhooks for delivery reports (business) ----------
+
+/** The key webhook secrets are derived from (shared with the gateway as SMSGW_WEBHOOK_KEY). */
+function webhookKey(): Buffer {
+  const k = process.env.SMS_WEBHOOK_KEY;
+  if (!k) throw new Error("SMS_WEBHOOK_KEY is not set");
+  const key = Buffer.from(k, "base64");
+  if (key.length !== 32) throw new Error("SMS_WEBHOOK_KEY must be 32 bytes, base64");
+  return key;
+}
+
+/** The business's webhook as it sees it: the address only. The secret is shown once, when made or rotated. */
+export type WebhookView = { url: string | null; secretVersion: number; updatedAt: Date | null };
+
+/** The business's default webhook for delivery reports of messages sent through the HTTP API. */
+export function getWebhook(actor: Actor): Promise<WebhookView> {
+  return asBusiness(actor, "sms.manage", async (q) => {
+    const r = (await q.query<{ url: string | null; secret_version: number; updated_at: Date }>(
+      "select url, secret_version, updated_at from messaging.webhook_settings")).rows[0];
+    return { url: r?.url ?? null, secretVersion: r?.secret_version ?? 1, updatedAt: r?.updated_at ?? null };
+  });
+}
+
+/**
+ * Sets (or, with null, removes) the default webhook. The signing secret is returned once whenever the business
+ * first sets an address or moves to a different host: a new host gets a new secret (finding S-060), so whoever held
+ * the old address can't sign reports for the new one. A changed path on the same host keeps the secret. Reports
+ * still waiting go to the new address (database trigger guard_webhook_settings).
+ */
+export function setWebhook(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ secret: string | null }>> {
+  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
+    const p = z.object({ url: z.string().trim().nullable() }).strict().safeParse(input);
+    if (!p.success) return fail("Enter the address reports should go to.", "url");
+    const url = p.data.url || null;
+    if (url) { const problem = webhookUrlProblem(url); if (problem) return fail(problem, "url"); }
+    const before = (await q.query<{ url: string | null; secret_version: number }>(
+      "select url, secret_version from messaging.webhook_settings for update")).rows[0];
+    const oldHost = before?.url ? new URL(before.url).host : null;
+    const newHost = url ? new URL(url).host : null;
+    // A secret is shown when an address appears for the first time or the host changes; a new host also rotates it.
+    const rotate = !!before && !!url && oldHost !== null && oldHost !== newHost;
+    const showSecret = !!url && (rotate || !before?.url);
+    const row = (await q.query<{ secret_version: number }>(`insert into messaging.webhook_settings(tenant_id, url, updated_by, updated_at)
+      values ($1, $2, $3, now()) on conflict (tenant_id) do update set url = excluded.url, updated_by = excluded.updated_by, updated_at = now(),
+      secret_version = messaging.webhook_settings.secret_version + $4 returning secret_version`, [tenantId, url, actor.userId, rotate ? 1 : 0])).rows[0];
+    // The host only: a path can carry the business's own tokens.
+    await audit(q, { action: "sms.webhook_set", targetType: "tenant", targetId: tenantId, ...meta4(meta),
+      metadata: { host: newHost, secretRotated: rotate } });
+    const secret = showSecret ? webhookSecret(webhookKey(), tenantId, row.secret_version) : null;
+    return done(!url ? "Webhook removed." : secret ? "Webhook saved. Copy the signing secret now: it won't be shown again." : "Webhook saved.", { secret });
+  });
+}
+
+/** Makes a new signing secret at once (the old one stops working) and returns it once. */
+export function rotateWebhookSecret(actor: Actor, meta: Meta): Promise<Result<{ secret: string }>> {
+  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
+    // A row starts at version 1 (the database refuses anything else), then moves up one.
+    await q.query("insert into messaging.webhook_settings(tenant_id, updated_by) values ($1, $2) on conflict (tenant_id) do nothing", [tenantId, actor.userId]);
+    const r = (await q.query<{ secret_version: number }>(`update messaging.webhook_settings set secret_version = secret_version + 1,
+      updated_by = $1, updated_at = now() returning secret_version`, [actor.userId])).rows[0];
+    await audit(q, { action: "sms.webhook_secret_rotated", targetType: "tenant", targetId: tenantId, ...meta4(meta),
+      metadata: { version: r.secret_version } });
+    return done("New signing secret made. Copy it now: it won't be shown again. The old one stops working at once.",
+      { secret: webhookSecret(webhookKey(), tenantId, r.secret_version) });
+  });
 }
 
 // ---------- Sender names ----------

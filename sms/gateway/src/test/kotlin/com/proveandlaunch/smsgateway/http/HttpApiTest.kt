@@ -65,8 +65,8 @@ class HttpApiTest {
     private fun msgs(r: HttpResponse<String>) = obj(r)["messages"] as List<Map<String, Any?>>
 
     @Test fun `a send to two numbers is accepted and charged through the same rules as SMPP`() {
-        val r = call("POST", "/v1/messages", send)
-        assertEquals(202, r.statusCode())
+        val r = call("POST", "/v1/messages", send.replace("}", ""","report_url":"https://hooks.example.com/sms"}"""))
+        assertEquals(202, r.statusCode(), r.body())
         val m = msgs(r)
         assertEquals(2, m.size)
         assertTrue(m.all { (it["id"] as String).matches(Regex("[0-9a-f]{16}")) && it["status"] == "queued" })
@@ -148,7 +148,9 @@ class HttpApiTest {
         val unknown = call("POST", "/v1/messages", """{"from":"ACME","to":"2348031234567","text":"x","colour":"red"}""")
         assertEquals(400, unknown.statusCode())
         assertTrue(unknown.body().contains("colour"))
-        assertEquals(400, call("POST", "/v1/messages", """{"from":"ACME","to":"2348031234567","text":"x","report_url":"https://example.com"}""").statusCode())
+        // A report address must be public https (S-058 style SSRF rules, checked again before every post).
+        assertEquals(400, call("POST", "/v1/messages", """{"from":"ACME","to":"2348031234567","text":"x","report_url":"http://example.com/r"}""").statusCode())
+        assertEquals(400, call("POST", "/v1/messages", """{"from":"ACME","to":"2348031234567","text":"x","report_url":"https://169.254.169.254/r"}""").statusCode())
         // Too large: refused before it is read, so the client may see 413 or the connection closed mid-upload.
         val big = runCatching { call("POST", "/v1/messages", "{\"text\":\"" + "a".repeat(600_000) + "\"}").statusCode() }
         assertTrue(big.isFailure || big.getOrNull() == 413)

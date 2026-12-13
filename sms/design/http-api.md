@@ -47,10 +47,22 @@ and plain meaning as SMPP (`sms/gateway/README.md`), for example `dnd`, `blocked
 
 ## Delivery reports to webhooks
 
-- Sent to the message's `report_url` or the business's default URL, as JSON, signed with HMAC-SHA256 over
-  `timestamp.body` with a per-business secret, header `PL-Signature: t=…,v1=…`.
-- Retried with growing waits for up to 24 hours; failures show on the Developers tab (later).
-- Webhook URLs are checked against private and internal addresses (no SSRF).
+- When a message sent through the API ends (delivered, failed, expired, rejected, unknown or cancelled), a report is
+  posted to its own `report_url` or else the business's default webhook (set by an SMS manager; `setWebhook`).
+  Queued in the database in the same transaction as the status change, so none is lost.
+- Body (JSON, never the message text): `event` (`message.status`), `event_id`, `id`, `status`, `error_code`,
+  `reference`, `to`, `parts`, `done_at`.
+- Signed: `PL-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. The secret
+  (`whsec_...`) is shown once when the first address is set, when the host changes and when rotated. To check a
+  report: take `t` and `v1`, refuse it if `t` is more than 5 minutes from now, compute the HMAC over `t`, a dot and the
+  raw body exactly as received, and compare with `v1` in constant time (for example Node's `crypto.timingSafeEqual`).
+  Drop a report whose `event_id` you already have: a retry repeats it (it is also sent as `PL-Event-Id`).
+- Any 2xx is success. Otherwise retried after 30 s, doubling to at most an hour, for 24 hours. Businesses see the last
+  error only as `HTTP nnn` or "could not reach".
+- Addresses: https only, a public host (no private, loopback, metadata or internal addresses, checked when saved and
+  again on the resolved address before every post), port 443 or 1024 and up, no redirects followed. Each post ends
+  within 15 s. At most 2 reports per business are in flight and 10,000 waiting; reports are deleted after 7 days.
+- When the business changes its webhook, waiting reports go to the new address; when it removes it, they are dropped.
 
 ## Limits
 

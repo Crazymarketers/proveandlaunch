@@ -122,6 +122,9 @@ create table messaging.messages (
   login_id uuid references messaging.smpp_logins(id),
   api_key_id uuid references messaging.api_keys(id),
   customer_ref text check (char_length(customer_ref) <= 64),
+  -- Where this message's delivery report goes (HTTP API report_url), instead of the business's default webhook. The
+  -- gateway checks the address again before every delivery (no private or internal addresses).
+  report_url text check (report_url ~ '^https://' and char_length(report_url) <= 500),
   sender text not null check (char_length(sender) between 1 and 15),
   msisdn bigint not null check (msisdn between 1000000 and 999999999999999),   -- E.164 digits, no plus
   country text not null check (country ~ '^[A-Z]{2}$'),
@@ -527,10 +530,10 @@ begin
   with src as (
     select e.value v, e.ord from jsonb_array_elements(p_items) with ordinality e(value, ord)
   ), ins as (
-    insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, customer_ref, sender, msisdn, country, network, class,
+    insert into messaging.messages(tenant_id, ref, door, login_id, api_key_id, customer_ref, report_url, sender, msisdn, country, network, class,
                                    parts, encoding, status, wants_receipt, price_ucr, release_at, expires_at)
     select v_tenant, v->>'ref', p_door, case when p_door = 'smpp' then p_cred end, case when p_door = 'http' then p_cred end,
-           nullif(v->>'customer_ref', ''), v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
+           nullif(v->>'customer_ref', ''), case when p_door = 'http' then nullif(v->>'report_url', '') end, v->>'sender', (v->>'msisdn')::bigint, v->>'country', v->>'network', v->>'class',
            (v->>'parts')::smallint, v->>'encoding',
            -- Held by a content rule (finding S-033): saved as held, so a restart can never send it unreviewed.
            case when coalesce((v->>'held')::boolean, false) then 'held'
@@ -743,6 +746,10 @@ begin
   get diagnostics n = row_count;
   -- Idempotency answers are kept 24 hours (sms/design/http-api.md).
   delete from messaging.http_idempotency where created_at < now() - interval '24 hours';
+  -- Posted or given-up reports are kept a week, so a business can see what reached it.
+  -- Reports are kept a week (so a business can see what reached it), then deleted whatever their state: one still
+  -- pending then (webhooks switched off) is long past its 24 hours (finding S-064).
+  delete from messaging.webhook_deliveries where created_at < now() - interval '7 days';
   return n;
 end $$;
 
@@ -859,6 +866,155 @@ language sql volatile security definer set search_path = pg_catalog, pg_temp as 
    where id = p_key and (last_used_at is null or last_used_at < now() - interval '1 minute')
 $$;
 
+-- ---------- Delivery reports to the business's webhooks (step 6b, sms/design/http-api.md) ----------
+
+-- The business's default webhook for HTTP API messages. The signing secret is never stored: it is derived from
+-- SMS_WEBHOOK_KEY, the business and secret_version (HMAC-SHA256), so the app can show it once and the gateway can sign
+-- with it, and a database leak gives neither. Rotating bumps the version.
+create table messaging.webhook_settings (
+  tenant_id uuid primary key references identity.tenants(id),
+  url text check (url ~ '^https://' and char_length(url) <= 500),
+  secret_version int not null default 1 check (secret_version between 1 and 1000000),
+  updated_by uuid,
+  updated_at timestamptz not null default now()
+);
+alter table messaging.webhook_settings enable row level security;
+alter table messaging.webhook_settings force row level security;
+create policy tenant_isolation on messaging.webhook_settings
+  using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
+  with check ((select app.is_platform()) or tenant_id = (select app.current_tenant()));
+grant select, insert, update (url, secret_version, updated_by, updated_at) on messaging.webhook_settings to proveandlaunch_app;
+
+/*
+ * Keeps the secret version honest and moves queued reports with the address (findings S-060, S-061). A business
+ * starts at version 1 and may only go up one at a time, so it can never return to a secret that leaked. When the
+ * address changes, reports still waiting for the old one follow the new one (or are given up if it was removed), so
+ * phone numbers don't keep going to an address the business stopped using.
+ */
+create or replace function messaging.guard_webhook_settings() returns trigger
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.secret_version <> 1 then raise exception 'a webhook secret starts at version 1' using errcode = 'check_violation'; end if;
+    return new;
+  end if;
+  if new.secret_version not in (old.secret_version, old.secret_version + 1) then
+    raise exception 'a webhook secret only moves to the next version' using errcode = 'check_violation';
+  end if;
+  if new.url is distinct from old.url then
+    if new.url is null then
+      update messaging.webhook_deliveries d set status = 'dead', last_error = 'address removed', lease_until = null
+       where d.tenant_id = new.tenant_id and d.url = old.url and d.status in ('pending','sending');
+    else
+      update messaging.webhook_deliveries d set url = new.url
+       where d.tenant_id = new.tenant_id and d.url = old.url and d.status in ('pending','sending');
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function messaging.guard_webhook_settings() from public;
+create trigger guard_webhook_settings before insert or update on messaging.webhook_settings
+  for each row execute function messaging.guard_webhook_settings();
+
+-- One delivery report waiting to be posted, or posted. Made by a trigger when an HTTP API message reaches a final
+-- status, in the same transaction, so a report is never lost between the status change and the queue. The business
+-- reads its own (for a Developers tab later); only the gateway writes, through the functions below.
+create table messaging.webhook_deliveries (
+  id bigint generated always as identity primary key,
+  tenant_id uuid not null references identity.tenants(id),
+  message_id bigint not null references messaging.messages(id),
+  url text not null check (char_length(url) <= 500),
+  body text not null check (octet_length(body) <= 4096),
+  status text not null default 'pending' check (status in ('pending','sending','done','dead')),
+  attempts int not null default 0 check (attempts between 0 and 100),
+  next_at timestamptz not null default now(),
+  lease_until timestamptz,
+  last_error text check (char_length(last_error) <= 200),
+  created_at timestamptz not null default now(),
+  done_at timestamptz,
+  unique (message_id, body)
+);
+create index webhook_deliveries_due on messaging.webhook_deliveries(next_at) where status in ('pending','sending');
+create index on messaging.webhook_deliveries(tenant_id, created_at desc);
+create index webhook_deliveries_waiting on messaging.webhook_deliveries(tenant_id) where status in ('pending','sending');
+alter table messaging.webhook_deliveries enable row level security;
+alter table messaging.webhook_deliveries force row level security;
+create policy tenant_read on messaging.webhook_deliveries for select
+  using ((select app.is_platform()) or tenant_id = (select app.current_tenant()));
+-- The body holds the customer's numbers and references, so staff read it only in a support session, as messages.
+create policy support_gate on messaging.webhook_deliveries as restrictive for all to public
+  using (not (select app.is_staff()) or app.support_open(tenant_id)) with check (not (select app.is_staff()));
+grant select on messaging.webhook_deliveries to proveandlaunch_app;
+
+-- Queues a report when an HTTP API message reaches a final status and the business has somewhere to send it. The
+-- body is fixed here (our id, status, error code, the customer's reference, number, parts, time), never the text.
+create or replace function messaging.queue_webhook() returns trigger
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare v_url text;
+begin
+  if new.door <> 'http' or new.status not in ('delivered','failed','expired','rejected','unknown','cancelled')
+     or new.status is not distinct from old.status then return new; end if;
+  v_url := coalesce(new.report_url, (select w.url from messaging.webhook_settings w where w.tenant_id = new.tenant_id));
+  if v_url is null then return new; end if;
+  -- At most 10,000 reports waiting per business (finding S-064): beyond that the receiver is down or switched off,
+  -- and the business still has GET /v1/messages.
+  if (select count(*) from (select 1 from messaging.webhook_deliveries d where d.tenant_id = new.tenant_id
+        and d.status in ('pending','sending') limit 10000) x) >= 10000 then return new; end if;
+  insert into messaging.webhook_deliveries(tenant_id, message_id, url, body)
+  -- event_id is inside the signed body (finding S-062): the same on every retry, so a receiver de-duplicates on it.
+  values (new.tenant_id, new.id, v_url, jsonb_build_object('event', 'message.status', 'event_id', new.ref || '.' || new.status,
+    'id', new.ref, 'status', new.status,
+    'error_code', new.error_code, 'reference', new.customer_ref, 'to', new.msisdn::text, 'parts', new.parts,
+    'done_at', to_char(coalesce(new.done_at, now()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))::text)
+  on conflict (message_id, body) do nothing;
+  return new;
+end $$;
+revoke all on function messaging.queue_webhook() from public;
+create trigger queue_webhook after update of status on messaging.messages for each row execute function messaging.queue_webhook();
+
+/*
+ * Hands the gateway up to p_limit reports that are due, leased for 2 minutes so two gateways (or a restart) never
+ * post the same one at once. A lease that ran out (the gateway stopped mid-post) is handed out again; the receiver
+ * may see a report twice and is told to de-duplicate on PL-Event-Id.
+ */
+create or replace function messaging.gw_webhooks_due(p_limit int, p_skip uuid[])
+returns table (id bigint, tenant_id uuid, url text, body text, attempts int, secret_version int)
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  -- Fair shares (finding S-059): at most 2 reports per business per call, none for businesses the gateway says
+  -- already have reports in flight (p_skip), oldest first across businesses.
+  return query
+  with ready as (
+    select d.id, d.tenant_id, d.next_at, row_number() over (partition by d.tenant_id order by d.next_at) n
+      from messaging.webhook_deliveries d
+     where d.next_at <= now() and (d.status = 'pending' or (d.status = 'sending' and d.lease_until < now()))
+       and not (d.tenant_id = any(coalesce(p_skip, '{}')))
+  ), due as (
+    select d.id from messaging.webhook_deliveries d join ready r on r.id = d.id
+     where r.n <= 2 order by r.next_at limit least(greatest(p_limit, 0), 500) for update of d skip locked
+  )
+  update messaging.webhook_deliveries d set status = 'sending', lease_until = now() + interval '2 minutes'
+    from due where d.id = due.id
+  returning d.id, d.tenant_id, d.url, d.body, d.attempts,
+    coalesce((select w.secret_version from messaging.webhook_settings w where w.tenant_id = d.tenant_id), 1);
+end $$;
+
+/*
+ * Records one post: done on a 2xx, otherwise tried again after 30 s, doubling to at most an hour, and given up
+ * ('dead') 24 hours after the report was made. Only a delivery the gateway holds the lease for is changed.
+ */
+create or replace function messaging.gw_webhook_done(p_id bigint, p_ok boolean, p_error text) returns void
+language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
+  update messaging.webhook_deliveries d set
+    status = case when p_ok then 'done' when d.created_at < now() - interval '24 hours' then 'dead' else 'pending' end,
+    attempts = least(d.attempts + 1, 100),
+    next_at = case when p_ok then d.next_at else now() + least(interval '30 seconds' * power(2, least(d.attempts, 10)), interval '1 hour') end,
+    last_error = case when p_ok then null else left(p_error, 200) end,
+    done_at = case when p_ok then now() else d.done_at end,
+    lease_until = null
+  where d.id = p_id and d.status = 'sending'
+$$;
+
 -- Nobody but the gateway role (and the owner) may run the gw_* functions.
 do $$
 declare f text;
@@ -869,7 +1025,7 @@ begin
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
-    'messaging.gw_key_used(uuid)','messaging.guard_api_key()'] loop
+    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -889,7 +1045,7 @@ begin
     'messaging.gw_mark(jsonb)','messaging.gw_report(uuid, text, text, text)','messaging.gw_config()',
     'messaging.gw_partner_secret(uuid)','messaging.purge_old_texts()','messaging.gw_idem_begin(uuid, text, text)','messaging.gw_idem_finish(uuid, text, int, text)',
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
-    'messaging.gw_key_used(uuid)'] loop
+    'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

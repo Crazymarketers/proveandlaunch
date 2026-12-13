@@ -229,7 +229,7 @@ class HttpApi(
             val r = if (System.nanoTime() > deadline) AcceptResult.Rejected(SmppStatus.ESME_RSYSERR, "Not attempted in time. Send this number again.")
                 else try {
                     pipeline.accept(key.account, SubmitRequest(req.from, to, req.cls, message, wantsReceipt = false,
-                        sendAt = req.sendAt, validity = req.validity, customerRef = req.reference))
+                        sendAt = req.sendAt, validity = req.validity, customerRef = req.reference, reportUrl = req.reportUrl))
                 } catch (e: Exception) {
                     // One number's failure (a database blip) must not lose the answer for the numbers already accepted.
                     runCatching { audit.record("http.accept_error", mapOf("error" to e.javaClass.simpleName)) }
@@ -440,18 +440,16 @@ class HttpApi(
 /** A send or estimate request, checked field by field. Unknown fields are refused so a typo is never ignored. */
 internal data class SendBody(
     val from: String, val to: List<String>, val text: String, val cls: String, val sendAt: Instant?, val validity: Duration?, val reference: String?,
+    val reportUrl: String? = null,
 ) {
     companion object {
-        private val FIELDS = setOf("from", "to", "text", "class", "send_at", "validity_minutes", "reference")
+        private val FIELDS = setOf("from", "to", "text", "class", "send_at", "validity_minutes", "reference", "report_url")
         /** The last reason [read] refused, per thread (the API runs one request per thread). */
         val lastError: ThreadLocal<String> = ThreadLocal.withInitial { "Check the request." }
 
         fun read(b: Map<String, Any?>, maxNumbers: Int): SendBody? {
             fun no(msg: String): SendBody? { lastError.set(msg); return null }
-            b.keys.firstOrNull { it !in FIELDS }?.let {
-                return if (it == "report_url") no("report_url isn't available yet. Poll GET /v1/messages/{id} for the status.")
-                else no("Unknown field \"${it.take(40)}\". Allowed: ${FIELDS.joinToString(", ")}.")
-            }
+            b.keys.firstOrNull { it !in FIELDS }?.let { return no("Unknown field \"${it.take(40)}\". Allowed: ${FIELDS.joinToString(", ")}.") }
             val from = (b["from"] as? String)?.trim()?.takeIf { it.length in 1..15 } ?: return no("from must be your approved sender name (1 to 15 characters).")
             val to = when (val t = b["to"]) {
                 is String -> listOf(t)
@@ -470,7 +468,9 @@ internal data class SendBody(
                 ?: return no("validity_minutes must be a whole number from 1 to 4320.") }
             val reference = b["reference"]?.let { v -> (v as? String)?.takeIf { it.length in 1..64 && it.all { c -> c.code in 0x20..0x7E } }
                 ?: return no("reference must be 1 to 64 plain characters.") }
-            return SendBody(from, to, text, cls.lowercase(), sendAt, validity, reference)
+            val reportUrl = b["report_url"]?.let { v -> (v as? String)?.trim() ?: return no("report_url must be an https:// address.") }
+            reportUrl?.let { u -> WebhookUrl.problem(u)?.let { return no("report_url: $it") } }
+            return SendBody(from, to, text, cls.lowercase(), sendAt, validity, reference, reportUrl)
         }
     }
 }

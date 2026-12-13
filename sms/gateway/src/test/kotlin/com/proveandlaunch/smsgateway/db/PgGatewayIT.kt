@@ -328,7 +328,7 @@ class PgGatewayIT {
                         return http.send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
                     }
                     @Suppress("UNCHECKED_CAST") fun obj(r: java.net.http.HttpResponse<String>) = JsonReader(r.body()).read() as Map<String, Any?>
-                    val body = """{"from":"ACME","to":["2348031234567"],"text":"Your order shipped","class":"transactional","reference":"order-1"}"""
+                    val body = """{"from":"ACME","to":["2348031234567"],"text":"Your order shipped","class":"transactional","reference":"order-1","report_url":"https://hooks.example.com/sms"}"""
 
                     // A test key checks everything but saves and charges nothing.
                     val t = call("POST", "/v1/messages", test, body)
@@ -342,6 +342,7 @@ class PgGatewayIT {
                     @Suppress("UNCHECKED_CAST") val ref = ((obj(first)["messages"] as List<Map<String, Any?>>)[0]["id"]) as String
                     assertEquals("http", one("select door from messaging.messages where ref = ?", ref))
                     assertEquals("order-1", one("select customer_ref from messaging.messages where ref = ?", ref))
+                    assertEquals("https://hooks.example.com/sms", one("select report_url from messaging.messages where ref = ?", ref))
                     // 2.5 credits: 2 whole credits written to the ledger, half a credit carried as owed.
                     assertEquals(4, balance())
                     assertEquals(500_000, carry())

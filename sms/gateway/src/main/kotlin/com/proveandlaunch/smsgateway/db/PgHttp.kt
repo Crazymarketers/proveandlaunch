@@ -11,6 +11,8 @@ import com.proveandlaunch.smsgateway.http.ApiMessage
 import com.proveandlaunch.smsgateway.http.ApiReads
 import com.proveandlaunch.smsgateway.http.IdemStart
 import com.proveandlaunch.smsgateway.http.IdempotencyStore
+import com.proveandlaunch.smsgateway.http.WebhookJob
+import com.proveandlaunch.smsgateway.http.WebhookStore
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Clock
@@ -138,4 +140,22 @@ class PgApiReads(private val db: Db, private val clock: Clock = Clock.systemUTC(
         rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getInt(6), rs.getLong(7), rs.getString(8),
         rs.getString(9), rs.getTimestamp(10).toInstant(), rs.getTimestamp(11).toInstant(), rs.getTimestamp(12)?.toInstant(), rs.getTimestamp(13)?.toInstant(),
     )
+}
+
+/** The webhook queue: messaging.gw_webhooks_due hands out leased reports, gw_webhook_done records each post. */
+class PgWebhookStore(private val db: Db) : WebhookStore {
+    override fun due(limit: Int, skip: Set<String>): List<WebhookJob> = db.use { c ->
+        c.prepareStatement("select id, tenant_id::text, url, body, attempts, secret_version from messaging.gw_webhooks_due(?, ?::uuid[])").use { ps ->
+            ps.setInt(1, limit)
+            ps.setArray(2, c.createArrayOf("text", skip.toTypedArray()))
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(WebhookJob(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getInt(6))) } }
+        }
+    }
+
+    override fun done(id: Long, ok: Boolean, error: String?) = db.use { c ->
+        c.prepareStatement("select messaging.gw_webhook_done(?, ?, ?)").use { ps ->
+            ps.setLong(1, id); ps.setBoolean(2, ok); ps.setString(3, error); ps.execute()
+        }
+        Unit
+    }
 }

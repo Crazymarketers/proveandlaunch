@@ -146,7 +146,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
             "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
             "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
-            "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef,
+            "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
         // The door decides which credential the database checks: an SMPP login or an API key.

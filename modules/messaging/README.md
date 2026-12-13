@@ -22,7 +22,9 @@ Rules: `sms/guidelines/`.
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins`, `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
-90 days), `charge_carry`. Messages and texts also have the support gate. Platform only: `partners`, `routes`,
+90 days), `charge_carry`, `webhook_settings` (the business's webhook address and secret version; the secret itself is
+derived from `SMS_WEBHOOK_KEY`, never stored), `webhook_deliveries` (read-only for the business; written by the gateway;
+`http_idempotency` is platform-only). Messages and texts also have the support gate. Platform only: `partners`, `routes`,
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 
@@ -34,7 +36,8 @@ member). The business ones need the `sms` add-on switched on.
 ## Audit actions
 
 `sms.smpp_login_created`, `sms.smpp_password_reset`, `sms.smpp_login_changed`, `sms.api_key_created`,
-`sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`.
+`sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
+`sms.webhook_set` (host only), `sms.webhook_secret_rotated`.
 
 ## Events
 

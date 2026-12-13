@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { randomBytes } from "node:crypto";
 import * as M from "@/modules/messaging";
 import { normaliseCidr } from "@/modules/messaging/cidr";
-import { newApiKey, newSmppPassword, newSystemId, parseApiKey } from "@/modules/messaging/secrets";
+import { newApiKey, newSmppPassword, newSystemId, parseApiKey, webhookSecret, webhookUrlProblem } from "@/modules/messaging/secrets";
 import { verifyPassword } from "@/modules/identity/passwords";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
@@ -461,6 +461,110 @@ describe("the HTTP API's database functions", () => {
     await expect(db("select * from messaging.http_idempotency")).resolves.toBeDefined();
     await expect(withTenant({ tenantId: t, userId: (await person(t, "owner")).userId, role: "owner" }, async (q) =>
       (await q.query("select * from messaging.http_idempotency")).rows)).resolves.toEqual([]);
+  });
+});
+
+describe("delivery reports to the business's webhook (step 6b)", () => {
+  const wkey = Buffer.alloc(32, 7);
+  let t: string, owner: Actor, key: string;
+  beforeAll(async () => {
+    process.env.SMS_WEBHOOK_KEY = wkey.toString("base64");
+    t = await makeTenant();
+    await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
+    await credits(t, 100);
+    owner = await person(t, "owner");
+    const { id } = ok(await M.requestSenderId(owner, meta, { sender: "HookCo" }));
+    ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true }));
+    key = ok(await M.createApiKey(owner, meta, { label: "Hooks" })).apiKey.id;
+  });
+  const send = async (over: Record<string, unknown> = {}) => {
+    const [{ r }] = await asGateway<{ r: { ok: boolean; ids: string[] } }>("select messaging.gw_accept('http', $1, $2::jsonb) r",
+      [key, JSON.stringify([item({ sender: "HookCo", customer_ref: "o-1", ...over })])]);
+    expect(r.ok).toBe(true);
+    return Number(r.ids[0]);
+  };
+
+  it("takes only public https addresses", () => {
+    for (const bad of ["http://hooks.example.com/x", "https://localhost/x", "https://10.0.0.5/x", "https://169.254.169.254/latest",
+      "https://user:pw@hooks.example.com/", "https://hooks.example.com:25/", "https://[fd00::1]/x", "https://intranet/x", "https://203.0.113.9/x", "https://localhost./x", "https://[2001:0db8::1]/x", "https://[3fff::1]/x", "nonsense"])
+      expect(webhookUrlProblem(bad), bad).not.toBeNull();
+    for (const good of ["https://hooks.example.com/sms", "https://hooks.example.com:8443/sms?t=1", "https://8.8.8.8/x"])
+      expect(webhookUrlProblem(good), good).toBeNull();
+  });
+  it("only an SMS manager sets it; the secret is shown once and changes when rotated", async () => {
+    await expect(M.setWebhook(await person(t, "marketing_member"), meta, { url: "https://hooks.example.com/sms" })).rejects.toThrow(ForbiddenError);
+    no(await M.setWebhook(owner, meta, { url: "http://hooks.example.com/sms" }));
+    const first = ok(await M.setWebhook(owner, meta, { url: "https://hooks.example.com/sms" }));
+    expect(first.secret).toBe(webhookSecret(wkey, t, 1));
+    // Same host, new path: same secret, not shown again.
+    expect(ok(await M.setWebhook(owner, meta, { url: "https://hooks.example.com/sms2" })).secret).toBeNull();
+    const rotated = ok(await M.rotateWebhookSecret(owner, meta)).secret;
+    expect(rotated).toBe(webhookSecret(wkey, t, 2));
+    expect(rotated).not.toBe(first.secret);
+    expect(await M.getWebhook(owner)).toMatchObject({ url: "https://hooks.example.com/sms2", secretVersion: 2 });
+    const [log] = await db<{ metadata: Record<string, unknown> }>(
+      "select metadata from platform.audit_log where action = 'sms.webhook_set' and target_id = $1 order by id desc limit 1", [t]);
+    expect(log.metadata).toEqual({ host: "hooks.example.com", secretRotated: false });
+    // The business can't pick a version, or go back to an old (perhaps leaked) secret (S-061).
+    await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) =>
+      q.query("update messaging.webhook_settings set secret_version = 1"))).rejects.toThrow(/next version/);
+  });
+  it("queues one report when an HTTP message ends, without its text, and the gateway posts it with retries", async () => {
+    const id = await send();
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "submitted" }])]);
+    expect(await asOwner("select 1 from messaging.webhook_deliveries where message_id = $1", [id])).toEqual([]);
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "delivered" }])]);
+    const due = await asGateway<{ id: string; url: string; body: string; secret_version: number }>("select * from messaging.gw_webhooks_due(50, null)");
+    const mine = due.find((d) => JSON.parse(d.body).reference === "o-1")!;
+    expect(mine.url).toBe("https://hooks.example.com/sms2");
+    expect(mine.secret_version).toBe(2);
+    expect(Object.keys(JSON.parse(mine.body)).sort()).toEqual(["done_at", "error_code", "event", "event_id", "id", "parts", "reference", "status", "to"]);
+    // Leased: not handed out twice.
+    expect((await asGateway<{ id: string }>("select * from messaging.gw_webhooks_due(50, null)")).map((d) => d.id)).not.toContain(mine.id);
+    await asGateway("select messaging.gw_webhook_done($1, false, 'HTTP 500')", [mine.id]);
+    const [p] = await asOwner<{ status: string; attempts: number; later: boolean }>(
+      "select status, attempts, next_at > now() + interval '20 seconds' later from messaging.webhook_deliveries where id = $1", [mine.id]);
+    expect(p).toEqual({ status: "pending", attempts: 1, later: true });
+    await asOwner("update messaging.webhook_deliveries set next_at = now() where id = $1", [mine.id]);
+    expect((await asGateway<{ id: string }>("select * from messaging.gw_webhooks_due(50, null)")).map((d) => d.id)).toContain(mine.id);
+    await asGateway("select messaging.gw_webhook_done($1, true, null)", [mine.id]);
+    expect((await asOwner<{ status: string }>("select status from messaging.webhook_deliveries where id = $1", [mine.id]))[0].status).toBe("done");
+  });
+  it("hands out at most 2 reports per business at a time, and none for a business already busy (S-059)", async () => {
+    for (let i = 0; i < 3; i++) {
+      const id = await send();
+      await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "rejected" }])]);
+    }
+    expect(await asGateway("select * from messaging.gw_webhooks_due(50, $1::uuid[])", [[t]])).not.toContainEqual(expect.objectContaining({ tenant_id: t }));
+    const mine = (await asGateway<{ id: string; tenant_id: string }>("select * from messaging.gw_webhooks_due(50, null)")).filter((d) => d.tenant_id === t);
+    expect(mine.length).toBe(2);
+    for (const d of mine) await asGateway("select messaging.gw_webhook_done($1, true, null)", [d.id]);
+    const rest = (await asGateway<{ id: string; tenant_id: string }>("select * from messaging.gw_webhooks_due(50, null)")).filter((d) => d.tenant_id === t);
+    expect(rest.length).toBe(1);
+    await asGateway("select messaging.gw_webhook_done($1, true, null)", [rest[0].id]);
+  });
+  it("a new host gets a new secret, and waiting reports follow the address or are given up when it is removed (S-060)", async () => {
+    const id = await send();
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "expired" }])]);
+    const moved = ok(await M.setWebhook(owner, meta, { url: "https://new.example.org/sms" }));
+    expect(moved.secret).toBe(webhookSecret(wkey, t, 3));
+    const [d] = await asOwner<{ url: string; body: string }>("select url, body from messaging.webhook_deliveries where message_id = $1", [id]);
+    expect(d.url).toBe("https://new.example.org/sms");
+    expect(JSON.parse(d.body).event_id).toMatch(/^[0-9a-f]{16}\.expired$/);
+    ok(await M.setWebhook(owner, meta, { url: null }));
+    const [g] = await asOwner<{ status: string }>("select status from messaging.webhook_deliveries where message_id = $1", [id]);
+    expect(g.status).toBe("dead");
+    ok(await M.setWebhook(owner, meta, { url: "https://new.example.org/sms" }));
+  });
+  it("sends to a message's own report_url instead, and the business reads only its own reports", async () => {
+    const id = await send({ report_url: "https://other.example.com/r" });
+    await asGateway("select messaging.gw_mark($1::jsonb)", [JSON.stringify([{ id, status: "failed", error_code: "0x0B" }])]);
+    const [d] = await asOwner<{ url: string }>("select url from messaging.webhook_deliveries where message_id = $1", [id]);
+    expect(d.url).toBe("https://other.example.com/r");
+    const mine = await withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, async (q) => (await q.query("select tenant_id from messaging.webhook_deliveries")).rows);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((r) => r.tenant_id === t)).toBe(true);
+    await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) => q.query("delete from messaging.webhook_deliveries"))).rejects.toThrow();
   });
 });
 

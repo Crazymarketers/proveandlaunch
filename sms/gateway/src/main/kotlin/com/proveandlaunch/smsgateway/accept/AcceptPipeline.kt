@@ -34,6 +34,8 @@ data class SubmitRequest(
     val validity: java.time.Duration? = null,
     /** The customer's own reference for the message (HTTP reference), at most 64 characters. */
     val customerRef: String? = null,
+    /** Where this message's delivery report goes (HTTP report_url), checked by WebhookUrl before it gets here. */
+    val reportUrl: String? = null,
 )
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
@@ -112,7 +114,7 @@ class AcceptPipeline(
         val held = content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
             Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(life),
-            held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef)
+            held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)
         val saved = try { store.save(account, draft) } catch (e: Exception) {
             // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
             queue.unreserve(account.id)

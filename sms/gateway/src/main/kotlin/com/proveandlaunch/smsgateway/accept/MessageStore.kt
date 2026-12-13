@@ -30,6 +30,8 @@ data class Draft(
     val wantsReceipt: Boolean = true,
     /** The customer's own reference (HTTP API), shown back to them with the message's status. */
     val customerRef: String? = null,
+    /** The message's own webhook for its delivery report (HTTP API), instead of the business's default. */
+    val reportUrl: String? = null,
 )
 
 /** Saved and charged, or refused with the SMPP status the client gets. */

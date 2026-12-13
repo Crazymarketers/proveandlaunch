@@ -134,7 +134,16 @@ private fun runDb(env: Map<String, String>) {
     }
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
     val api = startHttpApi(env, stage, config, gw, db, clock, audit)
-    serve(env, gw) { api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    // Delivery reports to businesses' webhooks: on whenever SMSGW_WEBHOOK_KEY is set (reports wait in the database
+    // until then). Its own connection, so slow receivers never hold the accept path's pool.
+    val hooksDb = env["SMSGW_WEBHOOK_KEY"]?.takeIf { it.isNotBlank() }?.let { Db(url, user, password, 1) }
+    val hooks = hooksDb?.let {
+        com.proveandlaunch.smsgateway.http.WebhookSender(com.proveandlaunch.smsgateway.db.PgWebhookStore(it),
+            com.proveandlaunch.smsgateway.http.WebhookSigner(java.util.Base64.getDecoder().decode(env["SMSGW_WEBHOOK_KEY"])),
+            // Plain http and local addresses only when developing on one machine.
+            com.proveandlaunch.smsgateway.http.WebhookPoster(allowLocal = stage == "local"), audit, clock)
+    }
+    serve(env, gw) { hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**
