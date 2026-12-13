@@ -1021,6 +1021,10 @@ begin
       or (c.status in ('done','stopped') and c.finished_at < now() - interval '90 days'));
   delete from messaging.campaigns c where c.status = 'draft' and c.created_at < now() - interval '30 days';
   update messaging.campaigns c set text_enc = '' where c.status in ('done','stopped') and c.finished_at < now() - interval '90 days' and c.text_enc <> '';
+  -- Replies keep their text 90 days too and the row 2 years; one that was nobody's goes after 30 days (S-090).
+  update messaging.inbound_messages i set text_enc = null where i.received_at < now() - interval '90 days' and i.text_enc is not null;
+  delete from messaging.inbound_messages i where i.received_at < now() - interval '2 years'
+     or (i.tenant_id is null and i.received_at < now() - interval '30 days' and (i.keyword is distinct from 'stop' or i.opt_out_done or i.opt_out_tenant is null));
   return n;
 end $$;
 
@@ -1201,6 +1205,192 @@ begin
 end $$;
 revoke all on function messaging.partner_problems(), messaging.roll_partner_health() from public;
 grant execute on function messaging.partner_problems(), messaging.roll_partner_health() to proveandlaunch_app;
+
+-- ---------- Inbound messages (replies, MO; step 8, sms/design/partner-connections.md) ----------
+
+-- Numbers and short codes phones can reply to. tenant_id set = held by one business (every reply is theirs); null =
+-- shared: a reply goes to a business only when exactly one business texted that phone from it within 72 hours
+-- (finding S-088). partner_ids: the partners that carry the number; a reply about it from any other partner is
+-- treated as unmatched (S-087). Platform-managed; a business reads only its own numbers.
+create table messaging.reply_numbers (
+  number text primary key check (number ~ '^[0-9]{3,15}$'),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  tenant_id uuid references identity.tenants(id),
+  partner_ids uuid[] not null check (cardinality(partner_ids) between 1 and 20),
+  note text check (char_length(note) <= 200),
+  created_at timestamptz not null default now(),
+  -- When it last moved to another business: replies to it stay unmatched for 72 hours after (S-089).
+  moved_at timestamptz
+);
+create index on messaging.reply_numbers(tenant_id) where tenant_id is not null;
+alter table messaging.reply_numbers enable row level security;
+alter table messaging.reply_numbers force row level security;
+create policy read_own on messaging.reply_numbers for select using (tenant_id = (select app.current_tenant()) or (select app.is_platform()));
+create policy platform_write on messaging.reply_numbers for all using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, insert, update, delete on messaging.reply_numbers to proveandlaunch_app;
+
+-- sender_ok again, now that reply_numbers exists: a reply number another business holds can't be sent from, or
+-- that business would get the other's customers' replies (S-089).
+create or replace function messaging.sender_ok(p_tenant uuid, p_country text, p_sender text) returns boolean
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select exists (select 1 from messaging.sender_ids s where s.tenant_id = p_tenant and s.country = p_country
+                   and s.status = 'approved' and lower(s.sender) = lower(p_sender))
+     and not exists (select 1 from messaging.protected_senders p where p.sender_lower = lower(p_sender)
+                   and p.owner_tenant_id is distinct from p_tenant)
+     and not exists (select 1 from messaging.reply_numbers r where r.number = p_sender
+                   and r.tenant_id is not null and r.tenant_id is distinct from p_tenant)
+$$;
+revoke all on function messaging.sender_ok(uuid, text, text) from public;
+
+-- Replies from phones. Business content like messages: the business reads its own, staff only in a support session.
+-- The text is sealed with the business's key (SMS_TEXT_KEY, ref "inbound:<id>") and kept 90 days; the row 2 years.
+-- A reply that isn't one business's (unmatched, ambiguous, or from a partner not carrying the number) keeps no text and
+-- goes after 30 days; it is counted for the super admin, not shown to staff (there is no business to open a support
+-- session for). keyword is STOP, START or HELP when the whole reply is that word. opt_out_tenant: the business a STOP
+-- is recorded as on the shared opt-out list (the matched one, or for an ambiguous reply the newest sender), set only
+-- for a STOP from a partner that carries the number (S-087, S-088).
+create table messaging.inbound_messages (
+  id bigint generated always as identity primary key,
+  tenant_id uuid references identity.tenants(id),
+  partner_id uuid references messaging.partners(id) on delete set null,
+  to_number text not null check (to_number ~ '^[0-9]{3,15}$'),
+  msisdn bigint not null check (msisdn between 1000000 and 999999999999999),
+  text_enc text check (text_enc like 'v1.%' and char_length(text_enc) <= 8000),
+  keyword text check (keyword in ('stop','start','help')),
+  matched_by text not null check (matched_by in ('number','last_sent','none','ambiguous','wrong_partner')),
+  reply_to bigint references messaging.messages(id) on delete set null,
+  opt_out_tenant uuid references identity.tenants(id),
+  opt_out_done boolean not null default false,
+  -- The gateway's keyed fingerprint of partner, numbers and text: a partner's resend within 10 minutes is the same
+  -- reply, not a second one (S-091). Keyed, so it says nothing about the text.
+  dedupe text not null check (dedupe ~ '^[0-9a-f]{64}$'),
+  received_at timestamptz not null default now(),
+  check ((tenant_id is null) = (matched_by in ('none','ambiguous','wrong_partner'))),
+  check (tenant_id is not null or text_enc is null)
+);
+create index on messaging.inbound_messages(tenant_id, received_at desc);
+create index inbound_stop_due on messaging.inbound_messages(id) where keyword = 'stop' and not opt_out_done and opt_out_tenant is not null;
+create index on messaging.inbound_messages(reply_to) where reply_to is not null;
+create index on messaging.inbound_messages(received_at);
+create index on messaging.inbound_messages(dedupe, received_at desc);
+create index on messaging.inbound_messages(partner_id, received_at) where tenant_id is null;
+alter table messaging.inbound_messages enable row level security;
+alter table messaging.inbound_messages force row level security;
+create policy tenant_isolation on messaging.inbound_messages
+  using ((select app.is_platform()) or tenant_id = (select app.current_tenant()))
+  with check ((select app.is_platform()) or tenant_id = (select app.current_tenant()));
+create policy support_gate on messaging.inbound_messages as restrictive for all to public
+  using (not (select app.is_staff()) or app.support_open(tenant_id)) with check (not (select app.is_staff()));
+-- Read-only for the app; the STOP job marks its work through messaging.reply_opt_outs_done().
+grant select on messaging.inbound_messages to proveandlaunch_app;
+-- Finding who texted a phone from a numeric sender (reply numbers are numeric), for shared numbers. Partial, so the
+-- usual alphanumeric sends don't pay for it (S-093).
+create index messages_numeric_sender on messaging.messages(msisdn, sender, accepted_at desc) where sender ~ '^[0-9]+$';
+
+/*
+ * Stores one reply from a partner and says whose it is. p_from is the phone as the partner gave it, digits only; a
+ * national number (leading 0) is made international with the reply number's country (Nigeria: 234). Matching: a
+ * number one business holds (not moved in the last 72 hours); for a shared number, the one business that texted
+ * this phone from it within 72 hours (more than one: ambiguous, nobody's). Only a partner that carries the number
+ * can match a reply or file a STOP (S-087). The same reply again within 10 minutes (same dedupe) returns the first
+ * row. At most 10,000 unmatched replies per partner a day are kept (S-090); past that it returns no row.
+ * Returns the id, the business (null when nobody's) and whether the text should be sealed and saved.
+ */
+create or replace function messaging.gw_inbound(p_partner uuid, p_to text, p_from text, p_keyword text, p_dedupe text)
+returns table (id bigint, tenant_id uuid, wants_text boolean)
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare v_num messaging.reply_numbers%rowtype; v_msisdn bigint; v_tenant uuid; v_msg bigint; v_by text := 'none';
+        v_stop uuid; v_n int; v_found boolean; v_id bigint; v_from text := p_from;
+begin
+  if p_partner is null or not exists (select 1 from messaging.partners p where p.id = p_partner and p.status <> 'paused') then
+    raise exception 'gw_inbound: unknown partner';
+  end if;
+  if p_to is null or p_to !~ '^[0-9]{3,15}$' or v_from is null or v_from !~ '^[0-9]{6,15}$' then raise exception 'gw_inbound: bad address'; end if;
+  if p_keyword is not null and p_keyword not in ('stop','start','help') then raise exception 'gw_inbound: bad keyword'; end if;
+  if p_dedupe is null or p_dedupe !~ '^[0-9a-f]{64}$' then raise exception 'gw_inbound: bad dedupe'; end if;
+  -- A resend of the same reply.
+  select i.id, i.tenant_id into v_id, v_tenant from messaging.inbound_messages i
+   where i.dedupe = p_dedupe and i.received_at > now() - interval '10 minutes' order by i.received_at desc limit 1;
+  if v_id is not null then return query select v_id, v_tenant, false; return; end if;
+
+  select * into v_num from messaging.reply_numbers n where n.number = p_to;
+  v_found := found;
+  if v_from like '0%' then
+    if v_found and v_num.country = 'NG' then v_from := '234' || substr(v_from, 2); else raise exception 'gw_inbound: bad address'; end if;
+  end if;
+  if char_length(v_from) < 7 then raise exception 'gw_inbound: bad address'; end if;
+  v_msisdn := v_from::bigint;
+
+  if v_found and not (p_partner = any(v_num.partner_ids)) then
+    v_by := 'wrong_partner';
+  elsif v_found and v_num.tenant_id is not null then
+    if v_num.moved_at is null or v_num.moved_at < now() - interval '72 hours' then
+      v_tenant := v_num.tenant_id; v_by := 'number'; v_stop := v_tenant;
+      select m.id into v_msg from messaging.messages m
+       where m.tenant_id = v_tenant and m.msisdn = v_msisdn and m.sender = p_to and m.accepted_at > now() - interval '72 hours'
+       order by m.accepted_at desc limit 1;
+    end if;
+  elsif v_found then
+    select count(distinct m.tenant_id), (array_agg(m.tenant_id order by m.accepted_at desc))[1], (array_agg(m.id order by m.accepted_at desc))[1]
+      into v_n, v_stop, v_msg
+      from messaging.messages m
+     where m.msisdn = v_msisdn and m.sender = p_to and m.accepted_at > now() - interval '72 hours';
+    if v_n = 1 then v_tenant := v_stop; v_by := 'last_sent';
+    elsif v_n > 1 then v_by := 'ambiguous'; v_msg := null;
+    else v_stop := null; v_msg := null; end if;
+  end if;
+
+  if v_tenant is null then
+    if (select count(*) from (select 1 from messaging.inbound_messages i where i.partner_id = p_partner and i.tenant_id is null
+          and i.received_at > now() - interval '1 day' limit 10000) x) >= 10000 then return; end if;
+  end if;
+  return query
+    insert into messaging.inbound_messages as i (tenant_id, partner_id, to_number, msisdn, keyword, matched_by, reply_to, opt_out_tenant, dedupe)
+    values (v_tenant, p_partner, p_to, v_msisdn, p_keyword, v_by, v_msg, case when p_keyword = 'stop' then v_stop end, p_dedupe)
+    returning i.id, i.tenant_id, i.tenant_id is not null;
+end $$;
+
+-- The reply's sealed text, once, within 5 minutes of it arriving, and only for a matched reply.
+create or replace function messaging.gw_inbound_text(p_id bigint, p_text_enc text) returns boolean
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int;
+begin
+  update messaging.inbound_messages i set text_enc = p_text_enc
+   where i.id = p_id and i.tenant_id is not null and i.text_enc is null and i.received_at > now() - interval '5 minutes';
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+-- STOP replies whose opt-out the app hasn't recorded yet (scheduled job, system context only), oldest first, up to
+-- 500, with the business each is recorded as.
+create or replace function messaging.reply_opt_outs_due()
+returns table (id bigint, tenant_id uuid, msisdn bigint, received_at timestamptz)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'reply_opt_outs_due is for the scheduled job' using errcode = 'insufficient_privilege';
+  end if;
+  return query select i.id, i.opt_out_tenant, i.msisdn, i.received_at from messaging.inbound_messages i
+   where i.keyword = 'stop' and not i.opt_out_done and i.opt_out_tenant is not null order by i.id limit 500;
+end $$;
+
+-- Marks those recorded, for the business whose context the job is in (it records each opt-out as that business).
+create or replace function messaging.reply_opt_outs_done(p_ids bigint[]) returns int
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int;
+begin
+  -- "is distinct from": a context with no user must be refused too (S-092).
+  if (select app.current_tenant()) is null
+     or (select app.current_user_id()) is distinct from '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'reply_opt_outs_done is for the scheduled job' using errcode = 'insufficient_privilege';
+  end if;
+  update messaging.inbound_messages i set opt_out_done = true
+   where i.id = any(p_ids[1:500]) and i.opt_out_tenant = (select app.current_tenant()) and i.keyword = 'stop';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function messaging.reply_opt_outs_due(), messaging.reply_opt_outs_done(bigint[]) from public;
+grant execute on function messaging.reply_opt_outs_due(), messaging.reply_opt_outs_done(bigint[]) to proveandlaunch_app;
 
 -- ---------- HTTP API (step 6, sms/design/http-api.md) ----------
 
@@ -1536,7 +1726,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)','messaging.guard_api_key()','messaging.guard_webhook_settings()','messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)',
     'messaging.gw_campaign_mark(uuid, jsonb, text)','messaging.guard_campaign()','messaging.guard_campaign_recipients()',
-    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)'] loop
+    'messaging.guard_campaign_recipients_insert()','messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)'] loop
     execute format('revoke all on function %s from public', f);
   end loop;
 end $$;
@@ -1558,7 +1748,7 @@ begin
     'messaging.gw_message(uuid, text)','messaging.gw_messages(uuid, timestamptz, text, text, int)','messaging.gw_balance(uuid)',
     'messaging.gw_key_used(uuid)','messaging.gw_webhooks_due(int, uuid[])','messaging.gw_webhook_done(bigint, boolean, text)',
     'messaging.gw_campaigns_due()','messaging.gw_campaign_take(uuid, int)','messaging.gw_campaign_mark(uuid, jsonb, text)',
-    'messaging.gw_partner_status(jsonb)'] loop
+    'messaging.gw_partner_status(jsonb)','messaging.gw_inbound(uuid, text, text, text, text)','messaging.gw_inbound_text(bigint, text)'] loop
     execute format('grant execute on function %s to proveandlaunch_smsgw', f);
   end loop;
   return true;

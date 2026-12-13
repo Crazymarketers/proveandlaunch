@@ -2,14 +2,15 @@ import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
 import { hashPassword } from "@/modules/identity/passwords";
-import { SYSTEM_USER_ID, withPlatform, withTenant } from "@/shared/db/tenant";
+import { getTenant } from "@/modules/identity/directory";
+import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
-import { encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
-import { optedOutPeople } from "@/modules/privacy";
+import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
+import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
 
 /**
@@ -839,4 +840,105 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
     return (await q.query<{ n: number }>("select messaging.roll_partner_health() n")).rows[0].n;
   });
   return { rolled, alerts };
+}
+
+// ---------- Replies from phones (inbound, MO; step 8, sms/design/partner-connections.md) ----------
+
+const ReplyNumber = z.object({
+  number: z.string().regex(/^[0-9]{3,15}$/, "Use the number or short code as digits only, like 2348012345678 or 33221."),
+  country: z.string().regex(/^[A-Z]{2}$/, "Use a two-letter country code, like NG."),
+  // Null: shared by every business (a reply goes to a business only when it alone texted that phone from it).
+  tenantId: uuid.nullable(),
+  // The partners that carry the number: replies about it from any other partner are nobody's (finding S-087).
+  partnerIds: z.array(uuid).min(1, "Choose the partner that carries this number.").max(20),
+  // Moving a number another business holds: its replies stay unmatched for 72 hours after (S-089).
+  confirmMove: z.boolean().optional(),
+  note: z.string().max(200).optional(),
+}).strict();
+
+/**
+ * Says which business a reply number or short code belongs to (or that it is shared) and which partners carry it
+ * (super admin). Only replies to a listed number, from a partner that carries it, can be matched to a business.
+ * Giving a held number to another business needs confirmMove, and replies to it are nobody's for the next 72 hours,
+ * so a reply meant for the old holder never reaches the new one.
+ */
+export function saveReplyNumber(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = ReplyNumber.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the number.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    if (d.tenantId) {
+      const t = await getTenant(q, d.tenantId);
+      if (!t || t.status === "deleted") return fail("That business doesn't exist.", "tenantId");
+      if (!t.products.sms) return fail("Turn SMS on for that business first.", "tenantId");
+    }
+    const known = (await q.query<{ n: number }>("select count(*)::int n from messaging.partners where id = any($1::uuid[])", [d.partnerIds])).rows[0].n;
+    if (known !== new Set(d.partnerIds).size) return fail("One of those partners doesn't exist.", "partnerIds");
+    const old = (await q.query<{ tenant_id: string | null }>("select tenant_id from messaging.reply_numbers where number = $1", [d.number])).rows[0];
+    const moving = !!old && old.tenant_id !== null && old.tenant_id !== d.tenantId;
+    if (moving && !d.confirmMove) return fail("Another business holds this number. Confirm the move: its replies go to nobody for 72 hours.", "confirmMove");
+    await q.query(`insert into messaging.reply_numbers(number, country, tenant_id, partner_ids, note) values ($1,$2,$3,$4,$5)
+      on conflict (number) do update set country = excluded.country, tenant_id = excluded.tenant_id, partner_ids = excluded.partner_ids,
+        note = excluded.note, moved_at = case when $6 then now() else messaging.reply_numbers.moved_at end`,
+      [d.number, d.country, d.tenantId, [...new Set(d.partnerIds)], d.note ?? null, moving]);
+    await audit(q, { tenantId: d.tenantId, action: moving ? "sms.reply_number_moved" : "sms.reply_number_saved", targetType: "reply_number", targetId: d.number,
+      ...meta4(meta), metadata: { country: d.country, shared: d.tenantId === null, partners: d.partnerIds.length, from: moving ? old!.tenant_id : null } });
+    return done(d.tenantId ? "Number given to the business." : "Number shared by every business.", undefined);
+  });
+}
+
+/** One reply, as the business sees it. text is null when it is past 90 days or can't be read. */
+export type ReplyView = { id: string; from: string; to: string; text: string | null; keyword: string | null; receivedAt: Date; replyTo: string | null };
+
+/**
+ * The business's newest replies, 50 at a time (before an id to page back). Anyone who may send may read them: a
+ * reply is the answer to what they sent. The text is opened here with the business's key; nothing else leaves it.
+ */
+export function listReplies(actor: Actor, input: { before?: string } = {}): Promise<ReplyView[]> {
+  return asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const before = input.before && /^[0-9]{1,18}$/.test(input.before) ? input.before : null;
+    const rows = (await q.query<{ id: string; msisdn: string; to_number: string; text_enc: string | null; keyword: string | null; received_at: Date; reply_ref: string | null }>(
+      `select i.id::text, i.msisdn::text, i.to_number, i.text_enc, i.keyword, i.received_at, m.ref reply_ref
+         from messaging.inbound_messages i left join messaging.messages m on m.id = i.reply_to
+        where i.tenant_id = $1 and ($2::bigint is null or i.id < $2::bigint) order by i.id desc limit 50`, [tenantId, before])).rows;
+    return rows.map((r) => {
+      let text: string | null = null;
+      // A text that won't open (a rotated key, a damaged row) shows as unreadable rather than failing the list.
+      try { text = r.text_enc ? decryptSmsText(tenantId, `inbound:${r.id}`, r.text_enc) : null; } catch { text = null; }
+      return { id: r.id, from: r.msisdn, to: r.to_number, text, keyword: r.keyword, receivedAt: r.received_at, replyTo: r.reply_ref };
+    });
+  });
+}
+
+/**
+ * Scheduled job: puts everyone who replied STOP on the shared opt-out list, recorded as the business it answered (so
+ * it shows where the opt-out came from), and marks those replies done. Up to 500 a tick. One business failing never
+ * holds back the others (S-092); a STOP waiting over 15 minutes raises an alert for the super admin. A STOP nobody
+ * could be matched to isn't recorded: there's no business to record it as (see sms/design/partner-connections.md).
+ */
+export async function processSmsReplies(): Promise<{ optedOut: number; failed: number }> {
+  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) =>
+    (await q.query<{ id: string; tenant_id: string; msisdn: string; received_at: Date }>(
+      "select id::text, tenant_id, msisdn::text, received_at from messaging.reply_opt_outs_due()")).rows);
+  const byTenant = new Map<string, { id: string; msisdn: string }[]>();
+  for (const r of due) byTenant.set(r.tenant_id, [...(byTenant.get(r.tenant_id) ?? []), r]);
+  let optedOut = 0, failed = 0;
+  for (const [tenantId, rows] of byTenant) {
+    try {
+      optedOut += await withSystem(tenantId, async (q) => {
+        let added = 0;
+        for (const r of rows) added += await recordOptOut(q, { phone: `+${r.msisdn}`, note: "Replied STOP to an SMS" });
+        await q.query("select messaging.reply_opt_outs_done($1::bigint[])", [rows.map((r) => r.id)]);
+        return added;
+      });
+    } catch {
+      failed += rows.length;
+    }
+  }
+  const oldest = due.reduce<Date | null>((m, r) => (!m || r.received_at < m ? r.received_at : m), null);
+  if (oldest && Date.now() - oldest.getTime() > 15 * 60_000 && (failed || due.length >= 500)) {
+    await withPlatform({ userId: SYSTEM_USER_ID }, (q) => raiseAlert(q, { kind: "sms", severity: "high", ref: "sms-stop-backlog", again: true,
+      label: "SMS opt-outs waiting", summary: `${due.length}${due.length >= 500 ? "+" : ""} STOP replies are waiting to be put on the opt-out list; the oldest arrived over 15 minutes ago.` }));
+  }
+  return { optedOut, failed };
 }

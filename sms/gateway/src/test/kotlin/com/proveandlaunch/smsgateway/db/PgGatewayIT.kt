@@ -324,6 +324,33 @@ class PgGatewayIT {
         }
     }
 
+    @Test fun `a reply from a phone is stored for the business that holds the number, with its text sealed for it`() {
+        seed(credits = 0)
+        FakeSmsc().use { smsc ->
+            val partnerId = seedPartner(smsc, ByteArray(32) { 7 })
+            val number = "5" + HexFormat.of().formatHex(ByteArray(3).also(SecureRandom()::nextBytes)).filter { it.isDigit() }.padEnd(4, '1').take(4)
+            exec("insert into messaging.reply_numbers(number, country, tenant_id, partner_ids) values (?, 'NG', ?::uuid, array[?::uuid]) on conflict (number) do update set tenant_id = excluded.tenant_id, partner_ids = excluded.partner_ids, moved_at = null",
+                number, tenant, partnerId)
+            withDb { db ->
+                val audit = MemoryAuditSink()
+                val inbound = PgInbound(db, crypto, audit, ByteArray(32) { 9 })
+                // A national number, sent twice by the partner: one row, made international.
+                inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "08031234567", "Stop"))
+                inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "08031234567", "Stop"))
+                assertEquals("1", one("select count(*)::text from messaging.inbound_messages where to_number = ? and msisdn = 2348031234567", number))
+                val row = one("select id || '|' || tenant_id || '|' || coalesce(keyword, '') || '|' || matched_by || '|' || text_enc from messaging.inbound_messages where to_number = ? order by id desc limit 1", number)!!.split('|')
+                assertEquals(listOf(tenant, "stop", "number"), row.subList(1, 4))
+                assertEquals("Stop", crypto.decrypt(tenant, "inbound:${row[0]}", row[4]))
+                // A number nobody holds: kept without text.
+                inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, "9$number", "2348031234567", "hello"))
+                // Refused for good (a national number with no country to read it by): logged and acknowledged, not thrown.
+                inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, "8$number", "08031234567", "hi"))
+                assertTrue(audit.events().any { it.contains("inbound.refused") })
+                assertEquals("none|true", one("select matched_by || '|' || (text_enc is null) from messaging.inbound_messages where to_number = ? order by id desc limit 1", "9$number"))
+            }
+        }
+    }
+
     /** Adds an API key for the seeded business and returns the bearer token (secret stored only as its SHA-256). */
     private fun apiKey(mode: String): String {
         val prefix = HexFormat.of().formatHex(ByteArray(5).also(SecureRandom()::nextBytes))

@@ -3,6 +3,7 @@
 package com.proveandlaunch.smsgateway.partners
 
 import com.proveandlaunch.smsgateway.MessageClass
+import com.proveandlaunch.smsgateway.PartnerInbound
 import com.proveandlaunch.smsgateway.PartnerReceipt
 import com.proveandlaunch.smsgateway.ReportState
 import com.proveandlaunch.smsgateway.ops.AuditSink
@@ -70,6 +71,8 @@ class PartnerLink(
     private val allowLocal: Boolean = false,
     /** Waits between tries of a later part the partner was too busy for (finding S-046). */
     private val partRetryMs: LongArray = longArrayOf(200, 500, 1_000),
+    /** Replies from phones (MO). It throws when the reply wasn't stored, and the partner is told to send it again. */
+    private val onInbound: (PartnerInbound) -> Unit = {},
 ) : AutoCloseable {
     private inner class Bind(val index: Int) {
         @Volatile var session: SMPPSession? = null
@@ -226,8 +229,13 @@ class PartnerLink(
         override fun onAcceptDeliverSm(deliverSm: DeliverSm) {
             if (!inbound.tryTake()) throw ProcessRequestException("throttled", 0x58)
             if (!deliverSm.isSmscDeliveryReceipt) {
-                // A reply from a phone (MO). Stored and routed to the business in a later step; counted for now.
-                audit.record("partner.inbound", mapOf("partner" to partner.id))
+                // A reply from a phone (MO). One we can't read is acknowledged and logged (a resend wouldn't help);
+                // one we can read but couldn't store is refused with a system error, so the partner sends it again.
+                val mo = readInbound(deliverSm) ?: return
+                try { onInbound(mo) } catch (e: Exception) {
+                    audit.record("partner.inbound_failed", mapOf("partner" to partner.id, "error" to e.javaClass.simpleName))
+                    throw ProcessRequestException("not stored", 0x08)
+                }
                 return
             }
             val receipt = readReceipt(deliverSm) ?: return
@@ -235,6 +243,31 @@ class PartnerLink(
         }
         override fun onAcceptAlertNotification(alertNotification: AlertNotification) {}
         override fun onAcceptDataSm(dataSm: DataSm, source: Session): DataSmResult? = null
+    }
+
+    /**
+     * A reply's addresses and text. Addresses are digits only (a leading + dropped): the number replied to, 3 to 15
+     * digits (short codes are short), and the phone, 6 to 15 (a national number starts with 0; kept as text so the 0
+     * isn't lost). The text comes from short_message or, when that is
+     * empty, the message_payload TLV; a user data header (a part of a longer reply) is skipped; a coding we can't read
+     * is kept as an empty text, so the reply (and a STOP we can't see) is still counted. At most 1,600 characters.
+     */
+    internal fun readInbound(d: DeliverSm): PartnerInbound? {
+        val to = d.destAddress?.trim()?.removePrefix("+")
+        val from = d.sourceAddr?.trim()?.removePrefix("+")
+        if (to == null || from == null || !to.matches(Regex("[0-9]{3,15}")) || !from.matches(Regex("[0-9]{6,15}"))) {
+            audit.record("partner.inbound_bad_address", mapOf("partner" to partner.id)); return null
+        }
+        var bytes: ByteArray = d.shortMessage ?: ByteArray(0)
+        if (bytes.isEmpty()) bytes = (d.getOptionalParameter(OptionalParameter.Tag.MESSAGE_PAYLOAD) as? OptionalParameter.OctetString)?.value ?: ByteArray(0)
+        if (d.esmClass.toInt() and 0x40 != 0 && bytes.isNotEmpty()) {
+            val udhl = bytes[0].toInt() and 0xFF
+            bytes = if (udhl + 1 <= bytes.size) bytes.copyOfRange(udhl + 1, bytes.size) else ByteArray(0)
+        }
+        val text = try { SmsText.decode(bytes, d.dataCoding.toInt()) } catch (e: Exception) {
+            audit.record("partner.inbound_unreadable", mapOf("partner" to partner.id)); ""
+        }
+        return PartnerInbound(partner.id, to, from, text.take(1600))
     }
 
     /**

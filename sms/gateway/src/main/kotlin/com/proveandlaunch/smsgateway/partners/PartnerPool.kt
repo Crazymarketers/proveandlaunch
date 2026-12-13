@@ -29,6 +29,8 @@ class PartnerPool(
     private val allowPrivate: Boolean = false,
     private val tls: SSLContext = SSLContext.getDefault(),
     private val requireSecure: Boolean = false,
+    /** Replies from phones, from every partner (db/PgInbound in production). */
+    private val onInbound: (com.proveandlaunch.smsgateway.PartnerInbound) -> Unit = {},
 ) : AutoCloseable {
     private val links = ConcurrentHashMap<String, PartnerLink>()
     @Volatile private var current = RouteTable(emptyList(), emptyList(), emptyList())
@@ -72,7 +74,7 @@ class PartnerPool(
             if (pw == null) { audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "no password")); continue }
             // SMPP 3.4 caps the password at 8 characters (9 bytes with the ending zero); jSMPP would fail every bind.
             if (pw.length > 8 || p.systemId.length > 15) { audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "login too long for SMPP")); continue }
-            links[p.id] = PartnerLink(p, pw, onReceipt, audit, clock, if (p.tls) tls else null, allowLocal = allowPrivate).start()
+            links[p.id] = PartnerLink(p, pw, onReceipt, audit, clock, if (p.tls) tls else null, allowLocal = allowPrivate, onInbound = onInbound).start()
         }
         current = RouteTable(usable, routes, prices)
     }

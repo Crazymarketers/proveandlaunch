@@ -73,6 +73,13 @@ fun interface StatusSink {
     fun recordSubmitted(dbId: Long, partnerId: String, partnerRef: String, cost: Long?, currency: String?) = record(dbId, "submitted", null)
 }
 
+/**
+ * A reply from a phone (MO) that a partner passed on: the number or short code it was sent to, the phone's number as
+ * the partner gave it (digits; a national one is made international by the database, from the reply number's
+ * country), and its text (one part as received; a reply in several parts arrives as several). Stored by db/PgInbound.
+ */
+data class PartnerInbound(val partnerId: String, val to: String, val from: String, val text: String)
+
 /** A delivery report from a partner, as the gateway hands it on. */
 data class PartnerReceipt(val partnerId: String, val partnerRef: String, val state: ReportState, val error: Int)
 

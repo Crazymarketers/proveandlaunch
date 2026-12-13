@@ -108,12 +108,18 @@ private fun runDb(env: Map<String, String>) {
     val filter = ContentFilter(loadContentRules(db))
     // Partner reports reach the gateway once it exists; until then (start-up) they are looked up again shortly.
     var gwRef: Gateway? = null
+    // Replies from phones get their own connection (PgInbound), so they never wait behind the accept path.
+    val inboundDb = if (loopback) null else Db(url, user, password, 1)
+    // The resend fingerprint's key comes from the text key, so no new secret is needed and it differs per install.
+    val inbound = inboundDb?.let { com.proveandlaunch.smsgateway.db.PgInbound(it, crypto, audit,
+        java.security.MessageDigest.getInstance("SHA-256").digest("sms-inbound-dedupe:".toByteArray() + java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))) }
     val pool = if (loopback) null else PartnerPool(
         PgPartnerSource(db, java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY"))),
         onReceipt = { r -> gwRef?.receipt(r) ?: audit.record("receipt.early", mapOf("partner" to r.partnerId)) },
         audit = audit, clock = clock, allowPrivate = stage == "local",
         // Production: TLS or a private line for every partner (finding S-044).
         requireSecure = stage == "production",
+        onInbound = { m -> inbound!!.save(m) },
     ).also { it.reload() }
     val sender: MessageSender = if (pool != null) RoutingSender(pool, audit) else {
         audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
@@ -167,7 +173,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**

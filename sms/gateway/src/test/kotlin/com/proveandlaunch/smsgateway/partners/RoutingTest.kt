@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -235,5 +236,47 @@ class RoutingTest {
         assertTrue(pool.link("b")?.isUp() == true)
         assertNull(pool.link("a"))
         assertTrue(audit.events().any { it.contains("partner.refused") && it.contains("can't be opened") })
+    }
+
+    /** A pool with one partner that hands replies to [onInbound], bound and ready. */
+    private fun replyPool(smsc: FakeSmsc, audit: MemoryAuditSink, onInbound: (com.proveandlaunch.smsgateway.PartnerInbound) -> Unit): PartnerPool {
+        val source = object : PartnerSource {
+            override fun load() = Triple(listOf(partner("a", smsc)), emptyList<Route>(), emptyList<PartnerPrice>())
+            override fun password(partnerId: String) = "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true, onInbound = onInbound).closeLater()
+        pool.reload()
+        val until = System.nanoTime() + 5_000_000_000
+        while (pool.link("a")?.isUp() != true && System.nanoTime() < until) Thread.sleep(20)
+        assertTrue(pool.link("a")?.isUp() == true)
+        return pool
+    }
+
+    @Test fun `a reply from a phone is read and handed on, in GSM or UCS-2, without its part header`() {
+        val a = FakeSmsc().closeLater()
+        val got = LinkedBlockingQueue<com.proveandlaunch.smsgateway.PartnerInbound>()
+        replyPool(a, MemoryAuditSink()) { got += it }
+        a.sendReply("+2348031234567", "33221", "STOP".toByteArray(Charsets.US_ASCII))
+        assertEquals(com.proveandlaunch.smsgateway.PartnerInbound("a", "33221", "2348031234567", "STOP"), got.poll(5, TimeUnit.SECONDS))
+        a.sendReply("2348031234567", "33221", "Ọjọ́ dáadáa".toByteArray(Charsets.UTF_16BE), dataCoding = 8)
+        assertEquals("Ọjọ́ dáadáa", got.poll(5, TimeUnit.SECONDS)?.text)
+        // One part of a longer reply: the 6-octet header is skipped.
+        val udh = byteArrayOf(5, 0, 3, 7, 2, 1)
+        a.sendReply("2348031234567", "33221", udh + "part one".toByteArray(Charsets.US_ASCII),
+            esm = org.jsmpp.bean.ESMClass(0x40))
+        assertEquals("part one", got.poll(5, TimeUnit.SECONDS)?.text)
+    }
+
+    @Test fun `a reply that couldn't be stored is refused so the partner sends it again, and a bad address is dropped`() {
+        val a = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val got = LinkedBlockingQueue<com.proveandlaunch.smsgateway.PartnerInbound>()
+        replyPool(a, audit) { if (it.text == "fail") throw IllegalStateException("database down"); got += it }
+        assertFailsWith<Exception> { a.sendReply("2348031234567", "33221", "fail".toByteArray()) }
+        assertTrue(audit.events().any { it.contains("partner.inbound_failed") })
+        a.sendReply("12345", "33221", "hi".toByteArray())
+        a.sendReply("2348031234567", "33221", "after".toByteArray())
+        assertEquals("after", got.poll(5, TimeUnit.SECONDS)?.text)
+        assertTrue(audit.events().any { it.contains("partner.inbound_bad_address") })
     }
 }

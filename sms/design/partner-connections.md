@@ -81,6 +81,19 @@ average delay to a delivered report (`messaging.partner_health`). Review S-081 t
 per-minute window and throttling figures, per-attempt figures (each message counts against the last partner that
 carried it), which auto-demotion needs.
 
+## As built (step 8, replies, 13 Dec 2026)
+
+A `deliver_sm` that isn't a receipt is read (GSM, Latin-1 or UCS-2; a part header skipped; text or message_payload)
+and stored before it is acknowledged (`messaging.gw_inbound`, own connection). Whose it is: a number one business
+holds (`messaging.reply_numbers`, set by the super admin with the partners that carry it); on a shared number, the one
+business that texted that phone from it within 72 hours, and nobody when two did. A reply from a partner that doesn't
+carry the number is nobody's. The text is sealed for that business and kept 90 days, the row 2 years; nobody's
+replies keep no text and go after 30 days, at most 10,000 a partner a day. A whole-reply STOP goes on the shared
+opt-out list within one scheduled tick (recorded as the business it answered); START and HELP are marked. The
+business reads its replies with `listReplies`. Review S-087 to S-093. Not yet: passing replies on to the business
+over SMPP or webhooks, STOP/HELP confirmation texts (owner to decide), a STOP nobody could be matched to (no business
+to record it as), and erasing a person's SMS data on a deletion request (S-090).
+
 ## Testing partners
 
 A fake partner (SMSC simulator) in the test suite can accept, throttle, refuse, go silent, report late, report twice,

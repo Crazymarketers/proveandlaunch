@@ -114,6 +114,17 @@ class FakeSmsc(private val systemId: String = "plgw", private val password: Stri
         } }.apply { isDaemon = true }.start()
     }
 
+    /**
+     * Sends a reply from a phone (MO) to the first bound gateway, as a partner would: [from] the phone, [to] the number
+     * replied to, the text in [dataCoding] (0 GSM, 8 UCS-2). Throws when the gateway refuses it (a resend is due).
+     */
+    fun sendReply(from: String, to: String, text: ByteArray, dataCoding: Byte = 0, esm: ESMClass = ESMClass(MessageMode.DEFAULT, MessageType.DEFAULT, GSMSpecificFeature.DEFAULT)) {
+        val s = sessions.firstOrNull() ?: error("no gateway bound")
+        s.deliverShortMessage("", TypeOfNumber.INTERNATIONAL, NumberingPlanIndicator.ISDN, from,
+            TypeOfNumber.UNKNOWN, NumberingPlanIndicator.UNKNOWN, to, esm, 0, 0, RegisteredDelivery(0),
+            org.jsmpp.bean.DataCodings.newInstance(dataCoding), text)
+    }
+
     /** Drops every bind, as a partner restart would. */
     fun dropBinds() { sessions.forEach { runCatching { it.close() } }; sessions.clear() }
 
