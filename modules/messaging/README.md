@@ -11,7 +11,9 @@ Rules: `sms/guidelines/`.
   `messaging.gw_*` functions, which save and charge messages and record reports.
 - Screens (owner, 13 Dec 2026, built 14 Dec): the console's SMS gateway pages (`app/console/sms`) read through
   `console.ts` and act through the actions in `index.ts`. The queue figures come from `messaging.platform_overview()`,
-  which returns counts only, so the support gate on business messages stays shut. The Marketing department screens come next.
+  which returns counts only, so the support gate on business messages stays shut. The Marketing department's SMS pages
+  (`app/marketing/sms`) read through `business.ts` and the business views in `index.ts`, always inside the business's own
+  row-level security.
 
 ## Files
 
@@ -19,6 +21,8 @@ Rules: `sms/guidelines/`.
 | --- | --- |
 | `index.ts` | Server actions: SMPP logins (super admin), API keys and sender name requests (business), prices |
 | `access.ts` | `asPlatform` / `asBusiness`: the permission check and transaction every read and write goes through |
+| `business.ts` | Read views for the Marketing SMS pages (sms.send): the business's overview figures and its sender names |
+| `parts.ts` | SMS part counting with no imports, so the browser's message box counts parts exactly as the gateway charges them |
 | `console.ts` | Read views for the console's SMS gateway pages (platform only): overview counts, partners, routes, sender names, exchange rates |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |

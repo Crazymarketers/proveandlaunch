@@ -616,6 +616,15 @@ export function listCampaigns(actor: Actor): Promise<CampaignView[]> {
   return asBusiness(actor, "sms.send", async (q) => (await q.query(`select ${CAMPAIGN_COLS} from messaging.campaigns order by created_at desc limit 100`)).rows.map(toCampaign));
 }
 
+/** One of the business's campaigns by id, or null (another business's id is hidden by row-level security). */
+export function getCampaign(actor: Actor, id: string): Promise<CampaignView | null> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    if (!uuid.safeParse(id).success) return null;
+    const r = (await q.query(`select ${CAMPAIGN_COLS} from messaging.campaigns where id = $1`, [id])).rows[0];
+    return r ? toCampaign(r) : null;
+  });
+}
+
 // ---------- Sender names ----------
 
 const SenderReq = z.object({
@@ -659,6 +668,9 @@ export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promis
       transactional: z.boolean().optional(), documents: Documents.optional() }).strict().safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "That request wasn't found.", p.error.issues[0]?.path.join("."));
     if (!p.data.approve && !p.data.note) return fail("Say why it's refused, so the business knows what to change.", "note");
+    // The business reads this note word for word (Sender IDs page), so it must never name a partner (rule 4, S-183).
+    if (p.data.note && (await q.query("select 1 from messaging.partners where length(name) >= 3 and strpos(lower($1), lower(name)) > 0 limit 1", [p.data.note])).rowCount)
+      return fail("The business reads this note, so leave out the partner's name.", "note");
     const txn = p.data.approve && p.data.transactional === true;
     const docs = p.data.documents ?? [];
     if (txn && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name before allowing transactional messages.", "documents");
@@ -1684,7 +1696,9 @@ export function replyOption(actor: Actor, input: { country: string; sender: stri
 }
 
 /** One reply, as the business sees it. text is null when it is past 90 days or can't be read. */
-export type ReplyView = { id: string; from: string; to: string; text: string | null; keyword: string | null; receivedAt: Date; replyTo: string | null };
+export type ReplyView = { id: string; from: string; to: string; text: string | null; keyword: string | null; receivedAt: Date; replyTo: string | null;
+  /** The name of the campaign it answers, when it answers one. */
+  campaign: string | null };
 
 /**
  * The business's newest replies, 50 at a time (before an id to page back). Anyone who may send may read them: a
@@ -1693,15 +1707,21 @@ export type ReplyView = { id: string; from: string; to: string; text: string | n
 export function listReplies(actor: Actor, input: { before?: string } = {}): Promise<ReplyView[]> {
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     const before = input.before && /^[0-9]{1,18}$/.test(input.before) ? input.before : null;
-    const rows = (await q.query<{ id: string; msisdn: string; to_number: string; text_enc: string | null; keyword: string | null; received_at: Date; reply_ref: string | null }>(
-      `select i.id::text, i.msisdn::text, i.to_number, i.text_enc, i.keyword, i.received_at, m.ref reply_ref
+    // Someone who may only send campaigns (a marketing member) sees replies to campaigns and the STOP/START/HELP
+    // words, not answers to messages a business's own systems sent over the API or SMPP, such as codes and alerts
+    // (finding S-181, marketing rule 4). SMS managers see every reply.
+    const all = can(actor, "sms.manage", { tenantId });
+    const rows = (await q.query<{ id: string; msisdn: string; to_number: string; text_enc: string | null; keyword: string | null; received_at: Date; reply_ref: string | null; campaign: string | null }>(
+      `select i.id::text, i.msisdn::text, i.to_number, i.text_enc, i.keyword, i.received_at, m.ref reply_ref, c.name campaign
          from messaging.inbound_messages i left join messaging.messages m on m.id = i.reply_to
-        where i.tenant_id = $1 and ($2::bigint is null or i.id < $2::bigint) order by i.id desc limit 50`, [tenantId, before])).rows;
+         left join messaging.campaigns c on c.id = m.campaign_id
+        where i.tenant_id = $1 and ($2::bigint is null or i.id < $2::bigint)
+          and ($3 or i.keyword is not null or m.campaign_id is not null) order by i.id desc limit 50`, [tenantId, before, all])).rows;
     return rows.map((r) => {
       let text: string | null = null;
       // A text that won't open (a rotated key, a damaged row) shows as unreadable rather than failing the list.
       try { text = r.text_enc ? decryptSmsText(tenantId, `inbound:${r.id}`, r.text_enc) : null; } catch { text = null; }
-      return { id: r.id, from: r.msisdn, to: r.to_number, text, keyword: r.keyword, receivedAt: r.received_at, replyTo: r.reply_ref };
+      return { id: r.id, from: r.msisdn, to: r.to_number, text, keyword: r.keyword, receivedAt: r.received_at, replyTo: r.reply_ref, campaign: r.campaign };
     });
   });
 }
@@ -1739,3 +1759,4 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   return { optedOut, failed };
 }
 export * from "./console";
+export * from "./business";

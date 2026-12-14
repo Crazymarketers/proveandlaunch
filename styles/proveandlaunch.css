@@ -792,3 +792,10 @@ nav.seg,ol.seg{width:fit-content;max-width:100%;flex-wrap:wrap}
    screens, the same rows as a .list on phones, so row actions are never hidden behind a sideways scroll. Layout only. */
 .narrow-only{display:none}
 @media (max-width:760px){.wide-only{display:none}.narrow-only{display:block}}
+/* Whole-row links (SMS lists): the row is the link, so no underline on every line; hover shows it (S-162). */
+a.li{text-decoration:none;color:inherit}
+a.li:hover{background:var(--tint)} a.li:hover b{text-decoration:underline}
+/* The browser's grey file button, in the ghost-button look (S-169). */
+.input[type=file]::file-selector-button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:3px;padding:6px 12px;margin-right:12px;cursor:pointer}
+/* Phones: only the current step keeps its label, so the whole bar fits at 375 px (S-161). */
+@media (max-width:760px){.steps .step:not(.on) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}

@@ -25,8 +25,10 @@ export async function runForm(run: Run, p: Promise<Result>, onOk: () => void): P
 }
 
 /** Renders the dialog. */
-export function FormDialog({ eyebrow, title, verb, danger, onClose, onSubmit, children, wide, cancelLabel = "Cancel" }: {
+export function FormDialog({ eyebrow, title, verb, danger, onClose, onSubmit, children, wide, cancelLabel = "Cancel", hideCancel }: {
   eyebrow?: string; title: string; verb: string; danger?: boolean; wide?: boolean; cancelLabel?: string;
+  /** For a dialog with one way out (a secret shown once): Escape still closes it. */
+  hideCancel?: boolean;
   onClose: () => void; onSubmit: () => Promise<FormError>; children: ReactNode;
 }) {
   const box = useRef<HTMLFormElement>(null);
@@ -83,7 +85,7 @@ export function FormDialog({ eyebrow, title, verb, danger, onClose, onSubmit, ch
           {err && <p className="ferr" id="fd-e" role="alert">{err}</p>}
         </div>
         <div className="modal-f">
-          <button type="button" className="btn ghost cancel" onClick={onClose} disabled={busy}>{cancelLabel}</button>
+          {!hideCancel && <button type="button" className="btn ghost cancel" onClick={onClose} disabled={busy}>{cancelLabel}</button>}
           <button type="submit" className={"btn " + (danger ? "danger" : "lime")} disabled={busy} aria-busy={busy}>{verb}</button>
         </div>
       </form>
