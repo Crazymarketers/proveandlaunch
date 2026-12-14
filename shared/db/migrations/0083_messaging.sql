@@ -525,7 +525,8 @@ begin
   end loop;
   create policy tenant_request on messaging.sender_ids for insert
     with check (tenant_id = (select app.current_tenant()) and status = 'requested' and decided_by is null and decided_at is null
-                and not transactional and documents = '{}' and transactional_by is null);
+                and not transactional and documents = '{}' and transactional_by is null and transactional_at is null
+                and note is null and requested_by = (select app.current_user_id()));   -- S-138
   create policy tenant_make on messaging.api_keys for insert
     with check (tenant_id = (select app.current_tenant()) and status = 'active' and revoked_at is null);
   create policy tenant_revoke on messaging.api_keys for update
@@ -1412,8 +1413,29 @@ $$;
 create or replace function messaging.gw_resend_still_due(p_id bigint) returns boolean
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select coalesce((select m.status = 'submitted' and m.expires_at > now() + interval '30 seconds' and identity.can_text(m.tenant_id)
+                          -- The sender rules again (finding S-136): a switch turned off since acceptance stops the re-send.
+                          and messaging.sender_ok(m.tenant_id, m.country, m.sender)
+                          and messaging.sender_allowed(m.tenant_id, m.country, m.network, m.class, m.sender) is null
                      from messaging.messages m where m.id = p_id), false)
 $$;
+
+-- Holds a business's waiting transactional and OTP messages (scheduled or queued, not yet claimed by the gateway) when
+-- the super admin turns transactional off for it, or for one of its sender names (p_sender), so nothing accepted under
+-- the old rule still goes out (finding S-136). Held messages wait for the super admin, who can release or cancel them.
+-- Returns how many were held. Platform only.
+create or replace function messaging.hold_transactional(p_tenant uuid, p_sender text) returns int
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare v_n int;
+begin
+  if not app.is_platform() then raise exception 'platform only' using errcode = 'insufficient_privilege'; end if;
+  update messaging.messages set status = 'held'
+   where tenant_id = p_tenant and class in ('transactional', 'otp') and status in ('scheduled', 'queued')
+     and (p_sender is null or lower(sender) = lower(p_sender));
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+revoke all on function messaging.hold_transactional(uuid, text) from public;
+grant execute on function messaging.hold_transactional(uuid, text) to proveandlaunch_app;
 
 -- Everything the gateway caches in memory: current rate cards, routes, active partners (no credentials), content rules
 -- and protected sender names. Re-read every minute and on demand.

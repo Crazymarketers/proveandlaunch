@@ -103,9 +103,32 @@ describe("sender names per route", () => {
     const [a] = await db<{ metadata: { senderMode: string; senders: string[] } }>(
       "select metadata from platform.audit_log where action = 'sms.route_saved' and actor_user_id = $1 order by id desc limit 1", [admin.userId]);
     expect(a.metadata).toMatchObject({ senderMode: "listed", senders: ["bankbw"] });
-    // Back to any approved name: the list is cleared.
+    // Saving the partners again without a mode keeps the list (S-137).
     ok(await M.saveRoute(admin, meta, { country: "BW", network: "mascom", class: "*", partnerIds: [partner] }));
+    expect(await accept({ class: "marketing", sender: "ShopBW" })).toMatchObject({ ok: false, code: "sender_not_on_route" });
+    // Back to any approved name: the list is cleared.
+    ok(await M.saveRoute(admin, meta, { country: "BW", network: "mascom", class: "*", partnerIds: [partner], senderMode: "any" }));
     expect(await accept({ class: "marketing", sender: "ShopBW" })).toMatchObject({ ok: true });
     expect((await db("select 1 from messaging.route_senders s join messaging.routes r on r.id = s.route_id where r.country = 'BW'")).length).toBe(0);
+  });
+});
+
+describe("turning transactional off", () => {
+  it("holds what is waiting to go, and stops the re-send (S-136)", async () => {
+    const r = await asGateway<{ r: { ok: boolean; ids: number[] } }>("select messaging.gw_accept('smpp', $1, $2::jsonb) r",
+      [login, JSON.stringify([item({ release_at: new Date(Date.now() + 3_600_000).toISOString() }), item({ class: "marketing" })])]);
+    expect(r[0].r.ok).toBe(true);
+    const [txn, mkt] = r[0].r.ids;
+    await asOwner("update messaging.messages set status = 'submitted' where id = $1", [mkt]);
+    ok(await M.setBusinessTransactional(admin, meta, { tenantId: t, enabled: false, note: "Paused after complaints" }));
+    const st = await db<{ id: string; status: string }>("select id::text, status from messaging.messages where id = any($1::bigint[])", [[txn, mkt]]);
+    expect(st.find((m) => m.id === String(txn))?.status).toBe("held");
+    expect(st.find((m) => m.id === String(mkt))?.status).toBe("submitted");
+    const [a] = await db<{ metadata: { held: number } }>("select metadata from platform.audit_log where action = 'sms.transactional_disabled' and target_id = $1", [t]);
+    expect(a.metadata.held).toBeGreaterThanOrEqual(1);   // earlier tests left queued transactional messages too
+    // A transactional message already with a partner is not re-sent through another.
+    await asOwner("update messaging.messages set status = 'submitted' where id = $1", [txn]);
+    expect((await asGateway<{ d: boolean }>("select messaging.gw_resend_still_due($1) d", [txn]))[0].d).toBe(false);
+    await expect(asGateway("select messaging.hold_transactional($1, null)", [t])).rejects.toThrow();
   });
 });

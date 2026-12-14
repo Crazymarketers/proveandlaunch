@@ -708,9 +708,10 @@ export function setSenderTransactional(actor: Actor, meta: Meta, input: unknown)
        where s.id = old.id and s.status = 'approved' returning s.tenant_id, s.sender, old.was`,
       [d.senderId, d.transactional, d.transactional ? docs : [], d.note ?? null, actor.userId])).rows[0];
     if (!row) return fail("Only an approved sender name can send transactional messages.");
+    const held = d.transactional ? 0 : (await q.query<{ n: number }>("select messaging.hold_transactional($1, $2) n", [row.tenant_id, row.sender])).rows[0].n;
     await audit(q, { tenantId: row.tenant_id, action: d.transactional ? "sms.sender_transactional_allowed" : "sms.sender_transactional_stopped",
       targetType: "sender_id", targetId: d.senderId, ...meta4(meta),
-      metadata: { sender: row.sender, was: row.was, documents: d.transactional ? docs : [], note: d.note ?? null } });
+      metadata: { sender: row.sender, was: row.was, documents: d.transactional ? docs : [], note: d.note ?? null, held } });
     return done(d.transactional ? "Transactional messages allowed." : "Transactional messages stopped.", undefined);
   });
 }
@@ -729,8 +730,10 @@ export function setBusinessTransactional(actor: Actor, meta: Meta, input: unknow
       ? (await q.query("insert into messaging.transactional_businesses(tenant_id, note, enabled_by) values ($1,$2,$3) on conflict do nothing", [d.tenantId, d.note, actor.userId])).rowCount
       : (await q.query("delete from messaging.transactional_businesses where tenant_id = $1", [d.tenantId])).rowCount;
     if (!changed) return fail(d.enabled ? "Transactional messages are already on for that business." : "Transactional messages are already off for that business.");
+    // Turning it off also holds what is waiting to go, in the same transaction (finding S-136).
+    const held = d.enabled ? 0 : (await q.query<{ n: number }>("select messaging.hold_transactional($1, null) n", [d.tenantId])).rows[0].n;
     await audit(q, { tenantId: d.tenantId, action: d.enabled ? "sms.transactional_enabled" : "sms.transactional_disabled",
-      targetType: "tenant", targetId: d.tenantId, ...meta4(meta), metadata: { note: d.note } });
+      targetType: "tenant", targetId: d.tenantId, ...meta4(meta), metadata: { note: d.note, held } });
     return done(d.enabled ? "Transactional messages turned on." : "Transactional messages turned off.", undefined);
   });
 }
@@ -1105,16 +1108,20 @@ export function saveRoute(actor: Actor, meta: Meta, input: unknown): Promise<Res
       values ($1,$2,$3,$4,$5,$6,$7::numeric[],$8::bigint[],$9,$10)
       on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'), country, network, class)
       do update set partner_ids = excluded.partner_ids, weights = excluded.weights, markup_pct = excluded.markup_pct,
-                    markup_ucr = excluded.markup_ucr, sender_mode = excluded.sender_mode, updated_by = excluded.updated_by, updated_at = now()
+                    markup_ucr = excluded.markup_ucr, sender_mode = coalesce($11, messaging.routes.sender_mode), updated_by = excluded.updated_by, updated_at = now()
       returning id::text`, [d.tenantId ?? null, d.country, d.network, d.class, d.partnerIds, d.weights ?? null,
-        d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId, d.senderMode ?? "any"])).rows[0];
+        d.markups?.map((m) => String(m.pct)) ?? null, d.markups?.map((m) => String(m.ucr)) ?? null, actor.userId, d.senderMode ?? "any", d.senderMode ?? null])).rows[0];
     // The route's sender list is replaced whole, in the same transaction, so a route is never briefly open to any name.
+    // Left out, the saved mode and list stay as they were (finding S-137): editing partners never opens a listed route.
     const senders = [...new Set((d.senders ?? []).map((x) => x.toLowerCase()))];
-    const wasSenders = (await q.query<{ s: string }>("delete from messaging.route_senders where route_id = $1 returning sender_lower s", [row.id])).rows.map((r) => r.s).sort();
-    if (d.senderMode === "listed") await q.query("insert into messaging.route_senders(route_id, sender_lower, added_by) select $1, unnest($2::text[]), $3", [row.id, senders, actor.userId]);
+    const wasSenders = (await q.query<{ s: string }>("select sender_lower s from messaging.route_senders where route_id = $1 order by 1", [row.id])).rows.map((r) => r.s);
+    if (d.senderMode !== undefined) {
+      await q.query("delete from messaging.route_senders where route_id = $1", [row.id]);
+      if (d.senderMode === "listed") await q.query("insert into messaging.route_senders(route_id, sender_lower, added_by) select $1, unnest($2::text[]), $3", [row.id, senders, actor.userId]);
+    }
     await audit(q, { tenantId: d.tenantId ?? null, action: "sms.route_saved", targetType: "sms_route", targetId: row.id, ...meta4(meta),
       metadata: { country: d.country, network: d.network, class: d.class, partners: d.partnerIds, markups: d.markups ?? null,
-        senderMode: d.senderMode ?? "any", senders: d.senderMode === "listed" ? senders.sort() : [], wasSenders,
+        senderMode: d.senderMode ?? "kept", senders: d.senderMode === undefined ? wasSenders : d.senderMode === "listed" ? senders.sort() : [], wasSenders,
         was: before && { partners: before.partners, markups: before.pct?.map((pct, i) => ({ pct: Number(pct), ucr: Number(before.ucr![i]) })) ?? null } } });
     return done("Route saved.", { id: row.id });
   });

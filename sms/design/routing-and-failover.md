@@ -110,7 +110,11 @@ price difference between networks is worth it.
 - A route is open to `any` approved name, or `listed`: only the names in `route_senders` (some networks and partners
   carry only registered names). The super admin chooses per route.
 - `messaging.sender_allowed()` checks this in `gw_accept` for every message from every door; `createCampaign` checks
-  the first two before a draft is made. Refusal codes: `business_not_transactional`, `sender_not_transactional`,
-  `sender_not_on_route`.
+  the first two before a draft is made. Database codes `business_not_transactional`, `sender_not_transactional` and
+  `sender_not_on_route` reach HTTP API clients as `class_not_allowed`, `sender_not_transactional` and
+  `sender_not_allowed_here`. The last two depend on the number (country, network), so a campaign skips that number.
+- Turning transactional off for a business or a sender holds its waiting transactional messages for the super admin,
+  and the one re-send checks the rules again.
+- Go-live: turn the switch on, and approve with documents, for every business that sends transactional messages today.
 - Document files are not uploaded yet: the super admin records which documents were checked. Upload comes with the
   Sender IDs screen.

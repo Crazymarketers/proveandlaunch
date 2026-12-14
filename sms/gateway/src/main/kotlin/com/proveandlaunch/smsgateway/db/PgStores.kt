@@ -194,6 +194,12 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         }
     }
 
+    companion object {
+        /** Fixed refusal texts the HTTP API turns into its codes (HttpApi.codeOf); change both together. */
+        const val REASON_SENDER_NOT_TRANSACTIONAL = "sender ID not approved for transactional messages to this country"
+        const val REASON_SENDER_NOT_ON_ROUTE = "sender ID not allowed for this destination"
+    }
+
     /** The database's refusal as the SMPP status the client gets (the table in sms/gateway/README.md). */
     private fun refusal(code: String?): SaveResult.Refused = when (code) {
         "no_credit" -> SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")

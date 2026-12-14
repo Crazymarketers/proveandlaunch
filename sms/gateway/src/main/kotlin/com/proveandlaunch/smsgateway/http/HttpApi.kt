@@ -401,16 +401,15 @@ class HttpApi(
             SmppStatus.VENDOR_DND -> "dnd"
             SmppStatus.VENDOR_BLOCKED_CONTENT -> "blocked_content"
             SmppStatus.VENDOR_NO_CREDIT -> "no_credit"
-            SmppStatus.ESME_RINVSRCADR -> when {
-                reason.contains("transactional") -> "sender_not_transactional"
-                reason.contains("destination") -> "sender_not_allowed_here"
-                else -> "sender_not_registered"
-            }
-            SmppStatus.ESME_RINVDSTADR -> when {
+            SmppStatus.ESME_RINVSRCADR -> "sender_not_registered"
+            SmppStatus.ESME_RINVDSTADR -> when (reason) {
+                com.proveandlaunch.smsgateway.db.PgMessageStore.REASON_SENDER_NOT_TRANSACTIONAL -> "sender_not_transactional"
+                com.proveandlaunch.smsgateway.db.PgMessageStore.REASON_SENDER_NOT_ON_ROUTE -> "sender_not_allowed_here"
+                else -> when {
                 reason.startsWith("no price") -> "no_price"
                 reason.contains("country") -> "country_not_allowed"
                 else -> "invalid_number"
-            }
+            } }
             SmppStatus.ESME_RINVMSGLEN -> if (reason.startsWith("empty")) "empty_text" else "too_long"
             SmppStatus.ESME_RINVSERTYP -> "class_not_allowed"
             SmppStatus.ESME_RINVSCHED -> "bad_send_at"
