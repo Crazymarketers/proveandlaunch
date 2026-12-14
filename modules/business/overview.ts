@@ -1,4 +1,5 @@
 import "server-only";
+import { aiCapStatus } from "@/modules/billing/ai-cap";
 import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
@@ -116,6 +117,7 @@ export async function billing(q: Queryable, tenantId: string) {
     usage: (await Ledger.usageByOp(q, tenantId, new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)))
       .map((u) => ({ ...Ledger.usageKind(u.op), op: u.op, count: u.units, credits: u.credits })),
     invoices: await Billing.listInvoices(q, tenantId),
+    aiCap: await aiCapStatus(q, tenantId),
   };
 }
 
