@@ -10,6 +10,7 @@ rules, the checks every change must pass, and a History table of what was built,
 | [`launch/`](launch/GUIDELINES.md) | Launch: sales (prospects, calls, texts, numbers, recordings, sequences, automation, AI assistant) |
 | [`marketing/`](marketing/GUIDELINES.md) | Marketing: the Marketing department today; SMS and email campaigns next |
 | [`run/`](run/GUIDELINES.md) | Run: AI agents |
+| [`ai-layer/`](ai-layer/GUIDELINES.md) | The AI layer every product uses (shared, like billing). Map: [`docs/ai-layer-map.md`](../ai-layer-map.md) |
 
 ## How Claude picks these up
 
@@ -23,6 +24,7 @@ folders have a short `CLAUDE.md` that imports that product's `GUIDELINES.md`:
 | Launch | `modules/sales`, `modules/ai`, `modules/payments`, `app/sales`, `app/app/sales`, `components/sales` |
 | Marketing | `modules/marketing`, `modules/ads`, `app/marketing`, `components/marketing` |
 | Run | `modules/agents`, `modules/hiring`, `services/agents-orchestrator`, `app/app/agents`, `app/app/approvals`, `app/app/results`, `app/app/specialist`, `app/app/today` |
+| AI layer (added to the product's own file) | `modules/ai`, `modules/agents`, `modules/research`, `engines`, `services/agents-orchestrator` |
 
 A new folder that belongs to a product gets the same two-line `CLAUDE.md`. People can read the same files directly.
 

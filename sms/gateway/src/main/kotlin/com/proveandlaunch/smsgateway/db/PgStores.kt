@@ -1,5 +1,5 @@
 // The gateway's production stores: logins, prices, saving and charging, and status changes, all through the
-// messaging.gw_* functions (migration 0083). The gateway's database role can do nothing else.
+// messaging.gw_* functions (migration 0085). The gateway's database role can do nothing else.
 package com.proveandlaunch.smsgateway.db
 
 import com.proveandlaunch.smsgateway.AccountStore

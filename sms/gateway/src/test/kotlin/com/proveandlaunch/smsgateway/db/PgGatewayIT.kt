@@ -1,4 +1,4 @@
-// End to end against a real Postgres with migration 0083: a customer binds over SMPP, submits, and the message is
+// End to end against a real Postgres with migration 0085: a customer binds over SMPP, submits, and the message is
 // saved, charged in whole credits with the fraction carried, sent, and its progress written back. Then a restart
 // picks up what was accepted but not sent. Runs only when SMSGW_IT_OWNER_URL and SMSGW_IT_GW_URL are set (the app's
 // test database after `npm test`; see sms/gateway/README.md), so `./gradlew test` works without a database.

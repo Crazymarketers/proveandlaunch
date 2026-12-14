@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { REDACTED, cleanText, neutralize } from "@/modules/ai/guard";
+import { REDACTED, cleanText, neutralize } from "@/shared/security/prompt-guard";
 import { AD_GOALS } from "../types";
 import { PANEL } from "../models/idea-test/inputs";
 

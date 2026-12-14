@@ -12,7 +12,8 @@ block a merge are in the root `CLAUDE.md` and are not repeated in full here.
 | Run | AI agents | AI agents that do work for a business, with approvals and an evidence log | [run/GUIDELINES.md](run/GUIDELINES.md) |
 
 The super admin console, identity, billing, integrations, privacy and ops are shared by all four products and follow
-this file only.
+this file only. The AI layer (every model call, whichever product makes it) is shared too and adds its own rules in
+[ai-layer/GUIDELINES.md](ai-layer/GUIDELINES.md).
 
 ## 1. Design
 
@@ -34,7 +35,7 @@ this file only.
 - Every sensitive action writes its audit entry (`shared/security/audit.ts`) in the same transaction.
 - Keys and tokens stay on the server, encrypted (`shared/security/crypto.ts`), shown only masked.
 - Anything a person, a web page, an email or a document wrote is untrusted. Text that goes in front of an AI model is
-  fenced and checked for prompt injection (`modules/ai/guard.ts`); AI output is checked before it is shown or sent.
+  fenced and checked for prompt injection (`shared/security/prompt-guard.ts`); AI output is checked before it is shown or sent.
 - Webhooks are verified (signature, replay window, size cap) before they are parsed.
 - Personal data stays out of logs. The shared opt-out list and the 30-day deletion rule (`modules/privacy`) apply to
   every product.

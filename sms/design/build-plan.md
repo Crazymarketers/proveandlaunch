@@ -17,4 +17,4 @@ One step at a time; each step has its tests, a security review and its docs befo
 | 10 | Lessons from today's platform, no screens: plain meanings for error codes, retrying failed messages with a cost preview, failure-burst alerts per route, shared price plans | Done (owner, 13 Dec: "build the next thing"): error meanings done; retrying failed messages as sealed drafts (grouped by sender, class and text, count and cost shown before Send, each message once) done; failure-burst alerts per route and a daily failure summary done (review S-115 to S-123, S-119 partly); shared price plans with per-business overrides done (review S-124 to S-128, S-126 partly). Step 10 done; plans set prices only (routes per plan are a later step if wanted) |
 
 Before going live: TLS required on customer binds (finding S-020), real partner credentials and IP allow-listing,
-sender ID registration, test SIMs, and a fresh backup with a passed restore check before migration 0083 is applied.
+sender ID registration, test SIMs, and a fresh backup with a passed restore check before migration 0085 is applied.

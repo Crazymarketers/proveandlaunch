@@ -17,7 +17,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     // jSMPP logs through SLF4J; the simple binding writes to stderr, which the host collects (Twelve-Factor logs).
     implementation("org.slf4j:slf4j-simple:2.0.17")
-    // PostgreSQL JDBC driver (BSD-2-Clause): the gateway calls only the messaging.gw_* functions (migration 0083).
+    // PostgreSQL JDBC driver (BSD-2-Clause): the gateway calls only the messaging.gw_* functions (migration 0085).
     implementation("org.postgresql:postgresql:42.7.8")
 
     testImplementation(kotlin("test"))

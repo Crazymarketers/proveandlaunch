@@ -1,4 +1,4 @@
-import { cleanText, keepCited, scrubDraft, type Allowed, type Point } from "./guard";
+import { cleanText, keepCited, scrubDraft, type Allowed, type Point } from "@/shared/security/prompt-guard";
 import { SCHEMAS, type Task } from "./schemas";
 
 /**

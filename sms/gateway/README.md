@@ -27,7 +27,7 @@ decision behind it are in `/mnt/project-files/sms-gateway/reports/SMS gateway bu
 ## Database mode (step 4)
 
 `SMSGW_MODE=db` connects as `proveandlaunch_smsgw`, a role that can only call the `messaging.gw_*` functions in
-migration 0083 (no table rights). In this mode:
+migration 0085 (no table rights). In this mode:
 
 | What | How | Where |
 | --- | --- | --- |

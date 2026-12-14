@@ -14,10 +14,12 @@ export async function optOuts(q: Queryable, limit = 500): Promise<OptOutRow[]> {
 export async function optOutCount(q: Queryable): Promise<number> {
   return (await q.query<{ n: number }>("select count(*)::int n from privacy.opt_outs")).rows[0].n;
 }
-/** Adds an opt-out. False if that hash is already on the list. */
-export async function addOptOut(q: Queryable, o: { kind: string; hash: string; masked: string; source: string; note: string; by: string | null }): Promise<boolean> {
-  return ((await q.query("insert into privacy.opt_outs(kind, hash, masked, source, note, created_by) values ($1,$2,$3,$4,$5,$6) on conflict (hash) do nothing",
-    [o.kind, o.hash, o.masked, o.source, o.note, o.by])).rowCount ?? 0) > 0;
+/**
+ * Adds an opt-out (platform staff, console or a finished deletion). False if that fingerprint was already there. Goes
+ * through privacy.staff_opt_out so the same collision rules apply as for a business (migration 0084).
+ */
+export async function addOptOut(q: Queryable, o: { args: [string, string, string | null, string | null]; masked: string; source: "console" | "deletion"; note: string }): Promise<boolean> {
+  return !!(await q.query<{ ok: boolean }>("select privacy.staff_opt_out($1, $2, $3, $4, $5, $6, $7) ok", [...o.args, o.masked, o.source, o.note])).rows[0]?.ok;
 }
 /** Removes an opt-out and returns its masked value. */
 export async function removeOptOut(q: Queryable, id: string): Promise<{ masked: string } | null> {

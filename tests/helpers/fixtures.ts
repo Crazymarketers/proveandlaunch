@@ -103,6 +103,7 @@ export async function twoTenants() {
       await q.query("insert into learning.accuracy(tenant_id, experiment_id, model_type, dimension, label) values ($1, $2, 'buyer_panel', 'top_objection', 'waiting')", [t, rx]);
       await q.query("insert into learning.changes(tenant_id, model_type, text) values ($1, 'buyer_panel', 'Test change')", [t]);
       await q.query("insert into learning.grounding_state(tenant_id, model_type) values ($1, 'buyer_panel')", [t]);
+      await q.query("insert into learning.ai_decisions(tenant_id, event_id, source, purpose, decision, at) values ($1, $2, 'assistant', 'follow_up', 'approved', now())", [t, Math.floor(Math.random() * 1e9)]);
       await q.query("insert into learning.manual_signals(tenant_id, experiment_id, dimension, actual, observation, observed_at, recorded_by) values ($1, $2, 'price_accepted', '$79', 'Test observation', current_date, $3)", [t, rx, u]);
       await q.query("insert into privacy.deletion_requests(tenant_id, hashes, masked, channel, created_by) values ($1, array[$2], 'te•••@example.test', 'business', $3)", [t, tag.padEnd(64, "0"), u]);
       const ap = (await q.query<{ id: string }>("insert into marketing.approvals(tenant_id, kind, title, submitted_by) values ($1, 'ad_copy', 'Test copy', $2) returning id", [t, u])).rows[0].id;
@@ -110,7 +111,7 @@ export async function twoTenants() {
       await q.query("insert into marketing.budgets(tenant_id, monthly_credits, updated_by) values ($1, 500, $2)", [t, u]);
       await q.query("insert into marketing.spend(tenant_id, credits, actor_user_id) values ($1, 5, $2)", [t, u]);
       await q.query("insert into marketing.notifications(tenant_id, user_id, kind, approval_id) values ($1, $2, 'approval_waiting', $3)", [t, u, ap]);
-      // SMS gateway (migration 0083).
+      // SMS gateway (migration 0085).
       const sl = (await q.query<{ id: string }>("insert into messaging.smpp_logins(tenant_id, system_id, password_hash) values ($1, $2, '$argon2id$v=19$m=19456,t=2,p=1$x$y') returning id",
         [t, "pl" + tag.replace(/[^a-z0-9]/g, "").slice(0, 8)])).rows[0].id;
       await q.query("insert into messaging.api_keys(tenant_id, prefix, secret_hash, label) values ($1, $2, $3, 'Test key')", [t, tag.replace(/[^a-z0-9]/g, "0").padEnd(10, "0").slice(0, 10), "0".repeat(64)]);

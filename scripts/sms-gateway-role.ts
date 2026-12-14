@@ -1,6 +1,6 @@
 /**
  * Makes (or gives a new password to) the SMS gateway's database role on Supabase, then applies its grants. Run once
- * after migration 0083, as the Supabase admin, and again to rotate the password. The role can only execute the
+ * after migration 0085, as the Supabase admin, and again to rotate the password. The role can only execute the
  * messaging.gw_* functions: no table rights, never exempt from row-level security. Prints no secrets.
  *
  * Usage: SUPABASE_ADMIN_URL=… OWNER_DATABASE_URL=… SMSGW_DB_PASSWORD=… tsx scripts/sms-gateway-role.ts
@@ -23,7 +23,7 @@ async function main() {
     const db = new URL(admin).pathname.slice(1) || "postgres";
     await a.query(`GRANT CONNECT ON DATABASE "${db.replace(/"/g, '""')}" TO proveandlaunch_smsgw`);
   } finally { await a.end(); }
-  // Grants come from the owner, which owns the functions (migration 0083's messaging.grant_gateway()).
+  // Grants come from the owner, which owns the functions (migration 0085's messaging.grant_gateway()).
   const o = new Client({ connectionString: owner });
   await o.connect();
   try {

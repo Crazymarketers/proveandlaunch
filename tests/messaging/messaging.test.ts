@@ -12,7 +12,7 @@ import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtur
 import { decryptSecret } from "@/shared/security/crypto";
 
 /**
- * The SMS gateway's data (migration 0083, modules/messaging): permissions on the server, tenant isolation, secrets
+ * The SMS gateway's data (migration 0085, modules/messaging): permissions on the server, tenant isolation, secrets
  * shown once and never readable back, and the gateway role that can only call the messaging.gw_* functions, which
  * save and charge a batch all or nothing, in micro-credits carried into whole ledger credits.
  */

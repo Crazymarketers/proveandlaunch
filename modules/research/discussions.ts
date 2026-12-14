@@ -1,7 +1,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { data as Data, researchModelCredentials, PLACE_LABELS, ProviderUnavailable, ProviderError, type DiscussionPost, type Place } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import type { RunLlm } from "./contract";
 import { keywords } from "./evidence";
 import { askJson, type Http } from "./llm-json";

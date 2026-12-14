@@ -16,7 +16,7 @@ import { raiseAlert } from "@/modules/admin/alerts";
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
  * console and the Marketing department will call these. The gateway itself (sms/gateway) never calls this module: it
- * reaches the database only through the messaging.gw_* functions (migration 0083).
+ * reaches the database only through the messaging.gw_* functions (migration 0085).
  *
  * Rules: every action checks its permission on the server and runs in one transaction with its audit entry; a
  * password or key is shown once and only its hash is stored; a business never sees a partner, a route or a cost.

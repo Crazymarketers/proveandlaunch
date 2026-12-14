@@ -253,6 +253,26 @@ export function ownerSummary(actor: Actor): Promise<Result<OwnerSummary>> {
   });
 }
 
+// ---------- The AI layer's feedback loop ----------
+
+/** How long the owner's AI feedback looks back. Long enough to see a trend, short enough that old wording drops out. */
+export const AI_FEEDBACK_DAYS = 90;
+/** People's decisions on one kind of AI work: how often it went as written, was edited first, or was thrown away. */
+export type AiFeedbackRow = { source: AiDecision["source"]; purpose: string; approved: number; edited: number; rejected: number; acceptRate: number };
+/**
+ * Which AI work people trust, per product and purpose, over the last AI_FEEDBACK_DAYS days (docs/ai-layer-map.md R6).
+ * acceptRate counts edited approvals as accepted: the work was used. Owner only; counts only, never a lead or wording.
+ */
+export function aiFeedback(actor: Actor): Promise<Result<AiFeedbackRow[]>> {
+  // audit.read_own: owner only and tied to no product, because this covers sales, marketing and agents, not just research.
+  return tx(actor, "audit.read_own", async (q, t) => (await q.query<{ source: AiDecision["source"]; purpose: string; approved: number; edited: number; rejected: number }>(`
+    select source, purpose, count(*) filter (where decision = 'approved')::int approved, count(*) filter (where decision = 'edited')::int edited,
+      count(*) filter (where decision = 'rejected')::int rejected
+    from learning.ai_decisions where tenant_id = $1 and at > now() - make_interval(days => $2)
+    group by source, purpose order by source, purpose`, [t, AI_FEEDBACK_DAYS])).rows
+    .map((r) => ({ ...r, acceptRate: rate(r.approved + r.edited, r.approved + r.edited + r.rejected) })));
+}
+
 // ---------- Super admin ----------
 
 /** Accuracy cells across businesses are hidden below this many businesses, so no one business can be singled out. */
@@ -291,7 +311,39 @@ export async function engineAccuracy(actor: Actor): Promise<EngineAccuracy[]> {
 /** Consumer name for the learning loop. */
 export const CONSUMER = "learning.loop";
 const TYPES: EventType[] = ["research.experiment_completed", "research.buyer_profile.approved", "prospect_list.drafted", "prospect_list.approved", "sales.lead_signal",
-  "sales.objection_heard", "ad.draft_created", "ad.results_reported", "research.personas_refreshed"];
+  "sales.objection_heard", "ad.draft_created", "ad.results_reported", "research.personas_refreshed",
+  // The AI layer's feedback loop (docs/ai-layer-map.md R6): every decision a person makes on AI work, from every product.
+  "ai.draft_approved", "ai.draft_rejected", "marketing.approval_decided", "approval.decided"];
+
+/** Marketing approvals that are AI work. Budget approvals (extra paid round, over-budget run) are a person's spending call, not AI output. */
+const AI_APPROVAL_KINDS = new Set(["ad_copy", "buyer_profile", "campaign_draft"]);
+type AiDecision = { source: "assistant" | "autopilot" | "marketing" | "agents"; purpose: string; decision: "approved" | "edited" | "rejected" };
+
+/** Turns one decision event into the row learning keeps, or null when it isn't a decision on AI work. */
+function aiDecisionOf(e: DeliveredEvent): AiDecision | null {
+  switch (e.type) {
+    case "ai.draft_approved": {
+      const p = (e as DeliveredEvent<"ai.draft_approved">).payload;
+      return { source: p.via ?? "assistant", purpose: p.kind, decision: p.edited ? "edited" : "approved" };
+    }
+    case "ai.draft_rejected": {
+      const p = (e as DeliveredEvent<"ai.draft_rejected">).payload;
+      return { source: p.via ?? "assistant", purpose: p.kind, decision: "rejected" };
+    }
+    case "marketing.approval_decided": {
+      const p = (e as DeliveredEvent<"marketing.approval_decided">).payload;
+      if (!AI_APPROVAL_KINDS.has(p.kind)) return null;
+      return { source: "marketing", purpose: p.kind, decision: p.decision === "edited_approved" ? "edited" : p.decision };
+    }
+    case "approval.decided": {
+      const p = (e as DeliveredEvent<"approval.decided">).payload;
+      // "resolved" means a specialist handled the exception themselves: nobody judged the agent's work.
+      if (p.decision === "resolved") return null;
+      return { source: "agents", purpose: "handoff", decision: p.decision === "edited_approved" ? "edited" : p.decision === "declined" ? "rejected" : "approved" };
+    }
+    default: return null;
+  }
+}
 
 async function ensureExperiment(q: Queryable, t: string, experimentId: string, modelType?: string): Promise<string> {
   const m = modelType ?? (await predictionFor(q, experimentId))?.modelType ?? "unknown";
@@ -301,6 +353,14 @@ async function ensureExperiment(q: Queryable, t: string, experimentId: string, m
 
 async function handle(q: Queryable, e: DeliveredEvent): Promise<void> {
   const t = e.tenantId!;
+  const ai = aiDecisionOf(e);
+  if (ai) {
+    // Purpose is a code like follow_up; anything else is dropped rather than stored (the table check would refuse it too).
+    if (!/^[a-z_]{1,40}$/.test(ai.purpose)) return;
+    await q.query(`insert into learning.ai_decisions(tenant_id, event_id, source, purpose, decision, at) values ($1,$2,$3,$4,$5,$6)
+      on conflict (tenant_id, event_id) do nothing`, [t, e.id, ai.source, ai.purpose, ai.decision, e.occurredAt]);
+    return;
+  }
   switch (e.type) {
     case "research.experiment_completed": {
       const p = (e as DeliveredEvent<"research.experiment_completed">).payload;

@@ -5,7 +5,7 @@ Rules: `sms/guidelines/`.
 
 ## Boundaries
 
-- Owns the `messaging` schema (migration `0083_messaging.sql`). Never reads another module's tables; it asks identity
+- Owns the `messaging` schema (migration `0085_messaging.sql`). Never reads another module's tables; it asks identity
   (`identity.can_text`) and billing (`billing.sms_balance_ucr`, `billing.sms_charge`) through their own functions.
 - The gateway (`sms/gateway`) never calls this module. It connects as `proveandlaunch_smsgw` and may only execute the
   `messaging.gw_*` functions, which save and charge messages and record reports.

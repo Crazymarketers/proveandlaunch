@@ -1,5 +1,5 @@
 // The gateway's connections to Postgres. The gateway's role can only call the messaging.gw_* functions (migration
-// 0083), so this is a small fixed pool of plain JDBC connections rather than a full pool library (fewer dependencies).
+// 0085), so this is a small fixed pool of plain JDBC connections rather than a full pool library (fewer dependencies).
 package com.proveandlaunch.smsgateway.db
 
 import java.sql.Connection

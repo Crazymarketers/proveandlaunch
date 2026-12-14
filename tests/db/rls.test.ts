@@ -57,6 +57,7 @@ const TENANT_TABLES = [
   "learning.phrases",
   "learning.ad_campaigns",
   "learning.ad_results",
+  "learning.ai_decisions",
   "learning.accuracy",
   "learning.changes",
   "learning.grounding_state",
@@ -66,7 +67,7 @@ const TENANT_TABLES = [
   "marketing.budgets",
   "marketing.spend",
   "marketing.notifications",
-  // SMS gateway (migration 0083): logins, keys, sender names, messages and their texts, the charge carry.
+  // SMS gateway (migration 0085): logins, keys, sender names, messages and their texts, the charge carry.
   "messaging.smpp_logins",
   "messaging.api_keys",
   "messaging.sender_ids",
@@ -100,7 +101,7 @@ const PLATFORM_ONLY = [
   "integrations.research_model_settings",
   // The platform's own partner sign-ins ("Sign in with <partner>" on the console): tokens, vault-encrypted.
   "integrations.platform_connections",
-  // SMS partners, routes, costs and rules (migration 0083): a business never sees a partner, a route or a cost.
+  // SMS partners, routes, costs and rules (migration 0085): a business never sees a partner, a route or a cost.
   "messaging.partners",
   "messaging.routes",
   "messaging.partner_prices",

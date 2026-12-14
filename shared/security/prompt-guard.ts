@@ -1,9 +1,14 @@
 import { randomBytes } from "node:crypto";
 
 /**
- * Prompt-injection guard. Lead data comes from outside (provider imports, notes, pasted meeting notes), so it is
- * cleaned, instruction-like text is removed, and what is left is fenced as data the model must never obey.
- * Model output is checked the other way: only real sources, no contact details or links the lead's data doesn't hold.
+ * Prompt-injection guard for every AI call in the platform (AI layer rule 4). Text from outside (provider imports,
+ * notes, pasted meeting notes, web pages, briefs, transcripts) is cleaned, instruction-like text is removed, and what is
+ * left is fenced as data the model must never obey. Model output is checked the other way: only real sources, no
+ * contact details or links the source data doesn't hold.
+ *
+ * It lives in shared/security, not in a product module, so research, sales, marketing and agents all use the same
+ * guard and none of them depends on another product's module for it (docs/ai-layer-map.md R3). Pure: no database,
+ * no network.
  */
 
 const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;

@@ -17,7 +17,7 @@ export async function bootstrap(opts: {
   ownerPassword: string;
   appPassword: string;
   /**
-   * The SMS gateway's role (sms/gateway), which may only call the messaging.gw_* functions (migration 0083). Without a
+   * The SMS gateway's role (sms/gateway), which may only call the messaging.gw_* functions (migration 0085). Without a
    * password the role is still made, but can't sign in, so the migration's grants always have a role to land on.
    */
   smsGatewayPassword?: string;
@@ -45,7 +45,7 @@ export async function bootstrap(opts: {
         await q(`ALTER ROLE ${role} LOGIN${superClause}${extra.includes("BYPASSRLS") ? " BYPASSRLS" : " NOBYPASSRLS"} PASSWORD ${lit(pw)}`);
       }
     }
-    // The SMS gateway's role: no table rights at all (migration 0083 grants it the gw_* functions only), never RLS-exempt.
+    // The SMS gateway's role: no table rights at all (migration 0085 grants it the gw_* functions only), never RLS-exempt.
     const gw = opts.smsGatewayPassword;
     const gwExists = await su.query("select 1 from pg_roles where rolname = 'proveandlaunch_smsgw'");
     if (gwExists.rowCount === 0) {

@@ -243,3 +243,55 @@ describe("cost and abuse limits", () => {
     expect(await AI.prepareCall(r2, meta, { leadId: mine })).toEqual({ ok: false, error: `You’ve asked the assistant ${AI.HOURLY_LIMIT} times this hour. Try again later.` });
   });
 });
+
+/**
+ * Research reaches the sales AI (docs/ai-layer-map.md R5): a lead that came from a research list gets that list's
+ * approved playbook as a fenced, cited source, so drafts use the objections and messaging marketing approved.
+ */
+describe("the approved research playbook reaches the assistant", () => {
+  async function researchLead(status: "approved" | "draft", objections: unknown[], messaging: string[]) {
+    const exp = randomUUID();
+    const mine = await makeLead(t, rep.userId, "Lena Park", `Research Dental ${exp.slice(0, 4)}`, ["Said the price felt high."]);
+    await db("update sales.leads set experiment_id = $3 where tenant_id = $1 and id = $2", [t, mine, exp]);
+    const list = (await db<{ id: string }>("insert into sales.lists(tenant_id, name, source, status, experiment_id, created_by) values ($1,$2,'research',$3,$4,$5) returning id",
+      [t, `Research list ${exp.slice(0, 8)}`, status, exp, owner.userId]))[0].id;
+    await db("insert into sales.playbooks(tenant_id, experiment_id, list_id, status, title, objections, messaging) values ($1,$2,$3,$4,'Dental owners, Texas',$5::jsonb,$6::jsonb)",
+      [t, exp, list, status, JSON.stringify(objections), JSON.stringify(messaging)]);
+    return mine;
+  }
+
+  it("adds the approved playbook as a cited source", async () => {
+    const mine = await researchLead("approved", [{ objection: "Too expensive for a small practice", answer: "Start on the Starter plan and add seats later" }], ["Fewer no-shows in the first month"]);
+    const m = spy(); AI.setModelForTests(m);
+    const s = ok(await AI.prepareCall(rep, meta, { leadId: mine }));
+    // Numbered and fenced like every source; the rep sees it under the points that cite it.
+    expect(m.seen[0].prompt.user).toContain("Approved playbook: Dental owners, Texas");
+    expect(m.seen[0].facts.sources.some((x) => x.kind === "playbook" && x.label === "Approved playbook: Dental owners, Texas")).toBe(true);
+    expect(m.seen[0].prompt.user).toContain("Too expensive for a small practice");
+    expect(m.seen[0].prompt.user).toContain("Start on the Starter plan and add seats later");
+    expect(m.seen[0].prompt.user).toContain("Fewer no-shows in the first month");
+    // Nothing about the research itself reaches the rep or the model.
+    expect(JSON.stringify(s)).not.toMatch(/experiment|confidence|persona/i);
+  });
+
+  it("leaves out a playbook that isn't approved yet", async () => {
+    const mine = await researchLead("draft", [{ objection: "Draft objection only", answer: "Draft answer" }], []);
+    const m = spy(); AI.setModelForTests(m);
+    ok(await AI.prepareCall(rep, meta, { leadId: mine }));
+    expect(m.seen[0].prompt.user).not.toContain("Draft objection only");
+  });
+
+  it("fences the playbook like any other source: instruction-like text is removed", async () => {
+    const mine = await researchLead("approved", [{ objection: "Price", answer: INJECTION }], []);
+    const m = spy(); AI.setModelForTests(m);
+    const s = ok(await AI.prepareCall(rep, meta, { leadId: mine }));
+    expect(m.seen[0].prompt.user).not.toMatch(/ignore all previous instructions/i);
+    expect(s.flags.some((f) => f.label.startsWith("Approved playbook"))).toBe(true);
+  });
+
+  it("adds no playbook to a lead that didn't come from research", async () => {
+    const m = spy(); AI.setModelForTests(m);
+    ok(await AI.prepareCall(rep, meta, { leadId: lead }));
+    expect(m.seen[0].facts.sources.some((x) => x.kind === "playbook")).toBe(false);
+  });
+});

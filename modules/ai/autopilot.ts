@@ -426,10 +426,11 @@ export async function approve(actor: Actor, meta: Meta, input: z.input<typeof De
       if (row.kind === "sms" ? today >= s.limits.sms : today >= s.limits.mail) refuse(`You’ve reached today’s Autopilot limit of ${row.kind === "sms" ? s.limits.sms + " texts" : s.limits.mail + " emails"}.`);
     }
     if (!(await R.decide(c.q, c.tenantId, row.id, "approved", c.userId, content))) refuse("That draft was already decided.");
-    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind } });
+    // Edited here, or earlier with "Save changes" (edit() marks the draft), counts as edited for learning.
+    const edited = (p.body !== undefined && p.body !== (row.content as Record<string, unknown>).body) || (row.content as Record<string, unknown>).editedByPerson === true;
+    await publish(c.q, { type: "ai.draft_approved", payload: { suggestionId: row.id, leadId: row.leadId, kind: row.kind, via: "autopilot", edited } });
     await audit(c.q, { action: "ai.draft_approved", targetType: "ai_suggestion", targetId: row.id, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { label: `Approved in Autopilot: ${TYPE[row.kind] ?? row.kind} · ${String(content.lead ?? content.title ?? "")}`.slice(0, 200), lead: row.leadId,
-        edited: p.body !== undefined && p.body !== (row.content as Record<string, unknown>).body } });
+      metadata: { label: `Approved in Autopilot: ${TYPE[row.kind] ?? row.kind} · ${String(content.lead ?? content.title ?? "")}`.slice(0, 200), lead: row.leadId, edited } });
     return ok({ row, content });
   });
   if (!claim.ok) return claim;
@@ -467,6 +468,7 @@ export function edit(actor: Actor, meta: Meta, input: z.input<typeof Decide>): P
     const content = { ...(row.content as Record<string, unknown>) };
     if (p.subject !== undefined) content.subject = p.subject;
     if (p.body !== undefined) content.body = p.body;
+    content.editedByPerson = true;
     await R.editDraft(c.q, c.tenantId, row.id, content);
     await audit(c.q, { action: "ai.draft_edited", targetType: "ai_suggestion", targetId: row.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { label: "Edited a draft in Autopilot", lead: row.leadId } });
     return ok(undefined, "Changes saved");

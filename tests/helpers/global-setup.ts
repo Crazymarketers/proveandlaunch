@@ -14,7 +14,7 @@ export default async function setup() {
   await installContextKey(ownerUrl, Buffer.alloc(32, 9).toString("base64"));
   process.env.MIGRATION_DATABASE_URL = ownerUrl;
   process.env.DATABASE_URL = appUrl;
-  // The SMS gateway's own role (migration 0083): may only call the messaging.gw_* functions.
+  // The SMS gateway's own role (migration 0085): may only call the messaging.gw_* functions.
   process.env.SMSGW_TEST_DATABASE_URL = `postgres://proveandlaunch_smsgw:smsgw-test-pw@${host.host}/${DB}`;
   process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   process.env.BREACHED_PASSWORD_CHECK = "false";

@@ -1,5 +1,5 @@
 // The campaign feeder's database side: messaging.gw_campaigns_due, gw_campaign_take and gw_campaign_mark (migration
-// 0083). The gateway role can only call these functions, never read the campaign tables.
+// 0085). The gateway role can only call these functions, never read the campaign tables.
 package com.proveandlaunch.smsgateway.db
 
 import com.proveandlaunch.smsgateway.MessageClass

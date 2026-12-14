@@ -1,7 +1,7 @@
 # Data model
 
 One schema, `messaging`, owned by `modules/messaging`. Every business table has `tenant_id` and forced row-level
-security; platform tables are platform-only. Migration `0083_messaging.sql` creates it.
+security; platform tables are platform-only. Migration `0085_messaging.sql` creates it.
 
 ## Business tables (tenant_id, forced RLS, support gate)
 

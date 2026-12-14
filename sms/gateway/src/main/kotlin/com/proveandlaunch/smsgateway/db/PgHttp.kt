@@ -1,4 +1,4 @@
-// The HTTP API's database side, through the gw_* functions only (migration 0083): API keys by prefix, saved answers
+// The HTTP API's database side, through the gw_* functions only (migration 0085): API keys by prefix, saved answers
 // for Idempotency-Key, and a business's own messages and balance, each scoped by the key that asks.
 package com.proveandlaunch.smsgateway.db
 

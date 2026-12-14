@@ -1,6 +1,6 @@
 import "server-only";
 import { researchModelCredentials } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/modules/ai/guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import type { RunLlm } from "./contract";
 import { askJson, type Http } from "./llm-json";
 import type { LocalContext } from "./local";
