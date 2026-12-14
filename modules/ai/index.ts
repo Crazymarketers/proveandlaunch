@@ -4,6 +4,7 @@ import { assertCan, can, type Actor } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import { priceBook } from "@/modules/admin/console";
 import * as Ledger from "@/modules/billing/ledger";
+import { aiCapAllows } from "@/modules/billing/ai-cap";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { withPlatform, withSystem, withTenant, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -91,7 +92,12 @@ async function assertCanSpend(c: Ctx, credits: number) {
   await assertWritable(c.q, c.tenantId, c.isOwner ? "owner" : "team");
   if (!credits) return;
   if ((await Ledger.balance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
+  // The owner's monthly AI cap (owner's choice 2026-12-14). Checked before the model is asked and again before charging.
+  if (!(await aiCapAllows(c.q, c.tenantId, credits))) refuse(AI_CAP_REACHED);
 }
+
+/** Shown when the owner's monthly AI cap is used up. Says how to recover, and doesn't blame the person asking. */
+export const AI_CAP_REACHED = "Your business has used this month’s AI limit. Your owner can raise it in Billing.";
 
 /** Shared path for every model task: check, read, ask (outside any transaction), check the answer, then save, charge and audit. */
 /** Autopilot's extras for a draft it prepares itself: stored as a reply, why it was prepared, and a key so it's prepared once. */
@@ -328,7 +334,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
       const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;
-      const short = price > 0 && (await Ledger.balance(q, s.tenant_id)) < price;
+      const short = price > 0 && ((await Ledger.balance(q, s.tenant_id)) < price || !(await aiCapAllows(q, s.tenant_id, price)));
       return "error" in f || !t || short ? null : { facts: f, transcript: t.text, price };
     });
     if (!pre) {
@@ -346,6 +352,9 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
     const sources = built.facts.sources.filter((x) => used.has(x.id) || x.kind === "notes").map((x) => ({ id: x.id, label: x.label, kind: x.kind }));
     const content = { ...answer, lead: `${built.facts.lead.name} · ${built.facts.lead.company}`, callId: s.call_id };
     await withSystem(s.tenant_id, async (q) => {
+      // Checked again where the charge is made (S-120): the model call can take a minute, and the cap or the balance may
+      // have been used up meanwhile. Then the summary stays queued, uncharged, for the next run.
+      if (pre.price && ((await Ledger.balance(q, s.tenant_id)) < pre.price || !(await aiCapAllows(q, s.tenant_id, pre.price)))) return;
       if (!(await R.fillCallSummary(q, s.tenant_id, s.id, { status: "draft", content, sources, flags: built.flags, engine: model.engine, credits: pre.price }))) return;
       if (pre.price) await Ledger.addEntry(q, { tenantId: s.tenant_id, delta: -pre.price, reason: `AI assistant: call summary for ${pre.facts.lead.name}`, kind: "usage", actorUserId: null, op: CALL_SUMMARY_OP, units: 1 });
       await publish(q, { type: "ai.suggestion_created", payload: { suggestionId: s.id, leadId: s.lead_id, kind: "call_summary" } });

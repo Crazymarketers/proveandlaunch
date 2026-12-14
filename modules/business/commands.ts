@@ -1,4 +1,5 @@
 import "server-only";
+import * as AiCap from "@/modules/billing/ai-cap";
 import { z } from "zod";
 import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
@@ -493,6 +494,23 @@ export function removeAppLogo(actor: Actor, meta: Meta) {
  * Asks the platform to switch on another product (Billing). Only the platform switches products on; the request waits in
  * the console. One request per product at a time; a product already on can't be asked for.
  */
+/**
+ * The owner sets or removes the business's monthly AI cap (owner's choice 2026-12-14: the owner sets it, no cap by
+ * default). Owner only (billing.manage, checked on the server), audited with the old and new value.
+ */
+export function setAiMonthlyCap(actor: Actor, meta: Meta, input: { cap: number | null }) {
+  return run(actor, "billing.manage", async (q, tenantId) => {
+    const cap = AiCapInput.parse(input?.cap ?? null);
+    const before = await AiCap.saveAiCap(q, tenantId, cap);
+    const show = (v: number | null) => (v === null ? "No limit" : `${v} credits a month`);
+    await log(q, meta, { action: "billing.ai_cap_set", field: "Monthly AI limit", before: show(before), after: show(cap),
+      label: cap === null ? "Removed the monthly AI limit" : `Set the monthly AI limit to ${cap} credits`, targetType: "tenant", targetId: tenantId });
+    return ok(cap === null ? "Limit removed. AI drafts and call summaries aren’t capped." : `Saved. AI drafts and call summaries stop for the month at ${cap.toLocaleString("en-US")} credits.`);
+  });
+}
+const AiCapInput = z.union([z.null(), z.number({ message: "Enter a whole number of credits." })
+  .int("Enter a whole number of credits.").min(1, "Enter at least 1 credit, or remove the limit.").max(AiCap.AI_CAP_MAX, "Enter 10,000,000 credits or fewer, or remove the limit.")]);
+
 export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
     const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch, Run or SMS." }).parse(input?.product);

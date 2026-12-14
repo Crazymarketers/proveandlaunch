@@ -9,6 +9,7 @@ invoices and checkouts, the credit ledger, payment standing (active, grace, read
 | --- | --- |
 | `stripe.ts` | The only Stripe adapter. Key from `STRIPE_SECRET_KEY` on the server; with no key billing says "not connected" and nothing is faked |
 | `accounts.ts` | Billing accounts, invoices and checkout sessions |
+| `ai-cap.ts` | The owner's monthly AI cap (`accounts.ai_monthly_cap`, null = none): this month's AI draft use and whether a draft still fits. The ai module asks it before charging |
 | `ledger.ts` | Credit balances, ledger entries (purchases, usage, refunds, adjustments) and usage reports, called by other modules in their own transaction |
 | `standing.ts` | Whether a business may do new work after a failed payment (`assertWritable`, `PAYMENT_GRACE_DAYS`) |
 | `receipts.ts` | Emails a receipt to each owner when an invoice is paid (once per invoice and owner) |
