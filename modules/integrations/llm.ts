@@ -38,7 +38,7 @@ export const MODEL_LIMITS_BY_PROVIDER: Record<ModelProvider, Partial<Limits>> = 
 };
 
 /** Who the answer is for, and why: the business and person (for the call log and rate limits) and the purpose label. */
-export type ModelCall = { provider: ModelProvider; ctx: CallCtx; purpose: string };
+export type ModelCall = { provider: ModelProvider | `test_${string}`; ctx: CallCtx; purpose: string };
 
 /**
  * Runs one model call through the provider runtime. `exec` gets the runtime's abort signal and must pass it to the
@@ -59,7 +59,7 @@ export async function runModelCall<T>(c: ModelCall, exec: (signal: AbortSignal) 
       if (f.kind === "bad_request") return { unusable: f };
       throw f;
     }
-  }, () => ({ credits: 0, costCents: 0 }), { limits: MODEL_LIMITS_BY_PROVIDER[c.provider] });
+  }, () => ({ credits: 0, costCents: 0 }), { limits: MODEL_LIMITS_BY_PROVIDER[c.provider as ModelProvider] ?? MODEL_LIMITS });
   if ("unusable" in out) throw out.unusable;
   return out.value;
 }

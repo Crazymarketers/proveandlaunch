@@ -53,5 +53,13 @@ export async function ask(model: AssistantModel, purpose: Purpose, ctx: GatewayC
  * `status` when the provider answers with an error, so busy answers are retried and a refused key opens the breaker.
  */
 export function call<T>(purpose: Purpose, ctx: GatewayCtx, exec: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  return runModelCall({ provider: PURPOSES[purpose].provider, ctx, purpose }, exec);
+  return runModelCall({ provider: testProvider ?? PURPOSES[purpose].provider, ctx, purpose }, exec);
 }
+
+let testProvider: `test_${string}` | null = null;
+/**
+ * Tests only: send every purpose to a provider row of the test's own. Breaker state is shared by every test file that
+ * uses a provider, so a test that trips the breaker on purpose must not trip the real model providers' breakers while
+ * other files run against them in parallel.
+ */
+export function setGatewayProviderForTests(key: `test_${string}` | null) { testProvider = key; }
