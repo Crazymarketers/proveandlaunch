@@ -129,4 +129,6 @@ codes, phone numbers or both, and whether we answer STOP and HELP automatically 
   would strand numbers already given out is refused until they are moved.
 - The composer asks `replyOption(country, sender)`: "yes", or why a "Reply STOP" line won't work ("country",
   "sender", "number"). When it isn't "yes", a marketing text needs another way to opt out, such as a link.
-- A STOP that does arrive is always honoured, whatever the setting.
+- A STOP that does arrive is always honoured, whatever the setting: even when the reply can't be shown to a business
+  (a shared number, or one moved in the last 72 hours), it goes on the opt-out list of the business that last texted
+  that phone from the number in 90 days, or the number's holder (finding S-145).

@@ -1613,7 +1613,9 @@ export function saveReplyNumber(actor: Actor, meta: Meta, input: unknown): Promi
       if (!t || t.status === "deleted") return fail("That business doesn't exist.", "tenantId");
       if (!t.products.sms) return fail("Turn SMS on for that business first.", "tenantId");
     }
-    // Replies only where the country carries them, to the kind of number it carries (owner, 13 Dec 2026).
+    // Replies only where the country carries them, to the kind of number it carries (owner, 13 Dec 2026). The same
+    // per-country lock as setCountryReplies, so a setting can't change between this check and the save (S-147).
+    await q.query("select pg_advisory_xact_lock(hashtext('sms-country-replies:' || $1))", [d.country]);
     const kind = d.number.length <= 8 ? "shortcode" : "long_number";
     const c = (await q.query<{ replies: boolean; shortcode: boolean; long_number: boolean }>(
       "select replies, shortcode, long_number from messaging.country_replies where country = $1", [d.country])).rows[0];
@@ -1651,7 +1653,10 @@ export function setCountryReplies(actor: Actor, meta: Meta, input: unknown): Pro
       .safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the settings.", p.error.issues[0]?.path.join("."));
     const d = p.data;
-    const was = (await q.query("select replies, shortcode, long_number, stop_help from messaging.country_replies where country = $1", [d.country])).rows[0] ?? null;
+    await q.query("select pg_advisory_xact_lock(hashtext('sms-country-replies:' || $1))", [d.country]);
+    // Same keys before and after, note included, so any change shows in the audit entry (S-148).
+    const was = (await q.query(`select replies, shortcode, long_number "longNumber", stop_help "stopHelp", note
+      from messaging.country_replies where country = $1`, [d.country])).rows[0] ?? null;
     // Numbers already given out in the country must still be carried.
     const stranded = (await q.query<{ n: number }>(`select count(*)::int n from messaging.reply_numbers where country = $1
       and not (($2 and $3 and length(number) <= 8) or ($2 and $4 and length(number) > 8))`, [d.country, d.replies, d.shortcode, d.longNumber])).rows[0].n;
@@ -1661,7 +1666,7 @@ export function setCountryReplies(actor: Actor, meta: Meta, input: unknown): Pro
         stop_help = excluded.stop_help, note = excluded.note, updated_by = excluded.updated_by, updated_at = now()`,
       [d.country, d.replies, d.shortcode, d.longNumber, d.stopHelp, d.note ?? null, actor.userId]);
     await audit(q, { action: "sms.country_replies_set", targetType: "sms_settings", targetId: d.country, ...meta4(meta),
-      metadata: { was, now: { replies: d.replies, shortcode: d.shortcode, longNumber: d.longNumber, stopHelp: d.stopHelp } } });
+      metadata: { was, now: { replies: d.replies, shortcode: d.shortcode, longNumber: d.longNumber, stopHelp: d.stopHelp, note: d.note ?? null } } });
     return done("Reply settings saved.", undefined);
   });
 }
@@ -1681,7 +1686,10 @@ export function countryReplies(actor: Actor): Promise<CountryReplies[]> {
  */
 export function replyOption(actor: Actor, input: { country: string; sender: string }): Promise<"yes" | "country" | "sender" | "number"> {
   return asBusiness(actor, "sms.send", async (q) => {
-    const d = z.object({ country: z.string().regex(/^[A-Z]{2}$/), sender: z.string().trim().min(1).max(16) }).strict().parse(input);
+    const p = z.object({ country: z.string().regex(/^[A-Z]{2}$/), sender: z.string().trim().min(1).max(16) }).strict().safeParse(input);
+    // Bad input is simply a sender no reply can reach, never a server error (S-148).
+    if (!p.success) return "sender";
+    const d = p.data;
     return (await q.query<{ r: "yes" | "country" | "sender" | "number" }>("select messaging.my_reply_option($1, $2) r", [d.country, d.sender])).rows[0].r;
   });
 }

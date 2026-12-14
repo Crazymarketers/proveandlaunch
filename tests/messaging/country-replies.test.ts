@@ -26,6 +26,9 @@ beforeAll(async () => {
   await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner", products: SMS };
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
+  // Its own approved short code, so the composer check (only the business's own senders, S-146) applies.
+  for (const sender of ["33221", "44556", "264811234567"])
+    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, $2, 'NA', 'approved')", [t, sender]);
   partner = randomUUID();
   await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ($1, $2, 'smpp', 'smsc.example.test', 2775, 'NAD', 'active')", [partner, `NA ${partner.slice(0, 8)}`]);
 });
@@ -58,6 +61,11 @@ describe("replies per country", () => {
     expect(await option("ShopNA")).toBe("sender");             // a sender name: networks carry no replies to it
     expect(await option("264811234567")).toBe("sender");       // phone numbers aren't carried here
     expect(await option("44556")).toBe("number");              // a short code the business has no reply number for
+    expect(await option("55667")).toBe("sender");              // not one of the business's sender names (S-146)
+    // A number moved to the business in the last 72 hours shows nobody its replies yet (S-145).
+    await asOwner("update messaging.reply_numbers set moved_at = now() where number = '33221'");
+    expect(await option("33221")).toBe("number");
+    await asOwner("update messaging.reply_numbers set moved_at = null where number = '33221'");
     expect(await M.replyOption(owner, { country: "BW", sender: "33221" })).toBe("country");
   });
 });

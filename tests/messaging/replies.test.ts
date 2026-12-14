@@ -150,6 +150,19 @@ describe("storing a reply", () => {
     await asOwner("update messaging.messages set accepted_at = now() - interval '4 days' where id = $1", [id]);
     const r = await inbound(shared, old);
     expect(r.tenant_id).toBeNull();
+    // But a STOP four days later still reaches the opt-out list of the business that texted them (S-145).
+    const stop = await inbound(shared, old, "stop");
+    expect(stop.tenant_id).toBeNull();
+    expect((await db<{ opt_out_tenant: string | null }>("select opt_out_tenant from messaging.inbound_messages where id = $1", [stop.id]))[0].opt_out_tenant).toBe(t);
+  });
+
+  it("files a STOP to a number moved in the last 72 hours against its holder (S-145)", async () => {
+    const num = "6" + digits(4);
+    ok(await M.saveReplyNumber(admin, meta, { number: num, country: "NG", tenantId: other, partnerIds: [partner] }));
+    ok(await M.saveReplyNumber(admin, meta, { number: num, country: "NG", tenantId: t, partnerIds: [partner], confirmMove: true }));
+    const r = await inbound(num, "23480" + digits(8), "stop");
+    expect(r.tenant_id).toBeNull();
+    expect((await db<{ opt_out_tenant: string | null }>("select opt_out_tenant from messaging.inbound_messages where id = $1", [r.id]))[0].opt_out_tenant).toBe(t);
   });
 
   it("keeps a reply to an unknown number without its text, for the super admin only", async () => {

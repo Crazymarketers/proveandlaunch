@@ -1889,11 +1889,14 @@ create or replace function messaging.my_reply_option(p_country text, p_sender te
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select case
     when not coalesce((select c.replies from messaging.country_replies c where c.country = p_country), false) then 'country'
-    when messaging.sender_kind(p_sender) = 'name'
+    -- Only for the business's own approved senders, so it can't be used to find shared numbers (finding S-146).
+    when not messaging.sender_ok(app.current_tenant(), p_country, p_sender) or messaging.sender_kind(p_sender) = 'name'
       or not coalesce((select case messaging.sender_kind(p_sender) when 'shortcode' then c.shortcode else c.long_number end
                        from messaging.country_replies c where c.country = p_country), false) then 'sender'
+    -- A number moved in the last 72 hours shows nobody its replies yet (S-089), so it doesn't count (S-145).
     when not exists (select 1 from messaging.reply_numbers r where r.number = ltrim(p_sender, '+') and r.country = p_country
-                       and (r.tenant_id = app.current_tenant() or r.tenant_id is null)) then 'number'
+                       and (r.tenant_id = app.current_tenant() or r.tenant_id is null)
+                       and (r.moved_at is null or r.moved_at < now() - interval '72 hours')) then 'number'
     else 'yes' end
   where app.current_tenant() is not null
 $$;
@@ -2009,6 +2012,16 @@ begin
     if v_n = 1 then v_tenant := v_stop; v_by := 'last_sent';
     elsif v_n > 1 then v_by := 'ambiguous'; v_msg := null;
     else v_stop := null; v_msg := null; end if;
+  end if;
+
+  -- A STOP is honoured even when the reply can't be shown to a business (a shared number nobody texted that phone from
+  -- in 72 hours, or a number moved in the last 72 hours): it goes on the opt-out list of the business that last texted
+  -- that phone from the number in 90 days, or the number's holder (finding S-145). Consent is never lost to matching.
+  if p_keyword = 'stop' and v_stop is null and v_found and p_partner = any(v_num.partner_ids) then
+    select m.tenant_id into v_stop from messaging.messages m
+     where m.msisdn = v_msisdn and m.sender = p_to and m.accepted_at > now() - interval '90 days'
+     order by m.accepted_at desc limit 1;
+    v_stop := coalesce(v_stop, v_num.tenant_id);
   end if;
 
   if v_tenant is null then
