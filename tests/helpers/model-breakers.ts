@@ -1,5 +1,5 @@
 import { beforeAll } from "vitest";
-import { withPlatform } from "@/shared/db/tenant";
+import { Client } from "pg";
 
 /**
  * Runs before every test file (vitest setupFiles). Every live AI model call goes through the provider runtime (AI
@@ -7,11 +7,16 @@ import { withPlatform } from "@/shared/db/tenant";
  * model providers' shared breakers. Test files run one after another against the same database, so without this a
  * file could inherit an open breaker, or four failures, from whichever files ran before it, and pass or fail
  * depending on file order. Each file starts with closed, unpaused model breakers.
+ *
+ * It uses its own short-lived connection and never imports the app's database pool: a file such as
+ * tests/identity/first-admin.test.ts points DATABASE_URL at its own database before it first imports the app.
  */
 beforeAll(async () => {
-  await withPlatform({ userId: "00000000-0000-0000-0000-000000000000" }, async (q) => {
-    await q.query(`update integrations.provider_state set breaker = 'closed', failures = 0, opened_at = null, window_count = 0, throttled_until = null
+  const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+  await c.connect();
+  try {
+    await c.query(`update integrations.provider_state set breaker = 'closed', failures = 0, opened_at = null, window_count = 0, throttled_until = null
       where provider_id in (select id from integrations.providers where key in ('assistant_llm', 'research_llm'))`);
-    await q.query("update integrations.providers set paused = false where key in ('assistant_llm', 'research_llm')");
-  });
+    await c.query("update integrations.providers set paused = false where key in ('assistant_llm', 'research_llm')");
+  } finally { await c.end(); }
 });
