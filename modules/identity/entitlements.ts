@@ -123,6 +123,8 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   [/^\/app\/sales(\/|$)/, ["launch"]],
   [/^\/api\/calls(\/|$)/, ["launch"]],
   [/^\/marketing(\/|$)/, ["prove"]],
+  // SMS is its own area (owner, 14 Dec 2026): the add-on alone opens it.
+  [/^\/sms(\/|$)/, ["sms"]],
   [/^\/app\/research(\/|$)/, ["prove"]],
   [/^\/api\/research(\/|$)/, ["prove"]],
   [/^\/app\/(today|results|agents|approvals|specialist)(\/|$)/, ["run"]],
@@ -161,6 +163,7 @@ const OWNER_NAV: readonly (NavLink & { needs: readonly Product[] | null; runOnly
   { href: "/app/sales", label: "Sales", needs: ["launch"] },
   { href: "/app/research", label: "Research", needs: ["prove"] },
   { href: "/marketing", label: "Marketing", needs: ["prove"] },
+  { href: "/sms", label: "SMS", needs: ["sms"] },
   { href: "/app/settings", label: "Settings", needs: null },
   { href: "/app/billing", label: "Billing", needs: null },
   { href: "/app/activity", label: "Activity", needs: null, runOnly: "hide" },

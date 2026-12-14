@@ -1,5 +1,5 @@
 /**
- * Page `/marketing/sms/campaigns/[id]`. Permission checked on the server: `sms.send` (via smsPage; others see the
+ * Page `/sms/campaigns/[id]`. Permission checked on the server: `sms.send` (via smsPage; others see the
  * permission-denied state).
  *
  * Design mk-03 to mk-06 (campaign builder steps 2 and 3, and a sending campaign): a draft takes its numbers and shows

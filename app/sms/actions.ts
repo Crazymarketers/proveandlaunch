@@ -17,7 +17,7 @@ async function act<T>(perm: Permission, fn: (a: Awaited<ReturnType<typeof requir
     const r = await fn(a, await requestMeta());
     // Only a write that went through changes what the pages show; refreshing after a read or a refusal would rerun
     // every SMS page's reads for nothing (finding S-184).
-    if (write && r.ok) revalidatePath("/marketing/sms", "layout");
+    if (write && r.ok) revalidatePath("/sms", "layout");
     return r;
   } catch (e) {
     if (e instanceof ForbiddenError) return { ok: false, error: "Your role can’t do this." };

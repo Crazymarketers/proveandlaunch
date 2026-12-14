@@ -5,7 +5,7 @@
  * and rotating the secret stop the old one at once, so both are confirmed first.
  */
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
 import type { ApiKeyView } from "@/modules/messaging";
@@ -15,7 +15,7 @@ type Login = { id: string; systemId: string; label: string; tps: number; status:
 const day = (d: Date | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Never");
 
 /** Renders the page. */
-export function DevelopersView({ keys, webhook, logins, tabs }: { keys: ApiKeyView[]; webhook: { url: string | null }; logins: Login[]; tabs: ReactNode }) {
+export function DevelopersView({ keys, webhook, logins }: { keys: ApiKeyView[]; webhook: { url: string | null }; logins: Login[] }) {
   const [make, setMake] = useState(false);
   const [revoke, setRevoke] = useState<ApiKeyView | null>(null);
   const [shown, setShown] = useState<{ title: string; value: string; line: string } | null>(null);
@@ -23,10 +23,9 @@ export function DevelopersView({ keys, webhook, logins, tabs }: { keys: ApiKeyVi
   const active = keys.filter((k) => k.status === "active");
   return (
     <div className="stack s28">
-      <div className="ph"><div className="ph-l"><span className="eyebrow">Marketing · SMS</span><h1 className="display d-m">Developers</h1>
+      <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Developers</h1>
         <p className="lede">Send from your own systems over our HTTP API or SMPP. Keys and secrets are shown once; keep them on your server.</p></div>
         <div className="ph-r"><button type="button" className="btn lime" onClick={() => setMake(true)}>Make an API key</button></div></div>
-      {tabs}
 
       <section className="panel" aria-labelledby="dv-k">
         <div className="panel-h"><h2 className="h2" id="dv-k">API keys</h2><span className="small muted">{active.length} of 20 in use</span></div>

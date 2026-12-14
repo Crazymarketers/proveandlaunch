@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
 import type { CampaignView } from "@/modules/messaging";
@@ -18,30 +18,29 @@ import { campaignState, n } from "../format";
 type Sender = { sender: string; country: string; transactional: boolean };
 
 /** Renders the campaigns page. */
-export function CampaignsView({ campaigns, senders, transactionalOn, openNew, manage, tabs }: {
-  campaigns: CampaignView[]; senders: Sender[]; transactionalOn: boolean; openNew: boolean; manage: boolean; tabs: ReactNode;
+export function CampaignsView({ campaigns, senders, transactionalOn, openNew, manage }: {
+  campaigns: CampaignView[]; senders: Sender[]; transactionalOn: boolean; openNew: boolean; manage: boolean;
 }) {
   const [compose, setCompose] = useState(openNew && senders.length > 0);
   const canSend = senders.length > 0;
   return (
     <div className="stack s28">
-      <div className="ph"><div className="ph-l"><span className="eyebrow">Marketing · SMS</span><h1 className="display d-m">Campaigns</h1>
+      <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Campaigns</h1>
         <p className="lede">Write the message, add your numbers, see the cost per network, then send. Nothing is charged until it goes.</p></div>
         <div className="ph-r">{canSend ? <button type="button" className="btn lime" onClick={() => setCompose(true)}>New campaign</button>
-          : manage && <Link className="btn lime" href="/marketing/sms/senders">Request a sender name</Link>}</div></div>
-      {tabs}
+          : manage && <Link className="btn lime" href="/sms/senders">Request a sender name</Link>}</div></div>
       {campaigns.length ? <>
         <div className="tbl-wrap wide-only" role="region" aria-label="Campaigns" tabIndex={0}><table className="tbl"><thead><tr><th>Campaign</th><th>Status</th><th className="r">Numbers</th><th className="r">Sent</th><th className="r">Refused</th><th>Created</th></tr></thead><tbody>
           {campaigns.map((c) => { const [label, tag] = campaignState(c); return (
-            <tr key={c.id}><td><Link href={`/marketing/sms/campaigns/${c.id}`}><b className="small">{c.name}</b></Link><small><span className="num">{c.sender}</span> · {c.class === "transactional" ? "Transactional" : "Marketing"} · {c.parts} {c.parts === 1 ? "part" : "parts"}</small></td>
+            <tr key={c.id}><td><Link href={`/sms/campaigns/${c.id}`}><b className="small">{c.name}</b></Link><small><span className="num">{c.sender}</span> · {c.class === "transactional" ? "Transactional" : "Marketing"} · {c.parts} {c.parts === 1 ? "part" : "parts"}</small></td>
               <td><span className={"tag " + tag}>{label}</span></td><td className="r num">{n(c.recipients)}</td><td className="r num">{n(c.accepted)}</td><td className="r num">{n(c.refused)}</td>
               <td className="small">{new Date(c.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td></tr>); })}
         </tbody></table></div>
         <section className="panel narrow-only" aria-label="Campaigns"><div className="list">{campaigns.map((c) => { const [label, tag] = campaignState(c); return (
-          <Link className="li" key={c.id} href={`/marketing/sms/campaigns/${c.id}`}><span className="grow"><b className="small">{c.name}</b><small>{n(c.recipients)} numbers · {n(c.accepted)} sent</small></span><span className={"tag " + tag}>{label}</span></Link>); })}</div></section>
+          <Link className="li" key={c.id} href={`/sms/campaigns/${c.id}`}><span className="grow"><b className="small">{c.name}</b><small>{n(c.recipients)} numbers · {n(c.accepted)} sent</small></span><span className={"tag " + tag}>{label}</span></Link>); })}</div></section>
       </> : <section className="panel empty"><h2 className="h2">No campaigns yet</h2>
         <span className="small">{canSend ? "Start with the message. You’ll add numbers and see the cost before anything is sent." : "Every text goes out under a sender name we approved for you. Ask for one first."}</span>
-        {canSend ? <button type="button" className="btn ghost" onClick={() => setCompose(true)}>New campaign</button> : <Link className="btn ghost" href="/marketing/sms/senders">Request a sender name</Link>}</section>}
+        {canSend ? <button type="button" className="btn ghost" onClick={() => setCompose(true)}>New campaign</button> : <Link className="btn ghost" href="/sms/senders">Request a sender name</Link>}</section>}
       {compose && <Compose senders={senders} transactionalOn={transactionalOn} onClose={() => setCompose(false)} />}
     </div>
   );
@@ -75,7 +74,7 @@ function Compose({ senders, transactionalOn, onClose }: { senders: Sender[]; tra
     const err = await run(createCampaign({ name: f.name.trim(), sender, class: f.class === "transactional" && txnOk ? "transactional" : "marketing", text: f.text }),
       { onOk: (r) => { id = String((r.data as { campaign?: { id: string } } | undefined)?.campaign?.id ?? ""); }, onFail: (r) => { field = r.field; } });
     if (err) return { error: err, field };
-    if (id) router.push(`/marketing/sms/campaigns/${id}`);
+    if (id) router.push(`/sms/campaigns/${id}`);
   };
   return (
     <FormDialog eyebrow="New campaign · 1 of 3" title="Write the message" verb="Save and add numbers" wide onClose={onClose} onSubmit={go}>

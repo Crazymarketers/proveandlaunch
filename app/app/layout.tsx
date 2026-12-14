@@ -24,6 +24,8 @@ export default async function BusinessLayout({ children }: { children: ReactNode
     if (can(me, "marketing.workspace", { tenantId: me.tenantId })) redirect("/marketing");
     // Research lives in the marketing app.
     if (can(me, "research.workspace", { tenantId: me.tenantId })) redirect("/marketing/research");
+    // A marketing team at a business with SMS but no Prove works in the SMS area.
+    if (can(me, "sms.send", { tenantId: me.tenantId })) redirect("/sms");
   }
   if (!actor) return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><OwnerOnly /></main></div>;
   const s = await asOwner(actor, (q, t) => shell(q, t, actor.userId));

@@ -12,8 +12,9 @@ Next: marketing campaigns by **SMS first, then email**, sent to a business's own
 being designed separately (research notes in the project files under `sms-gateway/`). Campaign sending is not built
 yet; when it is, it follows the rules below.
 
-Product switch: the Marketing workspace (`/marketing`) currently needs `prove` on `tenants.products`; texting needs the
-`sms` add-on. Permissions: `marketing.*`, `ads.launch`, `ads.report`, `playbooks.read`.
+Product switch: the Marketing workspace (`/marketing`) currently needs `prove` on `tenants.products`. SMS is its own
+area at `/sms` (code in `app/sms`) that needs only the `sms` add-on, not Prove, Launch or Run (owner, 14 Dec 2026: "let
+it be separate"); it follows the rules in this file. Permissions: `marketing.*`, `ads.launch`, `ads.report`, `playbooks.read`.
 
 ## Where the code lives
 
@@ -40,7 +41,9 @@ Product switch: the Marketing workspace (`/marketing`) currently needs `prove` o
 6. **Campaign messages (SMS and email, when built):** only to people who opted in; the shared opt-out list checked
    before every send; STOP and unsubscribe honoured at once; quiet hours in the recipient's time zone; carrier
    registration (10DLC and each country's rules) before any SMS; sender identified; costs held as credits before a
-   send. Platform email (Resend) is never used for campaigns.
+   send. Platform email (Resend) is never used for campaigns. A marketing text does not have to say how to opt out:
+   the composer suggests it, but a text without it is allowed (owner, 14 Dec 2026, finding S-159). STOP replies are
+   still honoured wherever the sender can take replies.
 
 ## Checks for every Marketing change
 
@@ -107,3 +110,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-14 | SMS gateway console screens: Overview (traffic counts, delivery by network, partner connections), Partners (add, password, buying prices, pause), Routes & prices (failover order, markup per partner, sender lists, price check showing what a failover leaves us, credit value, exchange rates), Sender IDs (decide with documents, transactional per name and per business), Replies by country; design and security review S-149 to S-157 | Owner's decision (13 Dec): build the screens as discussed, from the approved mockups, at a top-agency quality bar inside the existing design | PR 99 |
 | 2026-12-14 | Marketing SMS screens: Overview (credits, last day, campaigns, what needs you), Campaigns (message with live part count and whether STOP replies work), campaign builder (numbers pasted or from a file in pieces of 20,000 with consent, cost per network and balance after, speed and start time, confirmed Send), progress with pause, resume and confirmed stop, Sender IDs (request, transactional with documents), Inbox (a marketing member sees campaign replies and STOP/START/HELP only), Developers (API keys and webhook secret shown once, revoke, rotate, SMPP logins); review S-158 to S-184 (S-180 opt-out at send time open for the owner) | Owner's decision (13 Dec): build the screens as discussed at a top-agency quality bar inside the existing design | PR 99 |
 | 2026-12-14 | SMS campaigns check the shared opt-out list again just before numbers go, not only at upload: the gateway takes only numbers the app checked in the last few minutes, and anyone who opted out since is left out and not charged | Owner's decision (14 Dec, finding S-180): marketing rule 6 says the list is checked before every send, and campaigns can be scheduled or paused for days | PR 99 |
+| 2026-12-14 | SMS moved out of Marketing into its own area (`/sms`) that needs only the SMS add-on; the Marketing menu grouped into Research, Campaigns and Results with a link across to SMS; texts without an opt-out line stay allowed | Owner's decisions (14 Dec): "let it be separate", group the menu, "its okay for marketing text not to have opt out option" (S-159, S-170) | PR 99 |

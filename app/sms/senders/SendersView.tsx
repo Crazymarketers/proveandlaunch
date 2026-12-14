@@ -4,7 +4,7 @@
  * Nobody here decides a request; the super admin does, so the form only asks.
  */
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
 import type { MySender } from "@/modules/messaging";
@@ -17,14 +17,13 @@ const countryName = (c: string) => COUNTRIES.find(([k]) => k === c)?.[1] ?? c;
 const STATE: Record<MySender["status"], [string, string]> = { approved: ["Approved", "ok"], requested: ["Waiting for us", ""], refused: ["Refused", "alert"] };
 
 /** Renders the page. */
-export function SendersView({ senders, manage, tabs }: { senders: MySender[]; manage: boolean; tabs: ReactNode }) {
+export function SendersView({ senders, manage }: { senders: MySender[]; manage: boolean }) {
   const [ask, setAsk] = useState(false);
   return (
     <div className="stack s28">
-      <div className="ph"><div className="ph-l"><span className="eyebrow">Marketing · SMS</span><h1 className="display d-m">Sender IDs</h1>
+      <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Sender IDs</h1>
         <p className="lede">The name people see your texts come from. Each one is checked and registered before you can use it, usually within a day.</p></div>
         <div className="ph-r">{manage && <button type="button" className="btn lime" onClick={() => setAsk(true)}>Request a sender name</button>}</div></div>
-      {tabs}
       {senders.length ? <section className="panel" aria-label="Your sender names"><div className="list">
         {senders.map((s) => { const [label, tag] = STATE[s.status]; return (
           <div className="li" key={s.id}><span className="grow"><b className="num">{s.sender}</b>

@@ -12,7 +12,7 @@ Rules: `sms/guidelines/`.
 - Screens (owner, 13 Dec 2026, built 14 Dec): the console's SMS gateway pages (`app/console/sms`) read through
   `console.ts` and act through the actions in `index.ts`. The queue figures come from `messaging.platform_overview()`,
   which returns counts only, so the support gate on business messages stays shut. The Marketing department's SMS pages
-  (`app/marketing/sms`) read through `business.ts` and the business views in `index.ts`, always inside the business's own
+  (`app/sms`) read through `business.ts` and the business views in `index.ts`, always inside the business's own
   row-level security.
 
 ## Files

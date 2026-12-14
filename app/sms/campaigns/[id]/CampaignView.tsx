@@ -34,7 +34,7 @@ export function CampaignView({ c, canTopUp }: { c: Campaign; canTopUp: boolean }
   const draft = c.status === "draft";
   return (
     <div className="stack s28">
-      <div className="ph"><div className="ph-l"><span className="eyebrow"><Link href="/marketing/sms/campaigns">Campaigns</Link> · {c.class === "transactional" ? "Transactional" : "Marketing"}</span>
+      <div className="ph"><div className="ph-l"><span className="eyebrow"><Link href="/sms/campaigns">Campaigns</Link> · {c.class === "transactional" ? "Transactional" : "Marketing"}</span>
         <h1 className={c.name.length > 32 ? "h1" : "display d-m"}>{c.name}</h1>
         <p className="lede">From <span className="num">{c.sender}</span> · {c.parts} {c.parts === 1 ? "part" : "parts"} per message · <span className={"tag " + tag}>{label}</span></p></div></div>
       {draft ? <Draft c={c} canTopUp={canTopUp} /> : <Sending c={c} canTopUp={canTopUp} />}
