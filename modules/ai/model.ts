@@ -7,7 +7,9 @@ import { anthropicModel } from "./adapters/anthropic";
  * The assistant's model port. One adapter per provider; the rest of the app only sees "demo" or "live",
  * never a provider name. The prompt is already guarded; `facts` are the same cleaned sources, for the demo writer.
  */
-export type ModelRequest = { task: Task; prompt: { system: string; user: string }; facts: Facts };
+export type ModelRequest = { task: Task; prompt: { system: string; user: string }; facts: Facts;
+  /** The gateway's deadline (modules/ai/gateway.ts): a live adapter passes it to its HTTP call so a late answer is cut off. */
+  signal?: AbortSignal };
 /** A writer adapter: takes a guarded request and returns the raw answer, which check.ts then validates. */
 export interface AssistantModel {
   engine: "demo" | "live";

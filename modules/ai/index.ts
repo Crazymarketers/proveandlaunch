@@ -9,7 +9,7 @@ import { withPlatform, withSystem, withTenant, SYSTEM_USER_ID } from "@/shared/d
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
-import { calling } from "@/modules/integrations";
+import { calling, modelFailure } from "@/modules/integrations";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { buildContext, type Flag } from "./context";
@@ -17,6 +17,7 @@ import { checkAnswer, type Brief, type FollowUp, type Summary } from "./check";
 import { scrubDraft, type Allowed } from "@/shared/security/prompt-guard";
 import { hotList, scoreLead, HOT_THRESHOLD, type HotLead } from "./hot";
 import { currentModel } from "./model";
+import { ask } from "./gateway";
 import * as R from "./repo";
 
 /**
@@ -116,9 +117,11 @@ async function generate(actor: Actor, meta: Meta, kind: "brief" | "follow_up" | 
 
   let raw: unknown;
   try {
-    raw = await model.generate({ task: kind, prompt: built.prompt, facts: built.facts });
+    // tx() above already refused an actor with no business, so tenantId is set here.
+    raw = await ask(model, `sales.${kind}`, { tenantId: actor.tenantId!, userId: actor.userId }, { task: kind, prompt: built.prompt, facts: built.facts });
   } catch (e) {
-    console.error(`[ai] ${kind} failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+    // Only the failure kind and its fixed reason: a raw error can quote the model's answer, which may name a lead (S-116).
+    console.error(`[ai] ${kind} failed: ${modelFailure(e).kind}: ${modelFailure(e).message}`);
     return { ok: false, error: TRY_AGAIN };
   }
   const answer = kind === "brief" ? checkAnswer("brief", raw, known, allowed) : kind === "follow_up" ? checkAnswer("follow_up", raw, known, allowed) : checkAnswer("summary", raw, known, allowed);
@@ -336,8 +339,8 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
     const built = buildContext(pre.facts, "summary", pre.transcript, "Call transcript");
     const known = new Set(built.facts.sources.map((x) => x.id));
     let answer: Summary | null = null;
-    try { answer = checkAnswer("summary", await model.generate({ task: "summary", prompt: built.prompt, facts: built.facts }), known, allowedFor(pre.facts)); }
-    catch (e) { console.error(`[ai] call summary failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`); continue; }
+    try { answer = checkAnswer("summary", await ask(model, "sales.call_summary", { tenantId: s.tenant_id, userId: null }, { task: "summary", prompt: built.prompt, facts: built.facts }), known, allowedFor(pre.facts)); }
+    catch (e) { console.error(`[ai] call summary failed: ${modelFailure(e).kind}: ${modelFailure(e).message}`); continue; }
     if (!answer) continue; // left pending; tried again on the next run
     const used = new Set<string>(JSON.stringify(answer).match(/"S\d+"/g)?.map((x) => x.slice(1, -1)) ?? []);
     const sources = built.facts.sources.filter((x) => used.has(x.id) || x.kind === "notes").map((x) => ({ id: x.id, label: x.label, kind: x.kind }));

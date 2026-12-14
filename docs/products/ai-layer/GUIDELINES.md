@@ -26,7 +26,8 @@ It is shared by all four products like billing and identity, so it follows this 
 
 ## Rules
 
-1. **One way in.** *Target:* every model call goes through the AI layer's gateway, which picks the adapter, holds and
+1. **One way in.** The sales writer's live calls go through the gateway (`modules/ai/gateway.ts`), which runs them
+   through the provider runtime (deadline, retries, breaker, pause switch, call log). *Target:* every model call goes through the AI layer's gateway, which picks the adapter, holds and
    settles credits in the ledger, applies the business's AI budget, times out, retries, breaks the circuit and falls
    back to a second model or the demo writer. No module adds its own model client.
 2. **Keys stay in the vault.** Model keys are entered on the super admin console, stored encrypted and shown masked.
@@ -66,3 +67,4 @@ On top of shared rules section 6:
 | Date | What changed | Why | PR |
 | --- | --- | --- | --- |
 | 2026-12-12 | Added this file and the AI layer map; approved the same day with the whole plan (R1–R10) | The owner asked whether the AI that works across the app had its own rules and how every product talks to it | 98 |
+| 2026-12-13 | AI gateway part 1: every live sales-assistant model call runs through the provider runtime (deadline, retries, breaker, console pause, incident, call log per business and purpose) | A model outage was invisible on the console and every request waited out its own timeout (map R4) | 101 |
