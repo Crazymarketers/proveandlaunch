@@ -26,8 +26,19 @@ export const MODEL_LIMITS: Partial<Limits> = { perMinute: 120, timeoutMs: 60_000
   // One business gets a quarter of the shared minute and one person a twelfth, so nobody can lock the others out (S-115).
   perTenantPerMinute: 30, perUserPerMinute: 10, timeoutsTrip: false };
 
+/**
+ * Limits per model provider. The research model is called in bursts by one background preparation (a use case, a
+ * panel plan, a discussion read, then one call per persona group); when a call is refused the research falls back to
+ * its rules-based writer, which is weaker but never blocks. A person isn't the limit there (background calls have none).
+ */
+export const MODEL_LIMITS_BY_PROVIDER: Record<ModelProvider, Partial<Limits>> = {
+  assistant_llm: MODEL_LIMITS,
+  // The same quarter share as the writer (S-118), so two businesses preparing at once can't use up the minute.
+  research_llm: { ...MODEL_LIMITS, perTenantPerMinute: 30, perUserPerMinute: 30 },
+};
+
 /** Who the answer is for, and why: the business and person (for the call log and rate limits) and the purpose label. */
-export type ModelCall = { provider: ModelProvider; ctx: CallCtx; purpose: string };
+export type ModelCall = { provider: ModelProvider | `test_${string}`; ctx: CallCtx; purpose: string };
 
 /**
  * Runs one model call through the provider runtime. `exec` gets the runtime's abort signal and must pass it to the
@@ -42,15 +53,16 @@ export async function runModelCall<T>(c: ModelCall, exec: (signal: AbortSignal) 
       const f = modelFailure(e);
       // The provider answered, but the answer was refused, cut off or off-schema. That's the model, not an outage: it
       // is logged as answered and doesn't count towards the breaker, and the caller still gets the failure.
-      if (f.kind === "bad_request" && !hasStatus(e)) return { unusable: f };
+      // A 4xx other than a refused key or a busy answer is the same: the provider is up and turned down this one request
+      // (often because of what one business asked, such as a content filter or a too-long context), so it must not
+      // open the breaker that every business shares (S-115, S-117).
+      if (f.kind === "bad_request") return { unusable: f };
       throw f;
     }
-  }, () => ({ credits: 0, costCents: 0 }), { limits: MODEL_LIMITS });
+  }, () => ({ credits: 0, costCents: 0 }), { limits: MODEL_LIMITS_BY_PROVIDER[c.provider as ModelProvider] ?? MODEL_LIMITS });
   if ("unusable" in out) throw out.unusable;
   return out.value;
 }
-
-const hasStatus = (e: unknown) => typeof (e as { status?: unknown } | null)?.status === "number";
 
 /**
  * Sorts a model client's error into the runtime's failure kinds, so the right ones are retried (busy, overloaded,
@@ -67,9 +79,11 @@ export function modelFailure(e: unknown): ProviderError {
   // 529 is Anthropic's "overloaded"; 408 a provider-side timeout. Both are worth one more try.
   if (status === 408) return new ProviderError("timeout", "Model provider timed out");
   if (status !== null && (status >= 500 || status === 529)) return new ProviderError("server", `Model provider answered ${status}`);
-  if (status !== null && status >= 400) return new ProviderError("bad_request", `Model provider answered ${status}`);
-  if (err?.name === "AbortError" || err?.name === "APIUserAbortError") return new ProviderError("timeout", "Model answer took too long");
-  if (err?.name === "APIConnectionError" || err?.name === "APIConnectionTimeoutError") return new ProviderError("network", "Could not reach the model provider");
+  // 3xx too: the research endpoint is called with redirect "manual", so a redirect is refused, not followed.
+  if (status !== null && (status >= 400 || (status >= 300 && status < 400))) return new ProviderError("bad_request", `Model provider answered ${status}`);
+  if (err?.name === "AbortError" || err?.name === "APIUserAbortError" || err?.name === "TimeoutError") return new ProviderError("timeout", "Model answer took too long");
+  // Plain fetch (the research client) throws a TypeError when it can't connect (S-119); the SDK has its own names.
+  if (err?.name === "APIConnectionError" || err?.name === "APIConnectionTimeoutError" || e instanceof TypeError) return new ProviderError("network", "Could not reach the model provider");
   // An answer that arrived but was cut off, refused or off-schema: not the provider failing, so no retry and no breaker
   // count. A fixed reason only: a parse or schema error can quote the model's answer, which may name a lead (S-116).
   return new ProviderError("bad_request", /stopped: [a-z_]+$/.test(msg) ? `Model answer ${msg.slice(msg.lastIndexOf("stopped:"))}` : "Model answer was unusable");

@@ -35,6 +35,8 @@ export type UseCase = {
 };
 /** What a reader gets: the business's own brief and audience, the options being tested, and the gathered evidence. */
 export type UseCaseInput = {
+  /** The business the research is for: every model call is made for one business (AI layer rule 1). */
+  tenantId: string;
   brief: string; audience: Pick<Audience, "description" | "industries" | "locations" | "jobTitles"> & { companySizes?: string[] };
   options: string[]; evidence: { title: string; snippet: string }[];
 };
@@ -149,7 +151,7 @@ export const liveReader: UseCaseReader = {
   async read(i) {
     const llm = await liveDeps.llm();
     if (!llm) return basicReader.read(i);
-    const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i), liveDeps.http, { maxTokens: 1200 });
+    const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i), liveDeps.http, { maxTokens: 1200 }, { tenantId: i.tenantId, userId: null, purpose: "research.use_case" });
     const u = checkUseCase(json, "ai");
     // Fill gaps the model left from what the business itself told us.
     const basic = await basicReader.read(i);

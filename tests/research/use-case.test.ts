@@ -21,12 +21,14 @@ const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => w
 const ok = <T>(r: Research.Result<T>): T => { if (!r.ok) throw new Error(r.error); return r.data; };
 
 const DENTAL: UseCaseInput = {
+  tenantId: "basic-reader-only",
   brief: "We sell an AI receptionist that answers missed calls for dental clinics and books appointments straight into their calendar, instead of a front desk temp. Clinics switch over in a day.",
   audience: { description: "Owners and office managers of independent dental clinics", industries: ["Dental clinics"], locations: ["United Kingdom"], jobTitles: ["Practice owner", "Office manager"], companySizes: ["1-10", "11-50"] },
   options: ["$99 a month", "$899 a year"],
   evidence: [],
 };
 const TODDLER: UseCaseInput = {
+  tenantId: "basic-reader-only",
   brief: "A subscription box of wooden learning toys for toddlers, delivered monthly. Parents get a new set every month.",
   audience: { description: "Parents of children aged 1 to 3", industries: [], locations: ["Lagos"], jobTitles: [], companySizes: [] },
   options: ["£25 a month"],

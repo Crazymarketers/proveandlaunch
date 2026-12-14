@@ -42,7 +42,7 @@ export { lookupRegistry, checkExclusions, SOURCE_LABELS as CREDENTIAL_SOURCES, t
  */
 export type { PersonQuery, RegistryRecord, ExclusionMatch } from "./ports/credentials";
 export { researchModelCredentials, getResearchModelSettings, saveResearchModelSettings, ResearchModelSettings, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, type ResearchModelCredentials } from "./research-model";
-export { runModelCall, modelFailure, MODEL_LIMITS, type ModelProvider, type ModelCall } from "./llm";
+export { runModelCall, modelFailure, MODEL_LIMITS, MODEL_LIMITS_BY_PROVIDER, type ModelProvider, type ModelCall } from "./llm";
 export { sendPlatformMail, mailDelivery, MailUnavailable, TEMPLATE_LABEL as MAIL_TEMPLATE_LABEL, type MailDelivery } from "./mail";
 export { OutreachRefused, STEP_LIMITS, MERGE_FIELDS, type StepEditing, type OutreachStatus, type OutreachMode, type Enrolment, type EnrolmentStatus, type SequencerConnection, type ConnectResult } from "./outreach";
 /** Sequence step types, re-exported for the sales module's sequence screens. */

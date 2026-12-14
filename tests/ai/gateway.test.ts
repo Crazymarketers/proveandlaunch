@@ -4,9 +4,10 @@ import * as AI from "@/modules/ai";
 import type { AssistantModel, ModelRequest } from "@/modules/ai/model";
 import { mockModel } from "@/modules/ai/adapters/mock";
 import { anthropicModel } from "@/modules/ai/adapters/anthropic";
-import { PURPOSES } from "@/modules/ai/gateway";
+import { PURPOSES, setGatewayProviderForTests } from "@/modules/ai/gateway";
 import { modelFailure } from "@/modules/integrations/llm";
 import { setRuntimeClock } from "@/modules/integrations/runtime";
+import { askJson } from "@/modules/research/llm-json";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, makeTenant, makeUser, seedPriceBook } from "../helpers/fixtures";
@@ -22,10 +23,17 @@ const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => w
 const credits = async (t: string) => (await db<{ b: number }>("select coalesce(sum(delta),0)::int b from billing.credit_ledger where tenant_id = $1", [t]))[0].b;
 const calls = async (t: string) => db<{ operation: string; result: string; attempt: number }>(
   `select c.operation, c.result, c.attempt from integrations.provider_calls c join integrations.providers p on p.id = c.provider_id
-   where p.key = 'assistant_llm' and c.tenant_id = $1 order by c.id`, [t]);
+   where p.key = $2 and c.tenant_id = $1 order by c.id`, [t, KEY]);
 const resetProvider = () => db(`update integrations.provider_state set breaker = 'closed', failures = 0, opened_at = null, window_count = 0, throttled_until = null
-  where provider_id = (select id from integrations.providers where key = 'assistant_llm')`).then(() =>
-  db("update integrations.providers set paused = false, status = 'connected', last_error = null where key = 'assistant_llm'"));
+  where provider_id = (select id from integrations.providers where key = $1)`, [KEY]).then(() =>
+  db("update integrations.providers set paused = false, status = 'connected', last_error = null where key = $1", [KEY]));
+const STATE = "select breaker, failures from integrations.provider_state where provider_id = (select id from integrations.providers where key = $1)";
+
+/**
+ * These tests trip the breaker and pause the model on purpose, so every purpose goes to this file's own provider row:
+ * the real model providers' breakers are shared with other test files running at the same time.
+ */
+const KEY = `test_llm_${randomUUID().slice(0, 8)}` as const;
 
 /** A live writer whose answers are scripted: an Error-like object to throw, or nothing for the demo answer. */
 function live(script: (unknown | null)[] = []): AssistantModel & { seen: ModelRequest[] } {
@@ -51,12 +59,14 @@ async function business(label: string) {
 let t: string, rep: Actor, lead: string;
 
 beforeAll(async () => {
+  await db("insert into integrations.providers(key, display_name, category) values ($1, 'Test model', 'ai')", [KEY]);
+  setGatewayProviderForTests(KEY);
   await seedPriceBook();
   ({ t, rep, lead } = await business("Gateway"));
 });
 beforeEach(async () => { setRuntimeClock({ sleep: async () => {} }); await resetProvider(); });
 afterEach(() => { AI.setModelForTests(null); setRuntimeClock(); });
-afterAll(resetProvider);
+afterAll(() => setGatewayProviderForTests(null));
 
 describe("the AI gateway", () => {
   it("logs every live model call against the business and its purpose", async () => {
@@ -93,7 +103,7 @@ describe("the AI gateway", () => {
   });
 
   it("makes no model call while the super admin has paused the model", async () => {
-    await db("update integrations.providers set paused = true where key = 'assistant_llm'");
+    await db("update integrations.providers set paused = true where key = $1", [KEY]);
     const m = live(); AI.setModelForTests(m);
     expect(await AI.prepareCall(rep, meta, { leadId: lead })).toEqual({ ok: false, error: TRY_AGAIN });
     expect(m.seen).toHaveLength(0);
@@ -103,7 +113,7 @@ describe("the AI gateway", () => {
     const m = live([new Error("assistant stopped: refusal")]); AI.setModelForTests(m);
     expect(await AI.prepareCall(rep, meta, { leadId: lead })).toEqual({ ok: false, error: TRY_AGAIN });
     expect(m.seen).toHaveLength(1);
-    const s = (await db<{ failures: number }>("select failures from integrations.provider_state where provider_id = (select id from integrations.providers where key = 'assistant_llm')"))[0];
+    const s = (await db<{ failures: number }>(STATE, [KEY]))[0];
     expect(s.failures).toBe(0);
   });
 
@@ -118,7 +128,7 @@ describe("the AI gateway", () => {
     const a = await business("Busy"), b = await business("Quiet");
     // Business A has already used its share: 30 calls in the last minute.
     await db(`insert into integrations.jobs(tenant_id, user_id, provider_key, operation, payload, status, max_attempts, started_at)
-      select $1, null, 'assistant_llm', 'sales.brief', '{}', 'done', 2, now() from generate_series(1, 30)`, [a.t]);
+      select $1, null, $2, 'sales.brief', '{}', 'done', 2, now() from generate_series(1, 30)`, [a.t, KEY]);
     const m = live(); AI.setModelForTests(m);
     expect(await AI.prepareCall(a.rep, meta, { leadId: a.lead })).toEqual({ ok: false, error: TRY_AGAIN });
     expect(m.seen).toHaveLength(0);
@@ -132,7 +142,7 @@ describe("the AI gateway", () => {
     const m = live(Array.from({ length: 12 }, slow)); AI.setModelForTests(m);
     for (let i = 0; i < 6; i++) expect(await AI.prepareCall(x.rep, meta, { leadId: x.lead })).toEqual({ ok: false, error: TRY_AGAIN });
     expect(m.seen).toHaveLength(12); // every request reached the model and was tried twice: none was refused for its share
-    const s = (await db<{ breaker: string; failures: number }>("select breaker, failures from integrations.provider_state where provider_id = (select id from integrations.providers where key = 'assistant_llm')"))[0];
+    const s = (await db<{ breaker: string; failures: number }>(STATE, [KEY]))[0];
     expect(s).toEqual({ breaker: "closed", failures: 0 });
   });
 
@@ -162,6 +172,9 @@ describe("model failure kinds", () => {
     expect(modelFailure(httpError(500)).kind).toBe("server");
     expect(modelFailure(httpError(400)).kind).toBe("bad_request");
     expect(modelFailure(Object.assign(new Error("x"), { name: "APIConnectionError" })).kind).toBe("network");
+    expect(modelFailure(new TypeError("fetch failed")).kind).toBe("network");
+    expect(modelFailure(Object.assign(new Error("x"), { name: "TimeoutError" })).kind).toBe("timeout");
+    expect(modelFailure(httpError(302)).kind).toBe("bad_request");
   });
 
   it("reads retry-after, capped at a minute", () => {
@@ -177,5 +190,59 @@ describe("live writer adapter and the deadline", () => {
     const p = anthropicModel({ apiKey: "k", fetch: hang }).generate({ task: "brief", prompt: { system: "s", user: "u" }, facts: null as never, signal: ac.signal });
     ac.abort();
     await expect(p).rejects.toThrow();
+  });
+});
+
+describe("research model calls through the gateway", () => {
+  const llm = { base_url: "https://llm.example/v1", api_key: "k", model: "m", embedding_model: "e" };
+  /** A research endpoint that answers each request with the next scripted status (200 = a JSON answer). */
+  const endpoint = (statuses: number[]) => {
+    const seen: RequestInit[] = [];
+    const h = async (_u: string, init: RequestInit) => {
+      seen.push(init);
+      const status = statuses.shift() ?? 200;
+      const body = { choices: [{ message: { content: JSON.stringify({ ok: true }) } }], usage: { total_tokens: 42 } };
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    };
+    return { h, seen };
+  };
+  const research = async (t: string) => db<{ operation: string; result: string }>(
+    `select c.operation, c.result from integrations.provider_calls c join integrations.providers p on p.id = c.provider_id
+     where p.key = $2 and c.tenant_id = $1 order by c.id`, [t, KEY]);
+
+  it("logs the call against the business and purpose, with a deadline signal on the request", async () => {
+    const x = await business("Research log");
+    const e = endpoint([200]);
+    expect((await askJson(llm, "s", "u", e.h, {}, { tenantId: x.t, userId: null, purpose: "research.use_case" })).json).toEqual({ ok: true });
+    expect(await research(x.t)).toEqual([{ operation: "research.use_case", result: "ok" }]);
+    expect(e.seen[0].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("retries a busy provider once, and stops calling after a refused key", async () => {
+    const x = await business("Research retry");
+    const busy = endpoint([503, 200]);
+    expect((await askJson(llm, "s", "u", busy.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).json).toEqual({ ok: true });
+    expect(busy.seen).toHaveLength(2);
+    const refused = endpoint([401]);
+    await expect(askJson(llm, "s", "u", refused.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).rejects.toThrow();
+    await expect(askJson(llm, "s", "u", refused.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).rejects.toThrow();
+    expect(refused.seen).toHaveLength(1); // the breaker opened on the refused key, so the second call never left
+  });
+
+  it("doesn't let one business's refused requests open the breaker everyone shares (S-117)", async () => {
+    const x = await business("Research 400");
+    for (let i = 0; i < 6; i++)
+      await expect(askJson(llm, "s", "u", endpoint([400, 400]).h, {}, { tenantId: x.t, userId: null, purpose: "research.personas" })).rejects.toThrow();
+    const s = (await db<{ breaker: string; failures: number }>(STATE, [KEY]))[0];
+    expect(s).toEqual({ breaker: "closed", failures: 0 });
+  });
+
+  it("counts an unreachable endpoint as an outage, and tries it again (S-119)", async () => {
+    const x = await business("Research down");
+    let n = 0;
+    const down = async () => { n++; throw new TypeError("fetch failed"); };
+    await expect(askJson(llm, "s", "u", down, {}, { tenantId: x.t, userId: null, purpose: "research.use_case" })).rejects.toThrow();
+    expect(n).toBe(2);
+    expect((await research(x.t)).map((c) => c.result)).toEqual(["error", "error"]);
   });
 });

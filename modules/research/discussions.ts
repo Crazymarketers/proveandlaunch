@@ -152,13 +152,13 @@ const STANCES: Stance[] = ["praise", "complaint", "question", "neutral"];
 const STAGES = ["researching", "comparing", "using", "left"] as const;
 
 /** Reads posts with the research AI model (one call, posts fenced). Answers are checked; a post it skipped is read with the basic rules. */
-export async function readWithModel(llm: RunLlm, posts: DiscussionPost[], h: Http): Promise<ReadPost[]> {
+export async function readWithModel(llm: RunLlm, posts: DiscussionPost[], h: Http, tenantId: string): Promise<ReadPost[]> {
   const fence = (s: string) => s.replace(/<\/?post\b[^>]*>/gi, " ");
   const user = `${posts.map((p, i) => `<post i="${i}">${fence(p.text)}</post>`).join("\n")}
 
 For each post reply with: {"items": [{"i": 0, "stance": "praise"|"complaint"|"question"|"neutral", "themes": up to 3 of ${JSON.stringify(THEMES)},
  "role": "the kind of person speaking, e.g. 'Owner of a small dental clinic', or null", "experience": "new"|"experienced"|null, "stage": "researching"|"comparing"|"using"|"left"|null}]}`;
-  const { json } = await askJson(llm, READER_PROMPT, user, h, { maxTokens: 4000, temperature: 0 });
+  const { json } = await askJson(llm, READER_PROMPT, user, h, { maxTokens: 4000, temperature: 0 }, { tenantId, userId: null, purpose: "research.discussions" });
   const got = new Map<number, Record<string, unknown>>();
   for (const x of Array.isArray(json.items) ? json.items : []) {
     const o = x && typeof x === "object" ? x as Record<string, unknown> : {};
@@ -241,7 +241,7 @@ async function forumThreads(q: Queryable, queries: string[], countryName: string
  * `q` is the business's own context (withSystem). Network calls happen here, so callers keep no transaction open
  * on the experiment while it runs.
  */
-export async function listen(q: Queryable, u: UseCase, competitors: string[], locations: string[]): Promise<{ posts: ReadPost[]; memberOf: (number | null)[]; summary: Omit<DiscussionSummary, "personaVoices"> }> {
+export async function listen(q: Queryable, u: UseCase, competitors: string[], locations: string[], tenantId: string): Promise<{ posts: ReadPost[]; memberOf: (number | null)[]; summary: Omit<DiscussionSummary, "personaVoices"> }> {
   const where = localeFor([u.country, ...locations]);
   const queries = queriesFor(u, competitors);
   const found = queries.length ? await Data.discussions(q, queries.map((query) => ({ query, country: where.country, language: where.language, limit: PER_QUERY }))) : { posts: [], platforms: 0, failed: 0 };
@@ -251,7 +251,7 @@ export async function listen(q: Queryable, u: UseCase, competitors: string[], lo
   let posts: ReadPost[], basis: DiscussionSummary["basis"] = "basic";
   const llm = raw.length ? await deps.llm().catch(() => null) : null;
   if (llm) {
-    try { posts = await readWithModel(llm, raw, deps.http); basis = "ai"; } catch { posts = raw.map(readBasic); }
+    try { posts = await readWithModel(llm, raw, deps.http, tenantId); basis = "ai"; } catch { posts = raw.map(readBasic); }
   } else posts = raw.map(readBasic);
   const places = top(posts.map((p) => p.place), 5).map((place) => ({ place, count: posts.filter((p) => p.place === place).length }));
   const g = groupVoices(posts);

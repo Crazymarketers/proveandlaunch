@@ -124,3 +124,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
 | 2026-12-11 | Typed personas as suggestions, local news, edit people, living table (0081) | Typing "CEO" made every persona a CEO | 92 |
 | 2026-12-12 | Learning counts every approve / edit / reject on AI work from sales, marketing and agents (`learning.ai_decisions`, migration 0083, `aiFeedback()`) | Nothing listened to AI decisions, so nobody could see which AI work people trust (AI layer map R6) | 98 |
+| 2026-12-14 | Research's AI model calls go through the AI gateway: retried when the provider is busy, stopped when it is paused or failing, logged per business and purpose | One way in for every model call (AI layer map R4, part 2) | 102 |

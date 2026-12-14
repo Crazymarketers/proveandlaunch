@@ -145,7 +145,9 @@ export async function readTypedBrief(actor: Actor, meta: Meta, input: z.input<ty
   if (!r.ok || !r.data) return rules();
   const id = r.data;
   try {
-    const { json, tokens } = await askJson(llm, SYSTEM_PROMPT, prompt(brief), d.http, { maxTokens: 2000 });
+    const { json, tokens } = await askJson(llm, SYSTEM_PROMPT, prompt(brief), d.http, { maxTokens: 2000 },
+      // reserve() ran in tx(), which refuses an actor with no business, so tenantId is set here.
+      { tenantId: actor.tenantId!, userId: actor.userId, purpose: "research.brief_read" });
     const a = checkAnswer(json, new Set(["S1"]));
     // The rules fill what the model left out, from the brief's own words (a stated price or place is never lost).
     const fromRules = readBriefWithRules(brief).values;

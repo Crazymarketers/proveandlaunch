@@ -180,7 +180,9 @@ ${fields}
 }
 
 /** One call to the research AI model with the autofill's rules (llm-json.ts does the asking and JSON checks). */
-const askModel = (llm: RunLlm, user: string, h: Http) => askJson(llm, SYSTEM_PROMPT, user, h, { maxTokens: 3000 });
+const askModel = (llm: RunLlm, user: string, h: Http, actor: Actor) =>
+  // The reservation ran in tx(), which refuses an actor with no business, so tenantId is set here.
+  askJson(llm, SYSTEM_PROMPT, user, h, { maxTokens: 3000 }, { tenantId: actor.tenantId!, userId: actor.userId, purpose: "research.brief_autofill" });
 
 // ---------- 4. check and save ----------
 
@@ -266,7 +268,7 @@ export async function autofillBrief(actor: Actor, meta: Meta, input: z.input<typ
       await finishRefused(actor, meta, id, why);
       return { ok: false, error: `${why} Check the address, or type your business name instead.`, field: "target" };
     }
-    const { json, tokens } = await askModel(llm, prompt(t, g), d.http);
+    const { json, tokens } = await askModel(llm, prompt(t, g), d.http, actor);
     const a = checkAnswer(json, new Set(g.sources.map((s) => s.id)));
     if (!a.brief || Object.keys(a.suggestions).length === 0) throw new Error("research model gave nothing usable");
     const found = g.siteRead || g.results > 0;
