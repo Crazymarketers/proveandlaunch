@@ -954,6 +954,22 @@ $$;
 revoke all on function messaging.platform_price_for(uuid, text, text, text) from public;
 grant execute on function messaging.platform_price_for(uuid, text, text, text) to proveandlaunch_app;
 
+-- The console's traffic figures (screens, 14 Dec 2026): counts only, never a number, a text or a business, so the
+-- super admin sees the queue without the support gate opening any business's messages. Counts stop at 1,000,001 so a
+-- full queue can't make the console slow; the page shows "1,000,000+".
+create index messages_held on messaging.messages(accepted_at) where status = 'held';
+create or replace function messaging.platform_overview() returns table(waiting bigint, held bigint, oldest_waiting timestamptz, accepted_hour bigint, running_campaigns bigint)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select (select count(*) from (select 1 from messaging.messages where status in ('scheduled','queued','submitting') limit 1000001) w),
+         (select count(*) from (select 1 from messaging.messages where status = 'held' limit 1000001) h),
+         (select min(release_at) from messaging.messages where status in ('scheduled','queued','submitting') and release_at <= now()),
+         (select count(*) from (select 1 from messaging.messages where accepted_at > now() - interval '1 hour' limit 1000001) a),
+         (select count(*) from messaging.campaigns where status = 'running')
+  where app.is_platform()
+$$;
+revoke all on function messaging.platform_overview() from public;
+grant execute on function messaging.platform_overview() to proveandlaunch_app;
+
 -- The calling business's own price (the app's estimate), so the app can never ask about another business's price.
 create or replace function messaging.my_price(p_country text, p_network text, p_class text) returns bigint
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$

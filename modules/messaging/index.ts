@@ -1,13 +1,14 @@
 import "server-only";
 import { z } from "zod";
-import { assertCan, can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, type Actor } from "@/modules/identity/permissions";
 import { hashPassword } from "@/modules/identity/passwords";
 import { getTenant } from "@/modules/identity/directory";
-import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
+import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
+import { asBusiness, asPlatform } from "./access";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
@@ -32,18 +33,6 @@ const done = <T>(message: string, data: T): Result<T> => ({ ok: true, message, d
 const meta4 = (m: Meta) => ({ ip: m.ip.slice(0, 100), userAgent: m.userAgent.slice(0, 400) });
 const uuid = z.string().uuid();
 const CLASSES = ["otp", "transactional", "marketing"] as const;
-
-/** Runs fn as the super admin after checking platform.sms.manage. */
-async function asPlatform<T>(actor: Actor, fn: (q: Queryable) => Promise<T>): Promise<T> {
-  assertCan(actor, "platform.sms.manage");
-  return withPlatform({ userId: actor.userId }, fn);
-}
-/** Runs fn in the actor's business after checking the permission (which also needs the SMS add-on on). */
-async function asBusiness<T>(actor: Actor, perm: Permission, fn: (q: Queryable, tenantId: string) => Promise<T>): Promise<T> {
-  assertCan(actor, perm, { tenantId: actor.tenantId });
-  const tenantId = actor.tenantId!;
-  return withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, (q) => fn(q, tenantId));
-}
 
 /** Normalises a list of ranges, or names the first bad one. */
 function ranges(list: string[]): { ok: true; cidrs: string[] } | { ok: false; bad: string } {
@@ -1749,3 +1738,4 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   }
   return { optedOut, failed };
 }
+export * from "./console";
