@@ -7,6 +7,7 @@ import { anthropicModel } from "@/modules/ai/adapters/anthropic";
 import { PURPOSES } from "@/modules/ai/gateway";
 import { modelFailure } from "@/modules/integrations/llm";
 import { setRuntimeClock } from "@/modules/integrations/runtime";
+import { askJson } from "@/modules/research/llm-json";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, makeTenant, makeUser, seedPriceBook } from "../helpers/fixtures";
@@ -24,8 +25,8 @@ const calls = async (t: string) => db<{ operation: string; result: string; attem
   `select c.operation, c.result, c.attempt from integrations.provider_calls c join integrations.providers p on p.id = c.provider_id
    where p.key = 'assistant_llm' and c.tenant_id = $1 order by c.id`, [t]);
 const resetProvider = () => db(`update integrations.provider_state set breaker = 'closed', failures = 0, opened_at = null, window_count = 0, throttled_until = null
-  where provider_id = (select id from integrations.providers where key = 'assistant_llm')`).then(() =>
-  db("update integrations.providers set paused = false, status = 'connected', last_error = null where key = 'assistant_llm'"));
+  where provider_id in (select id from integrations.providers where key in ('assistant_llm', 'research_llm'))`).then(() =>
+  db("update integrations.providers set paused = false, status = 'connected', last_error = null where key in ('assistant_llm', 'research_llm')"));
 
 /** A live writer whose answers are scripted: an Error-like object to throw, or nothing for the demo answer. */
 function live(script: (unknown | null)[] = []): AssistantModel & { seen: ModelRequest[] } {
@@ -162,6 +163,9 @@ describe("model failure kinds", () => {
     expect(modelFailure(httpError(500)).kind).toBe("server");
     expect(modelFailure(httpError(400)).kind).toBe("bad_request");
     expect(modelFailure(Object.assign(new Error("x"), { name: "APIConnectionError" })).kind).toBe("network");
+    expect(modelFailure(new TypeError("fetch failed")).kind).toBe("network");
+    expect(modelFailure(Object.assign(new Error("x"), { name: "TimeoutError" })).kind).toBe("timeout");
+    expect(modelFailure(httpError(302)).kind).toBe("bad_request");
   });
 
   it("reads retry-after, capped at a minute", () => {
@@ -177,5 +181,59 @@ describe("live writer adapter and the deadline", () => {
     const p = anthropicModel({ apiKey: "k", fetch: hang }).generate({ task: "brief", prompt: { system: "s", user: "u" }, facts: null as never, signal: ac.signal });
     ac.abort();
     await expect(p).rejects.toThrow();
+  });
+});
+
+describe("research model calls through the gateway", () => {
+  const llm = { base_url: "https://llm.example/v1", api_key: "k", model: "m", embedding_model: "e" };
+  /** A research endpoint that answers each request with the next scripted status (200 = a JSON answer). */
+  const endpoint = (statuses: number[]) => {
+    const seen: RequestInit[] = [];
+    const h = async (_u: string, init: RequestInit) => {
+      seen.push(init);
+      const status = statuses.shift() ?? 200;
+      const body = { choices: [{ message: { content: JSON.stringify({ ok: true }) } }], usage: { total_tokens: 42 } };
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    };
+    return { h, seen };
+  };
+  const research = async (t: string) => db<{ operation: string; result: string }>(
+    `select c.operation, c.result from integrations.provider_calls c join integrations.providers p on p.id = c.provider_id
+     where p.key = 'research_llm' and c.tenant_id = $1 order by c.id`, [t]);
+
+  it("logs the call against the business and purpose, with a deadline signal on the request", async () => {
+    const x = await business("Research log");
+    const e = endpoint([200]);
+    expect((await askJson(llm, "s", "u", e.h, {}, { tenantId: x.t, userId: null, purpose: "research.use_case" })).json).toEqual({ ok: true });
+    expect(await research(x.t)).toEqual([{ operation: "research.use_case", result: "ok" }]);
+    expect(e.seen[0].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("retries a busy provider once, and stops calling after a refused key", async () => {
+    const x = await business("Research retry");
+    const busy = endpoint([503, 200]);
+    expect((await askJson(llm, "s", "u", busy.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).json).toEqual({ ok: true });
+    expect(busy.seen).toHaveLength(2);
+    const refused = endpoint([401]);
+    await expect(askJson(llm, "s", "u", refused.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).rejects.toThrow();
+    await expect(askJson(llm, "s", "u", refused.h, {}, { tenantId: x.t, userId: null, purpose: "research.panel_plan" })).rejects.toThrow();
+    expect(refused.seen).toHaveLength(1); // the breaker opened on the refused key, so the second call never left
+  });
+
+  it("doesn't let one business's refused requests open the breaker everyone shares (S-117)", async () => {
+    const x = await business("Research 400");
+    for (let i = 0; i < 6; i++)
+      await expect(askJson(llm, "s", "u", endpoint([400, 400]).h, {}, { tenantId: x.t, userId: null, purpose: "research.personas" })).rejects.toThrow();
+    const s = (await db<{ breaker: string; failures: number }>("select breaker, failures from integrations.provider_state where provider_id = (select id from integrations.providers where key = 'research_llm')"))[0];
+    expect(s).toEqual({ breaker: "closed", failures: 0 });
+  });
+
+  it("counts an unreachable endpoint as an outage, and tries it again (S-119)", async () => {
+    const x = await business("Research down");
+    let n = 0;
+    const down = async () => { n++; throw new TypeError("fetch failed"); };
+    await expect(askJson(llm, "s", "u", down, {}, { tenantId: x.t, userId: null, purpose: "research.use_case" })).rejects.toThrow();
+    expect(n).toBe(2);
+    expect((await research(x.t)).map((c) => c.result)).toEqual(["error", "error"]);
   });
 });

@@ -87,7 +87,8 @@ export const liveWriter: PersonaWriter = {
     const asked = Math.min(count, PER_CALL);
     if (llm && asked > 0) {
       try {
-        const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i, asked), liveDeps.http, { maxTokens: 700 * asked, temperature: 0.8 });
+        const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i, asked), liveDeps.http, { maxTokens: 700 * asked, temperature: 0.8 },
+          { tenantId: i.tenantId, userId: null, purpose: "research.personas" });
         const rows = Array.isArray(json.people) ? json.people.slice(0, asked) : [];
         for (const [k, row] of rows.entries()) {
           const p = personFrom(row, i.segment);

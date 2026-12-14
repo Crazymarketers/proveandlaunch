@@ -25,7 +25,7 @@ export type PlannedGroup = { name: string; kind: GroupKind; why: string; count: 
 /** The planned mix, with a note on what we did with the person's suggestions (null when they made none). */
 export type PanelPlan = { groups: PlannedGroup[]; note: string | null; basis: "ai" | "basic" };
 /** What a planner gets. `hints` are the group names a person typed; `n` is the number of seats. */
-export type PlanInput = { useCase: UseCase | null; hints: string[]; audienceDescription: string; n: number; local?: LocalContext | null };
+export type PlanInput = { tenantId: string; useCase: UseCase | null; hints: string[]; audienceDescription: string; n: number; local?: LocalContext | null };
 export interface PanelPlanner { readonly engine: "basic" | "live"; plan(i: PlanInput): Promise<PanelPlan> }
 
 /** Share of the seats suggested groups keep: one suggestion 40%, two or more 60%. The rest go to the roles the brief adds. */
@@ -182,7 +182,7 @@ export const livePlanner: PanelPlanner = {
   async plan(i) {
     const llm = await liveDeps.llm();
     if (!llm) return basicPlanner.plan(i);
-    const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i), liveDeps.http, { maxTokens: 900 });
+    const { json } = await askJson(llm, SYSTEM_PROMPT, prompt(i), liveDeps.http, { maxTokens: 900 }, { tenantId: i.tenantId, userId: null, purpose: "research.panel_plan" });
     const c = checkPlan(json, i);
     const order = [...c.groups.filter((g) => g.suggested), ...c.groups.filter((g) => !g.suggested)];
     const groups = seat(order, i.n);
