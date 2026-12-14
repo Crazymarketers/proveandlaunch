@@ -173,6 +173,14 @@ create table messaging.campaigns (
   -- add their own number to read another message's text (finding S-115).
   retry boolean not null default false,
   sealed boolean not null default false,
+  -- The opt-out check at send time (finding S-180, owner's decision 14 Dec 2026): the gateway takes only numbers up to
+  -- screened_seq, and only while screened_at is under 15 minutes old (S-190), so nothing goes out on an old check
+  -- (a scheduled start, the night hold for marketing, a gateway outage). The app's scheduled job, which holds the
+  -- fingerprint key, checks the next ten minutes of sending from the first waiting number every tick. opted_out counts
+  -- the numbers it left out (also in refused, never charged). Only messaging.screen_campaign writes these.
+  screened_seq int not null default 0,
+  screened_at timestamptz,
+  opted_out int not null default 0,
   -- Lets campaign_recipients tie its tenant_id to the campaign's (finding S-074).
   unique (id, tenant_id)
 );
@@ -768,8 +776,10 @@ begin
   elsif p_action = 'pause' and v.status = 'running' then
     update messaging.campaigns set status = 'paused', status_reason = case when v_platform then 'by_platform' else 'by_business' end where id = p_id;
   elsif p_action = 'resume' and v.status = 'paused' and (v_platform or coalesce(v.status_reason, '') not in ('by_platform','review','blocked')) then
+    -- Nothing goes out on a check from before the pause (S-180): the next check starts again from the first waiting number.
     update messaging.campaigns set status = 'running', status_reason = null,
-           reviewed = reviewed or (v_platform and v.status_reason = 'review') where id = p_id;
+           reviewed = reviewed or (v_platform and v.status_reason = 'review'), screened_at = null
+     where id = p_id;
   elsif p_action = 'stop' and v.status in ('draft','running','paused') then
     update messaging.campaigns set status = 'stopped', status_reason = case when v_platform then 'by_platform' else 'by_business' end, finished_at = now() where id = p_id;
     update messaging.messages set status = 'cancelled', done_at = now()
@@ -2569,8 +2579,67 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
          exists (select 1 from messaging.messages m where m.ref = lpad(to_hex(r.ref_id), 16, '0') and m.campaign_id = p_campaign)
     from messaging.campaign_recipients r join messaging.campaigns c on c.id = r.campaign_id
    where r.campaign_id = p_campaign and r.state = 0 and c.status = 'running'
+     -- Only numbers checked against the opt-out list in the last 15 minutes (S-180, S-190).
+     and r.seq <= c.screened_seq and c.screened_at > now() - interval '15 minutes'
    order by r.seq limit least(greatest(p_limit, 0), 1000)
 $$;
+
+-- ---------- Opt-out check at send time (finding S-180, owner's decision 14 Dec 2026) ----------
+
+-- Running campaigns starting within 10 minutes or already sending, with numbers waiting, for the scheduled job: the
+-- longest-unchecked first, at most 3 per business per tick so one business's many campaigns can't hold back another's
+-- (S-193). speed is the real one the gateway sends at (the lowest of the business's choice, the campaign's ceiling and
+-- the business's limit), so the window checked is about ten minutes of real sending (S-190). System context only.
+create or replace function messaging.campaigns_to_screen()
+returns table (id uuid, tenant_id uuid, speed int)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if not (select app.is_platform()) or (select app.is_staff()) then
+    raise exception 'campaigns_to_screen is for the scheduled job' using errcode = 'insufficient_privilege';
+  end if;
+  return query select d.id, d.tenant_id, d.speed from (
+    select c.id, c.tenant_id, c.screened_at,
+           least(c.per_minute, coalesce(c.platform_cap_per_minute, c.per_minute), messaging.campaign_limit(c.tenant_id, 'per_minute')) speed,
+           row_number() over (partition by c.tenant_id order by c.screened_at nulls first, c.start_at) rn
+      from messaging.campaigns c
+     where c.status = 'running' and c.start_at <= now() + interval '10 minutes'
+       and exists (select 1 from messaging.campaign_recipients r where r.campaign_id = c.id and r.state = 0)) d
+   where d.rn <= 3
+   order by d.screened_at nulls first limit 50;
+end $$;
+
+-- Records one check. The caller read the waiting numbers after p_from, up to p_upto, and found p_out (seqs) on the
+-- opt-out list. Under the campaign's lock it is refused unless no number at or before p_from is still waiting, so a
+-- check that started from an old point can't release numbers it never read (S-191). Opted-out numbers are refused,
+-- never charged, unless one already became a message before a gateway restart: that one was sent and charged (S-192).
+-- Only the scheduled job's system context for the campaign's own business may call it, so no business can mark its
+-- numbers checked without the check. A campaign with nothing left waiting is done.
+create or replace function messaging.screen_campaign(p_campaign uuid, p_from int, p_upto int, p_out int[]) returns int
+language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare n int; v_tenant uuid;
+begin
+  select c.tenant_id into v_tenant from messaging.campaigns c where c.id = p_campaign for update;
+  if v_tenant is null or (select app.current_tenant()) is distinct from v_tenant
+     or (select app.current_user_id()) is distinct from '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'screen_campaign is for the scheduled job' using errcode = 'insufficient_privilege';
+  end if;
+  if coalesce(array_length(p_out, 1), 0) > 50000 or p_upto < p_from then raise exception 'screen_campaign: bad batch'; end if;
+  if exists (select 1 from messaging.campaign_recipients r where r.campaign_id = p_campaign and r.state = 0 and r.seq <= p_from) then
+    return 0; -- the job checks again from the first waiting number next tick
+  end if;
+  update messaging.campaign_recipients r set state = 2
+   where r.campaign_id = p_campaign and r.state = 0 and r.seq = any(coalesce(p_out, '{}')) and r.seq > p_from and r.seq <= p_upto
+     and not exists (select 1 from messaging.messages m where m.ref = lpad(to_hex(r.ref_id), 16, '0') and m.campaign_id = p_campaign);
+  get diagnostics n = row_count;
+  update messaging.campaigns c set screened_seq = p_upto, screened_at = now(), refused = c.refused + n, opted_out = c.opted_out + n
+   where c.id = p_campaign;
+  if n > 0 and not exists (select 1 from messaging.campaign_recipients r where r.campaign_id = p_campaign and r.state = 0) then
+    update messaging.campaigns c set status = 'done', finished_at = now() where c.id = p_campaign and c.status = 'running';
+  end if;
+  return n;
+end $$;
+revoke all on function messaging.campaigns_to_screen(), messaging.screen_campaign(uuid, int, int, int[]) from public;
+grant execute on function messaging.campaigns_to_screen(), messaging.screen_campaign(uuid, int, int, int[]) to proveandlaunch_app;
 
 /*
  * Records what happened to a batch of numbers ([{seq, ok}]) and updates the counts; a campaign with no number left
@@ -2582,6 +2651,8 @@ language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
 declare v_ok int; v_no int; v_status text;
 begin
   if jsonb_typeof(p_results) <> 'array' or jsonb_array_length(p_results) > 1000 then raise exception 'gw_campaign_mark: bad batch'; end if;
+  -- The campaign row first, the same order as screen_campaign, so the two never deadlock (S-191).
+  perform 1 from messaging.campaigns c where c.id = p_campaign for update;
   with r as (select (e->>'seq')::int seq, (e->>'ok')::boolean ok from jsonb_array_elements(p_results) e),
   u as (update messaging.campaign_recipients cr set state = case when r.ok then 1 else 2 end
           from r where cr.campaign_id = p_campaign and cr.seq = r.seq and cr.state = 0 returning r.ok)

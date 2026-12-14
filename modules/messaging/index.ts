@@ -278,12 +278,14 @@ export function rotateWebhookSecret(actor: Actor, meta: Meta): Promise<Result<{ 
 
 /** A campaign as the business sees it. Never the encrypted text. */
 export type CampaignView = { id: string; name: string; sender: string; class: string; parts: number; encoding: string; status: string;
-  statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number; createdAt: Date };
-const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, created_at";
+  statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number;
+  /** Left out at send time because they opted out after the upload (part of refused). */
+  optedOut: number; createdAt: Date };
+const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at";
 const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as string, name: r.name as string, sender: r.sender as string,
   class: r.class as string, parts: r.parts as number, encoding: r.encoding as string, status: r.status as string,
   statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
-  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, createdAt: r.created_at as Date });
+  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date });
 
 /**
  * The database's per-business campaign limits (campaign_limits, findings S-070 and S-071) are raised as errors with a
@@ -552,7 +554,7 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
       metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null } });
     return done("Campaign started. Messages go out at the speed you chose.", undefined);
-  }));
+  })).then(async (r) => { if (r.ok && actor.tenantId) await screenNow(actor.tenantId, (input as { campaignId: string }).campaignId); return r; });
 }
 
 /** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
@@ -566,7 +568,81 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
       targetId: p.data.campaignId, ...meta4(meta) });
     return done(p.data.action === "pause" ? "Campaign paused." : p.data.action === "resume" ? "Campaign resumed." :
       "Campaign stopped. Messages not yet sent are cancelled.", undefined);
-  }));
+  })).then(async (r) => {
+    const i = input as { campaignId: string; action: string };
+    if (r.ok && i.action === "resume" && actor.tenantId) await screenNow(actor.tenantId, i.campaignId);
+    return r;
+  });
+}
+
+// ---------- Opt-out check at send time (finding S-180, owner's decision 14 Dec 2026) ----------
+
+/** Most numbers checked for one campaign in one go: 50,000 fingerprints take well under a second. */
+const SCREEN_CHUNK = 50_000;
+/** Most numbers checked in one job tick across all campaigns, so the tick's other work isn't held up (S-193). */
+const SCREEN_TICK = 200_000;
+/** Ten minutes of sending at the campaign's real speed: two job ticks, inside the 15 minutes a check is good for. */
+const windowFor = (speed: number) => Math.min(SCREEN_CHUNK, Math.max(100, speed * 10));
+
+/**
+ * Checks a campaign's next numbers, from the first one still waiting, against the shared opt-out list and releases
+ * them to the gateway (which takes only numbers checked in the last 15 minutes, messaging.gw_campaign_take). Runs in
+ * the business's system context, the only one that may record a check, so no business can release its numbers
+ * unchecked. Returns how many numbers were checked and how many left out.
+ */
+async function screenCampaign(tenantId: string, campaignId: string, count: number): Promise<{ checked: number; out: number }> {
+  return withSystem(tenantId, async (q) => {
+    const from = (await q.query<{ f: number | null }>("select min(seq) - 1 f from messaging.campaign_recipients where campaign_id = $1 and state = 0", [campaignId])).rows[0].f;
+    if (from === null) return { checked: 0, out: 0 };
+    const rows = (await q.query<{ seq: number; msisdn: string }>(`select seq, msisdn::text from messaging.campaign_recipients
+      where campaign_id = $1 and seq > $2 and state = 0 order by seq limit $3`, [campaignId, from, count])).rows;
+    if (!rows.length) return { checked: 0, out: 0 };
+    // With their + country code, like the upload check, so a STOP from another country with the same last 10 digits
+    // isn't taken for this number.
+    const hits = await optedOutPeople(q, rows.map((r) => ({ phone: `+${r.msisdn}` })));
+    const out = (await q.query<{ n: number }>("select messaging.screen_campaign($1, $2, $3, $4::int[]) n",
+      [campaignId, from, rows[rows.length - 1].seq, [...hits].map((i) => rows[i].seq)])).rows[0].n;
+    return { checked: rows.length, out };
+  });
+}
+
+/**
+ * Scheduled job (every tick, after STOP replies are recorded): checks the next ten minutes of each running campaign's
+ * sending against the shared opt-out list, so anyone who opted out since the upload, from any business, is left out
+ * and not charged (marketing rule 6). Every tick starts again from the first waiting number, so a campaign held
+ * overnight or scheduled weeks ahead is checked fresh. One campaign failing never holds back the others; the gateway
+ * simply waits for it, and an alert is raised.
+ */
+export async function screenCampaignOptOuts(): Promise<{ campaigns: number; optedOut: number; failed: number }> {
+  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) =>
+    (await q.query<{ id: string; tenant_id: string; speed: number }>("select id, tenant_id, speed from messaging.campaigns_to_screen()")).rows);
+  let optedOut = 0, failed = 0, budget = SCREEN_TICK, done = 0;
+  for (const c of due) {
+    if (budget <= 0) break; // the rest wait for the next tick, longest-unchecked first
+    try {
+      const r = await screenCampaign(c.tenant_id, c.id, Math.min(budget, windowFor(c.speed)));
+      optedOut += r.out; budget -= r.checked; done++;
+    } catch { failed++; }
+  }
+  if (failed) {
+    await withPlatform({ userId: SYSTEM_USER_ID }, (q) => raiseAlert(q, { kind: "sms", severity: "high", ref: "sms-optout-screen", again: true,
+      label: "SMS campaigns waiting for their opt-out check", summary: `${failed} running ${failed === 1 ? "campaign" : "campaigns"} couldn't be checked against the opt-out list, so the gateway is holding them.` }));
+  }
+  return { campaigns: done, optedOut, failed };
+}
+
+/**
+ * Checks the first numbers right after a start or resume, so sending begins at once instead of at the next job tick.
+ * Skipped for a start more than 10 minutes away: the check must be fresh when the numbers go (S-190).
+ */
+async function screenNow(tenantId: string, campaignId: string): Promise<void> {
+  // Best effort: if this fails the scheduled job does the same check within minutes; nothing goes out unchecked.
+  try {
+    const c = await withSystem(tenantId, async (q) => (await q.query<{ soon: boolean; speed: number }>(
+      `select start_at <= now() + interval '10 minutes' soon, least(per_minute, coalesce(platform_cap_per_minute, per_minute)) speed
+         from messaging.campaigns where id = $1 and status = 'running'`, [campaignId])).rows[0]);
+    if (c?.soon) await screenCampaign(tenantId, campaignId, Math.min(5000, windowFor(c.speed)));
+  } catch { /* the job retries */ }
 }
 
 /**

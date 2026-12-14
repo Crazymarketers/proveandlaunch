@@ -56,6 +56,28 @@ alert so the agreed rate can be checked.
   number has a random message id fixed when it was added, so after a restart a number already accepted is marked done,
   never charged or sent twice.
 
+## Opt-out check at send time
+
+Owner's decision (14 Dec 2026, finding S-180): the shared opt-out list is checked when numbers are uploaded **and again
+just before they go**. The gateway can't do this check itself (the opt-out fingerprints need the app's key), so:
+
+- Each campaign has `screened_seq` and `screened_at`. `gw_campaign_take` hands the feeder only waiting numbers up to
+  `screened_seq`, and only while `screened_at` is under 15 minutes old, so nothing goes out on an old check (a start
+  scheduled weeks ahead, marketing held overnight, a gateway outage).
+- The app's scheduled job (`screenCampaignOptOuts`, every 5-minute tick, right after STOP replies are recorded) checks
+  each running campaign again from its first waiting number, about ten minutes of sending at its real speed. Opted-out
+  numbers are marked refused, counted in `opted_out`, and never charged (unless one already became a message before a
+  gateway restart: that one was sent). Longest-unchecked first, at most 3 campaigns per business and 200,000 numbers a
+  tick; the rest wait for the next tick.
+- A start or resume checks the first numbers at once (up to 5,000), so sending starts straight away, unless the start
+  is more than 10 minutes away. A resume clears `screened_at`, so nothing checked before the pause goes out.
+- Only the job's system context may record a check (`messaging.screen_campaign`), and it records nothing if a number
+  before the point it checked from is still waiting, so no business can release its numbers unchecked. If the check
+  fails, the gateway waits and an alert is raised; nothing goes out unchecked.
+
+Someone who opts out reaches the list within one job tick (STOP replies) and every number sent after that was checked
+at most 15 minutes before it went.
+
 ## Expiry
 
 Each message has an expiry (customer's validity period, capped by the class default). A message still queued at

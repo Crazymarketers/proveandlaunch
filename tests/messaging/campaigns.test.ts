@@ -5,7 +5,7 @@ import * as M from "@/modules/messaging";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "@/modules/messaging/text";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
-import { withPlatform, withTenant } from "@/shared/db/tenant";
+import { withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 import { recordOptOut } from "@/modules/privacy";
 
@@ -269,3 +269,68 @@ describe("campaign review fixes (S-066, S-068 to S-076)", () => {
     expect(e).toEqual({ text_enc: "", n: 0 });
   });
 });
+
+describe("opt-out check at send time (S-180, owner's decision 14 Dec 2026)", () => {
+  const take = (id: string) => asGateway<{ seq: number; msisdn: string }>("select seq, msisdn::text from messaging.gw_campaign_take($1, 100)", [id]);
+  const optOut = (phone: string) => withTenant({ tenantId: other, userId: otherOwner.userId, role: "owner" }, (q) => recordOptOut(q, { phone, note: "STOP" }));
+  const make = async (name: string, numbers: string[]) => {
+    const { campaign } = ok(await M.createCampaign(owner, meta, { name, sender: "ShopNG", class: "marketing", text: "Hi" }));
+    ok(await M.addCampaignNumbers(owner, meta, { campaignId: campaign.id, numbers, consent: true }));
+    return campaign.id;
+  };
+
+  it("leaves out someone who opted out after the upload, uncharged, before the gateway can take them", async () => {
+    const id = await make("Late STOP", ["+2348031119001", "+2348031119002", "+2348031119003"]);
+    await optOut("+2348031119002"); // after the upload, from another business
+    ok(await M.startCampaign(owner, meta, { campaignId: id }));
+    expect((await take(id)).map((r) => r.msisdn)).toEqual(["2348031119001", "2348031119003"]);
+    expect(await M.getCampaign(owner, id)).toMatchObject({ refused: 1, optedOut: 1 });
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "stop" }));
+  });
+
+  it("gives the gateway nothing on an old check, and the job checks again from the first waiting number (S-190)", async () => {
+    const id = await make("Unchecked", ["+2348031119011", "+2348031119012"]);
+    ok(await M.startCampaign(owner, meta, { campaignId: id }));
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "pause" }));
+    // An opt-out while paused: resuming checks everything not yet sent again.
+    await optOut("+2348031119011");
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "resume" }));
+    expect((await take(id)).map((r) => r.msisdn)).toEqual(["2348031119012"]);
+    // A check over 15 minutes old (a night hold, an outage): the gateway waits for a fresh one.
+    await asOwner("update messaging.campaigns set screened_at = now() - interval '20 minutes' where id = $1", [id]);
+    expect(await take(id)).toEqual([]);
+    expect((await M.screenCampaignOptOuts()).failed).toBe(0);
+    expect((await take(id)).map((x) => x.msisdn)).toEqual(["2348031119012"]);
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "stop" }));
+  });
+
+  it("doesn't release a campaign scheduled for later until shortly before it starts (S-190)", async () => {
+    const id = await make("Later", ["+2348031119031"]);
+    ok(await M.startCampaign(owner, meta, { campaignId: id, startAt: new Date(Date.now() + 3 * 3600_000) }));
+    expect((await asOwner<{ screened_at: Date | null }>("select screened_at from messaging.campaigns where id = $1", [id]))[0].screened_at).toBeNull();
+    await M.screenCampaignOptOuts();
+    expect((await asOwner<{ screened_at: Date | null }>("select screened_at from messaging.campaigns where id = $1", [id]))[0].screened_at).toBeNull();
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "stop" }));
+  });
+
+  it("refuses a check that started before a number still waiting (S-191)", async () => {
+    const id = await make("Old start", ["+2348031119041", "+2348031119042"]);
+    ok(await M.startCampaign(owner, meta, { campaignId: id }));
+    const sys = (sql: string, args: unknown[]) => withSystem(t, (q) => q.query(sql, args));
+    // From seq 1 means seq 1 was never read: nothing is recorded.
+    await asOwner("update messaging.campaigns set screened_seq = 0, screened_at = null where id = $1", [id]);
+    expect((await sys("select messaging.screen_campaign($1, 1, 2, '{}') n", [id])).rows[0].n).toBe(0);
+    expect((await asOwner<{ s: number }>("select screened_seq s from messaging.campaigns where id = $1", [id]))[0].s).toBe(0);
+    ok(await M.setCampaignState(owner, meta, { campaignId: id, action: "stop" }));
+  });
+
+  it("lets only the scheduled job record a check: no business can release its own numbers unchecked", async () => {
+    const id = await make("No bypass", ["+2348031119021"]);
+    await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) => q.query("select messaging.screen_campaign($1, 0, 999, '{}')", [id]))).rejects.toThrow(/scheduled job/);
+    await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) => q.query("update messaging.campaigns set screened_seq = 999 where id = $1", [id]))).rejects.toThrow(/permission/);
+    await expect(asGateway("select messaging.screen_campaign($1, 0, 999, '{}')", [id])).rejects.toThrow(/permission/);
+    const staff = await makeUser(null, "super_admin");
+    await expect(withPlatform({ userId: staff }, (q) => q.query("select * from messaging.campaigns_to_screen()"))).rejects.toThrow(/scheduled job/);
+  });
+});
+

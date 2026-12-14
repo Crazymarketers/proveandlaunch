@@ -243,7 +243,7 @@ function Sending({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
       <div className="kpis k4">
         <div className="kpi"><span className="eyebrow">Numbers</span><b>{n(c.recipients)}</b></div>
         <div className="kpi"><span className="eyebrow">Sent</span><b>{n(c.accepted)}</b><span className="delta">charged as accepted</span></div>
-        <div className="kpi"><span className="eyebrow">Not sent</span><b>{n(c.refused)}</b><span className="delta">refused before sending, not charged</span></div>
+        <div className="kpi"><span className="eyebrow">Not sent</span><b>{n(c.refused)}</b><span className="delta">{c.optedOut ? `${n(c.optedOut)} opted out since upload · ` : ""}not charged</span></div>
         <div className="kpi"><span className="eyebrow">Speed</span><b>{n(c.perMinute)}</b><span className="delta">a minute</span></div>
       </div>
       <section className="panel" aria-labelledby="cs-h">
