@@ -10,7 +10,7 @@ import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
 import { gatewayOverview, listPartners, smsTabCounts } from "@/modules/messaging";
 import { SmsTabs } from "./SmsTabs";
-import { ago, n, pct } from "./format";
+import { ago, n, network, pct } from "./format";
 
 export const metadata: Metadata = { title: "SMS gateway" };
 
@@ -39,9 +39,9 @@ export default async function SmsGateway() {
             <div className="tbl-wrap" role="region" aria-labelledby="sms-net" tabIndex={0}><table className="tbl"><thead><tr><th>Network</th><th className="r">Sent</th><th className="r">Delivered</th><th className="r">Failed</th><th className="r">Receipt time</th><th>Status</th></tr></thead><tbody>
               {o.networks.map((x) => {
                 const rate = x.sent ? x.delivered / x.sent : 1;
-                return <tr key={x.network}><td className="nm num">{x.network}</td><td className="r num">{n(x.sent)}</td><td className="r num">{pct(x.delivered, x.sent)}</td><td className="r num">{n(x.failed)}</td>
+                return <tr key={x.network}><td className="nm">{network(x.network)}</td><td className="r num">{n(x.sent)}</td><td className="r num">{pct(x.delivered, x.sent)}</td><td className="r num">{n(x.failed)}</td>
                   <td className="r num">{x.reportDelayS === null ? "—" : `${x.reportDelayS}s`}</td>
-                  <td>{rate < 0.8 ? <span className="tag alert">Delivering poorly</span> : (x.reportDelayS ?? 0) > 15 ? <span className="tag ghost">Slow receipts</span> : <span className="tag ok">Healthy</span>}</td></tr>;
+                  <td>{rate < 0.8 ? <span className="tag alert">Delivering poorly</span> : (x.reportDelayS ?? 0) > 15 ? <span className="tag alert">Slow receipts</span> : <span className="tag ok">Healthy</span>}</td></tr>;
               })}
             </tbody></table></div>
           ) : <div className="empty"><b className="h2">No traffic in the last day</b><span className="small">Figures appear here about an hour after messages start going out.</span></div>}
@@ -51,7 +51,7 @@ export default async function SmsGateway() {
             <div className="li" key={p.id}><span className="grow"><b className="small">{p.name}</b><small>{p.bindsUp ?? 0} of {p.binds} connections up · {p.status === "demoted" ? "moved to the back of its routes" : `${n(p.sent24)} sent today`}</small></span>
               {p.downSince ? <span className="st warn">Down {ago(p.downSince)}</span> : !p.hasPassword ? <span className="st warn">No password</span> : (p.bindsUp ?? 0) === 0 ? <span className="st warn">Not connected</span> : <span className="st ok">Connected</span>}</div>))}
             <div className="li"><span className="grow small muted">{o.partners.bindsUp} of {o.partners.binds} connections up across {o.partners.active + o.partners.demoted} partners · {o.partners.paused} paused</span></div>
-          </div> : <div className="empty"><b className="h2">No partners sending yet</b><span className="small">Add the first partner, set its password and turn it on to start sending.</span><Link className="btn lime" href="/console/sms/partners?add=1">Add partner</Link></div>}
+          </div> : <div className="empty"><b className="h2">No partners sending yet</b><span className="small">Add the first partner, set its password and turn it on to start sending.</span><Link className="btn ghost" href="/console/sms/partners?add=1">Add partner</Link></div>}
         </section>
       </div>
     </>

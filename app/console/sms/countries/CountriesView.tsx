@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
-import { FormDialog } from "@/components/console/FormDialog";
+import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import type { CountryReplies } from "@/modules/messaging";
 import { setCountryReplies } from "../actions";
 
@@ -24,21 +24,25 @@ export function CountriesView({ rows, tabs }: { rows: CountryReplies[]; tabs: Re
         <div className="ph-r"><button type="button" className="btn lime" onClick={() => setEdit({ ...BLANK, isNew: true })}>Set a country</button></div></div>
       {tabs}
       {rows.length ? (
-        <div className="tbl-wrap" role="region" aria-label="Replies by country" tabIndex={0}><table className="tbl"><thead><tr><th>Country</th><th>Replies</th><th>To</th><th>STOP and HELP answered</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+        <><div className="tbl-wrap wide-only" role="region" aria-label="Replies by country" tabIndex={0}><table className="tbl"><thead><tr><th>Country</th><th>Replies</th><th>To</th><th>STOP and HELP answered</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {rows.map((c) => <tr key={c.country}><td className="num">{c.country}</td><td>{c.replies ? <span className="st ok">On</span> : <span className="st warn">Off</span>}</td>
             <td className="small">{c.replies ? kinds(c) : "—"}</td><td className="small">{c.stopHelp ? "Yes, automatically" : "No"}</td><td className="small">{c.note ?? ""}</td>
             <td className="acts"><button type="button" className="btn ghost sm" onClick={() => setEdit({ ...c, isNew: false })} aria-label={`Change replies for ${c.country}`}>Change</button></td></tr>)}
         </tbody></table></div>
+        <section className="panel narrow-only" aria-label="Replies by country"><div className="list">{rows.map((c) => (
+          <div className="li" key={c.country}><span className="grow"><b className="small"><span className="num">{c.country}</span> · {c.replies ? `replies to ${kinds(c).toLowerCase()}` : "no replies"}</b>
+            <small>{c.stopHelp ? "STOP and HELP answered" : "STOP and HELP not answered"}{c.note ? ` · ${c.note}` : ""}</small></span>
+            <button type="button" className="btn ghost sm" onClick={() => setEdit({ ...c, isNew: false })} aria-label={`Change replies for ${c.country}`}>Change</button></div>))}</div></section></>
       ) : <section className="panel empty"><h2 className="h2">No country takes replies yet</h2><span className="small">Until you set one, marketing texts there need another way to opt out, such as a link.</span>
-        <button type="button" className="btn lime" onClick={() => setEdit({ ...BLANK, isNew: true })}>Set a country</button></section>}
+        <button type="button" className="btn ghost" onClick={() => setEdit({ ...BLANK, isNew: true })}>Set a country</button></section>}
       <p className="small muted">A STOP that reaches us is always honoured, whatever is set here.</p>
-      {edit && <CountryDialog start={edit} onClose={() => setEdit(null)} submit={(c) => run(setCountryReplies(c), { onOk: () => setEdit(null) })} />}
+      {edit && <CountryDialog start={edit} onClose={() => setEdit(null)} submit={(c) => runForm(run, setCountryReplies(c), () => setEdit(null))} />}
     </>
   );
 }
 
 function CountryDialog({ start, onClose, submit }: { start: CountryReplies & { isNew: boolean }; onClose: () => void;
-  submit: (c: { country: string; replies: boolean; shortcode: boolean; longNumber: boolean; stopHelp: boolean; note?: string }) => Promise<string | void> }) {
+  submit: (c: { country: string; replies: boolean; shortcode: boolean; longNumber: boolean; stopHelp: boolean; note?: string }) => Promise<FormError> }) {
   const [c, setC] = useState(start);
   const go = async () => {
     const country = c.country.trim().toUpperCase();
@@ -49,10 +53,10 @@ function CountryDialog({ start, onClose, submit }: { start: CountryReplies & { i
     return submit({ country, replies: c.replies, shortcode: !off && c.shortcode, longNumber: !off && c.longNumber, stopHelp: !off && c.stopHelp, ...(c.note?.trim() ? { note: c.note.trim() } : {}) });
   };
   const box = (k: "replies" | "shortcode" | "longNumber" | "stopHelp", label: string, disabled = false) => (
-    <label className="check small"><input type="checkbox" checked={c[k]} disabled={disabled} onChange={(e) => setC({ ...c, [k]: e.target.checked })} /> {label}</label>);
+    <label className="check small"><input type="checkbox" name={k} checked={c[k]} disabled={disabled} onChange={(e) => setC({ ...c, [k]: e.target.checked })} /> {label}</label>);
   return (
     <FormDialog eyebrow="Replies" title={start.isNew ? "Set a country" : `Replies in ${start.country}`} verb="Save settings" onClose={onClose} onSubmit={go}>
-      {start.isNew && <div className="field"><label htmlFor="cr-c">Country</label><input id="cr-c" className="input" maxLength={2} value={c.country} onChange={(e) => setC({ ...c, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>}
+      {start.isNew && <div className="field"><label htmlFor="cr-c">Country</label><input id="cr-c" name="country" className="input" maxLength={2} value={c.country} onChange={(e) => setC({ ...c, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>}
       {box("replies", "People can text back in this country")}
       {box("shortcode", "To short codes (3 to 8 digits)", !c.replies)}
       {box("longNumber", "To phone numbers", !c.replies)}

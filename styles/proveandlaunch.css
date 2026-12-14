@@ -788,3 +788,7 @@ nav.seg,ol.seg{width:fit-content;max-width:100%;flex-wrap:wrap}
 .brand-logo{display:block;max-height:32px;max-width:168px;object-fit:contain}
 .powered{font-size:11px;opacity:.85}
 .branded.bx .auth>section{background:var(--brand);color:var(--brand-fg)}
+/* Phone-width layouts for wide tables (SMS console, finding S-149 of the 14 Dec design review): the table on wide
+   screens, the same rows as a .list on phones, so row actions are never hidden behind a sideways scroll. Layout only. */
+.narrow-only{display:none}
+@media (max-width:760px){.wide-only{display:none}.narrow-only{display:block}}

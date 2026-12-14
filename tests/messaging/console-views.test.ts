@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import * as M from "@/modules/messaging";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
-import { withPlatform } from "@/shared/db/tenant";
+import { Client } from "pg";
+import { withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /*
@@ -13,7 +14,6 @@ import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtur
  */
 
 const SMS = { prove: true, launch: true, run: false, sms: true };
-const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
 
 let t: string, owner: Actor, admin: Actor, partner: string, name: string;
 
@@ -63,7 +63,17 @@ describe("console SMS views", () => {
     expect(o.partners.active).toBeGreaterThanOrEqual(1);
     expect(typeof o.waiting).toBe("number");
     expect(o.networks.find((n) => n.network === "mw_tnm")).toEqual({ network: "mw_tnm", sent: 100, delivered: 90, failed: 10, reportDelayS: 4.5 });
-    // The counts function answers nothing outside the platform (a business gets no row).
     expect(await withPlatform(PLATFORM_ACTOR, async (q) => (await q.query("select * from messaging.platform_overview()")).rowCount)).toBe(1);
+  });
+
+  it("give a business, the system and the gateway no traffic figures (finding S-157)", async () => {
+    // Security definer: reads every business's messages, so its platform check is the only guard. A business owner
+    // and a system job for one business get no row at all; the gateway's role may not call it.
+    const sql = "select * from messaging.platform_overview()";
+    expect(await withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, async (q) => (await q.query(sql)).rowCount)).toBe(0);
+    expect(await withSystem(t, async (q) => (await q.query(sql)).rowCount)).toBe(0);
+    const c = new Client({ connectionString: process.env.SMSGW_TEST_DATABASE_URL });
+    await c.connect();
+    try { await expect(c.query(sql)).rejects.toThrow(/permission denied/); } finally { await c.end(); }
   });
 });

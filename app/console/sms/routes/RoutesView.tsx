@@ -6,12 +6,13 @@
  * failover ever runs at a loss. Every value is checked again on the server.
  */
 
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
-import { FIELDS_GRID, FormDialog } from "@/components/console/FormDialog";
+import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import type { RouteSlotPrice, RouteView } from "@/modules/messaging";
 import { publishFxRate, routePrices, saveRoute, setCreditValue } from "../actions";
-import { ago, buying, CLASS_LABEL, credits, minorDigits } from "../format";
+import { ago, buying, CLASS_LABEL, credits, minorDigits, network } from "../format";
 
 type Partner = { id: string; name: string; status: string; currency: string };
 type Slot = { partnerId: string; pct: string; fixed: string };
@@ -50,13 +51,13 @@ export function RoutesView({ routes, partners, businesses, credit, fx, tabs }: {
         <div className="kpi"><span className="eyebrow">Sender lists</span><b>{routes.filter((r) => r.senderMode === "listed").length}</b><span className="delta">routes that carry listed names only</span></div>
       </div>
       {!partners.length ? (
-        <section className="panel empty"><h2 className="h2">Add a partner first</h2><span className="small">A route lists the partners that carry it, so it needs at least one.</span><a className="btn lime" href="/console/sms/partners?add=1">Add partner</a></section>
+        <section className="panel empty"><h2 className="h2">Add a partner first</h2><span className="small">A route lists the partners that carry it, so it needs at least one.</span><Link className="btn ghost" href="/console/sms/partners?add=1">Add partner</Link></section>
       ) : routes.length ? (
-        <div className="tbl-wrap" role="region" aria-label="Routes" tabIndex={0}><table className="tbl"><thead><tr>
+        <><div className="tbl-wrap wide-only" role="region" aria-label="Routes" tabIndex={0}><table className="tbl"><thead><tr>
           <th>Country</th><th>Network</th><th>Type</th><th>For</th><th>Partners in order, with markup</th><th>Sender names</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {routes.map((r) => (
             <tr key={r.id}>
-              <td className="num">{r.country}</td><td className="num">{r.network === "*" ? "Every network" : r.network}</td><td className="small">{CLASS_LABEL[r.class]}</td>
+              <td className="num">{r.country}</td><td className="small">{network(r.network)}</td><td className="small">{CLASS_LABEL[r.class]}</td>
               <td className="small">{r.tenantId ? bizName.get(r.tenantId) ?? "One business" : "Everyone"}</td>
               <td><ol className="small" style={{ margin: 0, paddingLeft: 18 }}>{r.partners.map((p) => (
                 <li key={p.id}>{p.name}{p.status !== "active" && <span className="muted"> ({p.status === "paused" ? "paused" : "moved back"})</span>}
@@ -68,7 +69,13 @@ export function RoutesView({ routes, partners, businesses, credit, fx, tabs }: {
               </td>
             </tr>))}
         </tbody></table></div>
-      ) : <section className="panel empty"><h2 className="h2">No routes yet</h2><span className="small">Without a route, messages to a country are refused before they are charged.</span><button type="button" className="btn lime" onClick={add}>Add route</button></section>}
+        <section className="panel narrow-only" aria-label="Routes"><div className="list">{routes.map((r) => (
+          <div className="li" key={r.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{r.country} · {network(r.network)} · {CLASS_LABEL[r.class]}</b>
+            <small>{r.tenantId ? bizName.get(r.tenantId) ?? "One business" : "Everyone"} · {r.partners.map((p) => p.name).join(" → ")} · {r.senderMode === "any" ? "any approved name" : `${r.senders.length} ${r.senders.length === 1 ? "name" : "names"} listed`}</small></span>
+            <span className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn ghost sm" onClick={() => setEdit(toForm(r))} aria-label={`Change the ${r.country} ${r.network} route`}>Change</button>
+              <button type="button" className="btn ghost sm" onClick={() => setCheck(r)} aria-label={`Check prices on the ${r.country} ${r.network} route`}>Check prices</button></span></div>))}</div></section></>
+      ) : <section className="panel empty"><h2 className="h2">No routes yet</h2><span className="small">Without a route, messages to a country are refused before they are charged.</span><button type="button" className="btn ghost" onClick={add}>Add route</button></section>}
       <section className="panel" aria-labelledby="fx-h"><div className="panel-h"><h2 className="h2" id="fx-h">Exchange rates</h2><span className="small muted">Turn each partner’s buying price into credits. The newest rate for each pair counts.</span>
         <button type="button" className="btn ghost sm" onClick={() => setRate(true)}>Publish a rate</button></div>
         {fx.length ? <div className="list">{fx.map((x) => (
@@ -76,10 +83,10 @@ export function RoutesView({ routes, partners, businesses, credit, fx, tabs }: {
           : <div className="empty"><b className="h2">No rates yet</b><span className="small">A partner that bills in another currency than the credit value can’t be priced until its rate is published.</span></div>}
       </section>
       {edit && <RouteDialog form={edit} partners={partners} businesses={businesses} onClose={() => setEdit(null)}
-        submit={(f) => run(saveRoute(toInput(f)), { onOk: () => setEdit(null) })} />}
+        submit={(f) => runForm(run, saveRoute(toInput(f)), () => setEdit(null))} />}
       {check && <PriceCheck route={check} onClose={() => setCheck(null)} />}
-      {cv && <CreditDialog credit={credit} onClose={() => setCv(false)} submit={(i) => run(setCreditValue(i), { onOk: () => setCv(false) })} />}
-      {rate && <RateDialog onClose={() => setRate(false)} submit={(i, onFail) => run(publishFxRate(i), { onOk: () => setRate(false), onFail })} />}
+      {cv && <CreditDialog credit={credit} onClose={() => setCv(false)} submit={(i) => runForm(run, setCreditValue(i), () => setCv(false))} />}
+      {rate && <RateDialog onClose={() => setRate(false)} submit={(i, onFail) => run(publishFxRate(i), { onOk: () => setRate(false), onFail }).then((e) => (e ? { error: e, field: "rate" } : undefined))} />}
     </>
   );
 }
@@ -94,7 +101,7 @@ function toInput(f: Form) {
 }
 
 function RouteDialog({ form, partners, businesses, onClose, submit }: { form: Form; partners: Partner[]; businesses: { id: string; name: string }[];
-  onClose: () => void; submit: (f: Form) => Promise<string | void> }) {
+  onClose: () => void; submit: (f: Form) => Promise<FormError> }) {
   const [f, setF] = useState(form);
   const slot = (i: number, patch: Partial<Slot>) => setF({ ...f, slots: f.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const move = (i: number, d: -1 | 1) => { const s = [...f.slots]; [s[i], s[i + d]] = [s[i + d], s[i]]; setF({ ...f, slots: s }); };
@@ -109,8 +116,8 @@ function RouteDialog({ form, partners, businesses, onClose, submit }: { form: Fo
       <div style={FIELDS_GRID}>
         <div className="field"><label htmlFor="rt-b">For</label><select id="rt-b" className="select" value={f.tenantId} disabled={!!form.routeId} onChange={(e) => setF({ ...f, tenantId: e.target.value })}>
           <option value="">Everyone (platform route)</option>{businesses.map((b) => <option key={b.id} value={b.id}>{b.name} only</option>)}</select></div>
-        <div className="field"><label htmlFor="rt-c">Country</label><input id="rt-c" className="input" maxLength={2} disabled={!!form.routeId} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>
-        <div className="field"><label htmlFor="rt-n">Network</label><input id="rt-n" className="input" spellCheck={false} disabled={!!form.routeId} value={f.network} onChange={(e) => setF({ ...f, network: e.target.value })} /><small className="muted">A network key like mtn, or * for every network.</small></div>
+        <div className="field"><label htmlFor="rt-c">Country</label><input id="rt-c" name="country" className="input" maxLength={2} disabled={!!form.routeId} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>
+        <div className="field"><label htmlFor="rt-n">Network</label><input id="rt-n" name="network" className="input" spellCheck={false} disabled={!!form.routeId} value={f.network} onChange={(e) => setF({ ...f, network: e.target.value })} /><small className="muted">A network key like mtn, or * for every network.</small></div>
         <div className="field"><label htmlFor="rt-k">Type of message</label><select id="rt-k" className="select" disabled={!!form.routeId} value={f.class} onChange={(e) => setF({ ...f, class: e.target.value })}>
           {Object.entries(CLASS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
       </div>
@@ -120,10 +127,10 @@ function RouteDialog({ form, partners, businesses, onClose, submit }: { form: Fo
           <div key={i} className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <span className="num" aria-hidden="true">{i + 1}.</span>
             <div className="field" style={{ flex: "2 1 180px" }}><label htmlFor={`rt-p${i}`}>{i === 0 ? "First choice" : `Backup ${i}`}</label>
-              <select id={`rt-p${i}`} className="select" value={s.partnerId} onChange={(e) => slot(i, { partnerId: e.target.value })}>
+              <select id={`rt-p${i}`} name={i === 0 ? "partnerIds" : undefined} className="select" value={s.partnerId} onChange={(e) => slot(i, { partnerId: e.target.value })}>
                 {partners.filter((p) => p.id === s.partnerId || !f.slots.some((x) => x.partnerId === p.id)).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.currency})</option>)}</select></div>
             {f.priced && <>
-              <div className="field" style={{ flex: "1 1 90px" }}><label htmlFor={`rt-m${i}`}>Markup %</label><input id={`rt-m${i}`} className="input num" inputMode="decimal" value={s.pct} onChange={(e) => slot(i, { pct: e.target.value })} /></div>
+              <div className="field" style={{ flex: "1 1 90px" }}><label htmlFor={`rt-m${i}`}>Markup %</label><input id={`rt-m${i}`} name={i === 0 ? "markups" : `markups.${i}.pct`} className="input num" inputMode="decimal" value={s.pct} onChange={(e) => slot(i, { pct: e.target.value })} /></div>
               <div className="field" style={{ flex: "1 1 110px" }}><label htmlFor={`rt-f${i}`}>Plus credits</label><input id={`rt-f${i}`} className="input num" inputMode="decimal" value={s.fixed} onChange={(e) => slot(i, { fixed: e.target.value })} /></div></>}
             <button type="button" className="btn ghost sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move partner ${i + 1} up`}>Move up</button>
             <button type="button" className="btn ghost sm" disabled={f.slots.length === 1} onClick={() => setF({ ...f, slots: f.slots.filter((_, j) => j !== i) })} aria-label={`Remove partner ${i + 1}`}>Remove</button>
@@ -136,7 +143,7 @@ function RouteDialog({ form, partners, businesses, onClose, submit }: { form: Fo
         <label className="check small"><input type="radio" name="rt-sm" checked={f.senderMode === "any"} onChange={() => setF({ ...f, senderMode: "any" })} /> Any approved sender name</label>
         <label className="check small"><input type="radio" name="rt-sm" checked={f.senderMode === "listed"} onChange={() => setF({ ...f, senderMode: "listed" })} /> Only the names listed here</label>
         {f.senderMode === "listed" && <div className="field"><label htmlFor="rt-s">Sender names, one a line</label>
-          <textarea id="rt-s" className="input" rows={4} spellCheck={false} value={f.senders} onChange={(e) => setF({ ...f, senders: e.target.value })} />
+          <textarea id="rt-s" name="senders" className="input" rows={4} spellCheck={false} value={f.senders} onChange={(e) => setF({ ...f, senders: e.target.value })} />
           <small className="muted">Matched without case. A message from any other name is refused before it is charged.</small></div>}
       </fieldset>
     </FormDialog>
@@ -153,27 +160,27 @@ function PriceCheck({ route, onClose }: { route: RouteView; onClose: () => void 
     setRes(r.data);
   };
   return (
-    <FormDialog eyebrow={`${route.country} route`} title="Check prices" verb="Check prices" wide onClose={onClose} onSubmit={go}>
+    <FormDialog eyebrow={`${route.country} route`} title="Check prices" verb="Check prices" wide cancelLabel={res ? "Close" : "Cancel"} onClose={onClose} onSubmit={go}>
       <div style={FIELDS_GRID}>
         <div className="field"><label htmlFor="pc-n">Network</label><input id="pc-n" className="input" spellCheck={false} value={q.network} onChange={(e) => setQ({ ...q, network: e.target.value })} /></div>
         <div className="field"><label htmlFor="pc-k">Type of message</label><select id="pc-k" className="select" value={q.class} onChange={(e) => setQ({ ...q, class: e.target.value })}>
           {Object.entries(CLASS_LABEL).filter(([k]) => k !== "*").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
       </div>
-      {res && (res.routeId ? <>
-        <p className="small" aria-live="polite">A part is charged <b className="num">{credits(res.chargedUcr)}</b> credits{res.chargedUcr === null ? " (no price: messages here are refused)" : ""}.</p>
+      <div aria-live="polite">{res && (res.routeId ? <>
+        <p className="small">A part is charged <b className="num">{credits(res.chargedUcr)}</b> credits{res.chargedUcr === null ? " (no price: messages here are refused)" : ""}.</p>
         <div className="tbl-wrap"><table className="tbl"><thead><tr><th>#</th><th>Partner</th><th className="r">Buys at</th><th className="r">In credits</th><th className="r">Sells at</th><th className="r">We keep</th></tr></thead><tbody>
           {res.slots.map((s) => <tr key={s.partnerId}><td className="num">{s.position}</td><td className="small">{s.partner}</td><td className="r num">{buying(s.costMilliMinor, s.currency)}</td>
             <td className="r num">{credits(s.costUcr)}</td><td className="r num">{credits(s.sellUcr)}</td>
-            <td className="r num">{s.keepUcr === null ? "—" : s.keepUcr < 0 ? <span className="st warn">Loss {credits(-s.keepUcr)}</span> : credits(s.keepUcr)}</td></tr>)}
+            <td className="r num">{s.keepUcr === null ? "—" : s.keepUcr < 0 ? <span className="st bad">Loss {credits(-s.keepUcr)}</span> : credits(s.keepUcr)}</td></tr>)}
         </tbody></table></div>
         {res.slots.some((s) => s.costUcr === null) && <p className="notice small">A partner without a buying price or exchange rate can’t be priced, so the route has no markup price until it has one.</p>}
-      </> : <p className="small" aria-live="polite">No route carries that network and type for this business, so those messages are refused before they are charged.</p>)}
+      </> : <p className="small">No route carries that network and type for this business, so those messages are refused before they are charged.</p>)}</div>
     </FormDialog>
   );
 }
 
 function CreditDialog({ credit, onClose, submit }: { credit: { currency: string; minorPerCredit: number } | null; onClose: () => void;
-  submit: (i: { currency: string; minorPerCredit: number }) => Promise<string | void> }) {
+  submit: (i: { currency: string; minorPerCredit: number }) => Promise<FormError> }) {
   const [c, setC] = useState({ currency: credit?.currency ?? "USD", value: credit ? String(credit.minorPerCredit / 10 ** minorDigits(credit.currency)) : "" });
   // Stored in minor units (cents, kobo), up to six decimals; typed in the main unit.
   const minor = () => Math.round(Number(c.value) * 10 ** minorDigits(c.currency.trim().toUpperCase()) * 1e6) / 1e6;
@@ -182,15 +189,15 @@ function CreditDialog({ credit, onClose, submit }: { credit: { currency: string;
       onSubmit={async () => (Number(c.value) > 0 ? submit({ currency: c.currency.trim().toUpperCase(), minorPerCredit: minor() }) : "Enter a value above zero.")}>
       <p className="small">Buying prices are turned into credits with this value. It applies to the next message accepted; messages already accepted keep their price.</p>
       <div style={FIELDS_GRID}>
-        <div className="field"><label htmlFor="cv-c">Currency</label><input id="cv-c" className="input" maxLength={3} value={c.currency} onChange={(e) => setC({ ...c, currency: e.target.value })} /></div>
-        <div className="field"><label htmlFor="cv-v">One credit is worth</label><input id="cv-v" className="input num" inputMode="decimal" value={c.value} onChange={(e) => setC({ ...c, value: e.target.value })} /><small className="muted">In the main unit, like 0.085 for 8.5 cents.</small></div>
+        <div className="field"><label htmlFor="cv-c">Currency</label><input id="cv-c" name="currency" className="input" maxLength={3} value={c.currency} onChange={(e) => setC({ ...c, currency: e.target.value })} /></div>
+        <div className="field"><label htmlFor="cv-v">One credit is worth</label><input id="cv-v" name="minorPerCredit" className="input num" inputMode="decimal" value={c.value} onChange={(e) => setC({ ...c, value: e.target.value })} /><small className="muted">In the main unit, like 0.085 for 8.5 cents.</small></div>
       </div>
     </FormDialog>
   );
 }
 
 function RateDialog({ onClose, submit }: { onClose: () => void;
-  submit: (i: { day: string; base: string; quote: string; rate: number; confirmMove?: boolean }, onFail: (r: { error: string; field?: string }) => void) => Promise<string | void> }) {
+  submit: (i: { day: string; base: string; quote: string; rate: number; confirmMove?: boolean }, onFail: (r: { error: string; field?: string }) => void) => Promise<FormError> }) {
   const [r, setR] = useState({ day: new Date().toISOString().slice(0, 10), base: "NGN", quote: "USD", rate: "", confirm: false });
   const [big, setBig] = useState(false);
   const go = () => Number(r.rate) > 0
@@ -200,10 +207,10 @@ function RateDialog({ onClose, submit }: { onClose: () => void;
   return (
     <FormDialog eyebrow="Prices" title="Publish an exchange rate" verb="Publish rate" onClose={onClose} onSubmit={go}>
       <div style={FIELDS_GRID}>
-        <div className="field"><label htmlFor="fx-d">For the day</label><input id="fx-d" type="date" className="input" value={r.day} onChange={(e) => setR({ ...r, day: e.target.value })} /></div>
+        <div className="field"><label htmlFor="fx-d">For the day</label><input id="fx-d" name="day" type="date" className="input" value={r.day} onChange={(e) => setR({ ...r, day: e.target.value })} /></div>
         <div className="field"><label htmlFor="fx-b">One of</label><input id="fx-b" className="input" maxLength={3} value={r.base} onChange={(e) => setR({ ...r, base: e.target.value })} /></div>
-        <div className="field"><label htmlFor="fx-q">Is worth, in</label><input id="fx-q" className="input" maxLength={3} value={r.quote} onChange={(e) => setR({ ...r, quote: e.target.value })} /></div>
-        <div className="field"><label htmlFor="fx-r">Rate</label><input id="fx-r" className="input num" inputMode="decimal" value={r.rate} onChange={(e) => setR({ ...r, rate: e.target.value })} /></div>
+        <div className="field"><label htmlFor="fx-q">Is worth, in</label><input id="fx-q" name="quote" className="input" maxLength={3} value={r.quote} onChange={(e) => setR({ ...r, quote: e.target.value })} /></div>
+        <div className="field"><label htmlFor="fx-r">Rate</label><input id="fx-r" name="rate" className="input num" inputMode="decimal" value={r.rate} onChange={(e) => setR({ ...r, rate: e.target.value })} /></div>
       </div>
       {big && <label className="check small"><input type="checkbox" checked={r.confirm} onChange={(e) => setR({ ...r, confirm: e.target.checked })} /> I’ve checked it: publish this rate even though it is more than 20% from the one in use</label>}
     </FormDialog>

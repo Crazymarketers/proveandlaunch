@@ -38,3 +38,9 @@ export function ago(d: Date | string | null, now = Date.now()): string {
 
 /** The type of message, in the words the screens use. */
 export const CLASS_LABEL: Record<string, string> = { otp: "One-time codes", transactional: "Transactional", marketing: "Marketing", "*": "Every type" };
+
+// Network names for the keys the gateway uses (modules/messaging/text.ts). Other networks show their key.
+const NETWORKS: Record<string, string> = { mtn: "MTN", airtel: "Airtel", glo: "Glo", "9mobile": "9mobile", other: "Other networks", "*": "Every network" };
+
+/** A network key as people know it, like "MTN" for mtn. */
+export const network = (key: string) => NETWORKS[key] ?? key;

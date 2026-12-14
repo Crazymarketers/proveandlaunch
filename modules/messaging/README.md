@@ -9,13 +9,17 @@ Rules: `sms/guidelines/`.
   (`identity.can_text`) and billing (`billing.sms_balance_ucr`, `billing.sms_charge`) through their own functions.
 - The gateway (`sms/gateway`) never calls this module. It connects as `proveandlaunch_smsgw` and may only execute the
   `messaging.gw_*` functions, which save and charge messages and record reports.
-- No screens yet (owner, 13 Dec 2026). The console and the Marketing department will call the exports here.
+- Screens (owner, 13 Dec 2026, built 14 Dec): the console's SMS gateway pages (`app/console/sms`) read through
+  `console.ts` and act through the actions in `index.ts`. The queue figures come from `messaging.platform_overview()`,
+  which returns counts only, so the support gate on business messages stays shut. The Marketing department screens come next.
 
 ## Files
 
 | File | What |
 | --- | --- |
 | `index.ts` | Server actions: SMPP logins (super admin), API keys and sender name requests (business), prices |
+| `access.ts` | `asPlatform` / `asBusiness`: the permission check and transaction every read and write goes through |
+| `console.ts` | Read views for the console's SMS gateway pages (platform only): overview counts, partners, routes, sender names, exchange rates |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
@@ -73,4 +77,5 @@ None yet. Delivery results and opt-outs will be published for Learning and the s
 
 `tests/messaging/messaging.test.ts`: permissions, isolation, secrets never readable back, prices, and the gateway
 role (no table rights, all-or-nothing accept and charge with the µcr carry, forward-only status, reports matched by
-the partner's id). The RLS and backup tests also cover the schema.
+the partner's id). `console-views.test.ts`: the console reads are platform only, never return a password, and the
+overview function gives a business, a system job and the gateway nothing. The RLS and backup tests also cover the schema.

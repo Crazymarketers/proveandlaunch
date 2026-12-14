@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
-import { FIELDS_GRID, FormDialog } from "@/components/console/FormDialog";
+import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import type { PartnerView } from "@/modules/messaging";
 import { publishPartnerPrice, savePartner, setPartnerPassword } from "../actions";
@@ -33,7 +33,7 @@ export function PartnersView({ partners, openAdd, tabs }: { partners: PartnerVie
         <div className="ph-r"><button type="button" className="btn lime" onClick={() => setEdit(BLANK)}>Add partner</button></div></div>
       {tabs}
       {partners.length ? (
-        <div className="tbl-wrap" role="region" aria-label="Partners" tabIndex={0}><table className="tbl"><thead><tr>
+        <><div className="tbl-wrap wide-only" role="region" aria-label="Partners" tabIndex={0}><table className="tbl"><thead><tr>
           <th>Partner</th><th className="r">Connections</th><th className="r">Sent (24h)</th><th className="r">Delivered</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {partners.map((p) => (
             <tr key={p.id}>
@@ -51,11 +51,20 @@ export function PartnersView({ partners, openAdd, tabs }: { partners: PartnerVie
               </td>
             </tr>))}
         </tbody></table></div>
+        <section className="panel narrow-only" aria-label="Partners"><div className="list">{partners.map((p) => (
+          <div className="li" key={p.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{p.name}</b>
+            <small>{p.bindsUp ?? 0}/{p.binds} up · {n(p.sent24)} sent · {pct(p.delivered24, p.sent24)} delivered · {!p.hasPassword ? "no password" : p.downSince ? `down ${ago(p.downSince)}` : STATUS[p.status].toLowerCase()}</small></span>
+            <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {!p.hasPassword && <button type="button" className="btn ghost sm" onClick={() => setPw(p)} aria-label={`Set password for ${p.name}`}>Set password</button>}
+              <button type="button" className="btn ghost sm" onClick={() => setEdit(toForm(p))} aria-label={`Change ${p.name}`}>Change</button>
+              <button type="button" className="btn ghost sm" onClick={() => setPrice(p)} aria-label={`Add a buying price for ${p.name}`}>Add price</button>
+              <button type="button" className="btn ghost sm" onClick={() => toggle(p)} disabled={!p.hasPassword && p.status === "paused"}
+                aria-label={`${p.status === "paused" ? "Start sending through" : "Pause"} ${p.name}`}>{p.status === "paused" ? "Start sending" : "Pause"}</button></span></div>))}</div></section></>
       ) : <section className="panel empty"><h2 className="h2">No partners yet</h2><span className="small">Add the first network or aggregator you send through. It starts paused until you set its password.</span>
-        <button type="button" className="btn lime" onClick={() => setEdit(BLANK)}>Add partner</button></section>}
-      {edit && <PartnerDialog form={edit} onClose={() => setEdit(null)} onPassword={edit.partnerId ? () => { const x = partners.find((y) => y.id === edit.partnerId); setEdit(null); if (x) setPw(x); } : undefined} submit={(f) => run(savePartner(numbers(f)), { onOk: () => setEdit(null) })} />}
-      {pw && <PasswordDialog partner={pw} onClose={() => setPw(null)} submit={(password) => run(setPartnerPassword({ partnerId: pw.id, password }), { onOk: () => setPw(null) })} />}
-      {price && <PriceDialog partner={price} onClose={() => setPrice(null)} submit={(i) => run(publishPartnerPrice({ partnerId: price.id, ...i }), { onOk: () => setPrice(null) })} />}
+        <button type="button" className="btn ghost" onClick={() => setEdit(BLANK)}>Add partner</button></section>}
+      {edit && <PartnerDialog form={edit} onClose={() => setEdit(null)} onPassword={edit.partnerId ? () => { const x = partners.find((y) => y.id === edit.partnerId); setEdit(null); if (x) setPw(x); } : undefined} submit={(f) => runForm(run, savePartner(numbers(f)), () => setEdit(null))} />}
+      {pw && <PasswordDialog partner={pw} onClose={() => setPw(null)} submit={(password) => runForm(run, setPartnerPassword({ partnerId: pw.id, password }), () => setPw(null))} />}
+      {price && <PriceDialog partner={price} onClose={() => setPrice(null)} submit={(i) => runForm(run, publishPartnerPrice({ partnerId: price.id, ...i }), () => setPrice(null))} />}
     </>
   );
 }
@@ -67,12 +76,12 @@ function numbers(f: Form) {
     windowSize: Number(f.windowSize), currency: f.currency.trim().toUpperCase(), status: f.status };
 }
 
-function PartnerDialog({ form, onClose, onPassword, submit }: { form: Form; onClose: () => void; onPassword?: () => void; submit: (f: Form) => Promise<string | void> }) {
+function PartnerDialog({ form, onClose, onPassword, submit }: { form: Form; onClose: () => void; onPassword?: () => void; submit: (f: Form) => Promise<FormError> }) {
   const [f, setF] = useState(form);
   const set = <K extends keyof Form>(k: K) => (v: Form[K]) => setF({ ...f, [k]: v });
   const text = (k: keyof Form, label: string, hint?: string, mode?: "numeric") => (
     <div className="field"><label htmlFor={"pf-" + k}>{label}</label>
-      <input id={"pf-" + k} className="input" inputMode={mode} autoComplete="off" spellCheck={false} value={String(f[k] ?? "")} onChange={(e) => set(k)(e.target.value as never)} />
+      <input id={"pf-" + k} name={k} className="input" inputMode={mode} autoComplete="off" spellCheck={false} value={String(f[k] ?? "")} onChange={(e) => set(k)(e.target.value as never)} />
       {hint && <small className="muted">{hint}</small>}</div>);
   return (
     <FormDialog eyebrow="SMS partner" title={form.partnerId ? `Change ${form.name}` : "Add a partner"} verb={form.partnerId ? "Save partner" : "Add partner"} wide onClose={onClose} onSubmit={() => submit(f)}>
@@ -86,7 +95,7 @@ function PartnerDialog({ form, onClose, onPassword, submit }: { form: Form; onCl
         {text("windowSize", "Window", "Messages waiting for an answer at once, 1 to 500.", "numeric")}
         {text("currency", "Currency it bills in", "Three letters, like NGN.")}
         <div className="field"><label htmlFor="pf-rid">Delivery report ids</label>
-          <select id="pf-rid" className="select" value={f.reportIdFormat} onChange={(e) => set("reportIdFormat")(e.target.value as Form["reportIdFormat"])}>
+          <select id="pf-rid" name="reportIdFormat" className="select" value={f.reportIdFormat} onChange={(e) => set("reportIdFormat")(e.target.value as Form["reportIdFormat"])}>
             <option value="same">Same as on sending</option><option value="dec_to_hex">Sent in decimal, reported in hex</option><option value="hex_to_dec">Sent in hex, reported in decimal</option></select>
           <small className="muted">Ask the partner; most use the same id.</small></div>
       </div>
@@ -99,19 +108,19 @@ function PartnerDialog({ form, onClose, onPassword, submit }: { form: Form; onCl
   );
 }
 
-function PasswordDialog({ partner, onClose, submit }: { partner: PartnerView; onClose: () => void; submit: (pw: string) => Promise<string | void> }) {
+function PasswordDialog({ partner, onClose, submit }: { partner: PartnerView; onClose: () => void; submit: (pw: string) => Promise<FormError> }) {
   const [pw, setPw] = useState("");
   return (
     <FormDialog eyebrow={partner.name} title="Set the SMPP password" verb="Save password" onClose={onClose}
       onSubmit={async () => (pw ? submit(pw) : "Enter the password the partner gave you.")}>
       <p className="small">It is sealed for the gateway and never shown again, here or anywhere. To change it, set a new one.</p>
-      <div className="field"><label htmlFor="pp-pw">Password</label><PasswordInput id="pp-pw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></div>
+      <div className="field"><label htmlFor="pp-pw">Password</label><PasswordInput id="pp-pw" name="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></div>
     </FormDialog>
   );
 }
 
 function PriceDialog({ partner, onClose, submit }: { partner: PartnerView; onClose: () => void;
-  submit: (i: { country: string; network: string; class: string; costMilliMinor: number; startsAt?: string }) => Promise<string | void> }) {
+  submit: (i: { country: string; network: string; class: string; costMilliMinor: number; startsAt?: string }) => Promise<FormError> }) {
   const [c, setC] = useState({ country: "NG", network: "*", class: "*", cost: "", startsAt: "" });
   const digits = minorDigits(partner.currency);
   const go = async () => {
@@ -125,12 +134,12 @@ function PriceDialog({ partner, onClose, submit }: { partner: PartnerView; onClo
     <FormDialog eyebrow={partner.name} title="Add a buying price" verb="Save price" onClose={onClose} onSubmit={go}>
       <p className="small">What this partner charges us for one part. Messages accepted before the start keep their old cost.</p>
       <div style={FIELDS_GRID}>
-        <div className="field"><label htmlFor="pr-c">Country</label><input id="pr-c" className="input" maxLength={2} value={c.country} onChange={(e) => setC({ ...c, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>
-        <div className="field"><label htmlFor="pr-n">Network</label><input id="pr-n" className="input" spellCheck={false} value={c.network} onChange={(e) => setC({ ...c, network: e.target.value })} /><small className="muted">A network key like mtn, or * for all.</small></div>
-        <div className="field"><label htmlFor="pr-k">Type of message</label><select id="pr-k" className="select" value={c.class} onChange={(e) => setC({ ...c, class: e.target.value })}>
+        <div className="field"><label htmlFor="pr-c">Country</label><input id="pr-c" name="country" className="input" maxLength={2} value={c.country} onChange={(e) => setC({ ...c, country: e.target.value })} /><small className="muted">Two letters, like NG.</small></div>
+        <div className="field"><label htmlFor="pr-n">Network</label><input id="pr-n" name="network" className="input" spellCheck={false} value={c.network} onChange={(e) => setC({ ...c, network: e.target.value })} /><small className="muted">A network key like mtn, or * for all.</small></div>
+        <div className="field"><label htmlFor="pr-k">Type of message</label><select id="pr-k" name="class" className="select" value={c.class} onChange={(e) => setC({ ...c, class: e.target.value })}>
           <option value="*">Every type</option><option value="otp">One-time codes</option><option value="transactional">Transactional</option><option value="marketing">Marketing</option></select></div>
-        <div className="field"><label htmlFor="pr-v">Cost per part ({partner.currency})</label><input id="pr-v" className="input num" inputMode="decimal" value={c.cost} onChange={(e) => setC({ ...c, cost: e.target.value })} /></div>
-        <div className="field"><label htmlFor="pr-s">Starts</label><input id="pr-s" type="datetime-local" className="input" value={c.startsAt} onChange={(e) => setC({ ...c, startsAt: e.target.value })} /><small className="muted">Leave empty to start now.</small></div>
+        <div className="field"><label htmlFor="pr-v">Cost per part ({partner.currency})</label><input id="pr-v" name="costMilliMinor" className="input num" inputMode="decimal" value={c.cost} onChange={(e) => setC({ ...c, cost: e.target.value })} /></div>
+        <div className="field"><label htmlFor="pr-s">Starts</label><input id="pr-s" name="startsAt" type="datetime-local" className="input" value={c.startsAt} onChange={(e) => setC({ ...c, startsAt: e.target.value })} /><small className="muted">Leave empty to start now.</small></div>
       </div>
     </FormDialog>
   );
