@@ -113,6 +113,7 @@ const PLATFORM_ONLY = [
   // Route sender lists and the per-business transactional switch (owner, 13 Dec 2026).
   "messaging.route_senders",
   "messaging.transactional_businesses",
+  "messaging.country_replies",
   "messaging.fx_rates",
   "messaging.content_rules",
   "messaging.protected_senders",
@@ -337,7 +338,9 @@ describe("database roles and RLS coverage", () => {
             -- What one credit is worth, for cost-plus prices: one platform row.
             'messaging.credit_value',
             -- The sender names a 'listed' route may carry: route rows, no business.
-            'messaging.route_senders')
+            'messaging.route_senders',
+            -- Whether a country carries replies, and to what: one platform row per country.
+            'messaging.country_replies')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

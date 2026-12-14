@@ -60,6 +60,8 @@ beforeAll(async () => {
   }
   key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
     [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
+  // Nigeria carries replies to short codes (the numbers here are 5 digits).
+  ok(await M.setCountryReplies(admin, meta, { country: "NG", replies: true, shortcode: true, longNumber: false, stopHelp: false }));
   ok(await M.saveReplyNumber(admin, meta, { number: own, country: "NG", tenantId: t, partnerIds: [partner] }));
   ok(await M.saveReplyNumber(admin, meta, { number: shared, country: "NG", tenantId: null, partnerIds: [partner], note: "Shared short code" }));
 });

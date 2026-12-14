@@ -1855,6 +1855,51 @@ create policy read_own on messaging.reply_numbers for select using (tenant_id = 
 create policy platform_write on messaging.reply_numbers for all using ((select app.is_platform())) with check ((select app.is_platform()));
 grant select, insert, update, delete on messaging.reply_numbers to proveandlaunch_app;
 
+-- Whether people can text back in a country, and to what (owner, 13 Dec 2026): networks don't carry replies to a
+-- sender name (letters), only to a short code or a phone number, and countries differ. The super admin sets it per
+-- country; no row = no replies. stop_help: we answer STOP and HELP automatically there (the confirmation texts are
+-- an open owner question, finding S-092). A STOP that does arrive is always honoured, whatever is set here.
+create table messaging.country_replies (
+  country text primary key check (country ~ '^[A-Z]{2}$'),
+  replies boolean not null default false,
+  shortcode boolean not null default false,      -- 3 to 8 digits
+  long_number boolean not null default false,    -- 9 to 15 digits, a phone number
+  stop_help boolean not null default false,
+  note text check (char_length(note) <= 300),
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  check (not replies or shortcode or long_number),
+  check (replies or not (shortcode or long_number or stop_help))
+);
+alter table messaging.country_replies enable row level security;
+alter table messaging.country_replies force row level security;
+create policy platform_only on messaging.country_replies using ((select app.is_platform())) with check ((select app.is_platform()));
+grant select, insert, update on messaging.country_replies to proveandlaunch_app;
+
+-- What kind of sender a name is, for the reply rule: a short code, a phone number, or letters (a sender name).
+create or replace function messaging.sender_kind(p_sender text) returns text
+language sql immutable set search_path = pg_catalog, pg_temp as $$
+  select case when p_sender ~ '^[0-9]{3,8}$' then 'shortcode' when p_sender ~ '^\+?[0-9]{9,15}$' then 'long_number' else 'name' end
+$$;
+
+-- Whether a reply to a message from p_sender in p_country can reach the caller's business, for the composer's
+-- "Reply STOP" line: 'yes', or why not ('country' no replies there, 'sender' a sender name or a kind the country
+-- doesn't carry, 'number' no reply number of the business's or shared). Reveals no partner or route.
+create or replace function messaging.my_reply_option(p_country text, p_sender text) returns text
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select case
+    when not coalesce((select c.replies from messaging.country_replies c where c.country = p_country), false) then 'country'
+    when messaging.sender_kind(p_sender) = 'name'
+      or not coalesce((select case messaging.sender_kind(p_sender) when 'shortcode' then c.shortcode else c.long_number end
+                       from messaging.country_replies c where c.country = p_country), false) then 'sender'
+    when not exists (select 1 from messaging.reply_numbers r where r.number = ltrim(p_sender, '+') and r.country = p_country
+                       and (r.tenant_id = app.current_tenant() or r.tenant_id is null)) then 'number'
+    else 'yes' end
+  where app.current_tenant() is not null
+$$;
+revoke all on function messaging.my_reply_option(text, text) from public;
+grant execute on function messaging.my_reply_option(text, text) to proveandlaunch_app;
+
 -- sender_ok again, now that reply_numbers exists: a reply number another business holds can't be sent from, or
 -- that business would get the other's customers' replies (S-089).
 create or replace function messaging.sender_ok(p_tenant uuid, p_country text, p_sender text) returns boolean

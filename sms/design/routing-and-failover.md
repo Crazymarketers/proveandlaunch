@@ -118,3 +118,15 @@ price difference between networks is worth it.
 - Go-live: turn the switch on, and approve with documents, for every business that sends transactional messages today.
 - Document files are not uploaded yet: the super admin records which documents were checked. Upload comes with the
   Sender IDs screen.
+
+## Replies per country (owner, 13 Dec 2026)
+
+Networks carry a reply only to a short code or a phone number, never to a sender name, and countries differ.
+`country_replies` (platform only, set with `setCountryReplies`) says per country whether replies work and to short
+codes, phone numbers or both, and whether we answer STOP and HELP automatically there. No row = no replies.
+
+- A reply number can be given out only in a country that carries its kind (`saveReplyNumber`), and a setting that
+  would strand numbers already given out is refused until they are moved.
+- The composer asks `replyOption(country, sender)`: "yes", or why a "Reply STOP" line won't work ("country",
+  "sender", "number"). When it isn't "yes", a marketing text needs another way to opt out, such as a link.
+- A STOP that does arrive is always honoured, whatever the setting.

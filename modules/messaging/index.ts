@@ -1613,6 +1613,12 @@ export function saveReplyNumber(actor: Actor, meta: Meta, input: unknown): Promi
       if (!t || t.status === "deleted") return fail("That business doesn't exist.", "tenantId");
       if (!t.products.sms) return fail("Turn SMS on for that business first.", "tenantId");
     }
+    // Replies only where the country carries them, to the kind of number it carries (owner, 13 Dec 2026).
+    const kind = d.number.length <= 8 ? "shortcode" : "long_number";
+    const c = (await q.query<{ replies: boolean; shortcode: boolean; long_number: boolean }>(
+      "select replies, shortcode, long_number from messaging.country_replies where country = $1", [d.country])).rows[0];
+    if (!c?.replies) return fail("Replies are off for that country. Turn them on under the country's reply settings first.", "country");
+    if (!c[kind]) return fail(kind === "shortcode" ? "That country doesn't carry replies to short codes." : "That country doesn't carry replies to phone numbers.", "number");
     const known = (await q.query<{ n: number }>("select count(*)::int n from messaging.partners where id = any($1::uuid[])", [d.partnerIds])).rows[0].n;
     if (known !== new Set(d.partnerIds).size) return fail("One of those partners doesn't exist.", "partnerIds");
     const old = (await q.query<{ tenant_id: string | null }>("select tenant_id from messaging.reply_numbers where number = $1", [d.number])).rows[0];
@@ -1625,6 +1631,58 @@ export function saveReplyNumber(actor: Actor, meta: Meta, input: unknown): Promi
     await audit(q, { tenantId: d.tenantId, action: moving ? "sms.reply_number_moved" : "sms.reply_number_saved", targetType: "reply_number", targetId: d.number,
       ...meta4(meta), metadata: { country: d.country, shared: d.tenantId === null, partners: d.partnerIds.length, from: moving ? old!.tenant_id : null } });
     return done(d.tenantId ? "Number given to the business." : "Number shared by every business.", undefined);
+  });
+}
+
+/** A country's reply settings, as the super admin sets them. No row means no replies. */
+export type CountryReplies = { country: string; replies: boolean; shortcode: boolean; longNumber: boolean; stopHelp: boolean; note: string | null };
+
+/**
+ * Sets whether people can text back in a country, and to short codes, phone numbers or both (super admin; owner,
+ * 13 Dec 2026). Networks don't carry replies to a sender name, so a country with replies needs at least one kind.
+ * stopHelp: we answer STOP and HELP there automatically. A STOP that arrives is honoured whatever is set here.
+ */
+export function setCountryReplies(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asPlatform(actor, async (q) => {
+    const p = z.object({ country: z.string().regex(/^[A-Z]{2}$/, "Use a two-letter country code, like NG."), replies: z.boolean(),
+      shortcode: z.boolean(), longNumber: z.boolean(), stopHelp: z.boolean(), note: z.string().trim().max(300).optional() }).strict()
+      .refine((c) => !c.replies || c.shortcode || c.longNumber, { message: "Choose short codes, phone numbers or both.", path: ["shortcode"] })
+      .refine((c) => c.replies || !(c.shortcode || c.longNumber || c.stopHelp), { message: "Turn replies on first.", path: ["replies"] })
+      .safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the settings.", p.error.issues[0]?.path.join("."));
+    const d = p.data;
+    const was = (await q.query("select replies, shortcode, long_number, stop_help from messaging.country_replies where country = $1", [d.country])).rows[0] ?? null;
+    // Numbers already given out in the country must still be carried.
+    const stranded = (await q.query<{ n: number }>(`select count(*)::int n from messaging.reply_numbers where country = $1
+      and not (($2 and $3 and length(number) <= 8) or ($2 and $4 and length(number) > 8))`, [d.country, d.replies, d.shortcode, d.longNumber])).rows[0].n;
+    if (stranded) return fail(`${stranded} reply number${stranded === 1 ? "" : "s"} in this country would stop working. Remove or move them first.`, "replies");
+    await q.query(`insert into messaging.country_replies(country, replies, shortcode, long_number, stop_help, note, updated_by) values ($1,$2,$3,$4,$5,$6,$7)
+      on conflict (country) do update set replies = excluded.replies, shortcode = excluded.shortcode, long_number = excluded.long_number,
+        stop_help = excluded.stop_help, note = excluded.note, updated_by = excluded.updated_by, updated_at = now()`,
+      [d.country, d.replies, d.shortcode, d.longNumber, d.stopHelp, d.note ?? null, actor.userId]);
+    await audit(q, { action: "sms.country_replies_set", targetType: "sms_settings", targetId: d.country, ...meta4(meta),
+      metadata: { was, now: { replies: d.replies, shortcode: d.shortcode, longNumber: d.longNumber, stopHelp: d.stopHelp } } });
+    return done("Reply settings saved.", undefined);
+  });
+}
+
+/** Every country's reply settings (super admin). */
+export function countryReplies(actor: Actor): Promise<CountryReplies[]> {
+  return asPlatform(actor, async (q) => (await q.query<{ country: string; replies: boolean; shortcode: boolean; long_number: boolean; stop_help: boolean; note: string | null }>(
+    "select country, replies, shortcode, long_number, stop_help, note from messaging.country_replies order by country")).rows
+    .map((r) => ({ country: r.country, replies: r.replies, shortcode: r.shortcode, longNumber: r.long_number, stopHelp: r.stop_help, note: r.note })));
+}
+
+/**
+ * Whether people can reply to a message from this sender in this country (for the composer's "Reply STOP" line):
+ * "yes", or why not: "country" (no replies there), "sender" (a sender name, or a kind of number the country doesn't
+ * carry) or "number" (no reply number for the business). When it isn't "yes", a marketing text needs another way to
+ * opt out, such as a link.
+ */
+export function replyOption(actor: Actor, input: { country: string; sender: string }): Promise<"yes" | "country" | "sender" | "number"> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const d = z.object({ country: z.string().regex(/^[A-Z]{2}$/), sender: z.string().trim().min(1).max(16) }).strict().parse(input);
+    return (await q.query<{ r: "yes" | "country" | "sender" | "number" }>("select messaging.my_reply_option($1, $2) r", [d.country, d.sender])).rows[0].r;
   });
 }
 
