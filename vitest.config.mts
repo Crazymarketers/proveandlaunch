@@ -13,7 +13,7 @@ export default defineConfig({
     environment: "node",
     exclude: ["**/node_modules/**", "**/.git/**", "engines/**", "e2e/**"],
     globalSetup: ["./tests/helpers/global-setup.ts"],
-    setupFiles: ["./tests/helpers/env.ts"],
+    setupFiles: ["./tests/helpers/env.ts", "./tests/helpers/model-breakers.ts"],
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 60000,
