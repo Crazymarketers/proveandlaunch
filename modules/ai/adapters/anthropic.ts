@@ -17,7 +17,9 @@ const DEFAULT_MODEL = "claude-opus-5-5";
  */
 export function anthropicModel(o: { apiKey: string; model?: string; fetch?: typeof fetch }): AssistantModel {
   // Base URL and credentials are pinned, so stray environment variables can never redirect requests or swap the key.
-  const client = new Anthropic({ apiKey: o.apiKey, authToken: null, baseURL: "https://api.anthropic.com", fetch: o.fetch, maxRetries: 1, timeout: 45_000 });
+  // No client retries: the gateway's runtime retries (and counts failures for the breaker), so retrying here too would
+  // multiply the waits. The client timeout is a backstop; the gateway's signal is the real deadline.
+  const client = new Anthropic({ apiKey: o.apiKey, authToken: null, baseURL: "https://api.anthropic.com", fetch: o.fetch, maxRetries: 0, timeout: 60_000 });
   return {
     engine: "live",
     async generate(r) {
@@ -29,7 +31,7 @@ export function anthropicModel(o: { apiKey: string; model?: string; fetch?: type
         system: r.prompt.system,
         messages: [{ role: "user", content: r.prompt.user }],
         output_config: { effort: "low", format: betaZodOutputFormat(SCHEMAS[r.task]) },
-      });
+      }, { signal: r.signal });
       if (res.stop_reason !== "end_turn") throw new Error(`assistant stopped: ${res.stop_reason}`);
       if (!res.parsed_output) throw new Error("assistant answer did not match the schema");
       return res.parsed_output;

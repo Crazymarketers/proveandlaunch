@@ -15,7 +15,17 @@ export type Metered<T> = { value: T; units: number };
 export type Port = "data" | "outreach" | "calling" | "calendar" | "mailbox" | "credentials" | "discussions";
 
 /** Rate limit, timeout, retries and breaker settings for one provider. */
-export type Limits = { perMinute: number; timeoutMs: number; maxAttempts: number; breakerAfter: number; coolDownMs: number; budgetMs: number };
+export type Limits = { perMinute: number; timeoutMs: number; maxAttempts: number; breakerAfter: number; coolDownMs: number; budgetMs: number;
+  /**
+   * One business's and one person's share of the provider's minute. A provider shared by every business (the AI models)
+   * sets these so one business can't use up the shared window and lock everyone else out (finding S-115).
+   */
+  perTenantPerMinute?: number; perUserPerMinute?: number;
+  /**
+   * False when a timeout says more about the request than about the provider: an AI answer runs long because of what
+   * it was asked to write, so one business's long requests must not open the breaker for every business (S-115).
+   */
+  timeoutsTrip?: boolean };
 
 /** The adapter can't do this operation (the provider has no such feature). Routing skips it; never retried. */
 export class Unsupported extends ProviderError {
