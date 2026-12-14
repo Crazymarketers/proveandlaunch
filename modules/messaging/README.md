@@ -1,0 +1,85 @@
+# modules/messaging
+
+The SMS gateway's data and server actions. Design: `sms/design/` (start with `data-model.md` and `admin-controls.md`).
+Rules: `sms/guidelines/`.
+
+## Boundaries
+
+- Owns the `messaging` schema (migration `0085_messaging.sql`). Never reads another module's tables; it asks identity
+  (`identity.can_text`) and billing (`billing.sms_balance_ucr`, `billing.sms_charge`) through their own functions.
+- The gateway (`sms/gateway`) never calls this module. It connects as `proveandlaunch_smsgw` and may only execute the
+  `messaging.gw_*` functions, which save and charge messages and record reports.
+- Screens (owner, 13 Dec 2026, built 14 Dec): the console's SMS gateway pages (`app/console/sms`) read through
+  `console.ts` and act through the actions in `index.ts`. The queue figures come from `messaging.platform_overview()`,
+  which returns counts only, so the support gate on business messages stays shut. The Marketing department's SMS pages
+  (`app/marketing/sms`) read through `business.ts` and the business views in `index.ts`, always inside the business's own
+  row-level security.
+
+## Files
+
+| File | What |
+| --- | --- |
+| `index.ts` | Server actions: SMPP logins (super admin), API keys and sender name requests (business), prices |
+| `access.ts` | `asPlatform` / `asBusiness`: the permission check and transaction every read and write goes through |
+| `business.ts` | Read views for the Marketing SMS pages (sms.send): the business's overview figures and its sender names |
+| `parts.ts` | SMS part counting with no imports, so the browser's message box counts parts exactly as the gateway charges them |
+| `console.ts` | Read views for the console's SMS gateway pages (platform only): overview counts, partners, routes, sender names, exchange rates |
+| `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
+| `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
+
+## Tables
+
+Business (tenant_id, forced RLS): `smpp_logins`, `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
+90 days), `charge_carry`, `webhook_settings` (the business's webhook address and secret version; the secret itself is
+derived from `SMS_WEBHOOK_KEY`, never stored), `webhook_deliveries` (read-only for the business; written by the gateway;
+`http_idempotency` is platform-only), `campaigns` (encrypted text, speed, counts) and `campaign_recipients` (one row per
+number, with its fixed random message id), both with the support gate; `campaign_limits` (the platform's per-business
+limits, read-only for the business). Messages and texts also have the support gate. Platform only: `money_checks`
+(days the SMS money check ran), `money_settlements` (differences the super admin settled), `partner_status` (each partner's binds as
+the gateway last reported them) and `partner_health` (sent, delivered, failed and report delay per partner, network and UTC hour), and `reply_numbers` (numbers
+phones reply to: one business's or shared, and the partners that carry them; a business reads its own). `inbound_messages`
+(replies from phones) is business content with the support gate, like messages. The monthly archive
+(`scripts/sms-archive/archive.ts`, `.github/workflows/sms-archive.yml`) uses `archive_exports` and `archive_export_ids`
+(platform only: each export's month, count, checksum and R2 name, and exactly which messages it holds) and
+`archived_totals` (what each business was priced for messages that have left, per month; a business reads its own,
+and the daily money check adds it in). Its functions are owner-only: no app, gateway or business role can run them.
+`demotion_settings` (platform only, one row) holds the quality bar for automatic demotion; `demote_weak_partners()`
+runs after the hourly roll-up from the scheduled check (system context only), and `partners.demoted_at` /
+`restored_at` record when a partner was demoted and put back. `message_resends` (platform only) records the first
+partner of each message re-sent once through another partner, and `resend_settings` (platform only, one row) holds
+the re-send switch and hourly cap (`resendSettings` / `setResendSettings`). `message_retries` (business, support gate)
+records each failed message retried once (`retryFailedMessages`, into a sealed retry draft: `campaigns.retry` /
+`sealed`). `failure_alert_settings` (platform only, one row) holds when route failures alert and the last daily
+summary day; `route_failures(from, to)` and `failure_bursts()` (scheduled check only) feed `checkSmsFailures` and the
+super admin's `routeFailures`. `price_plans` and `tenant_price_plans` (platform only) are shared price plans and who is on
+which; plan lines are `rate_cards` rows with `plan_id`, and `price_for` prices a business's override, then its plan,
+then the cost-plus price of its route, then the platform's list price. Cost-plus (owner, 13 Dec 2026): `routes.markup_pct[]`
+and `markup_ucr[]` hold one markup per route partner; `credit_value` (one platform row) and `fx_rates` turn a partner's
+buying price into µcr; `markup_price` charges the first partner that can carry plus its markup, and `routePrices` shows the
+super admin each partner's sell price and what a failover leaves us. Platform only: `partners`, `routes`,
+`partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
+`message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
+
+## Permissions
+
+`platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (owner, marketing lead and
+member). The business ones need the `sms` add-on switched on.
+
+## Audit actions
+
+`sms.smpp_login_created`, `sms.smpp_password_reset`, `sms.smpp_login_changed`, `sms.api_key_created`,
+`sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
+`sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
+(with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
+`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
+
+## Events
+
+None yet. Delivery results and opt-outs will be published for Learning and the shared opt-out list in a later step.
+
+## Tests
+
+`tests/messaging/messaging.test.ts`: permissions, isolation, secrets never readable back, prices, and the gateway
+role (no table rights, all-or-nothing accept and charge with the µcr carry, forward-only status, reports matched by
+the partner's id). `console-views.test.ts`: the console reads are platform only, never return a password, and the
+overview function gives a business, a system job and the gateway nothing. The RLS and backup tests also cover the schema.

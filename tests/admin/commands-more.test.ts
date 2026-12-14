@@ -142,6 +142,10 @@ describe("alerts and incidents", () => {
     expect(await C.setAlertStatus(admin, meta, { id: a.id, to: "investigating" })).toMatchObject({ ok: true, message: "Nothing to change" });
     expect(await C.setAlertStatus(admin, meta, { id: a.id, to: "closed", reason: "Handled" })).toMatchObject({ ok: true });
     expect(await lastAudit("security.alert_closed")).toMatchObject({ reason: "Handled", actor_user_id: admin.userId });
+    // Closed: the same cause stays quiet by default, and comes back only for alerts raised with `again`.
+    expect(await sys((q) => raiseAlert(q, { kind: "privacy_deadline", severity: "high", summary: "Deletion due soon", ref, label: "Deletion", tenantId: tenant }))).toBe(false);
+    expect(await sys((q) => raiseAlert(q, { kind: "privacy_deadline", severity: "high", summary: "Deletion due soon", ref, label: "Deletion", tenantId: tenant, again: true }))).toBe(true);
+    expect(await sys((q) => raiseAlert(q, { kind: "privacy_deadline", severity: "high", summary: "Deletion due soon", ref, label: "Deletion", tenantId: tenant, again: true }))).toBe(false);
 
     const victim = await makeUser(tenant, "sales");
     await sys((q) => q.query("insert into identity.sessions(tenant_id, user_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour')", [tenant, victim, randomUUID()]));

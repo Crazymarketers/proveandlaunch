@@ -73,7 +73,7 @@ export const productList = (p: Products): string => productsOn(p).map((k) => PRO
  */
 export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> = {
   "platform.console": null, "business.manage_all": null, "integrations.manage": null, "plans.manage": null, "audit.read_all": null,
-  "privacy.manage": null, "platform.research": null, "platform.agents": null,
+  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null,
   "business.read_own": null, "business.settings": null, "billing.manage": null, "team.manage": null, "audit.read_own": null,
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)
@@ -92,6 +92,8 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "run.workspace": ["run"], "run.manage": ["run"], "run.approve": ["run"],
   // SMS (the texting add-on): texts to people and the carrier registration texting needs.
   "texting.send": ["sms"], "texting.manage": ["sms"],
+  // The SMS gateway's bulk sending and set-up (Marketing department): the same add-on switch.
+  "sms.send": ["sms"], "sms.manage": ["sms"],
 };
 
 /** Whether the switches allow a permission. Undefined switches belong to trusted internal callers (see Actor). */

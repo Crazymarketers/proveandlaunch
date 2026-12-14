@@ -89,7 +89,7 @@ export const CALL_SUMMARY_OP = "ai_summary";
 async function assertCanSpend(c: Ctx, credits: number) {
   await assertWritable(c.q, c.tenantId, c.isOwner ? "owner" : "team");
   if (!credits) return;
-  if ((await Ledger.balance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
+  if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
 }
 
 /** Shared path for every model task: check, read, ask (outside any transaction), check the answer, then save, charge and audit. */
@@ -325,7 +325,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
       const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;
-      const short = price > 0 && (await Ledger.balance(q, s.tenant_id)) < price;
+      const short = price > 0 && (await Ledger.spendableBalance(q, s.tenant_id)) < price;
       return "error" in f || !t || short ? null : { facts: f, transcript: t.text, price };
     });
     if (!pre) {

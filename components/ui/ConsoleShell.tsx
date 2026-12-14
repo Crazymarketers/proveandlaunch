@@ -16,6 +16,7 @@ const NAV: { href: string; label: string; d: string; match?: RegExp }[] = [
   { href: "/console/plans", label: "Plans & pricing", d: "M20 12.5 12.5 20 4 11.5V4h7.5zM8 8h.01" },
   { href: "/console/integrations", label: "Integrations", d: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" },
   { href: "/console/research", label: "Research engines", d: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9" },
+  { href: "/console/sms", label: "SMS gateway", d: "M4 5h16v11H9l-5 4zM8 10h8M8 13h5" },
   { href: "/console/routing", label: "Provider routing", d: "M4 6h6l4 6-4 6H4M14 12h6M17 9l3 3-3 3" },
   { href: "/console/oversight", label: "Customer data oversight", d: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" },
   { href: "/console/privacy", label: "Opt-outs & deletion", d: "M12 3a4 4 0 0 1 4 4v3H8V7a4 4 0 0 1 4-4zM6 10h12v10H6zM9 15h6" },
@@ -29,7 +30,7 @@ const PAGES: [string, string][] = [
   ["Overview", "/console"], ["Revenue & margin", "/console/revenue"], ["Businesses", "/console/businesses"],
   ["Create a business", "/console/businesses/new"], ["Products & partners", "/console/products"], ["Plans & pricing", "/console/plans"],
   ["Credit balances", "/console/plans/credits"], ["Integrations", "/console/integrations"], ["Keys & webhooks", "/console/integrations/keys"],
-  ["Research engines", "/console/research"], ["Provider routing", "/console/routing"], ["Customer data oversight", "/console/oversight"], ["Support access", "/console/oversight/access"], ["Opt-outs & deletion", "/console/privacy"],
+  ["Research engines", "/console/research"], ["SMS gateway", "/console/sms"], ["SMS partners", "/console/sms/partners"], ["SMS routes & prices", "/console/sms/routes"], ["SMS sender IDs", "/console/sms/senders"], ["SMS replies by country", "/console/sms/countries"], ["Provider routing", "/console/routing"], ["Customer data oversight", "/console/oversight"], ["Support access", "/console/oversight/access"], ["Opt-outs & deletion", "/console/privacy"],
   ["Security alerts", "/console/security"], ["Engine accuracy", "/console/learning"], ["System health", "/console/health"], ["Audit log", "/console/audit"],
 ];
 

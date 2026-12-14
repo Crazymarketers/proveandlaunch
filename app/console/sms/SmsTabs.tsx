@@ -1,0 +1,27 @@
+/**
+ * The tabs across the console's SMS gateway pages (design sa-01). Links, so each tab is its own page with its own
+ * loading and error state, and the browser's back button works. Counts come from the page.
+ */
+
+import Link from "next/link";
+
+const TABS = [
+  ["overview", "/console/sms", "Overview"], ["partners", "/console/sms/partners", "Partners"], ["routes", "/console/sms/routes", "Routes & prices"],
+  ["senders", "/console/sms/senders", "Sender IDs"], ["countries", "/console/sms/countries", "Replies by country"],
+] as const;
+
+/** Which tab is open. */
+export type SmsTab = (typeof TABS)[number][0];
+
+/** Renders the tabs; `counts` puts a small number after a tab's name. */
+export function SmsTabs({ on, counts }: { on: SmsTab; counts: Partial<Record<SmsTab, number>> }) {
+  return (
+    <nav className="tabs" aria-label="SMS gateway">
+      {TABS.map(([k, href, label]) => (
+        <Link key={k} href={href} className={"tab" + (k === on ? " on" : "")} aria-current={k === on ? "page" : undefined}>
+          {label}{counts[k] ? <span className="num">{counts[k]}</span> : null}
+        </Link>
+      ))}
+    </nav>
+  );
+}

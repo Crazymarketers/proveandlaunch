@@ -33,6 +33,10 @@ on:
         default: 
   # deploy.yml calls this before a production migration (with `secrets: inherit`); a failed backup stops the deploy.
   workflow_call:
+    outputs:
+      # sms-archive.yml removes nothing unless a backup really ran (the secrets are set).
+      configured:
+        value: ${{ jobs.backup.outputs.configured }}
 
 permissions:
   contents: read

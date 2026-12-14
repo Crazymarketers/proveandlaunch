@@ -84,7 +84,7 @@ export function companyDetail(actor: Actor, companyId: string, opts: { refresh?:
 /** Why spending is paused, or null: the account is read-only after an unpaid bill, or the business is out of credits. */
 async function spendBlocked(c: Ctx, credits: number): Promise<string | null> {
   try { await writable(c); } catch (e) { if (e instanceof ReadOnlyAccount) return e.message; throw e; }
-  if ((await Ledger.balance(c.q, c.tenantId)) < credits) return "Your business is out of credits. Ask your owner to top up.";
+  if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) return "Your business is out of credits. Ask your owner to top up.";
   return null;
 }
 async function assertCanSpend(c: Ctx, credits: number) {
