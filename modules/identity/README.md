@@ -55,5 +55,11 @@ Consumes none.
 - MFA is required for super admin and owners before a full session exists. Anyone can turn their own two-step off from their settings; if their role or business requires it, the next sign-in asks them to set it up again.
 - Tokens (session, invite, reset, sign-up) are random; only their SHA-256 hash is stored.
 - Sign-up and reset never reveal whether an email already has an account.
+- One account per mailbox (migration 0088, finding S-200). `identity.canonical_email()` drops a `+tag` on every domain,
+  dots and `googlemail.com` for Gmail, and a Yahoo `-keyword`; `users.email_canonical` stores it (indexed). Every
+  "already has an account" check compares it (sign-up start and finish, owner invites, invitation accept, owner- and
+  console-made logins, the console's new owner), and the `users_one_per_mailbox` trigger refuses a second account for
+  the same mailbox from any path. People still sign in with, and are emailed at, the address as typed. Accounts that
+  already shared a mailbox before 0088 are left alone and listed by the migration for a person to decide.
 
 Tests: `tests/identity/`, `tests/security/`.
