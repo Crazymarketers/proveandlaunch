@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url);
 
 /** Lowest versions we accept. Raise these when a new advisory lands; never lower them. */
 export const FLOOR = {
-  next: "16.5.1",
+  next: "16.5.2",
   react: "19.3.1",
   "react-dom": "19.3.1",
   "@opennextjs/cloudflare": "1.21.0",
