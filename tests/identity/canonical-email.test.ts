@@ -61,6 +61,14 @@ describe("the canonical form of an email address", () => {
     expect(await canonical("kofi-news@ymail.com")).toBe("kofi@ymail.com");
   });
 
+  it("treats one provider's sister domains as one mailbox (iCloud, Proton)", async () => {
+    expect(await canonical("ama+x@me.com")).toBe("ama@icloud.com");
+    expect(await canonical("ama@mac.com")).toBe("ama@icloud.com");
+    expect(await canonical("ama@protonmail.com")).toBe("ama@proton.me");
+    expect(await canonical("ama+y@pm.me")).toBe("ama@proton.me");
+    expect(await canonical("ama@protonmail.ch")).toBe("ama@proton.me");
+  });
+
   it("leaves internal no-email logins and odd shapes alone", async () => {
     expect(await canonical("front.desk+1@no-email.invalid")).toBe("front.desk+1@no-email.invalid");
     expect(await canonical("+only@gmail.com")).toBe("+only@gmail.com");

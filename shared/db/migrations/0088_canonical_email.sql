@@ -16,11 +16,16 @@
 --
 -- Numbered 0088: 0087 is the last on main and open PR 99 holds 0085 and 0086. Additive only: safe to apply before the
 -- code ships (the functions it replaces keep their signatures).
--- Undo: drop trigger users_one_per_mailbox on identity.users; drop function identity.guard_one_account_per_mailbox();
+-- Undo (re-create the old function bodies first, then drop the column): drop trigger users_one_per_mailbox on identity.users; drop function identity.guard_one_account_per_mailbox();
 --       drop index identity.users_email_canonical; alter table identity.users drop column email_canonical;
 --       then re-run the previous bodies of identity.email_in_use (0010), identity.login_in_use (0046),
 --       identity.signup_start (0031), identity.invitation_accept (0010) and identity.signup_complete (0068);
 --       drop function identity.canonical_email(text).
+
+-- Adding the column rewrites identity.users under an exclusive lock, and sign-in and session lookups wait behind it.
+-- If something else holds the table (a running backup's pg_dump), give up after 5 s instead of queueing everyone; apply
+-- after the pre-migration backup and its restore check have finished (S-205).
+set local lock_timeout = '5s';
 
 -- ---------- 1. The rule ----------
 -- Lower-case, trimmed, trailing dot of the domain dropped, then:
@@ -29,6 +34,8 @@
 --     in its name is rare enough that refusing it is the safer mistake.
 --   * gmail.com / googlemail.com: dots in the local part are dropped (Gmail ignores them) and googlemail becomes gmail.
 --     Other providers' dots are real, so they stay.
+--   * sister domains of one account become one: me.com and mac.com are icloud.com; protonmail.com, protonmail.ch and
+--     pm.me are proton.me (one Proton username owns all four).
 --   * Yahoo (yahoo.*, ymail.com, rocketmail.com): disposable addresses are nickname-keyword@, so anything from the
 --     first "-" is dropped. Yahoo usernames can't contain "-", so no real account is merged with another.
 --   * no-email.invalid (owner-made username logins, 0046) and shapes we can't read are left as they are.
@@ -46,6 +53,8 @@ begin
   dom := rtrim(substr(e, at + 1), '.');
   if dom = '' or dom = 'no-email.invalid' then return e; end if;
   if dom = 'googlemail.com' then dom := 'gmail.com'; end if;
+  if dom in ('me.com', 'mac.com') then dom := 'icloud.com'; end if;
+  if dom in ('protonmail.com', 'protonmail.ch', 'pm.me') then dom := 'proton.me'; end if;
   loc := split_part(loc, '+', 1);
   if dom = 'gmail.com' then loc := replace(loc, '.', ''); end if;
   if dom ~ '^yahoo\.[a-z.]+$' or dom in ('ymail.com', 'rocketmail.com') then loc := split_part(loc, '-', 1); end if;
