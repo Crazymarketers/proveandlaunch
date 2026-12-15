@@ -14,7 +14,7 @@ OWASP ASVS Level 2, the OWASP Top 10 (latest), the OWASP Top 10 for LLM applicat
 
 ## Every review checks
 1. **Tenant isolation.** tenant_id and row-level security on every table. Try to read and write across tenants through the UI, the API, exports, search, and the AI assistant. Any leak is Critical.
-2. **Auth and access.** MFA available (required for super admin and owners), secure sessions, role checks on the server for every endpoint, no IDOR, rate limits on login and on expensive actions.
+2. **Auth and access.** MFA available (required for super admin and owners), secure sessions, role checks on the server for every endpoint, no IDOR, rate limits on login and on expensive actions. One account per person: try to get a second account (sign-up, invitation, owner-made login, console) with the same mailbox written another way (`name+tag@`, dots in Gmail, `googlemail.com`, upper case, a Yahoo `-keyword`); every uniqueness check must compare `identity.canonical_email()`, not the address as typed (S-200).
 3. **Secrets.** No keys in code, logs, the browser, git history or error messages. Secrets come from a secret manager or env only. Scan with gitleaks. Test and live keys stay separate, and every key has a rotation date.
 4. **Code and dependencies.** Static analysis (Semgrep), a dependency audit (npm audit / OSV), and an SBOM for each release. Block any high or critical vulnerability with a fix available.
 5. **Web.** Input validation, output encoding, CSRF protection, a strict Content Security Policy, secure cookies, HTTPS only with HSTS, safe file uploads, and protection against SSRF in any feature that fetches URLs.
