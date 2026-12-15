@@ -16,10 +16,10 @@
 --
 -- Numbered 0088: 0087 is the last on main and open PR 99 holds 0085 and 0086. Additive only: safe to apply before the
 -- code ships (the functions it replaces keep their signatures).
--- Undo (re-create the old function bodies first, then drop the column): drop trigger users_one_per_mailbox on identity.users; drop function identity.guard_one_account_per_mailbox();
+-- Undo: first re-run the previous bodies of identity.email_in_use (0010), identity.login_in_use (0046),
+--       identity.signup_start (0031), identity.invitation_accept (0010) and identity.signup_complete (0068); then
+--       drop trigger users_one_per_mailbox on identity.users; drop function identity.guard_one_account_per_mailbox();
 --       drop index identity.users_email_canonical; alter table identity.users drop column email_canonical;
---       then re-run the previous bodies of identity.email_in_use (0010), identity.login_in_use (0046),
---       identity.signup_start (0031), identity.invitation_accept (0010) and identity.signup_complete (0068);
 --       drop function identity.canonical_email(text).
 
 -- Adding the column rewrites identity.users under an exclusive lock, and sign-in and session lookups wait behind it.
