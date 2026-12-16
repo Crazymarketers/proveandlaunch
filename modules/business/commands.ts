@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
-import { audit } from "@/shared/security/audit";
+import { audit, countMine } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import { num } from "@/shared/format";
@@ -12,6 +12,7 @@ import { revokeAllSessions } from "@/modules/identity/sessions";
 import { INVITE_DAYS, mailInvitation } from "@/modules/identity/invitations";
 import { requestPasswordReset } from "@/modules/identity/password-reset";
 import { okEmail } from "@/modules/identity/signup";
+import { AccountExists } from "@/modules/identity/errors";
 import * as Dir from "@/modules/identity/directory";
 import * as Logins from "@/modules/identity/staff-logins";
 import * as Billing from "@/modules/billing/accounts";
@@ -44,6 +45,8 @@ async function run(actor: Actor, perm: Permission, fn: (q: Queryable, tenantId: 
     if (e instanceof Pay.NotConnected) return { ok: false, error: "Payments aren’t connected yet, so nothing can be charged. Ask Prove and Launch to connect them." };
     if (e instanceof Pay.PaymentsUnavailable) return { ok: false, error: e.message };
     if (e instanceof ReadOnlyAccount) return { ok: false, error: e.message };
+    // Lost a race for the same email or username (S-204): a plain answer, not an error screen.
+    if (e instanceof AccountExists) return { ok: false, error: e.message };
     throw e;
   }
 }
@@ -72,6 +75,33 @@ async function mailed(send: () => Promise<void>): Promise<boolean> {
   catch (e) { console.error(JSON.stringify({ level: "error", msg: "invite email not sent", error: (e as Error).message.slice(0, 200) })); return false; }
 }
 
+/**
+ * "This email already has an account" tells an owner something about every business on the platform, so it is
+ * rationed (S-203, approved 2026-12-16): each such answer is audited, and after `perHour` of them in an hour the owner
+ * gets `message` for every new invite or login, taken or not, until the hour has passed. 20 is far above what setting
+ * up a real team needs and far below what testing a list of addresses needs.
+ */
+export const ACCOUNT_CHECKS = {
+  perHour: 20,
+  message: "You’ve tried a lot of emails that can’t be used in the last hour. Try again in an hour, or ask Prove and Launch for help.",
+} as const;
+
+/** The plain answer once the owner is over the hour's ceiling; null while they're under it. Audited either way it ends. */
+async function overAccountChecks(q: Queryable, meta: Meta): Promise<Result | null> {
+  if ((await countMine(q, "team.account_check_refused", 60)) < ACCOUNT_CHECKS.perHour) return null;
+  await log(q, meta, { action: "team.account_check_limited", label: "Too many emails that already have an account" });
+  return { ok: false, error: ACCOUNT_CHECKS.message };
+}
+
+/**
+ * Answers "already has an account" (or "username is taken") and audits it. Returned, not thrown, so the audit row
+ * commits: that row is what overAccountChecks counts. The address isn't logged: it may be someone at another business.
+ */
+async function accountRefused(q: Queryable, meta: Meta, field: string, error: string): Promise<Result> {
+  await log(q, meta, { action: "team.account_check_refused", label: "Email or username already has an account" });
+  return { ok: false, error, field };
+}
+
 /** Roles an owner can invite or assign. Owners are made only by ProveAndLaunch. */
 export const TEAM_ROLES = ASSIGNABLE_ROLES;
 /** A role an owner may give a team member. */
@@ -86,6 +116,8 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
   let mailOut: (() => Promise<void>) | null = null;
   return run(actor, "team.manage", async (q, tenantId) => {
     await assertWritable(q, tenantId, "owner");
+    const limited = await overAccountChecks(q, meta);
+    if (limited) return limited;
     const name = String(input.name ?? "").trim().slice(0, 200);
     const email = String(input.email ?? "").trim().toLowerCase();
     if (!name) refuse("Enter their full name.", "name");
@@ -95,7 +127,7 @@ export function inviteMember(actor: Actor, meta: Meta, input: { name: string; em
     const p = (await Dir.getProfile(q, tenantId))!;
     if (p.allowedDomain && email.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, or change it in Settings.`, "email");
     if (await Dir.onTeam(q, tenantId, email)) refuse("This person is already on your team. Use another email.", "email");
-    if (await Dir.emailTaken(q, email)) refuse("This email already has a Prove and Launch account. Use another email.", "email");
+    if (await Dir.emailTaken(q, email)) return accountRefused(q, meta, "email", "This email already has a Prove and Launch account. Use another email.");
     const seats = (await Dir.getTenant(q, tenantId))!.seats;
     if ((await Dir.seatsTaken(q, tenantId)) >= seats) refuse(`All ${seats} seats are used. Remove someone or change plan in Billing.`, "email");
     const token = newToken();
@@ -129,9 +161,11 @@ export async function createMemberLogin(actor: Actor, meta: Meta, input: { name:
   if (!pw.ok) return { ok: false, error: pw.error, field: "password" };
   return run(actor, "team.manage", async (q, tenantId) => {
     await assertWritable(q, tenantId, "owner");
+    const limited = await overAccountChecks(q, meta);
+    if (limited) return limited;
     const p = (await Dir.getProfile(q, tenantId))!;
     if (login.kind === "email" && p.allowedDomain && login.value.split("@")[1] !== p.allowedDomain) refuse(`Your settings only allow @${p.allowedDomain} emails. Use one of those, a username, or change it in Settings.`, "login");
-    if (await Logins.loginInUse(q, login)) refuse(login.kind === "email" ? "This email already has a Prove and Launch account. Use another email." : "That username is taken. Try another, like adding a number.", "login");
+    if (await Logins.loginInUse(q, login)) return accountRefused(q, meta, "login", login.kind === "email" ? "This email already has a Prove and Launch account. Use another email." : "That username is taken. Try another, like adding a number.");
     // A waiting invite for the same email is replaced by this login (and stops holding a seat).
     if (login.kind === "email") await Logins.closeInvitations(q, tenantId, login.value);
     const seats = (await Dir.getTenant(q, tenantId))!.seats;

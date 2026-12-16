@@ -10,6 +10,7 @@ import type { BusinessRole } from "./permissions";
 import type { Queryable } from "@/shared/db/client";
 import { readProducts, type Product, type Products } from "./entitlements";
 import type { RunIntake } from "./run-intake";
+import { AccountExists, isAccountClash } from "./errors";
 
 /**
  * The identity module's tables (tenants, users, invitations) as functions other modules may call.
@@ -82,13 +83,17 @@ export async function emailTaken(q: Queryable, email: string): Promise<boolean> 
   return (await q.query<{ t: boolean }>("select identity.email_in_use($1) t", [email])).rows[0].t;
 }
 
-/** A new business with its owner invited (they set their own password and MFA when they accept). Returns the business id. */
+/**
+ * A new business with its owner invited (they set their own password and MFA when they accept). Returns the business id.
+ * Throws AccountExists when the owner's mailbox got an account after the caller's emailTaken check.
+ */
 export async function createTenantWithOwner(q: Queryable, t: { name: string; slug: string; website: string | null; country: string; industry: string | null;
   planKey: string; planId: string; seats: number; products: Products; runIntake?: RunIntake | null; owner: { name: string; email: string }; inviteTokenHash: string; invitedBy: string }): Promise<string> {
   const id = (await q.query<{ id: string }>(`insert into identity.tenants(name, slug, website, country, industry, plan_key, plan_id, seats, products, run_intake)
     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, [t.name, t.slug, t.website, t.country, t.industry, t.planKey, t.planId, t.seats, t.products,
       t.products.run && t.runIntake ? t.runIntake : null])).rows[0].id;
-  await q.query("insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1,$2,$3,'owner','!invited','invited')", [id, t.owner.email, t.owner.name]);
+  await q.query("insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1,$2,$3,'owner','!invited','invited')", [id, t.owner.email, t.owner.name])
+    .catch((e) => { throw isAccountClash(e) ? new AccountExists() : e; });
   await q.query("insert into identity.invitations(tenant_id, email, role, token_hash, invited_by, expires_at) values ($1,$2,'owner',$3,$4, now() + interval '7 days')",
     [id, t.owner.email, t.inviteTokenHash, t.invitedBy]);
   return id;

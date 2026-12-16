@@ -61,5 +61,7 @@ Consumes none.
   console-made logins, the console's new owner), and the `users_one_per_mailbox` trigger refuses a second account for
   the same mailbox from any path. People still sign in with, and are emailed at, the address as typed. Accounts that
   already shared a mailbox before 0088 are left alone and listed by the migration for a person to decide.
+  Password reset (0089) also finds the account by its mailbox and always mails the account's own address. A lost race
+  for an email or username surfaces as `AccountExists` (errors.ts), which commands answer in plain words.
 
 Tests: `tests/identity/`, `tests/security/`.
