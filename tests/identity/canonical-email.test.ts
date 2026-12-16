@@ -14,10 +14,20 @@ import * as B from "@/modules/business/commands";
 import { lastMailTo } from "@/shared/mail/mailer";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Actor } from "@/modules/identity/permissions";
+import type { Queryable } from "@/shared/db/client";
+import { requestPasswordReset } from "@/modules/identity/password-reset";
+import { insertLogin } from "@/modules/identity/staff-logins";
+import { createTenantWithOwner } from "@/modules/identity/directory";
+import { AccountExists } from "@/modules/identity/errors";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser, seedPriceBook } from "../helpers/fixtures";
 
 const meta = { ip: "198.51.100.61", userAgent: "vitest" };
-const db = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => withPlatform(PLATFORM_ACTOR, async (q) => (await q.query(sql, args)).rows as T[]);
+/** A platform query, or a function run in a platform transaction. */
+function db<T = Record<string, unknown>>(sql: string, args?: unknown[]): Promise<T[]>;
+function db<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+function db(a: string | ((q: Queryable) => Promise<unknown>), args: unknown[] = []) {
+  return withPlatform(PLATFORM_ACTOR, async (q) => typeof a === "string" ? (await q.query(a, args)).rows : a(q));
+}
 const canonical = async (e: string) => (await db<{ c: string }>("select identity.canonical_email($1) c", [e]))[0].c;
 const local = () => `ngozi${randomUUID().slice(0, 8).replace(/-/g, "")}`;
 const codeFrom = (to: string) => /\b(\d{6})\b/.exec(lastMailTo(to)!.text)![1];
@@ -159,5 +169,41 @@ describe("the database itself", () => {
     const id = await makeUser((await makeTenant()), "sales", `${l.slice(0, 2)}.${l.slice(2)}+promo@gmail.com`);
     expect((await db<{ email_canonical: string }>("select email_canonical from identity.users where id = $1", [id]))[0].email_canonical).toBe(`${l}@gmail.com`);
     expect(await db("select 1 from pg_indexes where schemaname = 'identity' and tablename = 'users' and indexname = 'users_email_canonical'")).toHaveLength(1);
+  });
+});
+
+describe("follow-ups from the review (S-202, S-204)", () => {
+  it("sends a reset link to the account's own address when someone asks with a +tag or dotted copy of it (S-202)", async () => {
+    const l = local();
+    const real = `${l}@gmail.com`;
+    await makeUser((await makeTenant()), "sales", real);
+    await requestPasswordReset(`${l.slice(0, 2)}.${l.slice(2)}+forgot@gmail.com`);
+    expect(lastMailTo(real)?.template).toBe("password_reset");
+    // Nothing goes to the address as typed: the link only ever reaches the inbox on the account.
+    expect(lastMailTo(`${l.slice(0, 2)}.${l.slice(2)}+forgot@gmail.com`)).toBeUndefined();
+  });
+
+  it("still sends nothing for an address with no account", async () => {
+    const nobody = `${local()}+x@gmail.com`;
+    await requestPasswordReset(nobody);
+    expect(lastMailTo(nobody)).toBeUndefined();
+    expect(lastMailTo(nobody.replace("+x", ""))).toBeUndefined();
+  });
+
+  it("turns a login that loses a race for the same mailbox into AccountExists, not a database error (S-204)", async () => {
+    const l = local();
+    const t = await makeTenant();
+    await makeUser(t, "sales", `${l}@gmail.com`);
+    await expect(db((q) => insertLogin(q, { tenantId: t, role: "sales", name: "Late", login: { kind: "email", value: `${l}+late@gmail.com` }, hash: "!" })))
+      .rejects.toBeInstanceOf(AccountExists);
+  });
+
+  it("does the same when the console creates a business whose owner's mailbox was just taken (S-204)", async () => {
+    const l = local();
+    await makeUser((await makeTenant()), "sales", `${l}@gmail.com`);
+    const pb = (await db<{ id: string }>("select id from admin.plans limit 1"))[0];
+    await expect(db((q) => createTenantWithOwner(q, { name: "Race Co " + randomUUID().slice(0, 4), slug: "race-" + randomUUID().slice(0, 6), website: null, country: "GB",
+      industry: null, planKey: "starter", planId: pb.id, seats: 5, products: { prove: false, launch: true, run: false, sms: false },
+      owner: { name: "Late", email: `${l}+owner@gmail.com` }, inviteTokenHash: randomUUID(), invitedBy: PLATFORM_ACTOR.userId }))).rejects.toBeInstanceOf(AccountExists);
   });
 });

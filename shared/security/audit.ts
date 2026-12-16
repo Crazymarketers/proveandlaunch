@@ -34,3 +34,16 @@ export async function audit(q: Queryable, entry: AuditEntry): Promise<number> {
   );
   return Number(r.rows[0].id);
 }
+
+/**
+ * How many times the signed-in person did `action` in the current business in the last `minutes`. Lets a command put
+ * a ceiling on something people could repeat to learn things (S-203: owners testing which emails have accounts),
+ * using the audit log as the record so there's no second counter to keep in step. Uses the (tenant_id, at) index.
+ */
+export async function countMine(q: Queryable, action: string, minutes: number): Promise<number> {
+  const r = await q.query<{ n: number }>(
+    `select count(*)::int n from platform.audit_log
+     where tenant_id = app.current_tenant() and at > now() - make_interval(mins => $2)
+       and actor_user_id = app.current_user_id() and action = $1`, [action, minutes]);
+  return r.rows[0].n;
+}
