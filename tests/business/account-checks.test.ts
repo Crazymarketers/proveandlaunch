@@ -57,6 +57,16 @@ describe("owners can't use invites and logins to test which addresses have accou
     expect((await db("select 1 from platform.audit_log where actor_user_id = $1 and action = 'team.account_check_limited'", [o.userId])).length).toBeGreaterThan(0);
   });
 
+  it("holds the ceiling when many requests arrive at once (S-207), and logs the ceiling once (S-208)", async () => {
+    const o = await owner();
+    const taken = mail();
+    await makeUser(await makeTenant(), "sales", taken);
+    const answers = await Promise.all(Array.from({ length: B.ACCOUNT_CHECKS.perHour + 15 }, () => B.inviteMember(o, meta, { name: "X", email: taken, role: "sales" })));
+    expect(answers.filter((a) => !a.ok && a.error.includes("already has")).length).toBe(B.ACCOUNT_CHECKS.perHour);
+    expect(answers.filter((a) => !a.ok && a.error === B.ACCOUNT_CHECKS.message).length).toBe(15);
+    expect(await db("select 1 from platform.audit_log where actor_user_id = $1 and action = 'team.account_check_limited'", [o.userId])).toHaveLength(1);
+  });
+
   it("counts only this owner's answers", async () => {
     const o = await owner();
     const other = await owner();

@@ -88,8 +88,14 @@ export const ACCOUNT_CHECKS = {
 
 /** The plain answer once the owner is over the hour's ceiling; null while they're under it. Audited either way it ends. */
 async function overAccountChecks(q: Queryable, meta: Meta): Promise<Result | null> {
+  // One owner's invites and logins run one after another from here to commit, so requests sent all at once can't each
+  // count the same rows and pass together (S-207). Other owners aren't held up: the lock is per person.
+  await q.query("select pg_advisory_xact_lock(hashtextextended('team.account_check:' || app.current_user_id()::text, 0))");
   if ((await countMine(q, "team.account_check_refused", 60)) < ACCOUNT_CHECKS.perHour) return null;
-  await log(q, meta, { action: "team.account_check_limited", label: "Too many emails that already have an account" });
+  // Logged once an hour, not on every request, so a script can't fill the business's audit log with it (S-208).
+  if ((await countMine(q, "team.account_check_limited", 60)) === 0) {
+    await log(q, meta, { action: "team.account_check_limited", label: "Too many emails that already have an account" });
+  }
   return { ok: false, error: ACCOUNT_CHECKS.message };
 }
 
