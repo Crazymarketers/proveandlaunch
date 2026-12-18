@@ -27,6 +27,8 @@ def test_namespace_strips_unsafe_characters():
 
 
 def test_configured_needs_mode_uri_and_password(monkeypatch):
+    import mirofish_memory.runtime as rt
+    monkeypatch.setattr(rt, "_neo4j_secret", None)  # an earlier run in this process may have taken the password
     monkeypatch.setenv("MIROFISH_MEMORY", "graphiti")
     monkeypatch.setenv("NEO4J_URI", "bolt://x")
     monkeypatch.delenv("NEO4J_PASSWORD", raising=False)
