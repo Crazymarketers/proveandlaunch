@@ -78,9 +78,9 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - if: steps.check.outputs.configured == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -92,8 +92,10 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
           echo "PG_DUMP=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" >> "$GITHUB_ENV"
+      # --ignore-scripts: this job holds the database URL, backup passphrase and R2 keys, so no package's install script
+      # may run next to them. tsx and its esbuild binary work without their install scripts.
       - if: steps.check.outputs.configured == 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts
       - if: steps.check.outputs.configured == 'true'
         name: Dump the database (one snapshot)
         run: npx tsx scripts/backup/backup.ts "$RUNNER_TEMP/backup"
@@ -135,12 +137,12 @@ jobs:
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       RESTORE_AT: ${{ inputs.restore_at }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts # secrets are loaded in this job: no package install scripts
       - id: choose
         name: Choose the backup to go back to
         run: |
@@ -178,8 +180,8 @@ jobs:
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       RESTORE_SUPERUSER_URL: postgres://postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -190,7 +192,7 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y -qq "postgresql-client-${PG_MAJOR}"
           echo "PG_RESTORE=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_restore" >> "$GITHUB_ENV"
-      - run: npm ci
+      - run: npm ci --ignore-scripts # secrets are loaded in this job: no package install scripts
       - name: Download the backup (the one just made, or the one picked), from R2
         env:
           KEY: ${{ needs.pick.outputs.key || needs.backup.outputs.key }}

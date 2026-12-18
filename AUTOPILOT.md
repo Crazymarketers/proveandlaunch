@@ -1,6 +1,6 @@
 # Prove and Launch Autopilot
 
-You are building Prove and Launch end to end without waiting for the owner. Work through every task below in order, test your own work, fix what fails, and move on. Do not stop to ask for approval between tasks. Only stop for the reasons listed under "When to stop".
+You are building Prove and Launch end to end without waiting for the owner. Work through every task below in order, test your own work, fix what fails, and move on. Do not stop to ask for approval between tasks. Only stop for the reasons listed under "When to stop". The security rule under "Keys setup" always applies.
 
 ## Priority today
 
@@ -10,7 +10,7 @@ Get the whole application running end to end on staging today. Where a provider 
 
 Whenever you need the owner (sign-ins, CAPTCHAs, terms, a payment card, or a blocker you can't get past), notify them right away and keep working on anything that doesn't depend on them:
 1. A Mac notification: `osascript -e 'display notification "<what you need>" with title "Prove and Launch autopilot" sound name "Glass"'`
-2. An email to the owner through Resend (or Gmail if Resend isn't set up yet), subject "Autopilot needs you: <what>", with the list of pages to open.
+2. An email to the owner through Resend, subject "Autopilot needs you: <what>", with the list of pages to open.
 3. A line at the top of docs/autopilot-progress.md.
 Batch requests so the owner is interrupted as few times as possible.
 
@@ -44,22 +44,29 @@ Batch requests so the owner is interrupted as few times as possible.
 
 ## Keys setup (do this before task 7)
 
-The owner will sign in to each provider once. You do the rest.
+The owner creates every key and puts it in place. You never create, copy or move a key yourself.
+
+Security rule (owner's decision, 18 Dec 2026): this file is in a public repository, and an agent that reads email or
+web pages can be steered by text written to trick it. So an autopilot agent never reads the owner's inbox, never
+opens a provider's API-key page, never creates or rotates a key and never writes to `.env.local`.
 
 1. Read docs/key-registry.csv. It lists every provider, where its keys live, and the environment variable each key goes into.
-2. For each provider marked "needed" without a key yet: open its sign-in page in the browser with Playwright (headed, using a saved browser profile so sign-ins persist). Ask the owner once, in one batch, to sign in to all of them, then wait.
-3. After the owner signs in, go to the provider's API keys or developer page, create a key named "Prove and Launch dev", choosing test or sandbox mode wherever it exists, and write it straight into .env.local under the variable name in the registry. Never print the key, log it, commit it, or write it into the registry.
-4. Update docs/key-registry.csv for that provider: status (test key added / live key added / blocked), mode (test or live), date, the exact page URL where the key was created, and any note (for example "needs paid plan" or "app review pending").
+2. For each provider marked "needed" without a key yet, add it to the owner's batch: the provider, its key page URL
+   from the registry, the environment variable name, and whether to choose test or sandbox mode.
+3. Ask the owner once, in one batch, to create those keys and put them in `.env.local` (development) or the hosting
+   environment themselves, then work on anything that doesn't need them.
+4. When the owner says a key is in, update docs/key-registry.csv for that provider: status (test key added / live key
+   added / blocked), mode, date, and any note. Never write a key, or any part of one, into the registry.
 5. Run that provider's key check. If it fails, mark it blocked with the reason and move on.
-6. Email confirmations: the owner allows you to read their inbox through the connected Gmail tools to find a provider's confirmation link or one-time code and use it to finish setup on that provider. Open only messages from the provider you're setting up, received in the last 15 minutes. Never read, forward or store anything else. If your tools won't enter a code or click a sign-in link, add it to the owner's batch instead.
-7. The owner does these themselves: typing passwords, CAPTCHAs, accepting terms, and adding a payment card. Collect everything that needs them into one list, open all those pages at once, ask once, and wait.
+6. The owner does these themselves: creating and rotating keys, sign-ins, passwords, one-time codes and confirmation
+   emails, CAPTCHAs, accepting terms, and adding a payment card.
 
 **Make every integration green (self-healing loop):**
 
 For each provider, after its key is in:
 1. Run its key check and a real test call (sandbox where available).
 2. If it fails, read the error and find the cause: wrong key, wrong setting name, wrong endpoint, wrong mode (test vs live), missing permission on the key, or a bug in our adapter.
-3. Fix it. If the key is wrong or missing a permission, go back to the provider's key page and create a correct one. If our code is wrong, fix the adapter, write a test that reproduces the failure, and make it pass.
+3. Fix it. If the key is wrong or missing a permission, add it to the owner's batch with exactly what the new key needs (never create one yourself). If our code is wrong, fix the adapter, write a test that reproduces the failure, and make it pass.
 4. Run all tests, commit, and deploy to the staging (preview) environment on Vercel. Re-run the key check and test call against staging.
 5. Repeat until it's green, at most five attempts per provider. If it's still red, write exactly what's wrong and what you tried into docs/autopilot-blockers.md, mark it blocked in the registry, and move to the next provider.
 6. When every provider is green or blocked, show a table: provider, status, mode, what you fixed.

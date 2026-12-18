@@ -27,6 +27,11 @@ MAX_FACTS_OUT = 40
 
 
 def _engine(ctx: RunContext) -> None:
+    if _memory_ready():
+        import mirofish_memory  # noqa: PLC0415
+
+        # Before any MiroFish engine code: its AI-driven code and simulation subprocesses must not see this password.
+        mirofish_memory.take_neo4j_password()
     os.chdir(ctx.workdir)  # MiroFish's config looks for a .env upward from here; there is none
     # MiroFish's package is called `app`, like this service's app.py: its backend must come first on the path,
     # even when an earlier in-process run left it further down.
