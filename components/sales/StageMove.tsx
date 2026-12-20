@@ -1,8 +1,7 @@
-"use client";
 /**
  * Pipeline stage control (client): move a lead to another stage, asking for a reason when it's lost.
  */
-
+"use client";
 import { useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";
 import { Field } from "@/components/ui/Field";

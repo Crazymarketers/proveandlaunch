@@ -1,9 +1,8 @@
-"use client";
 /**
  * Sender IDs (client): the business's names with their state, and the form an SMS manager uses to ask for a new one.
  * Nobody here decides a request; the super admin does, so the form only asks.
  */
-
+"use client";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";

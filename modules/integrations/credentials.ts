@@ -1,15 +1,14 @@
+/**
+ * Credential checks for the Hiring pack (H4), as the rest of the app sees them: our own words for each source, the
+ * answer, and proof to keep. Never a provider key or name in what is returned (CLAUDE.md rule 4). A check served by the
+ * demo source, or one that failed, is reported as such and never counts as checked (modules/hiring/rules.ts).
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { invoke } from "./call";
 import { ProviderError } from "./errors";
 import { ProviderUnavailable } from "./contract";
 import type { ExclusionMatch, PersonQuery, RegistryRecord } from "./ports/credentials";
-
-/**
- * Credential checks for the Hiring pack (H4), as the rest of the app sees them: our own words for each source, the
- * answer, and proof to keep. Never a provider key or name in what is returned (CLAUDE.md rule 4). A check served by the
- * demo source, or one that failed, is reported as such and never counts as checked (modules/hiring/rules.ts).
- */
 
 /** How a check reached its answer: a live source, the demo source (nothing proven), or a failure. */
 export type CheckSource = "live" | "demo" | "error";

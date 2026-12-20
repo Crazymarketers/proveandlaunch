@@ -1,3 +1,7 @@
+/**
+ * Page `/console/integrations`. Design: flow-sa-10-platintegrations. Every partner's status, key check and switch, for the super admin only (it names providers).
+ * Permission checked on the server: `integrations.manage`.
+ */
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
@@ -10,7 +14,6 @@ import { IntegrationsView, type IntegrationsProps } from "./IntegrationsView";
 
 export const metadata: Metadata = { title: "Integrations" };
 
-/** Design: flow-sa-10-platintegrations */
 export default async function Integrations() {
   const actor = await requireActor("integrations.manage");
   const props = await withPlatform({ userId: actor.userId }, async (q): Promise<IntegrationsProps> => {

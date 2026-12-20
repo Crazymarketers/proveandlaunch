@@ -1,3 +1,7 @@
+/**
+ * Page `/terms`. Public. The research parts of the Terms of Service. Placeholder wording until a lawyer has reviewed it.
+ * Permission checked on the server: none, public page.
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthFrame } from "@/components/business/AuthFrame";
@@ -5,7 +9,6 @@ import { TERMS } from "@/modules/disclaimer/text";
 
 export const metadata: Metadata = { title: "Terms of Service" };
 
-/** Public. The research parts of the Terms of Service. Placeholder wording until a lawyer has reviewed it. */
 export default function Page() {
   return (
     <AuthFrame title="Terms of Service" lede="How research results can and can’t be used." skip="Skip to the terms">

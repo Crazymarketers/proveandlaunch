@@ -1,7 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import * as Ledger from "@/modules/billing/ledger";
-
 /**
  * Emails sent on the platform's own sequence account, lent to a business by the super admin (pricing review
  * 2026-12-05). The platform pays the sequencer for every email, so the business is charged `sequence_emails` credits per
@@ -13,6 +9,11 @@ import * as Ledger from "@/modules/billing/ledger";
  * counted and is charged with the next email after a top-up. Sending is never blocked here: the sequencer has already
  * sent the email by the time we hear about it.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import * as Ledger from "@/modules/billing/ledger";
+
+/** Emails per `sequence_emails` charge on the lent platform account (pricing review 2026-12-05). */
 export const EMAILS_PER_CHARGE = 10;
 const DEFAULT_CREDITS = 1;
 

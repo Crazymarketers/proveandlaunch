@@ -1,8 +1,8 @@
-"use client";
 /**
  * Page `/app/billing/plan`, the view part. Permission checked on the server by the page: `billing.manage`.
  * The owner compares the published plans and changes plan; the server re-checks the plan and seats.
  */
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

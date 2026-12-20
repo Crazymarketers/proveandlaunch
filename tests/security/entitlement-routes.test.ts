@@ -56,7 +56,7 @@ const paramsOf = (file: string) => Object.fromEntries([...file.matchAll(/\[(?:\.
 
 const PAGES = files(path.join(ROOT, "app"), (n) => n === "page.tsx");
 const ROUTES = files(path.join(ROOT, "app"), (n) => n === "route.ts");
-const ACTIONS = files(path.join(ROOT, "app"), (_n, t) => /^\s*["']use server["']/.test(t)).filter((f) => !f.startsWith("app/(auth)/"));
+const ACTIONS = files(path.join(ROOT, "app"), (_n, t) => /^\s*["']use server["']/.test(t.replace(/^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*))*/, ""))).filter((f) => !f.startsWith("app/(auth)/"));
 const needOf = (f: string) => pathProducts(urlOf(f));
 const gated = (f: string) => { const n = needOf(f); return Array.isArray(n) ? n : null; };
 

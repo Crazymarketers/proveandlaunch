@@ -1,12 +1,13 @@
-import "server-only";
-import { z } from "zod";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * One row per billable lookup for a business: what was looked up (the provider's opaque id, never a name or address),
  * which provider (or our store) answered, what it cost us and how many credits the business was charged. Written in
  * the caller's transaction, so a lookup the caller rolls back is never billed. The app can only add rows.
  */
+import "server-only";
+import { z } from "zod";
+import type { Queryable } from "@/shared/db/client";
+
+/** Who answered a lookup: a provider, our own store (no charge to us) or demo data. */
 export type ServedFrom = "provider" | "store" | "mock";
 const Entry = z.object({
   operation: z.string().min(1).max(40), subjectRef: z.string().min(1).max(200), providerKey: z.string().min(1).max(60),

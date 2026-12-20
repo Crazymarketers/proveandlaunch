@@ -1,3 +1,8 @@
+/**
+ * A free, side-effect-free check that a partner's OAuth app (client id and secret) is set up right, used by the
+ * console's key check for every OAuth partner. Separate from the live adapters so each one reuses the same rule
+ * instead of writing its own.
+ */
 import { ProviderError } from "../errors";
 import type { Http } from "./apollo";
 

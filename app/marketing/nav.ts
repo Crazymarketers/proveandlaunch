@@ -1,11 +1,12 @@
-import type { Permission } from "@/modules/identity/permissions";
-
 /**
  * The marketing workspace menu, in order. Each page lives at /marketing/<key> and checks its own permission on the
  * server; the menu only shows what the role allows. Other threads' pages (research, experiments, personas, learning)
  * plug in here by key. Items carry a group heading so the menu reads as three short lists, not one long one (owner,
  * 14 Dec 2026: "Should some of the 10 Marketing menu items be grouped? - Yes").
  */
+import type { Permission } from "@/modules/identity/permissions";
+
+/** Key of one marketing menu item; its page lives at /marketing/<key>. */
 export type NavKey = "research" | "experiments" | "personas" | "campaigns" | "sms" | "ads" | "approvals" | "learning" | "playbooks";
 /** One marketing sidebar item and the permission it needs. */
 export type NavItem = { key: NavKey; label: string; href: string; perm: Permission; icon: string; group: string };

@@ -1,3 +1,9 @@
+/**
+ * Persona chat: after a run, the marketing team asks one persona, several, or the whole group a follow-up question.
+ * The question is queued and answered by the background job (no engine is called while a person waits). It goes to the
+ * engine as data for the personas, never as instructions, and every answer is checked, cut to length and cleaned of
+ * engine names before anyone sees it.
+ */
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -14,13 +20,7 @@ import { estimateChatCredits, scrubEngineNames } from "./ports";
 import { tx, refuse, ok, type Result } from "./tx";
 import type { Meta } from "./index";
 
-/**
- * Persona chat: after a run, the marketing team asks one persona, several, or the whole group a follow-up question.
- * The question is queued and answered by the background job (no engine is called while a person waits). It goes to the
- * engine as data for the personas, never as instructions, and every answer is checked, cut to length and cleaned of
- * engine names before anyone sees it.
- */
-
+/** Longest follow-up question, in characters. */
 export const MAX_QUESTION = 500;
 /** Questions per experiment per day. */
 export const DAILY_QUESTIONS = 20;

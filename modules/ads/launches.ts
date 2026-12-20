@@ -1,12 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
-import { withTenant } from "@/shared/db/tenant";
-import type { Queryable } from "@/shared/db/client";
-import { audit } from "@/shared/security/audit";
-import { publish } from "@/shared/events/outbox";
-
 /**
  * Running ads (migration 0062). Publishing straight to Meta and Google waits for the ads connection, so a business launches
  * an approved ad on its own ad account and records it here: the channel, the landing page and a start date. It gets a
@@ -19,6 +10,14 @@ import { publish } from "@/shared/events/outbox";
  * ads.launch (owner, marketing lead); reporting needs ads.report (the whole marketing department and the owner).
  * Salespeople and platform staff are refused here and by RLS. Audited in the same transaction.
  */
+import "server-only";
+import { z } from "zod";
+import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { withTenant } from "@/shared/db/tenant";
+import type { Queryable } from "@/shared/db/client";
+import { audit } from "@/shared/security/audit";
+import { publish } from "@/shared/events/outbox";
 
 /** What every command returns: data and a message, or a reason a person can act on (with the field it's about). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

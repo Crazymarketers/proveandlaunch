@@ -1,3 +1,7 @@
+/**
+ * Page `/sign-up/business`. Design: flow-biz-02-onboard. Only reachable with a verified sign-up.
+ * Permission checked on the server: none; needs a verified sign-up cookie.
+ */
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,7 +14,6 @@ import { Onboard } from "./Onboard";
 
 export const metadata: Metadata = { title: "Set up your business" };
 
-/** Design: flow-biz-02-onboard. Only reachable with a verified sign-up. */
 export default async function Page() {
   const jar = await cookies();
   const st = await signupState(jar.get(SIGNUP_COOKIE)?.value);

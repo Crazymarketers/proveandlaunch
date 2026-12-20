@@ -1,5 +1,3 @@
-import type { ModelType } from "./types";
-
 /**
  * Every simulation engine the integration brief names, whether it runs today or not, with where it comes from, its
  * licence, which research product it serves, and how far its integration has got. No engine is ever dropped from this
@@ -12,7 +10,9 @@ import type { ModelType } from "./types";
  * e2e_tested → benchmarked, or blocked. "smoke_tested" means a real run in the engine's own image; "e2e_tested" means
  * a real-model run through the app's flow; a mock response never counts.
  */
+import type { ModelType } from "./types";
 
+/** The four research products as the registry names them. */
 export const PRODUCTS = ["ad", "idea", "reaction", "market"] as const;
 /** The research product an engine serves (ad, idea, reaction, market). */
 export type Product = (typeof PRODUCTS)[number];

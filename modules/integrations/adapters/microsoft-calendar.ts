@@ -1,11 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { CalendarEventInput, CalendarEventState, CalendarProvider } from "../ports";
-import type { Http } from "./apollo";
-import { call, clean, defaultHttp, emailOrNull, idTokenClaims, response, safeUrl, TokenAnswer } from "./calendar-http";
-import type { OAuthDeps } from "./google-calendar";
-
 /**
  * Microsoft 365 / Outlook calendar behind the calendar contract, for a person's own Microsoft account (Microsoft Graph v1.0,
  * learn.microsoft.com/graph, read 2026-12-04). Least-privilege delegated scopes: openid + email (account label),
@@ -18,7 +10,15 @@ import type { OAuthDeps } from "./google-calendar";
  *  - getEvent     → GET  /me/events/{id} (isCancelled or 404 = gone)
  *  - watch        → POST /subscriptions (resource me/events, our secret as clientState); stopWatch → DELETE /subscriptions/{id}
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { CalendarEventInput, CalendarEventState, CalendarProvider } from "../ports";
+import type { Http } from "./apollo";
+import { call, clean, defaultHttp, emailOrNull, idTokenClaims, response, safeUrl, TokenAnswer } from "./calendar-http";
+import type { OAuthDeps } from "./google-calendar";
 
+/** Adapter key for a person's own Microsoft 365 calendar. */
 export const MICROSOFT_CALENDAR_KEY = "Microsoft365";
 /** Env var holding the Microsoft OAuth client id. */
 export const MICROSOFT_CLIENT_ID_ENV = "MICROSOFT_CALENDAR_CLIENT_ID";

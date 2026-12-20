@@ -1,11 +1,10 @@
-"use client";
 /**
  * Console audit log view (client): filters, one page of entries, the page controls and the CSV export.
  *
  * Ten entries a page (2026-12-08). The server filters and pages in the database; this view only keeps the filters in
  * the address. Changing a filter goes back to page 1; typing in the search waits a moment before asking the server.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";

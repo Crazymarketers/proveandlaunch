@@ -1,10 +1,9 @@
-"use client";
 /**
  * Console businesses list view (client): every business with plan, seats, balance, revenue, data held and status.
  * "Data held" (added 2026-12-11) lets the super admin see how much each business stores, rows and files together, so
  * storage growth and its cost are never a surprise.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import type { BizStatus } from "@/modules/admin/console";

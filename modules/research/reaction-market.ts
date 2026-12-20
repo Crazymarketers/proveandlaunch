@@ -1,3 +1,7 @@
+/**
+ * How the Reaction and Market models plug into the shared research layer: their cost estimates and focus group limits,
+ * the Market model's public figures as evidence, and the figures each Market run takes with it.
+ */
 import "server-only";
 import { registerEvidenceSource, type EvidenceDraft, type EvidenceSource } from "./evidence";
 import { affordability, loadFigures, priceInUsd } from "./figures";
@@ -5,11 +9,6 @@ import { worldBankUrl } from "./checks";
 import { marketGroups } from "./personas";
 import { defaultEstimate, registerModelProfile, SAFETY_MARGIN, TOKENS, type PlanShape, type WorkEstimate } from "./profiles";
 import type { ExperimentInputs, MarketContext, MarketInputs, ReactionInputs } from "./types";
-
-/**
- * How the Reaction and Market models plug into the shared research layer: their cost estimates and focus group limits,
- * the Market model's public figures as evidence, and the figures each Market run takes with it.
- */
 
 /** Characters per token, roughly, for English text. */
 const CHARS_PER_TOKEN = 4;

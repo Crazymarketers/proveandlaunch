@@ -1,7 +1,3 @@
-import "server-only";
-import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
-import type { MarketInputs } from "./types";
-
 /**
  * Public figures per country for the Market model, from the World Bank's World Development Indicators (CC BY 4.0, so
  * results name the source). Fetched only by the background job, never while a person waits, cached for 30 days in
@@ -10,7 +6,11 @@ import type { MarketInputs } from "./types";
  * Nothing is ever invented here: a figure the World Bank doesn't have is simply missing, and the engine has to label
  * that dimension as AI judgement.
  */
+import "server-only";
+import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
+import type { MarketInputs } from "./types";
 
+/** The public figures research may cite per market. */
 export const INDICATORS = [
   { code: "NY.GDP.PCAP.PP.CD", label: "GDP per person (PPP)", unit: "international $" },
   { code: "NY.GDP.MKTP.KD.ZG", label: "GDP growth", unit: "% a year" },

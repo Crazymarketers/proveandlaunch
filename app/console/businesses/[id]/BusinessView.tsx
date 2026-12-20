@@ -1,10 +1,9 @@
-"use client";
 /**
  * Console business detail view (client): profile, plan, people, usage, alerts and activity, with the admin actions
  * (suspend, reactivate, delete, restore, adjust credits, change plan, create logins). Each action is checked and
  * audited on the server.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";

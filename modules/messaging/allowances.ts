@@ -1,11 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { listPeople } from "@/modules/identity/directory";
-import type { Queryable } from "@/shared/db/client";
-import { audit } from "@/shared/security/audit";
-import { asBusiness } from "./access";
-
 /**
  * SMS allowances (owner, 20 Dec 2026: "SMS allocation to any staff"). Every department can now send SMS, so the owner
  * decides how much each staff member may spend: a monthly amount, a one-off amount, no limit, or nothing. The owner
@@ -16,6 +8,13 @@ import { asBusiness } from "./access";
  * are still expected to cost. Send checks both before a campaign starts (startCampaign), so a staff member can't
  * start more than they have left. The business balance is still the real limit: an allowance never adds credits.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { listPeople } from "@/modules/identity/directory";
+import type { Queryable } from "@/shared/db/client";
+import { audit } from "@/shared/security/audit";
+import { asBusiness } from "./access";
 
 /** How an allowance works: an amount each calendar month (UTC), a one-off amount, no limit, or no sending. */
 export const ALLOWANCE_KINDS = ["monthly", "total", "unlimited", "none"] as const;

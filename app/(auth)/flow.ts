@@ -1,3 +1,7 @@
+/**
+ * The sign-in steps shared by the staff page and the business page: password, then a code from the
+ * authenticator app (or setting one up, or a recovery code). Each page's "use server" actions wrap these.
+ */
 import "server-only";
 import { cookies } from "next/headers";
 import QRCode from "qrcode";
@@ -9,8 +13,8 @@ import { brandForHost } from "@/modules/business/white-label";
 import { whenWithTime, time } from "@/shared/format";
 
 /**
- * The sign-in steps shared by the staff page and the business page: password, then a code from the
- * authenticator app (or setting one up, or a recovery code). Each page's "use server" actions wrap these.
+ * Cookie that holds a half-finished sign-in (password checked, two-step code still owed). `__Host-` keeps it on
+ * this host only, over HTTPS.
  */
 export const PENDING = "__Host-mf_pending";
 

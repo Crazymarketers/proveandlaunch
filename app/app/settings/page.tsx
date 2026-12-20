@@ -1,3 +1,7 @@
+/**
+ * Page `/app/settings`. Design: flow-biz-11-settings. Sign-out choices stop at 8 hours: the security standard caps sessions there.
+ * Permission checked on the server: `business.settings`.
+ */
 import type { Metadata } from "next";
 import { billing, settings } from "@/modules/business/overview";
 import * as I from "@/modules/integrations";
@@ -20,7 +24,6 @@ import { getAppBrand, PLATFORM_NAME } from "@/modules/business/white-label";
 
 export const metadata: Metadata = { title: "Settings" };
 
-/** Design: flow-biz-11-settings. Sign-out choices stop at 8 hours: the security standard caps sessions there. */
 export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string; stripe?: string }> }) {
   const actor = await ownerPage("business.settings");
   if (!actor) return <OwnerOnly />;

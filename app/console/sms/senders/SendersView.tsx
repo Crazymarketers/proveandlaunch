@@ -1,11 +1,10 @@
-"use client";
 /**
  * Console sender ID review (client): requests waiting for a decision, approved names and whether each may send
  * transactional messages, and the businesses the super admin has turned transactional messages on for. A refusal or a
  * stop needs a note the business sees; allowing transactional needs the documents checked (both also checked on the
  * server and in the database).
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";

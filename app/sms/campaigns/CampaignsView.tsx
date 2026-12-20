@@ -1,10 +1,9 @@
-"use client";
 /**
  * Marketing SMS campaigns (client): the list, and step 1 of a new campaign (name, sender, type, message). The message
  * box counts parts as the gateway will (modules/messaging/parts.ts), so the parts shown are the parts charged, and says
  * whether "Reply STOP" can work for that sender in that country. Saving makes a draft; numbers and Send come next.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

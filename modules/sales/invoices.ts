@@ -1,3 +1,8 @@
+/**
+ * Invoices from the lead screen, including mid-call: the rep picks the business's products, checks the email address
+ * and sends. The payments module creates and sends it from the business's own account; this module keeps salespeople
+ * to their own leads, respects opt-outs, and puts the invoice on the lead's timeline. A paid invoice wins the deal.
+ */
 import "server-only";
 import type { Actor } from "@/modules/identity/permissions";
 import type { Queryable } from "@/shared/db/client";
@@ -10,12 +15,7 @@ import { log, ok, refuse, run, writable, type Meta, type Result } from "./common
 import { ownLead } from "./leads";
 import * as R from "./repo";
 
-/**
- * Invoices from the lead screen, including mid-call: the rep picks the business's products, checks the email address
- * and sends. The payments module creates and sends it from the business's own account; this module keeps salespeople
- * to their own leads, respects opt-outs, and puts the invoice on the lead's timeline. A paid invoice wins the deal.
- */
-
+/** What the invoice panel shows for one lead. */
 export type InvoicePanel = {
   state: "ready" | "not_connected" | "setting_up" | "no_products";
   products: { id: string; name: string; price: string; unitCents: number; currency: string }[];
@@ -92,6 +92,7 @@ export function voidInvoice(actor: Actor, meta: Meta, input: { invoiceId: string
 
 // ---------- Payments onto the lead's timeline ----------
 
+/** Outbox consumer name for applying payment events to leads, so each event is handled once. */
 export const PAYMENT_CONSUMER = "sales.payment-events";
 
 /** A paid invoice closes the deal as won (if it isn't already) and feeds the learning loop through deal.won. */

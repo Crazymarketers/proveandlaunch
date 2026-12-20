@@ -1,11 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { IncomingReply, MailboxProvider, OutgoingEmail } from "../ports";
-import type { Http } from "./apollo";
-import { call, defaultHttp, emailOrNull, iso } from "./calendar-http";
-import { cleanSnippet, isMessageId } from "./mime";
-
 /**
  * Outlook / Microsoft 365 mail behind the mailbox contract, for a person's own Microsoft account, work or personal
  * (Microsoft Graph v1.0). It signs in through the same Entra app as the calendar.
@@ -24,7 +16,15 @@ import { cleanSnippet, isMessageId } from "./mime";
  * JSON {v:1, accessToken, user}; a message is only ever sent from that same address, so one person's send can never go
  * out as a colleague.
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { IncomingReply, MailboxProvider, OutgoingEmail } from "../ports";
+import type { Http } from "./apollo";
+import { call, defaultHttp, emailOrNull, iso } from "./calendar-http";
+import { cleanSnippet, isMessageId } from "./mime";
 
+/** Adapter key for a person's own Outlook / Microsoft 365 mail. */
 export const OUTLOOK_KEY = "Outlook";
 /** The Microsoft permissions asked for: send, and read for finding replies. */
 export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Mail.Read"];

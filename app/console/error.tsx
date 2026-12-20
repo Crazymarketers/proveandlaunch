@@ -1,8 +1,7 @@
-"use client";
 /**
  * Error state for `/console`.
  */
-
+"use client";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { usePathname } from "next/navigation";
 

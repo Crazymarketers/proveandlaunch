@@ -1,3 +1,20 @@
+/**
+ * The research module and its shared research layer: a business runs a brief past one of the research models and gets
+ * back one standard ResearchResult, whichever engine ran it.
+ *
+ * The flow, the same for every model:
+ *   createExperiment (draft) → prepare (evidence gathered, personas drafted: awaiting_approval) → a person edits and
+ *   approves the focus group → estimateCost → run with the accepted estimate (credits held) → the engine runs the
+ *   protocol → the result is checked (protocol, citations), stored, saved as a prediction, compared with other models,
+ *   and the unused credits returned.
+ *
+ * - The business always comes from the signed-in person, every call is checked on the server (research.workspace to view
+ *   and prepare, and to run within budget; research.approve to change and approve a focus group), and runs inside that business's
+ *   row-level security. Nothing from one business is ever read for another's run.
+ * - Engines are only called by the background job, never while a request waits; their answers are checked before
+ *   anything is stored, their error text is never shown, and which engine ran is only shown in the super admin console.
+ * - Preparing, creating or running an experiment needs the person's acceptance of the current AI simulation disclaimer (modules/disclaimer).
+ */
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -50,23 +67,6 @@ import {
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
 } from "./types";
 
-/**
- * The research module and its shared research layer: a business runs a brief past one of the research models and gets
- * back one standard ResearchResult, whichever engine ran it.
- *
- * The flow, the same for every model:
- *   createExperiment (draft) → prepare (evidence gathered, personas drafted: awaiting_approval) → a person edits and
- *   approves the focus group → estimateCost → run with the accepted estimate (credits held) → the engine runs the
- *   protocol → the result is checked (protocol, citations), stored, saved as a prediction, compared with other models,
- *   and the unused credits returned.
- *
- * - The business always comes from the signed-in person, every call is checked on the server (research.workspace to view
- *   and prepare, and to run within budget; research.approve to change and approve a focus group), and runs inside that business's
- *   row-level security. Nothing from one business is ever read for another's run.
- * - Engines are only called by the background job, never while a request waits; their answers are checked before
- *   anything is stored, their error text is never shown, and which engine ran is only shown in the super admin console.
- * - Preparing, creating or running an experiment needs the person's acceptance of the current AI simulation disclaimer (modules/disclaimer).
- */
 export * from "./types";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";

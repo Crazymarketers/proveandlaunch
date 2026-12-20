@@ -1,8 +1,7 @@
-"use client";
 /**
  * Prospect search view (client): filters, results, saved signal searches and add-to-list.
  */
-
+"use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useAddToList } from "@/components/sales/AddToList";

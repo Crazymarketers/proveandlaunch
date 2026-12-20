@@ -1,3 +1,8 @@
+/**
+ * Console → Integrations → Calling and texting (Telnyx). Staff set the webhook public key, keep the national Do Not
+ * Call list fresh (calls stop when it is older than 31 days), and submit businesses' texting registrations to the
+ * carriers. Submitting costs the platform money, so the cost is shown and the business's legal name must be typed.
+ */
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -5,11 +10,6 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { importDoNotCall, setCallingWebhookKey, submitTextingRegistration } from "../../actions";
 
-/**
- * Console → Integrations → Calling and texting (Telnyx). Staff set the webhook public key, keep the national Do Not
- * Call list fresh (calls stop when it is older than 31 days), and submit businesses' texting registrations to the
- * carriers. Submitting costs the platform money, so the cost is shown and the business's legal name must be typed.
- */
 type Reg = { tenantId: string; business: string; status: string; legalName: string; displayName: string; useCase: string; einMasked: string; note: string | null; updated: string; submitted: string | null; carrier: string | null };
 /**
  * What the console's calling page shows: whether calling is live, the webhook key, the Do Not Call list, costs and

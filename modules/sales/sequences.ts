@@ -1,3 +1,9 @@
+/**
+ * Email sequences from the sales app: a rep (or the owner) puts their own lead, or the people on a list, into one of
+ * the business's sequences, and pauses, resumes or removes them. Before anything starts the rep sees the sending limits
+ * and the unsubscribe rule, and confirms them. Everything a sequence does afterwards comes back as internal events and
+ * lands on the lead's timeline (the consumer at the bottom of this file).
+ */
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -11,13 +17,7 @@ import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writa
 import { ownLead } from "./leads";
 import * as R from "./repo";
 
-/**
- * Email sequences from the sales app: a rep (or the owner) puts their own lead, or the people on a list, into one of
- * the business's sequences, and pauses, resumes or removes them. Before anything starts the rep sees the sending limits
- * and the unsubscribe rule, and confirms them. Everything a sequence does afterwards comes back as internal events and
- * lands on the lead's timeline (the consumer at the bottom of this file).
- */
-
+/** Plain words for each sequence enrolment status. */
 export const STATUS_LABEL: Record<Enrolment["status"], string> = {
   active: "Sending", paused: "Paused", removed: "Removed", finished: "Finished", replied: "Replied", bounced: "Bounced", unsubscribed: "Unsubscribed",
 };

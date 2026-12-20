@@ -1,13 +1,3 @@
-import "server-only";
-import { createHash } from "node:crypto";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import {
-  Unsupported, type CompanyExtra, type CompanyHint, type ContactWho, type DataProvider, type LiveEnriched, type Metered,
-  type PhonePoll, type PhoneReveal, type ResearchAsk, type ResearchItem, type Sync,
-} from "../ports";
-import type { Http, HttpResponse } from "./apollo";
-
 /**
  * Treg (treg.to) behind the data contract. Treg is a marketplace: each routed tool sends our question to the cheapest of
  * many underlying vendors that can answer it, moving on when one misses (treg.to/skill.md and the catalog, read 2026-12-03):
@@ -28,7 +18,17 @@ import type { Http, HttpResponse } from "./apollo";
  * Everything Treg returns is untrusted: only the fields the app shows are read, validated and cleaned here; Treg's raw
  * vendor payload is never kept. Treg's name and its vendors' names never leave the integrations module.
  */
+import "server-only";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import {
+  Unsupported, type CompanyExtra, type CompanyHint, type ContactWho, type DataProvider, type LiveEnriched, type Metered,
+  type PhonePoll, type PhoneReveal, type ResearchAsk, type ResearchItem, type Sync,
+} from "../ports";
+import type { Http, HttpResponse } from "./apollo";
 
+/** Treg's API address. */
 export const TREG_BASE = "https://treg.to";
 /** Source name stored with data that came from this provider. */
 export const TREG_SOURCE = "treg";

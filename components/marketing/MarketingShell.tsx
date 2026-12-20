@@ -1,8 +1,7 @@
-"use client";
 /**
  * The marketing workspace shell: sidebar navigation (items the server allows), the approvals count and notifications.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useState, type ReactNode } from "react";

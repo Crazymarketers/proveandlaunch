@@ -1,7 +1,3 @@
-import { z } from "zod";
-import { IdeaTestInputsSchema, isIdeaTestInputs, priceLabel, type IdeaTestInputs } from "./models/idea-test/inputs";
-import { IdeaTestBlockSchema } from "./models/idea-test/result";
-
 /**
  * The research module's shared shapes: the four research models, the run stages, what a business sends in, and the
  * standard ResearchResult every engine must return. One shape for all four models, so screens, the sales hand-off
@@ -10,6 +6,9 @@ import { IdeaTestBlockSchema } from "./models/idea-test/result";
  * Engine names never appear here or in anything a business sees: a business picks a research model by its own name.
  * Which engine runs a model is decided server-side (engine.ts) and only shown in the super admin console.
  */
+import { z } from "zod";
+import { IdeaTestInputsSchema, isIdeaTestInputs, priceLabel, type IdeaTestInputs } from "./models/idea-test/inputs";
+import { IdeaTestBlockSchema } from "./models/idea-test/result";
 
 // ---------- Research models ----------
 

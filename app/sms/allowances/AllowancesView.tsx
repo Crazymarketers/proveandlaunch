@@ -1,9 +1,8 @@
-"use client";
 /**
  * SMS allowances (client): every staff member with their allowance, spent, held back for running campaigns and left,
  * and a form to change one. The server refuses anything but the owner, and refuses the owner's own row.
  */
-
+"use client";
 import { useState } from "react";
 import Link from "next/link";
 import { useRun } from "@/components/console/useRun";

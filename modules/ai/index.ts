@@ -1,3 +1,10 @@
+/**
+ * The AI sales assistant: call prep, follow-up drafts, meeting summaries, hot-lead flags and next actions.
+ * - Only the current business's data: everything is read through the sales module inside one RLS transaction.
+ * - Sources shown: every point cites the numbered sources it came from.
+ * - Nothing is sent: drafts wait for the rep, and approving logs it and hands the rep a ready-to-send email.
+ * - Imported text is cleaned and fenced (guard.ts), and answers are checked before anyone sees them (check.ts).
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity/permissions";
@@ -21,13 +28,6 @@ import { currentModel } from "./model";
 import { ask } from "./gateway";
 import * as R from "./repo";
 
-/**
- * The AI sales assistant: call prep, follow-up drafts, meeting summaries, hot-lead flags and next actions.
- * - Only the current business's data: everything is read through the sales module inside one RLS transaction.
- * - Sources shown: every point cites the numbered sources it came from.
- * - Nothing is sent: drafts wait for the rep, and approving logs it and hands the rep a ready-to-send email.
- * - Imported text is cleaned and fenced (guard.ts), and answers are checked before anyone sees them (check.ts).
- */
 export type { Brief, FollowUp, Summary, HotLead };
 /** A cited point in an assistant answer, re-exported for screens. */
 export type { Point } from "@/shared/security/prompt-guard";

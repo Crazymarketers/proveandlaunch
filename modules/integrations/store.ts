@@ -1,15 +1,15 @@
+/**
+ * The normalised store: provider records kept per business, checked before any provider is called (Rule 3), and only
+ * for providers whose terms allow keeping their data (terms.ts). No provider allows sharing, so nothing here is ever
+ * read across businesses: every query runs in the business's own context and RLS enforces it.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { hashSubject } from "@/modules/privacy";
 import type { Company, Contact } from "./models";
 import { termsFor } from "./terms";
 
-/**
- * The normalised store: provider records kept per business, checked before any provider is called (Rule 3), and only
- * for providers whose terms allow keeping their data (terms.ts). No provider allows sharing, so nothing here is ever
- * read across businesses: every query runs in the business's own context and RLS enforces it.
- */
-
+/** What a stored record is. */
 export type Kind = "company" | "contact";
 type Row = { source: string; data: Company | Contact; retrieved_at: Date; last_verified_at: Date | null };
 

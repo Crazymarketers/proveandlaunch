@@ -1,6 +1,7 @@
+/** Design `.field`: a visible label on every input, optional help line and inline error. */
 import { useId, type ReactNode } from "react";
 
-/** Design `.field`: a visible label on every input, optional help line and inline error. */
+/** A form field with a visible label, optional help line and inline error, wired with aria attributes. */
 export function Field({ label, help, error, children, id }: {
   label: string; help?: ReactNode; error?: string; id?: string;
   children: (p: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode;

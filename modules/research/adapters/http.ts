@@ -1,7 +1,3 @@
-import { runLlm } from "./llm";
-import { EngineNotConfigured, EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
-import { STAGES, type ModelType, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
-
 /**
  * The client for the engine services (one FastAPI service per engine; see the engine services design, "Contract
  * additions for the research adapters"). Every engine adapter is one of these with its own scenario.
@@ -11,6 +7,9 @@ import { STAGES, type ModelType, type ResearchResultInput, type RunPlan, type St
  * - The service token lives in server env only and is never put in a result, an error or a log line.
  * - The service's answer is outside our trust boundary: the module checks it against ResearchResultSchema.
  */
+import { runLlm } from "./llm";
+import { EngineNotConfigured, EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
+import { STAGES, type ModelType, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
 
 const TIMEOUT_MS = 10_000;
 /** A run's time budget on the engine: the module stops runs after 2 hours too. */

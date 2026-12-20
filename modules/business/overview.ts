@@ -1,3 +1,7 @@
+/**
+ * What the owner screens read, inside the owner's own tenant transaction. Sales numbers (deals, calls,
+ * accounts) come from the sales module in Phase 3; until then those parts show their empty states.
+ */
 import "server-only";
 import { aiCapStatus } from "@/modules/billing/ai-cap";
 import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
@@ -14,10 +18,9 @@ import { getBranding } from "./settings";
 import { CREDIT_PACKS } from "./options";
 
 /**
- * What the owner screens read, inside the owner's own tenant transaction. Sales numbers (deals, calls,
- * accounts) come from the sales module in Phase 3; until then those parts show their empty states.
+ * What every owner page's frame needs: business name, the person's name, credit balance, read-only state and
+ * branding.
  */
-
 export async function shell(q: Queryable, tenantId: string, userId: string) {
   const p = (await Dir.getProfile(q, tenantId))!;
   return { business: p.name, me: (await Dir.userNames(q, [userId])).get(userId) ?? "", credits: await Ledger.balance(q, tenantId),

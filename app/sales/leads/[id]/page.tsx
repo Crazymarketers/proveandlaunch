@@ -1,3 +1,7 @@
+/**
+ * Page `/sales/leads/[id]`. Design: Lead-z369. Contact, why now, next step, history, and logging calls with outcome tags.
+ * Permission checked on the server: `sales.workspace` (salesPage); the sales module keeps salespeople to their own leads.
+ */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as S from "@/modules/sales";
@@ -14,7 +18,6 @@ import type { InvoiceData } from "./InvoicePanel";
 
 export const metadata: Metadata = { title: "Lead" };
 
-/** Design: Lead-z369. Contact, why now, next step, history, and logging calls with outcome tags. */
 export default async function Lead({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = (await salesPage())!;
   const { id } = await params;

@@ -1,3 +1,12 @@
+/**
+ * Desired-outcome mode. The marketing team sets a target on a finished experiment. Each round the platform proposes up
+ * to three changes (from the latest best version's recommendations), shows the credit estimate, and runs them only
+ * after a marketing lead says yes: one experiment per change. When a round's runs finish they are measured against the
+ * target; the best version carries forward. It stops when the target is reached, when progress flattens, or at the
+ * plan's round limit, and explains what worked.
+ *
+ * Rounds are moved along when someone opens the goal (settle), inside that business's own transaction.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
@@ -16,16 +25,6 @@ import {
   type StopReason, type Target,
 } from "./outcome-target";
 import type { Meta } from "./index";
-
-/**
- * Desired-outcome mode. The marketing team sets a target on a finished experiment. Each round the platform proposes up
- * to three changes (from the latest best version's recommendations), shows the credit estimate, and runs them only
- * after a marketing lead says yes: one experiment per change. When a round's runs finish they are measured against the
- * target; the best version carries forward. It stops when the target is reached, when progress flattens, or at the
- * plan's round limit, and explains what worked.
- *
- * Rounds are moved along when someone opens the goal (settle), inside that business's own transaction.
- */
 
 /** Runs going at once per business: the same limit as any other run (research index MAX_ACTIVE). */
 const MAX_ACTIVE = 3;

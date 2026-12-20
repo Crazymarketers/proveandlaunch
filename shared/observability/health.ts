@@ -1,9 +1,10 @@
-import { withAnonymous } from "@/shared/db/tenant";
-
 /**
  * Liveness for uptime monitors: is the Worker running and can it reach Postgres (through Hyperdrive)?
  * Never returns error text, hosts or versions, because the endpoint is public.
  */
+import { withAnonymous } from "@/shared/db/tenant";
+
+/** The public health answer: up or down and whether the database answers, nothing more. */
 export type Health = { ok: boolean; database: "ok" | "down" };
 
 type Probe = () => Promise<unknown>;

@@ -1,3 +1,10 @@
+/**
+ * Saved signal searches. A salesperson saves a prospect search ("companies in Texas hiring bookkeepers"); a background
+ * job runs it again on its schedule and records only companies it hasn't found before. New matches raise a notification
+ * for the person who saved it and can be added to a list in one click. Searches are private to the person who saved
+ * them and stay inside the business. Each refresh is a request of its own for this business: results are never shared
+ * between businesses. What the refresh costs the platform is recorded in the lookup ledger by the integrations module.
+ */
 import "server-only";
 import { z } from "zod";
 import { sellsHere, type Actor } from "@/modules/identity/permissions";
@@ -10,14 +17,6 @@ import type { Queryable } from "@/shared/db/client";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result } from "./common";
 import * as R from "./repo";
 import { chargeSignalHits, markSignalsCharged } from "./signal-billing";
-
-/**
- * Saved signal searches. A salesperson saves a prospect search ("companies in Texas hiring bookkeepers"); a background
- * job runs it again on its schedule and records only companies it hasn't found before. New matches raise a notification
- * for the person who saved it and can be added to a list in one click. Searches are private to the person who saved
- * them and stay inside the business. Each refresh is a request of its own for this business: results are never shared
- * between businesses. What the refresh costs the platform is recorded in the lookup ledger by the integrations module.
- */
 
 /** Per person, so a forgotten pile of searches can't run up provider costs. */
 export const MAX_SEARCHES = 10;

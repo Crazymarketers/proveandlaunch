@@ -1,3 +1,9 @@
+/**
+ * Every change the super admin makes on the console (businesses, products, domains, partner keys, people,
+ * price book, alerts). Each command checks the permission on the server with assertCan, runs in one platform
+ * transaction and writes its audit entry in that same transaction, so a change and its record can't come apart.
+ * Other modules' tables are reached only through their exported functions (rule 6).
+ */
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -1028,6 +1034,10 @@ export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: 
 
 // ---------- Security alerts ----------
 
+/**
+ * Moves a security alert between open, investigating and closed. Closing needs a reason; audited in the same
+ * transaction.
+ */
 export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to: "open" | "investigating" | "closed"; reason?: string }) {
   return run(actor, "platform.console", async (q) => {
     const p = z.object({ id: z.string().uuid(), to: z.enum(["open", "investigating", "closed"]), reason: z.string().max(1000).optional() }).parse(input);

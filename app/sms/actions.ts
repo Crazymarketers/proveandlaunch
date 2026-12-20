@@ -1,15 +1,15 @@
-"use server";
-import { revalidatePath } from "next/cache";
-import * as M from "@/modules/messaging";
-import { ForbiddenError, type Permission } from "@/modules/identity/permissions";
-import { requireActor, requestMeta } from "@/shared/security/request-context";
-
 /**
  * Server actions for the Marketing department's SMS screens. Each checks the SMS permission for the caller's own
  * business on the server (sms.send to send, sms.manage for keys, the webhook and sender name requests); the messaging
  * action checks again inside the business's row-level security and audits in the same transaction. A key or secret
  * comes back once, in this answer only, and is never stored readable.
  */
+"use server";
+import { revalidatePath } from "next/cache";
+import * as M from "@/modules/messaging";
+import { ForbiddenError, type Permission } from "@/modules/identity/permissions";
+import { requireActor, requestMeta } from "@/shared/security/request-context";
+
 type Out<T = unknown> = M.Result<T>;
 async function act<T>(perm: Permission, fn: (a: Awaited<ReturnType<typeof requireActor>>, m: M.Meta) => Promise<M.Result<T>>, write = true): Promise<Out<T>> {
   const a = await requireActor(perm, { signIn: "/sign-in" });

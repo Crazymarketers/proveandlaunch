@@ -1,11 +1,10 @@
-"use client";
 /**
  * Console SMPP & HTTP (client): SMPP logins we issue to businesses, every business's HTTP API keys, and where their
  * delivery reports go. A new SMPP password comes back once from the server and is shown once (ShownOnce); nothing
  * here can read a password, a key's secret or a webhook's full address. Locking a login, a new password and revoking
  * a key stop traffic at once, so each is confirmed first, and each is checked and audited on the server.
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

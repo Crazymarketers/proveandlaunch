@@ -1,8 +1,7 @@
-"use client";
 /**
  * Owner team page view (client): members and open invitations, seats, and the invite / create-login dialogs.
  */
-
+"use client";
 import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
 import { Drawer } from "@/components/business/Drawer";

@@ -1,9 +1,9 @@
+/** All SQL for the sales schema. Every query names tenant_id too, on top of row-level security. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import type { CompanyHit, ContactHit, Provenance } from "@/modules/integrations/prospects";
 
-/** All SQL for the sales schema. Every query names tenant_id too, on top of row-level security. */
-
+/** One buying signal on a company. */
 export type Signal = { kind: string; text: string; when: string };
 /** A cached company. */
 export type CompanyRow = { id: string; ref: string; name: string; industry: string; city: string; staff: number; sizeBand: string; website: string | null;

@@ -1,14 +1,14 @@
-import "server-only";
-import { ProviderError } from "../errors";
-import { LineConn, type Dialer } from "./mail-socket";
-
 /**
  * A minimal SMTP submission client (RFC 5321, 3207 STARTTLS, 4954 AUTH). TLS is required: implicit on 465, STARTTLS on
  * 587, and a server on 587 that doesn't offer STARTTLS is refused rather than sent a password in the clear.
  * Replies map to our failure kinds: 535/534/530 = the sign-in was refused, other 5xx = the message or recipient was
  * refused (not retried), 421 or a 4.7.x code = throttled, other 4xx and dropped connections = try again later.
  */
+import "server-only";
+import { ProviderError } from "../errors";
+import { LineConn, type Dialer } from "./mail-socket";
 
+/** An SMTP submission server. Only 465 (TLS) and 587 (STARTTLS required), so a password never travels in the clear. */
 export type SmtpServer = { host: string; port: 465 | 587 };
 /** SMTP sign-in details (an app password, never the person's main password). */
 export type SmtpAuth = { username: string; password: string };

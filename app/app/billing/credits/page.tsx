@@ -1,3 +1,7 @@
+/**
+ * Page `/app/billing/credits`. Design: flow-biz-10-credits. The owner buys a credit pack; payment happens on the payment partner's page.
+ * Permission checked on the server: `billing.manage`.
+ */
 import type { Metadata } from "next";
 import { credits } from "@/modules/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
@@ -6,7 +10,6 @@ import { CreditsView } from "./CreditsView";
 
 export const metadata: Metadata = { title: "Buy credits" };
 
-/** Design: flow-biz-10-credits */
 export default async function Credits({ searchParams }: PageProps<"/app/billing/credits">) {
   const actor = await ownerPage("billing.manage");
   if (!actor) return <OwnerOnly />;

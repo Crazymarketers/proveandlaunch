@@ -1,10 +1,9 @@
-"use client";
 /**
  * Developers (client): API keys, the delivery report webhook and SMPP logins. A new key or secret is shown once in a
  * dialog with a copy button and never again (only its hash is kept), so the dialog says that plainly. Revoking a key
  * and rotating the secret stop the old one at once, so both are confirmed first.
  */
-
+"use client";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";

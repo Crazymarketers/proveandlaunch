@@ -1,3 +1,7 @@
+/**
+ * The Learning screens' view models. Each assembles one screen from the learning module's own calls, so a page never runs
+ * SQL and never sees more than those calls return: aggregates only, no lead, rep, call, email or note.
+ */
 import "server-only";
 import { assertCan, can, ForbiddenError, type Actor } from "@/modules/identity/permissions";
 import { listExperiments, MODEL_LABELS, MODEL_TYPES, type ModelType } from "@/modules/research";
@@ -9,11 +13,6 @@ import {
 import { LEARNING_LABEL } from "./labels";
 import { manualEntries, MANUAL_DIMENSION_LABEL, MANUAL_MODELS, type ManualEntry } from "./manual-store";
 import type { CreativeTable } from "./creatives";
-
-/**
- * The Learning screens' view models. Each assembles one screen from the learning module's own calls, so a page never runs
- * SQL and never sees more than those calls return: aggregates only, no lead, rep, call, email or note.
- */
 
 export { LEARNING_LABEL };
 

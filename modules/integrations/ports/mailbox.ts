@@ -1,9 +1,8 @@
-import type { CallOpts } from "./common";
-
 /**
  * A person's own mailbox (Gmail, Outlook / Microsoft 365, or any IMAP/SMTP provider), used to send one-to-one outreach
  * from their own address and to read replies to the emails we sent. Nothing else in the inbox is ever read or kept.
  */
+import type { CallOpts } from "./common";
 
 /** One plain-text email, already guarded by the caller (opt-outs, footer, daily cap). */
 export type OutgoingEmail = {

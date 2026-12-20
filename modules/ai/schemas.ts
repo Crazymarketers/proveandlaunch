@@ -1,6 +1,6 @@
+/** What the model must answer with, per task. Kept simple so it works as a structured-output schema; limits are enforced after. */
 import { z } from "zod";
 
-/** What the model must answer with, per task. Kept simple so it works as a structured-output schema; limits are enforced after. */
 const Point = z.object({ text: z.string(), sources: z.array(z.string()) });
 /** Outcomes a summary may suggest. */
 export const OUTCOME_CHOICES = ["interested", "too_expensive", "not_now", "wrong_fit", "none"] as const;

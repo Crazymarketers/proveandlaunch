@@ -1,8 +1,8 @@
+/** The billing module's credit ledger as functions other modules may call, inside the caller's transaction. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
-/** The billing module's credit ledger as functions other modules may call, inside the caller's transaction. */
-
+/** Why a ledger entry was written; every credit movement has exactly one reason. */
 export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage";
 
 /**

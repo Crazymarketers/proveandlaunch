@@ -1,3 +1,7 @@
+/**
+ * What the assistant (modules/ai) may read about leads, always inside the caller's business transaction (RLS) and
+ * only for leads this person may work: their own, or anyone's for the owner. The ai module never queries sales tables.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { UserError } from "./common";
@@ -7,10 +11,7 @@ import * as R from "./repo";
 import type { ActivityRow, CompanyRow, LeadRow, Signal } from "./repo";
 import { meetingsForLead, type Meeting } from "./meetings";
 
-/**
- * What the assistant (modules/ai) may read about leads, always inside the caller's business transaction (RLS) and
- * only for leads this person may work: their own, or anyone's for the owner. The ai module never queries sales tables.
- */
+/** Who is asking, and what they may see: their own leads, the team's, or everyone's for the owner. */
 export type Who = { q: Queryable; tenantId: string; userId: string; isOwner: boolean; seesTeam: boolean };
 /**
  * The approved playbook for a lead that came from a research list: the objections with their approved answers and the

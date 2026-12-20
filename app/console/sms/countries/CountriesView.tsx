@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console replies by country (client): one row per country that has a setting, and the form to set one. A country
  * with no row takes no replies. The server refuses a change that would stop a reply number already given out.
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";

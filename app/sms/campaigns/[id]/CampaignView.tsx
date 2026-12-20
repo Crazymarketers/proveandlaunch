@@ -1,4 +1,3 @@
-"use client";
 /**
  * One SMS campaign (client). A draft walks through step 2 (numbers: pasted or from a file, sent to the server in
  * pieces so a million numbers never travel in one request) and step 3 (the cost per network and the balance after,
@@ -8,7 +7,7 @@
  * Every rule is checked again on the server: consent, opt-outs, the business's limits and the price. Nothing here
  * decides what is charged; the breakdown is the server's own figure.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";

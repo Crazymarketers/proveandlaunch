@@ -1,5 +1,6 @@
 /**
  * Page `/marketing/[...missing]`: catch-all inside the marketing workspace (the layout has already checked `marketing.workspace`).
+ * Permission checked on the server: `marketing.workspace` (marketingPage).
  */
 
 import { notFound } from "next/navigation";

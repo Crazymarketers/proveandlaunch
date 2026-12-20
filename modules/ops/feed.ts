@@ -1,10 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
-import { audit } from "@/shared/security/audit";
-import { raiseAlert } from "@/modules/admin/alerts";
-import { cleanMessage } from "./clean";
-
 /**
  * What the scheduled fixer may read and write, behind /api/ops/feed. Protected by the gate (modules/ops/gate.ts):
  * an automatic fix can never change this file.
@@ -13,6 +6,12 @@ import { cleanMessage } from "./clean";
  * merges are left today. Write: only the next step of a fix, in order. Every step is audited; a fix going live, a
  * rollback and a hand-over to a person each raise an alert that the existing sender passes to Slack/email.
  */
+import "server-only";
+import { z } from "zod";
+import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
+import { audit } from "@/shared/security/audit";
+import { raiseAlert } from "@/modules/admin/alerts";
+import { cleanMessage } from "./clean";
 
 /** Most automatic fixes that may go live in 24 hours. More than that and something bigger is wrong: a person looks. */
 export const MAX_MERGES_PER_DAY = 3;

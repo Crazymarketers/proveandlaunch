@@ -1,3 +1,11 @@
+/**
+ * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
+ * console and the Marketing department will call these. The gateway itself (sms/gateway) never calls this module: it
+ * reaches the database only through the messaging.gw_* functions (migration 0085).
+ *
+ * Rules: every action checks its permission on the server and runs in one transaction with its audit entry; a
+ * password or key is shown once and only its hash is stored; a business never sees a partner, a route or a cost.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
@@ -14,15 +22,6 @@ import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts 
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
 import { allowanceRefusal, resumeRefusal } from "./allowances";
-
-/**
- * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
- * console and the Marketing department will call these. The gateway itself (sms/gateway) never calls this module: it
- * reaches the database only through the messaging.gw_* functions (migration 0085).
- *
- * Rules: every action checks its permission on the server and runs in one transaction with its audit entry; a
- * password or key is shown once and only its hash is stored; a business never sees a partner, a route or a cost.
- */
 
 /** What every messaging action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
@@ -404,6 +403,7 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
 
 /** Most numbers in one campaign, and in one upload call (bigger lists are sent in pieces). */
 export const CAMPAIGN_MAX_NUMBERS = 1_000_000;
+/** Most numbers in one upload call; bigger lists are sent in pieces so one request stays small. */
 export const CAMPAIGN_UPLOAD_CHUNK = 50_000;
 
 const NewCampaign = z.object({

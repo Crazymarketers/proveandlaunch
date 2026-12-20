@@ -1,8 +1,7 @@
-"use client";
 /**
  * New experiment wizard (client): brief, audience, inputs, personas, cost and run. The server validates every step.
  */
-
+"use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResearchModel } from "@/modules/research/models";

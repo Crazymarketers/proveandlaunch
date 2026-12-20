@@ -1,9 +1,8 @@
-"use client";
 /**
  * "Create a login" dialog (client), used by the console and the owner team page: name, email or username, role and an
  * optional temporary password. The server checks every value and shows the password once.
  */
-
+"use client";
 import { useEffect, useRef, useState } from "react";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { PasswordInput } from "@/components/ui/PasswordInput";

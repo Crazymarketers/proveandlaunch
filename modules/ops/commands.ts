@@ -1,3 +1,8 @@
+/**
+ * Console commands on the problem list (Console → Problems): the super admin stops the automatic fixer on one
+ * problem ("ignored", with a reason) or hands it back ("open"). Kept apart from the read side so the only write path
+ * is checked on the server and audited in the same transaction.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";

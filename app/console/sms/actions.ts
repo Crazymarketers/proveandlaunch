@@ -1,14 +1,14 @@
+/**
+ * Server actions for the console's SMS gateway screens. Each one checks platform.sms.manage on the server
+ * (requireActor) before the messaging action runs; the action checks again and writes its audit entry in the same
+ * transaction. Results never carry a partner password: it is set here and never read back.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 import * as M from "@/modules/messaging";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
-/**
- * Server actions for the console's SMS gateway screens. Each one checks platform.sms.manage on the server
- * (requireActor) before the messaging action runs; the action checks again and writes its audit entry in the same
- * transaction. Results never carry a partner password: it is set here and never read back.
- */
 type Cmd<R> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: M.Meta, input: unknown) => Promise<M.Result<R>>;
 async function act<R>(cmd: Cmd<R>, input: unknown): Promise<M.Result<R>> {
   const actor = await requireActor("platform.sms.manage");

@@ -1,3 +1,7 @@
+/**
+ * 8. Next steps. One primary action (Set a desired outcome); the rest are secondary. Every button's action is checked
+ * again on the server, so a hidden or disabled button is never the only guard.
+ */
 "use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -5,8 +9,8 @@ import { useRouter } from "next/navigation";
 import { approveAdCopy, runFollowUp, sendBuyerProfile } from "../actions";
 
 /**
- * 8. Next steps. One primary action (Set a desired outcome); the rest are secondary. Every button's action is checked
- * again on the server, so a hidden or disabled button is never the only guard.
+ * Section 8 of the results page: one primary action (set a desired outcome), the rest secondary, each shown only
+ * when the person may use it.
  */
 export function NextSteps({ experimentId, base, can, buyer, adModel, winner, goalHref }: {
   experimentId: string; base: string;

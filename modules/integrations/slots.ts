@@ -1,10 +1,10 @@
-import type { Busy } from "./ports";
-
 /**
  * Free meeting times from a calendar's busy times. The same rules for every provider: weekdays, working hours in the
  * rep's own time zone, on the half hour, never sooner than the notice period, and never over anything busy.
  */
+import type { Busy } from "./ports";
 
+/** The rules free meeting times follow: time zone, length, working hours, step, notice and how many to offer. */
 export type SlotRules = { timeZone: string; durationMin: number; days?: number; dayStart?: number; dayEnd?: number; stepMin?: number; noticeMin?: number; max?: number };
 /** A free time slot. */
 export type Slot = { start: string; end: string };

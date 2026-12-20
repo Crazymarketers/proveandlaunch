@@ -1,3 +1,12 @@
+/**
+ * Business payments. A business connects its own Stripe account (Stripe Connect: the business owns the account and its
+ * dashboard, Stripe sets its fees, money goes straight to the business) and its team invoices customers for the
+ * business's products from the selling screens. The platform's own billing lives in modules/billing and is untouched.
+ *
+ * Every function takes the caller's business transaction. Owner-only and sales-only rules are checked here on the server
+ * and again by row-level security. Sales screens never name the payment provider; the owner's settings do, because
+ * it's the business's own account.
+ */
 import "server-only";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -12,16 +21,7 @@ import { connect, PaymentsDown, type ConnectAccount, type ConnectInvoice } from 
 
 export { PaymentsDown, setConnectClient, verifyConnectWebhook, type ConnectLike } from "./stripe";
 
-/**
- * Business payments. A business connects its own Stripe account (Stripe Connect: the business owns the account and its
- * dashboard, Stripe sets its fees, money goes straight to the business) and its team invoices customers for the
- * business's products from the selling screens. The platform's own billing lives in modules/billing and is untouched.
- *
- * Every function takes the caller's business transaction. Owner-only and sales-only rules are checked here on the server
- * and again by row-level security. Sales screens never name the payment provider; the owner's settings do, because
- * it's the business's own account.
- */
-
+/** Who made the request (client address and browser), copied onto every audit entry. */
 export type Meta = { ip: string; userAgent: string };
 /** A mistake the person can fix. `field` names the input it belongs to. */
 export class PaymentsError extends Error { constructor(msg: string, public field?: string) { super(msg); this.name = "PaymentsError"; } }
@@ -48,6 +48,7 @@ const log = (q: Queryable, meta: Meta | null, e: { action: string; targetType: s
 
 // ---------- The business's Stripe account ----------
 
+/** The business's Stripe account as the Payments tab shows it. */
 export type AccountSummary = { status: AccountStatus; displayName: string; requirementsDue: number; livemode: boolean; canCharge: boolean };
 type AccountRow = { tenant_id: string; stripe_account_id: string; status: AccountStatus; charges_enabled: boolean; details_submitted: boolean; display_name: string; requirements_due: number; livemode: boolean };
 const summary = (r: AccountRow): AccountSummary => ({ status: r.status, displayName: r.display_name, requirementsDue: r.requirements_due, livemode: r.livemode,
@@ -153,6 +154,7 @@ export async function disconnect(q: Queryable, actor: Actor, meta: Meta): Promis
 
 // ---------- Products ----------
 
+/** One product the business sells, as invoices use it. */
 export type Product = { id: string; name: string; description: string; unitAmountCents: number; currency: Currency; active: boolean };
 type ProductRow = { id: string; tenant_id: string; name: string; description: string; unit_amount_cents: number; currency: Currency; active: boolean; stripe_product_id: string | null; stripe_price_id: string | null };
 const product = (r: ProductRow): Product => ({ id: r.id, name: r.name, description: r.description, unitAmountCents: r.unit_amount_cents, currency: r.currency, active: r.active });
@@ -203,6 +205,7 @@ export async function setProductActive(q: Queryable, actor: Actor, meta: Meta, i
 
 // ---------- Invoices ----------
 
+/** Where a customer invoice stands. */
 export type InvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible" | "failed";
 /**
  * One invoice sent from a lead, as the screens show it. Card and bank details never come here; they stay with

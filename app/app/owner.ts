@@ -1,3 +1,8 @@
+/**
+ * Every owner page starts here: a signed-in member of a business (else sign-in), then the page's own
+ * permission. A salesperson gets null and the page shows the "Only the owner" state. With `product`, a business
+ * without that product gets a 403 (the section isn't part of what it bought), whatever the role.
+ */
 import "server-only";
 import { can, notEntitled, type Actor, type Permission } from "@/modules/identity/permissions";
 import { forbidden } from "next/navigation";
@@ -7,9 +12,8 @@ import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 
 /**
- * Every owner page starts here: a signed-in member of a business (else sign-in), then the page's own
- * permission. A salesperson gets null and the page shows the "Only the owner" state. With `product`, a business
- * without that product gets a 403 (the section isn't part of what it bought), whatever the role.
+ * Owner pages call this first: signed in (else sign-in), the product switched on when given, then the page's own
+ * permission. Null means the page shows its permission-denied state.
  */
 export async function ownerPage(perm: Permission, product?: Product): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });

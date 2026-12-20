@@ -1,14 +1,15 @@
+/**
+ * Company settings → Payments. The owner connects the business's own Stripe account (Stripe's own sign-in and setup,
+ * no key to copy) so customers pay the business directly, and sets the products the team can invoice for.
+ * Stripe is named here because it's the business's own account; salespeople's screens just say "invoice".
+ */
 "use client";
 import { useState, type FormEvent } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 
-/**
- * Company settings → Payments. The owner connects the business's own Stripe account (Stripe's own sign-in and setup,
- * no key to copy) so customers pay the business directly, and sets the products the team can invoice for.
- * Stripe is named here because it's the business's own account; salespeople's screens just say "invoice".
- */
+/** What the Payments tab shows about the business's own Stripe account, shaped on the server. */
 export type PaymentsView = {
   available: boolean;
   account: { status: "onboarding" | "ready" | "restricted" | "disconnected"; displayName: string; requirementsDue: number } | null;

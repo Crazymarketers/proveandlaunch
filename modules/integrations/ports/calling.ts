@@ -1,3 +1,8 @@
+/**
+ * The calling and texting contract every voice provider implements (click-to-call, texts, numbers, carrier
+ * registration). Feature code never sees which provider carries a call: it calls the integrations facade, which picks
+ * an adapter that implements this port. Numbers are E.164 ("+15125550142").
+ */
 import type { CallOpts } from "./common";
 
 /** Calls and texts. Numbers are E.164 ("+15125550142"). */

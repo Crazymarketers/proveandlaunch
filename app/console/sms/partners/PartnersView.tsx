@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console SMS partners (client): the partner table and its forms. Passwords are typed once and never shown or sent
  * back; a new partner starts paused until its password is set, so nothing is sent through a half-made connection.
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";

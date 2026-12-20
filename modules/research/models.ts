@@ -1,10 +1,11 @@
-import { MODEL_LABELS, type ModelType } from "./types";
-
 /**
  * The four research models as a business sees them (design: the "Research department" model cards, flow-client-05-ideas):
  * Ad, Idea, Reaction and Market, each with one plain question. Engine names never appear here. Each model has its own
  * inputs (see the wizard's Inputs step); the older general panel model (buyer_panel) has no card.
  */
+import { MODEL_LABELS, type ModelType } from "./types";
+
+/** One research model as a business sees it (no engine names). */
 export type ResearchModel = {
   key: "ad" | "idea" | "reaction" | "market";
   modelType: "ad_test" | "idea_test" | "reaction" | "market";

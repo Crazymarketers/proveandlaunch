@@ -1,3 +1,7 @@
+/**
+ * Server action for the last business sign-up step (`/sign-up/business`). No session yet: the verified sign-up
+ * cookie is the proof, and the identity module checks every answer again before it creates the business.
+ */
 "use server";
 import { cookies } from "next/headers";
 import { completeSignup } from "@/modules/business/signup";

@@ -1,7 +1,8 @@
+/** Reads of learning.manual_signals, shared by the manual-signal command, calibration and the Learning page. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
-/** Reads of learning.manual_signals, shared by the manual-signal command, calibration and the Learning page. */
+/** Research models whose results are logged by hand (no integration reports them). */
 export const MANUAL_MODELS = ["reaction", "market"] as const;
 /** What a person can record by hand after launch. */
 export const MANUAL_DIMENSIONS = ["price_accepted", "best_market"] as const;

@@ -1,3 +1,4 @@
+/** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
 import "server-only";
 import * as AiCap from "@/modules/billing/ai-cap";
 import { z } from "zod";
@@ -27,7 +28,7 @@ import * as WL from "./white-label";
 import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
-/** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
+/** Who made the request (client address and browser), copied onto every audit entry. */
 export type Meta = { ip: string; userAgent: string };
 /** What every owner command returns: a message (and data), or an error with the field it belongs to. */
 export type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
@@ -614,6 +615,10 @@ export function setAiMonthlyCap(actor: Actor, meta: Meta, input: { cap: number |
 const AiCapInput = z.union([z.null(), z.number({ message: "Enter a whole number of credits." })
   .int("Enter a whole number of credits.").min(1, "Enter at least 1 credit, or remove the limit.").max(AiCap.AI_CAP_MAX, "Enter 10,000,000 credits or fewer, or remove the limit.")]);
 
+/**
+ * The owner asks the platform to switch on a product (Prove, Launch, Run or SMS). Only the platform switches
+ * products on; audited.
+ */
 export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
     const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch, Run or SMS." }).parse(input?.product);

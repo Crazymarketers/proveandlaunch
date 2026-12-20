@@ -1,11 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import { Unsupported, type IncomingReply, type MailboxProvider } from "../ports";
-import type { Http } from "./apollo";
-import { call, defaultHttp, emailOrNull } from "./calendar-http";
-import { buildMessage, cleanSnippet, fromAddress, messageIds } from "./mime";
-
 /**
  * Gmail behind the mailbox contract, for a person's own Google account (developers.google.com/workspace/gmail/api,
  * scope classes read 2026-12-05). It signs in through the same Google OAuth app as the calendar.
@@ -18,7 +10,15 @@ import { buildMessage, cleanSnippet, fromAddress, messageIds } from "./mime";
  *  - listReplies  → GET  /gmail/v1/users/me/threads/{id}?format=metadata (only our own threads; never a search of the inbox)
  *  - verify       → GET  openidconnect.googleapis.com/v1/userinfo (gmail.send can't read the Gmail profile)
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import { Unsupported, type IncomingReply, type MailboxProvider } from "../ports";
+import type { Http } from "./apollo";
+import { call, defaultHttp, emailOrNull } from "./calendar-http";
+import { buildMessage, cleanSnippet, fromAddress, messageIds } from "./mime";
 
+/** Adapter key for a person's own Gmail. */
 export const GMAIL_KEY = "Gmail";
 /**
  * Gmail permission to send only. Asked for by itself so the app can't read a rep's mail unless reply reading is

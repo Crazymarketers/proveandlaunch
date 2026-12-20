@@ -1,3 +1,7 @@
+/**
+ * Page `/invite/[token]`. Where an invitation link lands. Built in the business sign-in style (not drawn separately on the canvas).
+ * Permission checked on the server: none, public page (the invitation token is the proof, checked on the server).
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { lookupInvitation } from "@/modules/identity/invitations";
@@ -13,7 +17,6 @@ const ENDED: Record<string, [string, string]> = {
   closed: ["This business can’t take new people right now", "Ask the person who invited you."],
 };
 
-/** Where an invitation link lands. Built in the business sign-in style (not drawn separately on the canvas). */
 export default async function Page({ params }: PageProps<"/invite/[token]">) {
   const { token } = await params;
   const inv = await lookupInvitation(token);

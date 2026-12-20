@@ -1,8 +1,8 @@
-"use server";
 /**
  * Server actions for self-serve business sign-up: details, then a code emailed to prove the address. The pending
  * sign-up lives in an HttpOnly cookie so the page never holds the token.
  */
+"use server";
 import { cookies } from "next/headers";
 import { startSignup, verifySignupCode, resendSignupCode, signupState, SIGNUP } from "@/modules/identity/signup";
 import { requestMeta } from "@/shared/security/request-context";

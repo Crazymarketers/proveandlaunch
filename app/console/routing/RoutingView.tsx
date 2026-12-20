@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console provider routing view: the platform default route, each business's route (marking what it follows from the
  * platform default), savings found and routing rules.
  */
-
+"use client";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";

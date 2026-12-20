@@ -1,3 +1,17 @@
+/**
+ * Each person's own mailbox: Gmail, Outlook / Microsoft 365, or any IMAP/SMTP provider (Yahoo, iCloud, Zoho, AOL,
+ * Fastmail, GMX, others) with an app password. One mailbox per person. Feature code (the sales module) calls these
+ * through the facade and never sees a token, a password, an adapter or a provider id.
+ *
+ * - Sending: the caller has already applied the business's rules (opt-outs, do-not-contact list, footer, owner's daily
+ *   limit); this adds a platform-wide hard cap, sends from the person's own address, keeps only ids and a recipient
+ *   fingerprint, audits the send and publishes email.sent for the lead.
+ * - Replies: a scheduled job reads each mailbox's replies to threads we started (never the rest of the inbox), publishes
+ *   email.replied, and a reply that clearly says stop opts the person out everywhere and publishes prospect.unsubscribed.
+ * - With no live mailbox adapter switched on, the demo mailbox answers (marked demo), so the app runs with no keys.
+ * - A person with no mailbox of their own sends through the business's company account (Google Workspace or Microsoft
+ *   365, company-mail.ts) from their own work sign-in address, when the owner connected one. Their own mailbox wins.
+ */
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -24,21 +38,7 @@ import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
 import { companyRejected, companySender, companyToken, type CompanyMailKey } from "./company-mail";
 import { MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
 
-/**
- * Each person's own mailbox: Gmail, Outlook / Microsoft 365, or any IMAP/SMTP provider (Yahoo, iCloud, Zoho, AOL,
- * Fastmail, GMX, others) with an app password. One mailbox per person. Feature code (the sales module) calls these
- * through the facade and never sees a token, a password, an adapter or a provider id.
- *
- * - Sending: the caller has already applied the business's rules (opt-outs, do-not-contact list, footer, owner's daily
- *   limit); this adds a platform-wide hard cap, sends from the person's own address, keeps only ids and a recipient
- *   fingerprint, audits the send and publishes email.sent for the lead.
- * - Replies: a scheduled job reads each mailbox's replies to threads we started (never the rest of the inbox), publishes
- *   email.replied, and a reply that clearly says stop opts the person out everywhere and publishes prospect.unsubscribed.
- * - With no live mailbox adapter switched on, the demo mailbox answers (marked demo), so the app runs with no keys.
- * - A person with no mailbox of their own sends through the business's company account (Google Workspace or Microsoft
- *   365, company-mail.ts) from their own work sign-in address, when the owner connected one. Their own mailbox wins.
- */
-
+/** The adapters that can serve a person's own mailbox. */
 export const MAILBOX_KEYS = [GMAIL_KEY, OUTLOOK_KEY, IMAP_SMTP_KEY] as const;
 /** A mailbox a person can connect: Gmail, Outlook, or any other provider by IMAP/SMTP with an app password. */
 export type MailboxKey = (typeof MAILBOX_KEYS)[number];
@@ -211,6 +211,7 @@ export async function disconnectMailbox(q: Queryable, actor: Actor): Promise<voi
 
 // ---------- Sending ----------
 
+/** A send the mailbox rules refused (limit reached, opted out, not verified). The message is safe to show. */
 export class MailboxRefused extends Error {
   constructor(message: string) { super(message); this.name = "MailboxRefused"; }
 }
@@ -435,6 +436,7 @@ export async function syncMailboxReplies(limit = 50): Promise<{ people: number; 
 
 // ---------- The owner's view ----------
 
+/** One person's mailbox as the owner's team view shows it. */
 export type TeamMailbox = { userId: string; label: string; address: string; status: "active" | "needs_reconnect"; sentToday: number };
 
 /** Owner: who on the team has a mailbox connected, whether it works, and how many emails went out today. No secrets. */

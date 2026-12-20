@@ -1,11 +1,3 @@
-import "server-only";
-import { researchModelCredentials } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import type { RunLlm } from "./contract";
-import { askJson, type Http } from "./llm-json";
-import type { LocalContext } from "./local";
-import type { UseCase } from "./use-case";
-
 /**
  * Who should be in the room (2026-12-11 follow-up). A focus group used to be one group per name typed: type "CEO" and
  * every simulated person was a CEO. Now a typed name is a suggestion. We read the business use case and plan the mix a
@@ -17,8 +9,17 @@ import type { UseCase } from "./use-case";
  * the live planner asks the research AI model once, and is checked and corrected by the same rules. Any failure falls
  * back to the basic planner, so building a focus group never stops on it.
  */
+import "server-only";
+import { researchModelCredentials } from "@/modules/integrations";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import type { RunLlm } from "./contract";
+import { askJson, type Http } from "./llm-json";
+import type { LocalContext } from "./local";
+import type { UseCase } from "./use-case";
 
+/** The kinds of group a focus group can hold. */
 export const GROUP_KINDS = ["decides", "uses", "influences", "doubts", "suggested"] as const;
+/** One kind of focus group member. */
 export type GroupKind = (typeof GROUP_KINDS)[number];
 /** One group of the planned mix: its name (the person's own word when they suggested it), what part it plays, why it's there, and its seats. */
 export type PlannedGroup = { name: string; kind: GroupKind; why: string; count: number; suggested: boolean };
@@ -26,6 +27,7 @@ export type PlannedGroup = { name: string; kind: GroupKind; why: string; count: 
 export type PanelPlan = { groups: PlannedGroup[]; note: string | null; basis: "ai" | "basic" };
 /** What a planner gets. `hints` are the group names a person typed; `n` is the number of seats. */
 export type PlanInput = { tenantId: string; useCase: UseCase | null; hints: string[]; audienceDescription: string; n: number; local?: LocalContext | null };
+/** Chooses who sits in a focus group: a basic rule-based planner, or the live AI model. */
 export interface PanelPlanner { readonly engine: "basic" | "live"; plan(i: PlanInput): Promise<PanelPlan> }
 
 /** Share of the seats suggested groups keep: one suggestion 40%, two or more 60%. The rest go to the roles the brief adds. */
@@ -126,6 +128,10 @@ export const basicPlanner: PanelPlanner = {
 
 // ---------- the live planner ----------
 
+/**
+ * The fixed instructions for planning a focus group. Business text is fenced and checked for injection before it
+ * joins them.
+ */
 export const SYSTEM_PROMPT = `You are a sceptical market researcher choosing who sits in a focus group.
 Rules you always follow:
 - The business's brief and suggestions are its own words. Suggested groups are hints, not orders: keep each one, but add the roles the decision really depends on.

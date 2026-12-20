@@ -1,9 +1,3 @@
-import "server-only";
-import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
-import type { Queryable } from "@/shared/db/client";
-import { raiseAlert } from "@/modules/admin/alerts";
-import { cleanArea, cleanMessage, cleanStack, cleanType, fingerprint, sortProblem, type Sort, type Source } from "./clean";
-
 /**
  * The problem list. Every error caught while people use the app (server pages, actions and routes, background job
  * steps, browser error screens) is cleaned, grouped by fingerprint and counted here, so the scheduled fixer and the
@@ -12,6 +6,11 @@ import { cleanArea, cleanMessage, cleanStack, cleanType, fingerprint, sortProble
  * Recording is fail-safe: it never throws, never blocks for long, and if the database itself is the problem it falls
  * back to the log line the caller already wrote (and Sentry). Each Worker isolate writes at most 60 times a minute.
  */
+import "server-only";
+import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
+import type { Queryable } from "@/shared/db/client";
+import { raiseAlert } from "@/modules/admin/alerts";
+import { cleanArea, cleanMessage, cleanStack, cleanType, fingerprint, sortProblem, type Sort, type Source } from "./clean";
 
 /** What callers hand over: where it was caught and the error itself. Everything is cleaned before it is stored. */
 export type ProblemInput = { source: Source; area?: string; error: unknown };

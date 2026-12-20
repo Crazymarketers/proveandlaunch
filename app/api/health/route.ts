@@ -1,9 +1,9 @@
-import { checkHealth } from "@/shared/observability/health";
-
 /**
  * Public health check for uptime monitors (.github/workflows/uptime.yml, or an external service).
  * 200 when the Worker can reach the database, 503 when it can't. No internals in the answer.
  */
+import { checkHealth } from "@/shared/observability/health";
+
 export const dynamic = "force-dynamic";
 
 const HEADERS = { "cache-control": "no-store", "content-type": "application/json" };

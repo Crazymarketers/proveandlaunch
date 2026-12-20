@@ -1,7 +1,3 @@
-import { PANEL, isIdeaTestInputs, type IdeaTestInputs } from "./inputs";
-import type { ModelProfile, PlanShape, WorkEstimate } from "../../profiles";
-import type { ExperimentInputs } from "../../types";
-
 /**
  * A ceiling on what an Idea test run costs in LLM calls and tokens, worked out before the run from its inputs alone.
  * The shared research layer prices it in credits, adds evidence and persona costs, and caps the engine at these tokens,
@@ -9,6 +5,9 @@ import type { ExperimentInputs } from "../../types";
  *
  * The per-call token figures are first guesses, to be calibrated on the first local-model run.
  */
+import { PANEL, isIdeaTestInputs, type IdeaTestInputs } from "./inputs";
+import type { ModelProfile, PlanShape, WorkEstimate } from "../../profiles";
+import type { ExperimentInputs } from "../../types";
 
 const TOKENS = { question: 900, meetingTurn: 1800, challengeTurn: 1500, retentionStep: 1000, interview: 1500, synthesis: 8000, evidence: 120 } as const;
 const MARGIN = 1.3;

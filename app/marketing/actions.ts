@@ -1,3 +1,7 @@
+/**
+ * Server actions for the marketing workspace (campaign drafts, approvals, budget). Each checks the workspace
+ * permission here and the marketing module checks the action's own permission and audits in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as M from "@/modules/marketing";

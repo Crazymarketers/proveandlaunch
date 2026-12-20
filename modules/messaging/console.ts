@@ -1,7 +1,3 @@
-import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
-import { asPlatform } from "./access";
-
 /**
  * What the super admin's SMS gateway screens read (owner, 13 Dec 2026: "for screen, implement as discussed"). Kept
  * apart from the actions in index.ts because these only read, and they name partners, costs and routes, so every one
@@ -9,6 +5,9 @@ import { asPlatform } from "./access";
  * come from messaging.platform_overview(), which gives counts only, so the support gate around business messages stays
  * shut (migration 0085). Business names come from the identity module in the page, never from these tables.
  */
+import "server-only";
+import type { Actor } from "@/modules/identity/permissions";
+import { asPlatform } from "./access";
 
 /** Delivery for one network over the last 24 hours, from the hourly partner roll-up. */
 export type NetworkDelivery = { network: string; sent: number; delivered: number; failed: number; reportDelayS: number | null };

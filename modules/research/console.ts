@@ -1,3 +1,8 @@
+/**
+ * The super admin's research console: engines (health, versions, queue, run time, failure rate, cost per run, on/off,
+ * rollback), usage and margin by business, and research limits per plan. Platform staff only (platform.research).
+ * Nothing here reads a business's brief, audience or results: only counts, durations, tokens and cost.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -13,11 +18,7 @@ import { researchSettings } from "@/modules/admin/research-settings";
 import { writeResearchSettings } from "@/modules/admin/commands";
 import { modelName } from "./models";
 
-/**
- * The super admin's research console: engines (health, versions, queue, run time, failure rate, cost per run, on/off,
- * rollback), usage and margin by business, and research limits per plan. Platform staff only (platform.research).
- * Nothing here reads a business's brief, audience or results: only counts, durations, tokens and cost.
- */
+/** What every research console command returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };

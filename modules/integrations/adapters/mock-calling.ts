@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import type { FullCallingProvider } from "../ports";
-
 /**
  * Calls and texts that go nowhere, for demo mode and tests. Recordings and transcripts are fictional placeholders and
  * every number is in the 555-01xx range set aside for fiction. Nothing is bought, dialled or sent.
  */
+import { randomUUID } from "node:crypto";
+import type { FullCallingProvider } from "../ports";
+
 const calls = new Map<string, { record: boolean; ended: boolean }>();
 const legs = new Map<string, { to: string; hungUp: boolean; recording: boolean; spoken: string[] }>();
 /** Tests read what the demo phone was asked to do. */

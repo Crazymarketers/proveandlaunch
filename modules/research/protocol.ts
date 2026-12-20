@@ -1,10 +1,10 @@
-import { PROTOCOL, TranscriptSchema, type ResearchResult, type Transcript } from "./types";
-
 /**
  * The run protocol's checks, the same for every engine. An engine is outside our trust boundary: what it says happened is
  * checked against what the protocol requires, and what it cites is checked against the evidence we gathered.
  */
+import { PROTOCOL, TranscriptSchema, type ResearchResult, type Transcript } from "./types";
 
+/** Which personas take part and for how many rounds. */
 export type ProtocolPlan = { personaKeys: string[]; rounds: number };
 
 /** Problems with a transcript (empty when it follows the protocol). */

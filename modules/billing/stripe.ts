@@ -1,3 +1,7 @@
+/**
+ * The one adapter for Stripe (test mode until go-live). The key comes from STRIPE_SECRET_KEY on the server
+ * and never reaches a browser. With no key, billing says "not connected" and nothing is charged or faked.
+ */
 import "server-only";
 import Stripe from "stripe";
 import type { Queryable } from "@/shared/db/client";
@@ -10,11 +14,6 @@ import { publish } from "@/shared/events/outbox";
 import { appUrl } from "@/shared/config";
 import * as A from "./accounts";
 import * as Ledger from "./ledger";
-
-/**
- * The one adapter for Stripe (test mode until go-live). The key comes from STRIPE_SECRET_KEY on the server
- * and never reaches a browser. With no key, billing says "not connected" and nothing is charged or faked.
- */
 
 /** The parts of the Stripe client ProveAndLaunch uses, so tests can pass a stand-in. */
 export type StripeLike = {

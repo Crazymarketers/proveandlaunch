@@ -1,4 +1,3 @@
-"use client";
 /**
  * "Turn off two-step sign-in" for the signed-in person's own account, used on every role's settings screen. A button opens
  * the design's modal, which asks for the current password and a code from the authenticator app (or a recovery code).
@@ -8,7 +7,7 @@
  * `required` comes from the server: the person's role (super admin, owner) or their business makes two-step mandatory, so
  * it comes back at their next sign-in. The dialog says so up front instead of letting them think it's gone for good.
  */
-
+"use client";
 import { useState } from "react";
 import { Modal } from "@/components/sales/Modal";
 import { useRun } from "@/components/console/useRun";

@@ -1,3 +1,7 @@
+/**
+ * The one-time form on `/setup` that creates the first super admin. Client side only collects; the server checks
+ * the setup token and refuses once a super admin exists.
+ */
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";

@@ -1,9 +1,13 @@
+/**
+ * Design side drawer (business screens). Focus moves to `focusId` (or the first field), Tab is trapped,
+ * Escape or the scrim closes it, and focus returns to whatever opened it.
+ */
 "use client";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 
 /**
- * Design side drawer (business screens). Focus moves to `focusId` (or the first field), Tab is trapped,
- * Escape or the scrim closes it, and focus returns to whatever opened it.
+ * Side drawer with focus moved in, Tab trapped, Escape or the scrim to close, and focus returned to what opened
+ * it.
  */
 export function Drawer({ open, onClose, title, focusId, onSubmit, children }: {
   open: boolean; onClose: () => void; title: string; focusId?: string; onSubmit?: (e: FormEvent<HTMLFormElement>) => void; children: ReactNode;

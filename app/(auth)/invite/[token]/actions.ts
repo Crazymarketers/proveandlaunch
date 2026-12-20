@@ -1,8 +1,8 @@
-"use server";
 /**
  * Server action for accepting an invitation. No session yet, so the token itself is the proof: the identity module
  * checks it, uses it up and writes the audit entry in one transaction.
  */
+"use server";
 import { acceptInvitation } from "@/modules/identity/invitations";
 import { requestMeta } from "@/shared/security/request-context";
 

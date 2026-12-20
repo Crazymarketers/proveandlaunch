@@ -1,3 +1,7 @@
+/**
+ * SQL for the shared research layer's tables (research schema only). Every query names the tenant as well as relying on
+ * row-level security, so a missed context can't widen it.
+ */
 import type { Queryable } from "@/shared/db/client";
 import type { PanelPlan } from "./panel-plan";
 import type { LocalContext } from "./local";
@@ -9,11 +13,6 @@ import type { DiscussionSummary, ReadPost } from "./discussions";
 import type { Lever, Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
 import type { Forecast } from "./insights";
 import type { Comparison, Prediction } from "./validation";
-
-/**
- * SQL for the shared research layer's tables (research schema only). Every query names the tenant as well as relying on
- * row-level security, so a missed context can't widen it.
- */
 
 // ---------- Experiments: steps, estimate and credits ----------
 
@@ -313,6 +312,7 @@ export async function purgeExpiredDiscussion(q: Queryable): Promise<number> {
 
 // ---------- Reruns with an improvement (reruns.ts) ----------
 
+/** One suggested rerun with its forecast. */
 export type RerunRow = {
   id: string; baseId: string; rank: number; lever: Lever | null; change: string; proposal: string | null; groupChoice: "same" | "new" | "saved"; groupFrom: string | null;
   forecast: Forecast; credits: number; status: "requested" | "started" | "declined"; experimentId: string | null; requestedBy: string; decidedBy: string | null; createdAt: Date;

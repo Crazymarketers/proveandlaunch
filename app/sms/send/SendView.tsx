@@ -1,11 +1,10 @@
-"use client";
 /**
  * Send SMS (client): the message and the numbers on one form, then the cost per network and what is left of the
  * person's allowance, then Send. "Check the cost" saves a draft campaign with the numbers (nothing is charged), so
  * the figures shown are the server's own; "Send now" starts it, and the server checks the allowance and balance
  * again before anything goes. A draft left behind can be finished or stopped from Campaigns.
  */
-
+"use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";

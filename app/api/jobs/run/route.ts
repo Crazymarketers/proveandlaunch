@@ -1,3 +1,16 @@
+/**
+ * Route `/api/jobs/run`. Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
+ * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
+ * people's own mailboxes, alerts for
+ * deletion requests close to their 30-day deadline, the daily SMS money check (prices against charges), then sending new alerts and incidents to Slack/email, and handing new
+ * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, Autopilot's
+ * approval queue (it prepares work for a person; it never sends), and moving
+ * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
+ * whose webhooks aren't delivering runs inside runScheduled.
+ * Partner sign-ins made on the console ("Sign in with <partner>") are renewed weekly so refresh tokens never lapse.
+ * A failed step is logged and put on the problem list (modules/ops) for the automatic fixer.
+ * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
+ */
 import { timingSafeEqual } from "node:crypto";
 import { runScheduled } from "@/modules/integrations/live";
 import { myMailbox, renewPlatformSignIns } from "@/modules/integrations";
@@ -24,19 +37,6 @@ async function jobFailed(step: string, e: unknown) {
   await recordProblem({ source: "job", area: `jobs/${step.replace(/ failed$/, "")}`, error: e });
 }
 
-/**
- * Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
- * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
- * people's own mailboxes, alerts for
- * deletion requests close to their 30-day deadline, the daily SMS money check (prices against charges), then sending new alerts and incidents to Slack/email, and handing new
- * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, Autopilot's
- * approval queue (it prepares work for a person; it never sends), and moving
- * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
- * whose webhooks aren't delivering runs inside runScheduled.
- * Partner sign-ins made on the console ("Sign in with <partner>") are renewed weekly so refresh tokens never lapse.
- * A failed step is logged and put on the problem list (modules/ops) for the automatic fixer.
- * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
- */
 export async function POST(req: Request) {
   const want = process.env.JOBS_SECRET ?? "";
   const got = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");

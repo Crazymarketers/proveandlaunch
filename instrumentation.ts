@@ -1,6 +1,3 @@
-import { captureException } from "@/shared/observability/sentry";
-import { recordProblem } from "@/modules/ops";
-
 /**
  * Next.js calls onRequestError for every uncaught server error (pages, server actions, route handlers).
  * It goes to Sentry with the same reference (digest) the error screen shows the user, so support can find it.
@@ -8,6 +5,10 @@ import { recordProblem } from "@/modules/ops";
  * It is also put on the problem list (modules/ops) for the automatic fixer, cleaned, under the route pattern. That write
  * gets at most 3 seconds, so a struggling database can't hold the error response.
  */
+import { captureException } from "@/shared/observability/sentry";
+import { recordProblem } from "@/modules/ops";
+
+/** Required by Next.js; nothing to set up at start, errors are handled in onRequestError below. */
 export function register() {}
 
 type ReqInfo = { path: string; method: string; headers: Record<string, string | string[] | undefined> };

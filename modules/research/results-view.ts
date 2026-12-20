@@ -1,10 +1,10 @@
-import { STANCE_VALUES, type BusinessResult, type Stance } from "./types";
-
 /**
  * Pure helpers that turn one standard result into what the results page shows. No database, no engine: the same
  * layout for all four research models, so nothing here looks at which model ran.
  */
+import { STANCE_VALUES, type BusinessResult, type Stance } from "./types";
 
+/** A reaction's overall tone. */
 export type Sentiment = "positive" | "neutral" | "negative";
 /** Sentiments in display order. */
 export const SENTIMENTS: readonly Sentiment[] = ["positive", "neutral", "negative"];

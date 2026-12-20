@@ -1,3 +1,10 @@
+/**
+ * Ads. The winning option of an experiment becomes a campaign draft linked to that experiment. All copy goes through the
+ * marketing approvals inbox: this module publishes ad.draft_created, the approvals module decides and publishes
+ * marketing.approval_decided, and this module applies the decision (with any edited copy). Direct publishing waits for the
+ * Meta and Google connection; meanwhile approved ads are launched on the business's own account and their real results
+ * reported through launches.ts, which publishes ad.results_reported for learning.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -12,11 +19,8 @@ import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 
 /**
- * Ads. The winning option of an experiment becomes a campaign draft linked to that experiment. All copy goes through the
- * marketing approvals inbox: this module publishes ad.draft_created, the approvals module decides and publishes
- * marketing.approval_decided, and this module applies the decision (with any edited copy). Direct publishing waits for the
- * Meta and Google connection; meanwhile approved ads are launched on the business's own account and their real results
- * reported through launches.ts, which publishes ad.results_reported for learning.
+ * What every ads command returns: a message on success, or an error the screen can show (and the field it belongs
+ * to).
  */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 /** The caller's IP and user agent, for the audit log. */

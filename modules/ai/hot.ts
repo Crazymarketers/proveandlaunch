@@ -1,9 +1,10 @@
-import type { HotInput } from "@/modules/sales";
-
 /**
  * Hot-lead flags. Rule-based on purpose: it runs on every page load at no cost, can't be steered by text in
  * imported data, and every flag says exactly why. Uses the last 14 days of logged activity and company signals.
  */
+import type { HotInput } from "@/modules/sales";
+
+/** One hot lead with the exact reasons it was flagged. */
 export type HotLead = { leadId: string; name: string; company: string; score: number; reasons: string[] };
 /** The score from which a lead is flagged hot. */
 export const HOT_THRESHOLD = 40;

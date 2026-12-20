@@ -1,12 +1,12 @@
+/**
+ * The AI sales assistant on the lead page (Lead-z369's "Research insight", grown into a panel).
+ * Every point shows the sources it came from. Drafts never leave until the rep approves them.
+ */
 "use client";
 import { useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import { approveFollowUp, approveSummary, draftFollowUp, prepareCall, rejectSuggestion, summarizeMeeting } from "../../actions";
 
-/**
- * The AI sales assistant on the lead page (Lead-z369's "Research insight", grown into a panel).
- * Every point shows the sources it came from. Drafts never leave until the rep approves them.
- */
 type Point = { text: string; sources: string[] };
 type Src = { id: string; label: string; kind: string };
 type Flag = { id: string; label: string };

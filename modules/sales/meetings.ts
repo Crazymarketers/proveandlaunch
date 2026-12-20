@@ -1,3 +1,8 @@
+/**
+ * Meetings booked from a lead on the rep's own calendar. The calendar holds the event (with its video link and the
+ * contact's invitation); we keep the meeting on the lead, its timeline and the dashboard, and read changes back from
+ * the calendar (two-way sync). Provider names never appear here: the calendar facade hides them.
+ */
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -10,12 +15,7 @@ import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result } from
 import { ownLead } from "./leads";
 import * as R from "./repo";
 
-/**
- * Meetings booked from a lead on the rep's own calendar. The calendar holds the event (with its video link and the
- * contact's invitation); we keep the meeting on the lead, its timeline and the dashboard, and read changes back from
- * the calendar (two-way sync). Provider names never appear here: the calendar facade hides them.
- */
-
+/** The meeting lengths a rep can book. */
 export const DURATIONS = [15, 30, 45, 60] as const;
 /** Whether a meeting is still on. */
 export type MeetingStatus = "scheduled" | "cancelled";

@@ -1,0 +1,108 @@
+# Review: documentation and module independence (2026-12-20)
+
+Asked by the owner on 2026-12-20: confirm that everything going to production explains why it exists, and that every
+part of the platform works on its own so that a failure can be fixed in one place. Reviewed `main` at `1434fc4`
+(PR 108 merged). PRs 107, 109 and 110 were still open, so files they change were measured but not edited.
+
+The rule being checked is section 5 of `docs/products/shared-rules.md`: a header on every file, a doc comment on
+every export, a comment on every non-obvious line, a README per module, and no comments on obvious lines.
+
+## Summary
+
+| Check | Result |
+| --- | --- |
+| Exports with a doc comment (TypeScript) | 3,946 of 4,122 (96%). 176 missing, 152 outside open PRs |
+| Source files with a header comment (TypeScript, not tests) | 326 of 657 have none. Nearly all of those (321) do document their exports, but say nothing about why the file exists |
+| Test files with a header | 8 of 226 |
+| Pages that name their route and server permission | 72 of 91 |
+| Python files with a module docstring | 109 of 109 |
+| Public Python functions/classes with a docstring (not tests) | 81 missing |
+| SQL migrations with a header | 81 of 82 (0002 has none) |
+| Migrations that say how to undo them | 13 of 82 (rule 7 says every migration can be undone) |
+| Modules with a README | every app module and `shared/`. The 7 engine folders have none (only `engines/README.md`) |
+| Automatic check that stops undocumented code | none. Nothing fails when a file or export has no comment, so coverage drifts back |
+| Module boundary tests (`tests/architecture`) | 22 of 22 pass |
+| SQL in pages or components | none |
+| Error screens per area | yes, for app, console, sales, marketing and the research pages |
+| Typecheck | passes |
+
+**Short answer to the owner:** most code already explains itself at the function level, but about half the files
+lack a file-level "why", the rule has no automatic guard, and the modules are not yet fully independent: six
+pairs of modules depend on each other in both directions, and four modules have no front door.
+
+## Documentation findings
+
+- **D1. No guard.** The rule lives only in a document. Add `tests/architecture/docs-coverage.test.ts`: every
+  source file starts with a header, every export has `/** */`, every page header names its route and permission.
+  It starts with an allow-list of today's gaps that may only shrink, so new code can't add more.
+- **D2. 326 source files have no file header** (319 outside open PRs). Largest groups: `modules/integrations` (70), `modules/research`
+  (64), `app/marketing` (44), `app/console` (34), `app/app` (33), `app/sales` (30), `app/(auth)` (26).
+- **D3. 152 exports have no doc comment** (outside open PRs). Mostly page and layout components in `app/` and a few
+  module types.
+- **D4. 19 pages don't name their route and server permission** in the header.
+- **D5. 69 migrations don't say how to undo them.** They are already applied, so the fix is a written undo for
+  each in `docs/migrations-undo.md` (one place), plus a guard that every new migration has an `-- Undo:` block.
+- **D6. 81 public Python functions have no docstring** (engine wrappers and the media service).
+- **D7. Tests have no headers** (218 files). Lower priority, since test names describe behaviour, but a one-line
+  header saying which rule each file protects helps the bug fixer pick the right test.
+- **D8. Engine folders have no README** of their own.
+
+## Independence findings
+
+How a failure stays in one place today: each module owns one schema and RLS; `tests/architecture` stops a module
+reading another's tables; outside providers go through `modules/integrations` with timeouts, retries and a circuit
+breaker per provider; research engines are separate services reached only over HTTP; each area has its own error
+screen; modules hand work to each other through the outbox. That is a sound base.
+
+What still couples modules:
+
+- **I1. Six two-way dependencies.** When A needs B and B needs A, a break in one can stop the other, and neither
+  can be changed or tested alone.
+  - `admin ↔ billing`, `admin ↔ business`: the price book lives in `modules/admin/console.ts` (a 564-line
+    console query file), and billing, business and signup import it from there.
+  - `admin ↔ integrations`: integrations raise alerts through `modules/admin/alerts.ts`, while the console reads
+    integrations.
+  - `privacy ↔ sales`, `privacy ↔ agents`, `privacy ↔ integrations`: privacy's 30-day deletion calls each
+    module's `erase` directly, and those modules call privacy's opt-out helpers.
+- **I2. Four modules have no front door** (`index.ts`): `identity`, `admin`, `billing`, `business`. Other code
+  reaches into their inner files (identity: 13 files from outside; billing: 5; admin: 4). Moving code inside them
+  breaks callers elsewhere.
+- **I3. Pages reach into module internals.** `app/` imports `modules/identity/*` 105 times, `admin/*` 36,
+  `research/*` 29, `business/*` 29.
+- **I4. Very large files.** `modules/research/index.ts` (1,463 lines) and `modules/admin/commands.ts` (1,130) each
+  mix many features, so a fix to one risks the others.
+- **I5. Research makes a few outside calls of its own** (web page reading in `modules/research/brief/`). They have
+  timeouts and the model calls go through the AI gateway, so this is minor; it's noted for the next research change.
+
+## Fix plan
+
+Step 1 can go ahead now (no behaviour change). Steps 2 to 5 change structure and wait for the owner's OK.
+
+1. **Documentation backfill + guard (no behaviour change).** Headers, doc comments and route/permission lines for
+   every file not touched by an open PR; the docs-coverage test with a shrinking allow-list; the migration undo
+   register and an `-- Undo:` guard for new migrations; engine READMEs; Python docstrings. Files in PRs 107,
+   109 and 110 follow once those merge.
+2. **Break the admin cycles.** Move the price book read into `modules/billing/price-book.ts` (billing owns money;
+   admin keeps publishing it through that function). Move system alerts into `modules/ops` (which already holds the
+   problem list) so integrations no longer import admin. No table moves, no migration.
+3. **Break the privacy cycles.** Privacy stops calling each module's `erase`. It publishes
+   `privacy.subject_erase_requested` on the outbox and each module erases its own rows when the event arrives,
+   with a check that every module confirms. Privacy becomes a leaf that only offers opt-out and hashing helpers.
+4. **Front doors.** Add `index.ts` to identity, admin, billing and business; switch callers to them; extend the
+   boundary test so imports from another module must go through its `index.ts`.
+5. **Split the two largest files** by feature (research: briefs, runs, results, chat; admin: businesses, keys, price
+   book, people), keeping the same exports through `index.ts`.
+
+Each step is its own pull request with tests first, so any one can be undone alone.
+
+## What step 1 changed (this pull request)
+
+- `tests/architecture/docs-coverage.test.ts` now fails when a source file has no header, an export has no TSDoc, a
+  page doesn't name its route and permission, a migration has no header, or a migration from 0082 on has no undo note.
+  Next.js entry files' default export and the settings Next reads by name are covered by the file header instead.
+- `tests/architecture/docs-coverage.allow.json` lists the 11 files still owed. All of them are changed by open PRs 107,
+  109 and 110, so they were left alone to avoid conflicts. The test fails if a listed file starts passing and isn't
+  taken off, so the list can only shrink.
+- 425 source files now open with a header (and migration 0002 gained one). Where a file's overview was written after its imports, it moved to the top unchanged;
+  elsewhere a short header was written. 190 exports gained a TSDoc comment. No code changed.
+- Findings F-100 to F-104 are in `docs/findings.md`.

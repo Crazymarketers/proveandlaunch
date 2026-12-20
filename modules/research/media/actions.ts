@@ -1,3 +1,8 @@
+/**
+ * What people can do with research media, each checked on the server (research.workspace: owners, marketing leads
+ * and marketing members; never salespeople) in one business transaction. Uploads and deletes are audited with the
+ * file's kind, type and size only, never its bytes or name.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
@@ -7,12 +12,6 @@ import { audit } from "@/shared/security/audit";
 import { assertStorageReady, ok, refuse, tx, type Ctx, type Result } from "../tx";
 import { MEDIA_KINDS, type MediaKind, type MediaMime } from "./formats";
 import { MediaRefused, completeUpload, deleteAsset, listAssets, purgeExpiredMedia, putPart, startUpload, type MediaAsset, type MediaStatus } from "./store";
-
-/**
- * What people can do with research media, each checked on the server (research.workspace: owners, marketing leads
- * and marketing members; never salespeople) in one business transaction. Uploads and deletes are audited with the
- * file's kind, type and size only, never its bytes or name.
- */
 
 type Meta = { ip: string; userAgent: string };
 const writable = (c: Ctx) => assertWritable(c.q, c.tenantId, c.actor.role === "owner" ? "owner" : "team");

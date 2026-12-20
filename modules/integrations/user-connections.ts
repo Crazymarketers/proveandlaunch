@@ -1,3 +1,10 @@
+/**
+ * Accounts each person connects for themselves (a rep's own RingCentral, their own calendar). Tokens are stored per
+ * business AND per person, encrypted with CONNECTIONS_ENCRYPTION_KEY and bound to tenant + user + provider, so a row
+ * copied to anyone else won't decrypt. Row-level security lets only that person read their row; the owner sees who
+ * is connected through teamConnectionStatus(), which carries no secret. Nothing here returns a token to a page:
+ * userAccessToken() is only used by the integrations call path when it calls the provider.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withTenant, type TenantContext } from "@/shared/db/tenant";
@@ -9,14 +16,7 @@ import { getAdapter, type OAuthTokens } from "./catalog";
 import { ProviderError, type FailureKind } from "./errors";
 import { asPlatform } from "./runtime";
 
-/**
- * Accounts each person connects for themselves (a rep's own RingCentral, their own calendar). Tokens are stored per
- * business AND per person, encrypted with CONNECTIONS_ENCRYPTION_KEY and bound to tenant + user + provider, so a row
- * copied to anyone else won't decrypt. Row-level security lets only that person read their row; the owner sees who
- * is connected through teamConnectionStatus(), which carries no secret. Nothing here returns a token to a page:
- * userAccessToken() is only used by the integrations call path when it calls the provider.
- */
-
+/** Where a person's connected account stands. */
 export type UserConnectionStatus = "active" | "needs_reconnect" | "disconnected";
 /** A person's own connected account (calendar, phone line). Never the tokens. */
 export type UserConnectionSummary = { id: string; providerKey: string; accountLabel: string; status: UserConnectionStatus; expiresAt: Date | null; scopes: string[] };

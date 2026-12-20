@@ -1,10 +1,9 @@
-"use server";
 /**
  * Server actions shared by the sales workspace screens from the handoff (Sales Floor, Inbox, Meetings, Conversations):
  * SMS consent, consented texts, reminders, notes and the Floor's quick actions. Each checks the sales workspace permission
  * for the actor's own business; the module checks ownership again and audits in the same transaction.
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";

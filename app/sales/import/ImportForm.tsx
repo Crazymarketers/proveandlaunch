@@ -1,9 +1,8 @@
-"use client";
 /**
  * Lead import form (client): paste rows from a spreadsheet or CSV, optionally say which ad they came from (owner), and
  * see what was added and skipped. The server checks everything again.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Field } from "@/components/ui/Field";

@@ -1,3 +1,8 @@
+/**
+ * Everything the results page needs about one experiment, in one call: the experiment's status (the page shows
+ * progress or the failure until it is complete), the business view of the result (never engine names or our cost),
+ * targets set on it, and what the signed-in person may do. Checked on the server with research.results.view.
+ */
 import "server-only";
 import { can, type Actor } from "@/modules/identity/permissions";
 import * as R from "./repo";
@@ -9,11 +14,7 @@ import { describeTarget } from "./outcome-target";
 import { tx, refuse, ok, type Result } from "./tx";
 import { MODEL_LABELS, STATUS_LABELS, businessView, type BusinessResult, type ModelType, type Status } from "./types";
 
-/**
- * Everything the results page needs about one experiment, in one call: the experiment's status (the page shows
- * progress or the failure until it is complete), the business view of the result (never engine names or our cost),
- * targets set on it, and what the signed-in person may do. Checked on the server with research.results.view.
- */
+/** Everything the results page needs about one experiment, in one shape. */
 export type ResultsPage = {
   experiment: { id: string; modelType: ModelType; modelName: string; brief: string; status: Status; statusLabel: string; percent: number; error: string | null;
     createdAt: Date; finishedAt: Date | null; parentId: string | null };

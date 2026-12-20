@@ -1,9 +1,9 @@
+/** Research console actions. Checked on the server here (requireActor) and again in the module, which audits each change. */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as RC from "@/modules/research/console";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
-/** Research console actions. Checked on the server here (requireActor) and again in the module, which audits each change. */
 async function act<I>(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: RC.Meta, i: I) => Promise<RC.Result>, input: I): Promise<RC.Result> {
   const actor = await requireActor("platform.research");
   const r = await fn(actor, await requestMeta(), input);

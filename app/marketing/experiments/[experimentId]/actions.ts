@@ -1,3 +1,8 @@
+/**
+ * Server actions for the results and desired-outcome pages. Each module call checks the permission on the server for
+ * the actor's own business, audits in the same transaction, and returns { ok: false, error } for anything the person
+ * can fix. The UI hiding a button is never the check.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -8,11 +13,6 @@ import * as Reruns from "@/modules/research/reruns";
 import * as Ads from "@/modules/ads";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
-/**
- * Server actions for the results and desired-outcome pages. Each module call checks the permission on the server for
- * the actor's own business, audits in the same transaction, and returns { ok: false, error } for anything the person
- * can fix. The UI hiding a button is never the check.
- */
 type R<T = unknown> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 const me = () => requireActor("business.read_own", { signIn: "/sign-in" });
 const base = (id: string) => `/marketing/experiments/${id}`;

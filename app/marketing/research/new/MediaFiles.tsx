@@ -1,14 +1,13 @@
-"use client";
-import { useEffect, useRef } from "react";
-import { mediaEvidenceAction, mediaStatusAction } from "../actions";
-import { kindOf, uploadMedia, type MediaKind } from "../upload-media";
-
 /**
  * A research file picker: uploads each chosen file in parts, then follows it while it is checked (virus scan, type,
  * length) and looked at and listened to, and shows "What we saw and heard" once it is ready, so the person can see
  * what the personas will see before anything runs. A refused file says why. Files live in the wizard's state, so
  * going back a step keeps them; their names never leave the browser.
  */
+"use client";
+import { useEffect, useRef } from "react";
+import { mediaEvidenceAction, mediaStatusAction } from "../actions";
+import { kindOf, uploadMedia, type MediaKind } from "../upload-media";
 
 /** One file in the wizard. */
 export type FileRef = {

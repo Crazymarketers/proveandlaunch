@@ -1,13 +1,13 @@
-import "server-only";
-import type { RunLlm } from "./contract";
-import { call, type Purpose } from "@/modules/ai/gateway";
-
 /**
  * One call to the research AI model the super admin set on the console (an OpenAI-compatible chat endpoint), asking for
  * a single JSON object. Used by the brief autofill and the use-case reader. The model has no tools, so text we pass it
  * can only shape words; callers fence untrusted material and check every answer against a fixed shape before use.
  */
+import "server-only";
+import type { RunLlm } from "./contract";
+import { call, type Purpose } from "@/modules/ai/gateway";
 
+/** The fetch the model calls use; tests swap in their own. */
 export type Http = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Who a research model call is for and why: the business (every call is for one), the person if any, and the purpose. */

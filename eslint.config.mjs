@@ -1,3 +1,7 @@
+/**
+ * Lint rules: Next.js's recommended web-vitals and TypeScript sets. Research engines are Python services with
+ * their own checks, so they are left out here.
+ */
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";

@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console customer-data oversight view: live, ready and past support sessions.
  */
-
+"use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";

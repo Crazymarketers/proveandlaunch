@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console security alert view (client): the alert's details and timeline, with investigate, sign the person out and
  * close.
  */
-
+"use client";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";

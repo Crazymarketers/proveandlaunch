@@ -1,12 +1,11 @@
-import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
-import { asBusiness } from "./access";
-
 /**
  * What the Marketing department's SMS screens read for the signed-in business (owner, 13 Dec 2026: build the screens).
  * Every read runs inside the business's own row-level security (asBusiness), checks sms.send, and never names a
  * partner, a route or a cost: the business sees only its own messages, prices and sender names.
  */
+import "server-only";
+import type { Actor } from "@/modules/identity/permissions";
+import { asBusiness } from "./access";
 
 /** The business's SMS at a glance. Message counts stop at 1,000,001 so a big day can't slow the page. */
 export type SmsOverview = {

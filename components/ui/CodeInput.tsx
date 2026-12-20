@@ -1,3 +1,7 @@
+/**
+ * The six-digit code box used by every two-step sign-in, so all roles see the same input (decision 2026-12-11).
+ * It keeps digits only and moves focus for the person; the server still checks the code.
+ */
 import type { InputHTMLAttributes } from "react";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange" | "className" | "style" | "maxLength" | "inputMode" | "autoComplete"> & {

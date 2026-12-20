@@ -1,3 +1,7 @@
+/**
+ * The owner's Company settings screen body (`/app/settings`), one tab at a time. Data arrives shaped on the
+ * server; every change goes through a server action that checks the permission again.
+ */
 "use client";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

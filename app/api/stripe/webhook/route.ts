@@ -1,3 +1,7 @@
+/**
+ * Route `/api/stripe/webhook`: Stripe events for platform billing (plans, credit packs, invoices). The signature is checked on the raw body
+ * and each event is claimed once before anything is parsed.
+ */
 import { handleStripeEvent, reportPaymentsFailure, verifyWebhook } from "@/modules/billing/stripe";
 import { readCapped } from "@/shared/security/body";
 import { dispatchEvents } from "@/shared/events/consume";

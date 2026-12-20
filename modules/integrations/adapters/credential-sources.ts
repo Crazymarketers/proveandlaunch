@@ -1,8 +1,3 @@
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { Http, HttpResponse } from "./apollo";
-import type { CredentialsProvider, ExclusionMatch, PersonQuery, RegistryRecord } from "../ports/credentials";
-
 /**
  * The three free government credential sources behind the credentials contract (Hiring pack H4):
  *
@@ -16,6 +11,10 @@ import type { CredentialsProvider, ExclusionMatch, PersonQuery, RegistryRecord }
  * check each source's answer on the first live call (docs/hiring-pack-plan.md, "Owed before go-live").
  * A name-only match is never treated as a firm match: it goes to a person (modules/hiring/rules.ts).
  */
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { Http, HttpResponse } from "./apollo";
+import type { CredentialsProvider, ExclusionMatch, PersonQuery, RegistryRecord } from "../ports/credentials";
 
 const NPPES_URL = "https://npiregistry.cms.hhs.gov/api/";
 const LEIE_URL = "https://oig.hhs.gov/exclusions/downloadables/UPDATED.csv";

@@ -1,3 +1,12 @@
+/**
+ * The learning module closes the loop: sales and ad results (events only) → per-experiment numbers → prediction vs reality
+ * → accuracy per model, business and segment → real customer language back to that business's personas.
+ *
+ * - Everything is per business (row-level security; consumers run inside the event's own business). Nothing is shared
+ *   between businesses; the super admin sees only scores per engine, and only where 3 or more businesses contribute.
+ * - Marketing sees summaries only: no lead, rep, call or email. A summary needs MIN_GROUP leads behind it.
+ * - Salespeople can't call any of this (server check) and can't read learning tables (RLS).
+ */
 import "server-only";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
 import { adCreatives, predictionFor, enginesForConsole } from "@/modules/research";
@@ -13,15 +22,7 @@ import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./
 import { manualTotals } from "./manual-store";
 import { creativeTable, type CreativeTable } from "./creatives";
 
-/**
- * The learning module closes the loop: sales and ad results (events only) → per-experiment numbers → prediction vs reality
- * → accuracy per model, business and segment → real customer language back to that business's personas.
- *
- * - Everything is per business (row-level security; consumers run inside the event's own business). Nothing is shared
- *   between businesses; the super admin sees only scores per engine, and only where 3 or more businesses contribute.
- * - Marketing sees summaries only: no lead, rep, call or email. A summary needs MIN_GROUP leads behind it.
- * - Salespeople can't call any of this (server check) and can't read learning tables (RLS).
- */
+/** What every learning command returns: a message on success, or an error the screen can show. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string };
 const ok = <T>(data: T): Result<T> => ({ ok: true, message: "Done", data });
 const NOT_FOUND = "That experiment doesn’t exist.";

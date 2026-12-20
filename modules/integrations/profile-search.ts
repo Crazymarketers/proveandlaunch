@@ -1,12 +1,13 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { INDUSTRIES, SIZE_BANDS, ProviderUnavailable, type CompanyFilters, type CompanyHit, type Industry, type SizeBand } from "./contract";
-
 /**
  * Turns a research buyer profile (plain words: industries, size, places, job titles, signals) into prospect searches on the
  * existing filters. Pure mapping here; prospects.ts runs the searches through findCompanies (cache-first, routed, logged).
  * Nothing is revealed and nothing is charged: emails and phones stay hidden until someone reveals one, cost shown first.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { INDUSTRIES, SIZE_BANDS, ProviderUnavailable, type CompanyFilters, type CompanyHit, type Industry, type SizeBand } from "./contract";
+
+/** A research buyer profile in plain words, as research hands it to prospect search. */
 export type BuyerProfile = {
   industries: string[]; companySize: { minEmployees: number; maxEmployees: number | null; label: string };
   locations: string[]; jobTitles: string[]; signals: { kind: string; detail: string }[];

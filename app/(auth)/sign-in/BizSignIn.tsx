@@ -1,3 +1,7 @@
+/**
+ * The business sign-in form, used by `/sign-in` and `/sales-sign-in`: password, two-step code or recovery code,
+ * and changing a temporary password. Client side only collects and shows; every step is checked on the server.
+ */
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";

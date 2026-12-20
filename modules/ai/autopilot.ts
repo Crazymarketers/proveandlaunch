@@ -1,3 +1,13 @@
+/**
+ * Autopilot (design Autopilot-swqd): prepares the team's routine follow-up work and puts every piece in front of a
+ * person. Auto-send is off for every business (decided 2026-12-06): nothing reaches a prospect until someone presses
+ * Approve. What it prepares, each from the business's own data only:
+ * - follow-up emails after calls, and each due touch of an "AI auto follow-up" run;
+ * - answers to replies; follow-up texts to people who agreed to texts; meeting proposals from the rep's free time;
+ * - stage changes from booked meetings and outcomes (never Won), and idle leads to reassign (the owner decides);
+ * - call briefs before meetings, when the business allows it.
+ * The owner sets the company ceiling, limits and rules; each person can choose less autonomy for themselves.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity/permissions";
@@ -11,17 +21,7 @@ import { publish } from "@/shared/events/outbox";
 import * as R from "./repo";
 import { autopilotDraft, rejectSuggestion, type Meta, type Result } from "./index";
 
-/**
- * Autopilot (design Autopilot-swqd): prepares the team's routine follow-up work and puts every piece in front of a
- * person. Auto-send is off for every business (decided 2026-12-06): nothing reaches a prospect until someone presses
- * Approve. What it prepares, each from the business's own data only:
- * - follow-up emails after calls, and each due touch of an "AI auto follow-up" run;
- * - answers to replies; follow-up texts to people who agreed to texts; meeting proposals from the rep's free time;
- * - stage changes from booked meetings and outcomes (never Won), and idle leads to reassign (the owner decides);
- * - call briefs before meetings, when the business allows it.
- * The owner sets the company ceiling, limits and rules; each person can choose less autonomy for themselves.
- */
-
+/** The four Autopilot levels: off, suggest, approve (a person approves each one) and auto. */
 export const LEVELS = ["off", "suggest", "approve", "auto"] as const;
 /**
  * How far Autopilot may go on its own for one kind of action: off, suggest, approve (a person approves each one) or
