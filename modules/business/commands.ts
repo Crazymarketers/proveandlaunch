@@ -22,6 +22,7 @@ import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
+import { activity } from "./overview";
 import * as WL from "./white-label";
 import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
@@ -433,6 +434,27 @@ export function exportData(actor: Actor, meta: Meta, input: { typed: string }) {
     await log(q, meta, { action: "business.data_exported", targetType: "business", targetId: tenantId, field: "Rows", after: String(rows.length - 1),
       label: "Data exported · accounts, contacts, deals, calls" });
     return ok("Export started", { csv, filename: "business-data.csv" });
+  });
+}
+
+const ActivityExport = z.object({ who: z.string().uuid().nullable().optional(), days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).nullable().optional() });
+
+/**
+ * Downloads the Activity list as CSV, for everyone or one person, for the owner's own reports (asked for 2026-12-20).
+ * Owner-only (business.settings, like the page), at most 5,000 rows, and audited, since it hands the team's work out of
+ * the app. Cells are CSV-escaped and formula-safe (csvCell).
+ */
+export function exportActivity(actor: Actor, meta: Meta, input: z.input<typeof ActivityExport>) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    const p = ActivityExport.parse(input);
+    const who = p.who ? await member(q, tenantId, p.who) : null;
+    const rows = await activity(q, tenantId, { who: who?.id ?? null, days: p.days ?? null, limit: 5000 });
+    const csv = [["When (UTC)", "Who", "What", "Detail"], ...rows.map((r) => [new Date(r.at).toISOString().replace("T", " ").slice(0, 19), r.who, r.action, r.detail])]
+      .map((r) => r.map(csvCell).join(",")).join("\n");
+    const scope = `${who ? who.name : "Everyone"}${p.days ? ` · last ${p.days} day${p.days === 1 ? "" : "s"}` : " · all time"}`;
+    await log(q, meta, { action: "activity.exported", targetType: who ? "user" : "business", targetId: who?.id ?? tenantId, field: "Rows", after: String(rows.length),
+      label: `Activity downloaded · ${scope}` });
+    return ok(`Downloaded ${rows.length} entr${rows.length === 1 ? "y" : "ies"}`, { csv, filename: `activity-${who ? who.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "everyone"}.csv` });
   });
 }
 

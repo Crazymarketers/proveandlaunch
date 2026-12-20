@@ -207,6 +207,9 @@ export async function placeCall(q: Queryable, actor: Actor, p: { leadId: string;
   const block = await callBlock(q, p.to, { live: true });
   if (block) throw block.code === "opted_out" ? new OptedOutError() : new CallBlockedError(block.message);
   const r = await ledger.startCall(q, { leadId: p.leadId, to: p.to, from: line.ringFrom ?? "", providerKey: RC_KEY, userId: actor.userId });
+  // Audited like a browser-phone call, so the owner's Activity and Team → person count every call. The label never
+  // names the provider (businesses don't see provider names).
+  await audit(q, { action: "call.started", targetType: "lead", targetId: p.leadId, metadata: { label: "Called a lead from their own phone line" } });
   if (r.externalId.startsWith("ro:"))
     await q.query("insert into integrations.ringcentral_dials(tenant_id, user_id, lead_id, call_id, ringout_id, to_hash) values (app.current_tenant(), $1, $2, $3, $4, $5)",
       [actor.userId, p.leadId, r.callId, r.externalId.slice(0, 100), hashSubject("phone", p.to)]);

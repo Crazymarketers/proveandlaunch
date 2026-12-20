@@ -12,13 +12,16 @@
 --   services, each at most once.
 -- identity.session_lookup now returns the list, so every request carries it without another query.
 --
+-- It also adds an index on the audit log by business, person and time, for the owner's per-person activity.
+--
 -- Numbered 0090: 0089 is the last on main (open PR 99 holds 0085 and 0086). Adding a nullable column with no default
 -- is a catalog-only change in Postgres 16 (no table rewrite, no long lock).
 -- Undo: drop trigger users_guard_services on identity.users; drop function identity.guard_services();
 --       alter table identity.users drop constraint users_services_valid; drop function identity.services_valid(text[]);
 --       re-run the identity.session_lookup definition from 0068_products_and_branding.sql;
 --       alter table identity.users drop column services;
---       (the column holds only the owners' choices; dropping it gives everyone their role's full access back).
+--       (the column holds only the owners' choices; dropping it gives everyone their role's full access back);
+--       drop index platform.audit_log_tenant_actor_at;
 
 -- Known services only, each at most once (a check can't hold a subquery, so the count lives in a small function).
 create or replace function identity.services_valid(p text[]) returns boolean
@@ -69,3 +72,7 @@ language sql stable security definer set search_path = pg_catalog, public, exten
 $$;
 revoke execute on function identity.session_lookup(text) from public;
 grant execute on function identity.session_lookup(text) to proveandlaunch_app;
+
+-- The owner's per-person activity (Activity filtered to one person, and the counts on Team → person) reads the audit
+-- log by business, person and time. Without this index each look-up scans the business's whole log.
+create index if not exists audit_log_tenant_actor_at on platform.audit_log(tenant_id, actor_user_id, at desc);

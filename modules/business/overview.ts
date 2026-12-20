@@ -4,7 +4,7 @@ import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
 import { loginNames } from "@/modules/identity/staff-logins";
-import { roleLabel } from "@/modules/identity/permissions";
+import { BUSINESS_ROLES, roleLabel } from "@/modules/identity/permissions";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
 import { stripeConnected } from "@/modules/billing/stripe";
@@ -54,7 +54,7 @@ export async function dashboard(q: Queryable, tenantId: string, userId: string) 
     credits: await Ledger.balance(q, tenantId),
     used: await usedThisMonth(q, tenantId),
     me: (await Dir.userNames(q, [userId])).get(userId) ?? "",
-    activity: (await activity(q, tenantId, 6)),
+    activity: (await activity(q, tenantId, { limit: 6 })),
   };
 }
 
@@ -153,7 +153,7 @@ export async function settings(q: Queryable, tenantId: string) {
 
 // ---------- Activity ----------
 /** One entry in the business's own activity feed. */
-export type ActivityRow = { id: string; at: Date; who: string; action: string; detail: string };
+export type ActivityRow = { id: string; at: Date; who: string; action: string; detail: string; whoId: string | null };
 
 /**
  * Platform-side entries a business may see about itself. Anything else ProveAndLaunch staff or the system did
@@ -164,20 +164,51 @@ const PLATFORM_VISIBLE = ["business.suspended", "business.reactivated", "busines
   "support_access.requested", "support_access.approved", "support_access.opened", "support_access.ended", "support_access.cancelled", "support_access.refused",
   "billing.payment_failed", "billing.card_updated", "billing.subscription_changed", "billing.payment_recovered"];
 
-/** "Who did what in your business": this business's audit entries, newest first. RLS limits it to the business. */
-export async function activity(q: Queryable, tenantId: string, limit = 500): Promise<ActivityRow[]> {
+/**
+ * "Who did what in your business": this business's audit entries, newest first. RLS limits it to the business.
+ * Everyone in the business is included, whatever their role (the owner asked to see all their people's work,
+ * 2026-12-20; before that the list named only the first four roles and missed managers, co-admins and research).
+ * `who` narrows to one person and `days` to a recent period, both in SQL so the newest `limit` rows are the right ones.
+ */
+export async function activity(q: Queryable, tenantId: string, opts: { who?: string | null; days?: number | null; limit?: number } = {}): Promise<ActivityRow[]> {
+  const who = opts.who && /^[0-9a-f-]{36}$/i.test(opts.who) ? opts.who : null;
   const r = await q.query<{ id: string; at: Date; actor_user_id: string | null; actor_role: string | null; action: string; metadata: Record<string, string> | null }>(
     `select id::text, at, actor_user_id, actor_role, action, metadata from platform.audit_log
      where tenant_id = $1 and action <> 'security.permission_denied'
-       and (actor_role in ('owner', 'marketing_lead', 'marketing_member', 'sales') or action = any($3::text[]))
-     order by at desc, id desc limit $2`, [tenantId, limit, PLATFORM_VISIBLE]);
+       and (actor_role = any($4::text[]) or action = any($3::text[]))
+       and ($5::uuid is null or actor_user_id = $5)
+       and ($6::int is null or at >= now() - make_interval(days => $6))
+     order by at desc, id desc limit $2`, [tenantId, opts.limit ?? 500, PLATFORM_VISIBLE, BUSINESS_ROLES, who, opts.days ?? null]);
   const names = await Dir.userNames(q, r.rows.map((x) => x.actor_user_id));
   return r.rows.map((a) => {
     const m = a.metadata ?? {};
     const detail = m.field && m.field !== "—" ? (m.before && m.before !== "—" ? `${m.field}: ${m.before} → ${m.after}` : m.after && m.after !== "—" ? `${m.field}: ${m.after}` : m.field) : "";
     return {
-      id: a.id, at: a.at, action: m.label ?? actionLabel(a.action), detail,
+      id: a.id, at: a.at, action: m.label ?? actionLabel(a.action), detail, whoId: a.actor_role === "super_admin" || a.actor_role === "system" ? null : a.actor_user_id,
       who: a.actor_role === "super_admin" ? "Prove and Launch staff" : a.actor_role === "system" || !a.actor_user_id ? "Prove and Launch" : names.get(a.actor_user_id) ?? "Someone who left",
     };
   });
+}
+
+/** What one person did in a period, counted from the audit log: the owner's quick report on Team → person. */
+export type PersonWork = { days: number; calls: number; texts: number; emails: number; meetings: number; research: number; other: number; lastAt: Date | null };
+/** Which audit actions count as which kind of work. Everything else they did counts as "other". */
+const WORK_KINDS: Record<Exclude<keyof PersonWork, "days" | "other" | "lastAt">, readonly string[]> = {
+  calls: ["call.started"], texts: ["text.sent"], emails: ["mailbox.email_sent", "lead.emailed", "sequence.started"], meetings: ["meeting.booked"],
+  research: ["research.experiment_run", "research.experiment_created", "research.rerun_started", "research.outcome_started"],
+};
+
+/** Counts one person's work over the last `days` days, in one grouped query (indexed on tenant, person and time, 0090). */
+export async function personWork(q: Queryable, tenantId: string, userId: string, days = 30): Promise<PersonWork> {
+  const r = await q.query<{ action: string; n: string; last_at: Date }>(
+    `select action, count(*)::text n, max(at) last_at from platform.audit_log
+     where tenant_id = $1 and actor_user_id = $2 and at >= now() - make_interval(days => $3) and action <> 'security.permission_denied'
+     group by action`, [tenantId, userId, days]);
+  const out: PersonWork = { days, calls: 0, texts: 0, emails: 0, meetings: 0, research: 0, other: 0, lastAt: null };
+  for (const row of r.rows) {
+    const kind = (Object.keys(WORK_KINDS) as (keyof typeof WORK_KINDS)[]).find((k) => WORK_KINDS[k].includes(row.action));
+    out[kind ?? "other"] += Number(row.n);
+    if (!out.lastAt || row.last_at > out.lastAt) out.lastAt = row.last_at;
+  }
+  return out;
 }

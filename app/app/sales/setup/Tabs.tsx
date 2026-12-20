@@ -344,7 +344,7 @@ export async function ComplianceTab({ actor, tab }: { actor: Actor; tab: string 
         <tr><td>UK and EU</td><td>GDPR, PECR</td><td className="small">Legitimate interest for business contacts, easy opt-out</td><td className="small">Check the national opt-out registers</td></tr>
       </tbody></table></div></section>
   );
-  const rows = (await asOwner(actor, (q, t) => activity(q, t, 1000))).filter((r) => /opt|suppress|unsubscri|delet|do-not|consent/i.test(r.action)).slice(0, 100);
+  const rows = (await asOwner(actor, (q, t) => activity(q, t, { limit: 1000 }))).filter((r) => /opt|suppress|unsubscri|delet|do-not|consent/i.test(r.action)).slice(0, 100);
   return <AuditList title="Compliance log" rows={rows} empty="No opt-outs, suppressions or deletion requests yet." />;
 }
 
@@ -369,7 +369,7 @@ export async function ReviewTab({ actor, tab }: { actor: Actor; tab: string }) {
     </section>
   );
   if (tab === "audit") {
-    const rows = (await asOwner(actor, (q, t) => activity(q, t, 1000))).filter((r) => /approv|draft|reject|autopilot|summary|review|verif/i.test(r.action)).slice(0, 100);
+    const rows = (await asOwner(actor, (q, t) => activity(q, t, { limit: 1000 }))).filter((r) => /approv|draft|reject|autopilot|summary|review|verif/i.test(r.action)).slice(0, 100);
     return <AuditList title="Decisions by people" rows={rows} empty="No review decisions yet." />;
   }
   const w = await AI.waiting(actor);
