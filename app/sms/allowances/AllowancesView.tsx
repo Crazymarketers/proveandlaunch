@@ -11,6 +11,9 @@ import { FormDialog, runForm, type FormError } from "@/components/console/FormDi
 import { setAllowance } from "../actions";
 import { credits, creditsDown } from "../format";
 
+// Spent and held figures share the Left column's two decimals, so the columns line up and compare at a glance.
+const two = (ucr: number) => (ucr / 1_000_000).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 type Row = { userId: string; name: string; roleName: string; department: string; kind: string; creditsUcr: number; spentUcr: number; heldUcr: number; leftUcr: number | null };
 
 const KIND_WORDS: Record<string, string> = { monthly: "Each month", total: "One-off", unlimited: "No limit", none: "Can’t send" };
@@ -29,14 +32,14 @@ export function AllowancesView({ rows, balanceUcr }: { rows: Row[]; balanceUcr: 
       <div className="kpis k3">
         <div className="kpi"><span className="eyebrow">Business credits</span><b>{creditsDown(balanceUcr)}</b><span className="delta">every allowance comes out of this</span></div>
         <div className="kpi"><span className="eyebrow">Can send</span><b>{sending}</b><span className="delta">of {rows.length} on your team</span></div>
-        <div className="kpi"><span className="eyebrow">Spent by the team</span><b>{credits(rows.reduce((a, r) => a + r.spentUcr, 0))}</b><span className="delta">this period</span></div>
+        <div className="kpi"><span className="eyebrow">Spent by the team</span><b>{two(rows.reduce((a, r) => a + r.spentUcr, 0))}</b><span className="delta">this period</span></div>
       </div>
       {rows.length ? <>
         <div className="tbl-wrap wide-only" role="region" aria-label="Allowances" tabIndex={0}><table className="tbl"><thead><tr>
           <th>Person</th><th>Department</th><th>Allowance</th><th className="r">Spent</th><th className="r">Held for running campaigns</th><th className="r">Left</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {rows.map((r) => <tr key={r.userId}><td><b className="small">{r.name}</b><small>{r.roleName}</small></td><td className="small">{r.department}</td>
             <td className="small">{amount(r)}{r.kind === "monthly" || r.kind === "total" ? <small className="muted">{KIND_WORDS[r.kind].toLowerCase()}</small> : null}</td>
-            <td className="r num">{credits(r.spentUcr)}</td><td className="r num">{credits(r.heldUcr)}</td><td className="r num">{left(r)}</td>
+            <td className="r num">{two(r.spentUcr)}</td><td className="r num">{two(r.heldUcr)}</td><td className="r num">{left(r)}</td>
             <td className="acts"><button type="button" className="btn ghost sm" onClick={() => setEdit(r)} aria-label={`Change ${r.name}’s allowance`}>Change</button></td></tr>)}
         </tbody></table></div>
         <section className="panel narrow-only" aria-label="Allowances"><div className="list">{rows.map((r) => (

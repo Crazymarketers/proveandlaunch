@@ -18,6 +18,8 @@ type Alerts = { enabled: boolean; windowMinutes: number; minAnswered: number; fa
 type Demotion = { enabled: boolean; barPct: number; minAnswered: number; windowHours: number };
 const DEPT: Record<string, string> = { owner: "Owner", marketing: "Marketing", sales: "Sales", research: "Research", front_desk: "Front desk" };
 const REASON: Record<string, string> = { no_credit: "out of credit", not_allowed: "sender not allowed", review: "held for review", by_platform: "by us", by_business: "by the business" };
+// Limits are set numbers, not live counts, so they are shown in full (n() stops at a million for queue counts).
+const full = (v: number) => v.toLocaleString("en-GB");
 const int = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
 
 /** Renders the queues page. */
@@ -50,7 +52,7 @@ export function QueuesView({ overview, campaigns, limits, businesses, resend, al
       <section className="panel" aria-labelledby="q-c"><div className="panel-h"><h2 className="h2" id="q-c">Campaigns sending or paused</h2><span className="small muted">paused first</span></div>
         {campaigns.length ? <div className="list">{campaigns.map((c) => (
           <div className="li" key={c.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{c.name} · {biz(c.tenantId)}</b>
-            <small>{DEPT[c.department] ?? c.department} · {CLASS_LABEL[c.class] ?? c.class} · from <span className="num">{c.sender}</span> · {n(c.accepted)} of {n(c.recipients)} sent ({pct(c.accepted, c.recipients)}){c.refused ? ` · ${n(c.refused)} refused` : ""}</small>
+            <small>{DEPT[c.department] ?? c.department} department · {CLASS_LABEL[c.class] ?? c.class} messages · from <span className="num">{c.sender}</span> · {n(c.accepted)} of {n(c.recipients)} sent ({pct(c.accepted, c.recipients)}){c.refused ? ` · ${n(c.refused)} refused` : ""}</small>
             <small>{n(speed(c))} a minute{c.capPerMinute ? ` (our ceiling; the business asked ${n(c.perMinute)})` : ""}{c.startedAt ? ` · started ${ago(c.startedAt)}` : ""}{c.status === "paused" ? ` · paused${c.statusReason ? `: ${REASON[c.statusReason] ?? c.statusReason}` : ""}` : ""}</small></span>
             <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <span className={"st " + (c.status === "running" ? "ok" : "warn")}>{c.status === "running" ? "Sending" : "Paused"}</span>
@@ -65,11 +67,11 @@ export function QueuesView({ overview, campaigns, limits, businesses, resend, al
         {limits.length ? <>
           <div className="tbl-wrap wide-only" role="region" aria-labelledby="q-l" tabIndex={0}><table className="tbl"><thead><tr><th>Business</th><th className="r">Top speed</th><th className="r">Sending at once</th><th className="r">Drafts</th><th className="r">Numbers waiting</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {limits.map((l) => <tr key={l.tenantId}><td className="nm">{biz(l.tenantId)}{!l.custom && <small className="muted">platform defaults</small>}</td>
-              <td className="r num">{n(l.perMinute)}/min</td><td className="r num">{l.maxRunning}</td><td className="r num">{l.maxDrafts}</td><td className="r num">{n(l.maxWaiting)}</td>
+              <td className="r num">{full(l.perMinute)}/min</td><td className="r num">{l.maxRunning}</td><td className="r num">{l.maxDrafts}</td><td className="r num">{full(l.maxWaiting)}</td>
               <td className="acts"><button type="button" className="btn ghost sm" onClick={() => setLim(l)} aria-label={`Change the limits for ${biz(l.tenantId)}`}>Change</button></td></tr>)}
           </tbody></table></div>
           <div className="narrow-only list">{limits.map((l) => <div className="li" key={l.tenantId}><span className="grow"><b className="small">{biz(l.tenantId)}</b>
-            <small>{n(l.perMinute)}/min · {l.maxRunning} at once · {l.maxDrafts} drafts · {n(l.maxWaiting)} waiting{l.custom ? "" : " · defaults"}</small></span>
+            <small>{full(l.perMinute)}/min · {l.maxRunning} at once · {l.maxDrafts} drafts · {full(l.maxWaiting)} waiting{l.custom ? "" : " · defaults"}</small></span>
             <button type="button" className="btn ghost sm" onClick={() => setLim(l)} aria-label={`Change the limits for ${biz(l.tenantId)}`}>Change</button></div>)}</div>
         </> : <div className="empty"><b className="h2">No business has SMS yet</b><span className="small">Turn the SMS add-on on for a business under Businesses; its limits show here.</span></div>}
       </section>
