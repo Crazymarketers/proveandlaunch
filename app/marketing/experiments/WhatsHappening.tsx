@@ -1,8 +1,7 @@
-"use client";
 /**
  * "What's happening" panel (client): what is going on behind an experiment, live.
  */
-
+"use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Activity, ActivityFile, ActivityLine, ActivityStep } from "@/modules/research";

@@ -1,12 +1,13 @@
+/**
+ * A password field with a show/hide eye. Starts hidden. The toggle is a real button (never submits the form),
+ * keeps one label ("Show password") and reports its state with aria-pressed, so screen readers hear "pressed" when the text is visible.
+ */
 "use client";
 import { useState, type InputHTMLAttributes } from "react";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { id: string };
 
-/**
- * A password field with a show/hide eye. Starts hidden. The toggle is a real button (never submits the form),
- * keeps one label ("Show password") and reports its state with aria-pressed, so screen readers hear "pressed" when the text is visible.
- */
+/** A password field with a show/hide button. */
 export function PasswordInput({ className = "input", ...props }: Props) {
   const [shown, setShown] = useState(false);
   return (

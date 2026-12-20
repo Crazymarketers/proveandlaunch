@@ -1,9 +1,3 @@
-import "server-only";
-import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
-import { mailConfigured, sendMail } from "@/shared/mail/mailer";
-import { appUrl } from "@/shared/config";
-import { tenantNames } from "@/modules/identity/directory";
-
 /**
  * Alerts outside the console (Integration Rulebook: "Monitoring and alerts live").
  * The scheduled job sends each new security alert of medium severity or higher, and each new incident, to the
@@ -14,6 +8,12 @@ import { tenantNames } from "@/modules/identity/directory";
  *   ALERT_SLACK_WEBHOOK_URL  a Slack incoming webhook (must be on hooks.slack.com)
  *   ALERT_EMAIL_TO           comma-separated addresses (sent as platform email once it is switched on)
  */
+import "server-only";
+import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
+import { mailConfigured, sendMail } from "@/shared/mail/mailer";
+import { appUrl } from "@/shared/config";
+import { tenantNames } from "@/modules/identity/directory";
+
 type Http = (url: string, init: RequestInit) => Promise<Response>;
 let http: Http = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
 /** Tests swap the HTTP client; null restores the real one. */

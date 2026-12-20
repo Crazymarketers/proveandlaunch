@@ -1,15 +1,14 @@
+/**
+ * Billing → "AI limit": the owner's monthly cap on AI drafts (AI layer map R4 part 3; owner's choice 2026-12-14:
+ * the owner sets it, no cap by default). Part of page `/app/billing`, which checks `billing.manage` on the server;
+ * the action checks it again. Uses the page's existing panel, bar and field styles: no new look.
+ */
 "use client";
 import { useState } from "react";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 import { num } from "@/shared/format";
-
-/**
- * Billing → "AI limit": the owner's monthly cap on AI drafts (AI layer map R4 part 3; owner's choice 2026-12-14:
- * the owner sets it, no cap by default). Part of page `/app/billing`, which checks `billing.manage` on the server;
- * the action checks it again. Uses the page's existing panel, bar and field styles: no new look.
- */
 
 /** What the panel shows: the cap (null = none), this month's AI credits, and the warning and reached flags. */
 export type AiCapView = { cap: number | null; used: number; warn: boolean; reached: boolean };

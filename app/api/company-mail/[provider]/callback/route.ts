@@ -1,3 +1,7 @@
+/**
+ * Route `/api/company-mail/[provider]/callback`: where Google or Microsoft returns the owner after connecting the
+ * company's mail. Kept apart from the start route so each half checks its own proof (session, then the signed state).
+ */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authorize, asActor } from "@/shared/security/guard";

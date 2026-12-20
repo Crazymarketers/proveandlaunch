@@ -1,3 +1,7 @@
+/**
+ * Server actions for the console. Each one checks the permission on the server (requireActor) before
+ * the command runs; the command checks again and writes the audit entry in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as C from "@/modules/admin/commands";
@@ -8,10 +12,6 @@ import { withPlatform } from "@/shared/db/tenant";
 import * as I from "@/modules/integrations";
 import * as Ops from "@/modules/ops";
 
-/**
- * Server actions for the console. Each one checks the permission on the server (requireActor) before
- * the command runs; the command checks again and writes the audit entry in the same transaction.
- */
 type Cmd<I, R extends C.Result = C.Result> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: C.Meta, input: I) => Promise<R>;
 function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, R>) {
   return async (input: I): Promise<R> => {

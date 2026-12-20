@@ -1,9 +1,13 @@
-import { ProviderError } from "../errors";
-
 /**
  * What every contract method receives: the job's abort signal (the runtime enforces the timeout through it) and,
  * for an account the business owns (their calendar, phone system or sequencer), its OAuth access token. The token is
  * read server-side from the encrypted store per call and never leaves the server.
+ */
+import { ProviderError } from "../errors";
+
+/**
+ * What every contract method receives: the job's abort signal and, for an account the business owns, its access
+ * token.
  */
 export type CallOpts = { signal: AbortSignal; token?: string; account?: PlatformAccount };
 /** When the platform's own account serves a business: the provider's sub-account ("client") that holds that business's work. */

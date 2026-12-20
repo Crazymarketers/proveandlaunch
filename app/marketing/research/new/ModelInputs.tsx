@@ -1,10 +1,3 @@
-"use client";
-import type { ReactNode } from "react";
-import type { ResearchModel } from "@/modules/research/models";
-import { uploadAdImageAction } from "../actions";
-import { fitAdImage } from "./fit-ad-image";
-import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
-
 /**
  * The wizard's Inputs step, one form per research model. Each model's inputs are its own (the research module's schemas
  * check them again on the server): Ad compares ads, Idea tests a price against alternatives, Reaction plays an
@@ -13,6 +6,12 @@ import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
  * Video and sound ads, and the Idea and Reaction tests' own pictures, video and sound, are uploaded here (MediaFiles):
  * what is seen and heard in them goes to the personas and the engine. Market takes no files.
  */
+"use client";
+import type { ReactNode } from "react";
+import type { ResearchModel } from "@/modules/research/models";
+import { uploadAdImageAction } from "../actions";
+import { fitAdImage } from "./fit-ad-image";
+import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
 
 const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
 

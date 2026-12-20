@@ -1,8 +1,8 @@
-"use server";
 /**
  * Server action for the password reset form. The reset link is the proof (no session yet); the identity module checks
  * it, ends every other session and spends the link.
  */
+"use server";
 import { completePasswordReset } from "@/modules/identity/password-reset";
 import { requestMeta } from "@/shared/security/request-context";
 

@@ -1,7 +1,3 @@
-import { cleanText, neutralize, REDACTED } from "@/shared/security/prompt-guard";
-import { COUNTRIES } from "@/shared/countries";
-import { FIELD_VALUES, type BriefField, type BriefValues } from "./fields";
-
 /**
  * Reading a typed (or dictated) brief with simple rules: no network, no AI model, no cost (2026-12-11).
  *
@@ -14,6 +10,9 @@ import { FIELD_VALUES, type BriefField, type BriefValues } from "./fields";
  *
  * Pure: no database, no network. Exported for tests.
  */
+import { cleanText, neutralize, REDACTED } from "@/shared/security/prompt-guard";
+import { COUNTRIES } from "@/shared/countries";
+import { FIELD_VALUES, type BriefField, type BriefValues } from "./fields";
 
 /** What the rules found: the audience sentence in the brief's own words ("" when it names none), and field values. */
 export type RulesRead = { audience: string; values: BriefValues };

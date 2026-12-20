@@ -1,8 +1,7 @@
-"use client";
 /**
  * Error state for `/app`.
  */
-
+"use client";
 import { usePathname } from "next/navigation";
 import { ErrorState } from "@/components/ui/ErrorState";
 

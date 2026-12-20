@@ -1,5 +1,6 @@
 /**
  * Page `/`: sends each signed-in person to their own workspace.
+ * Permission checked on the server: none of its own; it reads the session and redirects to the person's workspace, which checks its own.
  */
 
 import { redirect } from "next/navigation";

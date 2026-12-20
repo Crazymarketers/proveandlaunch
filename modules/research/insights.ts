@@ -1,7 +1,3 @@
-import { byImpact } from "./results-view";
-import type { DiscussionSummary } from "./discussions";
-import type { BusinessResult, Stance } from "./types";
-
 /**
  * Biases and improvements for the results page (2026-12-10). Pure: no database, no model, no network, so the same
  * result always gives the same answer and the screens never wait on anything.
@@ -20,7 +16,11 @@ import type { BusinessResult, Stance } from "./types";
  * The chances add up to the expected share; the range is a 95% interval around it. When earlier reruns exist, the
  * chances are scaled by how earlier estimates compared with what really happened (calibration, from step 5).
  */
+import { byImpact } from "./results-view";
+import type { DiscussionSummary } from "./discussions";
+import type { BusinessResult, Stance } from "./types";
 
+/** The buyer biases research checks for. */
 export const BIAS_KINDS = ["status_quo", "price_anchor", "loss_aversion", "social_proof", "new_vendor_distrust", "authority"] as const;
 /** One kind of bias the focus group can show. */
 export type BiasKind = (typeof BIAS_KINDS)[number];

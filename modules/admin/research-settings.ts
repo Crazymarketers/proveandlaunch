@@ -1,6 +1,3 @@
-import { z } from "zod";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * Platform-wide research settings the super admin changes without a code change (admin.platform_settings key
  * "research"): the prepare fee, and the focus group size and discussion rounds each plan allows.
@@ -9,6 +6,9 @@ import type { Queryable } from "@/shared/db/client";
  * whether or not they approve the run. 0 (the default, decided 2026-12-04 pending the person's answer) means the
  * platform absorbs it.
  */
+import { z } from "zod";
+import type { Queryable } from "@/shared/db/client";
+
 const Cap = z.object({ maxPersonas: z.number().int().min(1).max(10_000), maxRounds: z.number().int().min(1).max(20) }).strict();
 /** Validates research settings before they are saved (fee and caps are bounded; plan keys are slugs). */
 export const ResearchSettingsSchema = z.object({

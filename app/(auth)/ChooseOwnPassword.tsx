@@ -1,11 +1,12 @@
-"use client";
-import { useState } from "react";
-import { PasswordInput } from "@/components/ui/PasswordInput";
-
 /**
  * First sign-in with a temporary password (a login an owner or ProveAndLaunch made): the person chooses their own.
  * Same look and copy as the reset-link page. Shared by the business and staff sign-in pages.
  */
+"use client";
+import { useState } from "react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+
+/** The "choose your own password" step after signing in with a temporary password. */
 export function ChooseOwnPassword({ error, busy, onSubmit }: { error?: string; busy: boolean; onSubmit: (password: string) => void }) {
   const [p, setP] = useState("");
   const [local, setLocal] = useState("");

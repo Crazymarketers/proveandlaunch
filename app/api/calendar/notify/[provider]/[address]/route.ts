@@ -1,13 +1,13 @@
-import { after } from "next/server";
-import { receiveCalendarNotification } from "@/modules/integrations";
-import { syncMeetings } from "@/modules/sales";
-import { readCapped } from "@/shared/security/body";
-
 /**
  * Change notifications from a person's own calendar (Google push channels, Microsoft Graph subscriptions). The last path
  * segment is that person's private notification address. A verified notice only asks us to re-read their meetings from
  * their calendar (after the reply, so the provider gets its answer fast); nothing in the notice itself is trusted.
  */
+import { after } from "next/server";
+import { receiveCalendarNotification } from "@/modules/integrations";
+import { syncMeetings } from "@/modules/sales";
+import { readCapped } from "@/shared/security/body";
+
 export async function POST(req: Request, ctx: { params: Promise<{ provider: string; address: string }> }) {
   const { provider, address } = await ctx.params;
   const raw = await readCapped(req, 200_000);

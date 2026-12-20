@@ -1,9 +1,9 @@
+/** The marketing module's own tables. Only this module runs SQL on the marketing schema. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import type { ApprovalKind } from "@/shared/events/contracts";
 
-/** The marketing module's own tables. Only this module runs SQL on the marketing schema. */
-
+/** The kinds of work that need a marketing approval. */
 export const KINDS = ["ad_copy", "buyer_profile", "campaign_draft", "extra_paid_round", "over_budget_run"] as const satisfies readonly ApprovalKind[];
 /** Where an approval is. */
 export type Status = "pending" | "approved" | "rejected" | "withdrawn";

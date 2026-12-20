@@ -1,12 +1,16 @@
+/**
+ * Where a business's own phone system (RingCentral) hands its calls: the shared call record in telephony.ts, the same
+ * rows, timeline entries, AI summary and outcome tag as every other calling provider. A provider adapter only talks to
+ * this interface, so it never writes call records of its own; tests swap it to watch what an adapter hands over.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { invoke } from "./call";
 import * as T from "./telephony";
 
 /**
- * Where a business's own phone system (RingCentral) hands its calls: the shared call record in telephony.ts, the same
- * rows, timeline entries, AI summary and outcome tag as every other calling provider. A provider adapter only talks to
- * this interface, so it never writes call records of its own; tests swap it to watch what an adapter hands over.
+ * What a business's own phone system hands each call to: the shared call record, so every provider's calls look
+ * the same.
  */
 export type CallLedger = {
   /** A click-to-call: places it on the provider and records the call for this rep and lead. Returns our call id and the provider's id. */

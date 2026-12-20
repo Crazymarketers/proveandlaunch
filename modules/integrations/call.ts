@@ -1,3 +1,9 @@
+/**
+ * The one call path for every contract. It reads which providers the business's route names for the work, tries each
+ * live one that offers the operation as a job (rate limit, timeout, retries with backoff, breaker — see runtime.ts),
+ * moves to the next when one fails or is paused, then to the caller's fallback (stored data), and only then gives up.
+ * With no live provider on the route, the demo adapter answers, so the app runs with no keys.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { getAdapter, isSwitchedOn, listAdapters, mockFor, resolve, servesTenant, supports } from "./catalog";
@@ -7,13 +13,6 @@ import { ProviderUnavailable } from "./contract";
 import { ProviderError } from "./errors";
 import { Unsupported, type CallOpts, type OpsOf, type Port, type PortImpl, type PlatformAccount } from "./ports";
 import { asPlatform, runProviderJob, type Bill, type CallCtx } from "./runtime";
-
-/**
- * The one call path for every contract. It reads which providers the business's route names for the work, tries each
- * live one that offers the operation as a job (rate limit, timeout, retries with backoff, breaker — see runtime.ts),
- * moves to the next when one fails or is paused, then to the caller's fallback (stored data), and only then gives up.
- * With no live provider on the route, the demo adapter answers, so the app runs with no keys.
- */
 
 type Fn<P extends Port, O extends OpsOf<P>> = NonNullable<PortImpl<P>[O]> extends (...a: infer A) => infer R ? { args: A; ret: Awaited<R> } : never;
 /** The operation's arguments without the trailing CallOpts. */

@@ -1,8 +1,7 @@
-"use client";
 /**
  * Persona chat (client): ask the run's personas a question, see the credit cost first, then their answers.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { askPersonas } from "../actions";

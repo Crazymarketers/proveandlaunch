@@ -1,12 +1,13 @@
+/**
+ * The assistant's model port. One adapter per provider; the rest of the app only sees "demo" or "live",
+ * never a provider name. The prompt is already guarded; `facts` are the same cleaned sources, for the demo writer.
+ */
 import type { Task } from "./schemas";
 import type { Facts } from "./context";
 import { mockModel } from "./adapters/mock";
 import { anthropicModel } from "./adapters/anthropic";
 
-/**
- * The assistant's model port. One adapter per provider; the rest of the app only sees "demo" or "live",
- * never a provider name. The prompt is already guarded; `facts` are the same cleaned sources, for the demo writer.
- */
+/** One request to the model: the task, the already-guarded prompt and the cleaned facts. */
 export type ModelRequest = { task: Task; prompt: { system: string; user: string }; facts: Facts;
   /** The gateway's deadline (modules/ai/gateway.ts): a live adapter passes it to its HTTP call so a late answer is cut off. */
   signal?: AbortSignal };

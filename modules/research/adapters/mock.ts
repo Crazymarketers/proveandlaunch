@@ -1,3 +1,11 @@
+/**
+ * Demo engine: realistic made-up results in the standard ResearchResult shape, with no network, no LLM and no cost, so
+ * the research screens can be built and tested before the engine services exist. Every result says plainly that it is
+ * demo data (low confidence, a "Demo data" source), so it can never pass for real research.
+ *
+ * Stateless, like a Worker: the engine id carries everything the result needs (never shown to anyone), and progress is
+ * worked out from the time the experiment was created. The same experiment always gives the same result.
+ */
 import { createHash, randomBytes } from "node:crypto";
 import { EngineNotFound, type EngineOptions, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
 import { overallScore } from "../ad-test";
@@ -8,15 +16,7 @@ import {
 import { isIdeaTestInputs, priceLabel } from "../models/idea-test/inputs";
 import { demoIdeaTest, type IdeaDemoState } from "../models/idea-test/demo";
 
-/**
- * Demo engine: realistic made-up results in the standard ResearchResult shape, with no network, no LLM and no cost, so
- * the research screens can be built and tested before the engine services exist. Every result says plainly that it is
- * demo data (low confidence, a "Demo data" source), so it can never pass for real research.
- *
- * Stateless, like a Worker: the engine id carries everything the result needs (never shown to anyone), and progress is
- * worked out from the time the experiment was created. The same experiment always gives the same result.
- */
-
+/** How long a demo run pretends to take. */
 export const MOCK_DURATION_MS = 120_000;
 
 /** Every model runs the same protocol (shared research layer). */

@@ -1,13 +1,13 @@
-import "server-only";
-import { ProviderError } from "../errors";
-
 /**
  * A TLS line connection for the SMTP and IMAP adapters. On Cloudflare Workers it uses the runtime's outbound TCP
  * sockets (`cloudflare:sockets`, which also blocks private and Cloudflare addresses and port 25); under Node (local
  * development and tests) it uses node:tls. TLS is always on: implicit TLS (465, 993) or STARTTLS (587). Certificates are
  * always verified; there is no switch to turn that off.
  */
+import "server-only";
+import { ProviderError } from "../errors";
 
+/** The minimal socket the mail clients need, so Workers and Node sockets fit the same code. */
 export type RawSocket = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;

@@ -1,9 +1,8 @@
-"use client";
 /**
  * Experiment preparation steps (client): build the focus group, wait while evidence and personas are prepared,
  * review, then accept the cost and run.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";

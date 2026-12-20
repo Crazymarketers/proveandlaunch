@@ -1,9 +1,9 @@
-"use client";
 /**
  * Page `/sales/leads/[id]`, the view part. Permission checked on the server by the page: `sales.workspace` via
  * salesPage. A rep sees only their own leads; the owner, sales co-admins and sales managers see the team's. Brings the
  * lead's panels together; every action is checked again on the server.
  */
+"use client";
 import Link from "next/link";
 import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
 import type { PanelPlaybook } from "@/modules/sales";

@@ -1,3 +1,7 @@
+/**
+ * One partner's console page (Console → Integrations → partner): status, masked key, live check, routing and
+ * usage. Super admin only. Data arrives shaped and masked on the server; every change goes through a server action.
+ */
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

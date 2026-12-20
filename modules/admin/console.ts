@@ -1,3 +1,7 @@
+/**
+ * Read models for the platform console. Every function takes the platform transaction's `q`
+ * (from withPlatform after requireActor('platform.console')), so RLS applies as platform staff.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import type { Product, Products } from "@/modules/identity/entitlements";
@@ -16,11 +20,7 @@ import { standingOf } from "@/modules/billing/standing";
 import { dailyUsage, defaultRoute, listProviders, routes, usageByOperation, usageByTenant } from "@/modules/integrations/registry";
 import { platformSignIns, signInClient, signInRedirectUri, signInSpec, type SignInSummary } from "@/modules/integrations";
 
-/**
- * Read models for the platform console. Every function takes the platform transaction's `q`
- * (from withPlatform after requireActor('platform.console')), so RLS applies as platform staff.
- */
-
+/** A business's state as the console list shows it. */
 export type BizStatus = "Active" | "Low balance" | "Invited" | "Suspended" | "Deleting";
 /** One business as the console lists it: plan, seats, owner, credit balance, usage, revenue and cost this period. */
 export type Biz = {

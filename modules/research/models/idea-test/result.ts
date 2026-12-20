@@ -1,11 +1,10 @@
-import { z } from "zod";
-import { PRICING_MODELS } from "./inputs";
-
 /**
  * The Idea test's own results section (ResearchResult.ideaTest). Holds no engine, LLM or cost fields, so the business view
  * keeps it whole. The arithmetic is checked too (shares add up, the recommended price is a tested one, retention never
  * rises), because an engine is outside our trust boundary and these numbers drive a pricing decision.
  */
+import { z } from "zod";
+import { PRICING_MODELS } from "./inputs";
 
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁦-⁩]/g;
 const Short = (max: number) => z.string().transform((s) => s.replace(CONTROL, "").trim()).pipe(z.string().min(1).max(max));

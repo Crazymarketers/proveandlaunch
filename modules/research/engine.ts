@@ -1,3 +1,4 @@
+/** Picks the engine adapter for each research model. Server-side only: which engine ran is never shown to a business. */
 import { MODEL_TYPES, type ModelType } from "./types";
 import type { EngineFactory, ResearchEngine } from "./contract";
 import { mockEngine } from "./adapters/mock";
@@ -8,8 +9,6 @@ import { agentsocietyEngine } from "./adapters/agentsociety";
 import { mesaEngine } from "./adapters/mesa";
 import { registryEntry } from "./engine-registry";
 import { engineUrlOk } from "./adapters/http";
-
-/** Picks the engine adapter for each research model. Server-side only: which engine ran is never shown to a business. */
 
 /**
  * Every adapter, by key. tests/research/engine-contract.test.ts runs each of these through a full experiment for every

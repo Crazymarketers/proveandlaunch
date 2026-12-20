@@ -1,3 +1,15 @@
+/**
+ * Calls, provider-neutral. One row in integrations.calls per call, whichever provider carried it.
+ *
+ * Click-to-call on the platform's voice account: the server checks the number (opt-out list, national Do Not Call
+ * registry, calling hours in the lead's time zone, credits, a working business number), rings the rep's browser phone,
+ * and when the rep answers dials the lead. When the lead answers and the business records calls, the consent message
+ * plays to the lead first; only after it has finished are the two joined and the recording started, so nothing is ever
+ * recorded before the disclosure. On hang-up the minutes are charged from the business's credits.
+ *
+ * A business's own phone system (RingCentral) writes the same rows through recordExternalCall / recordCallEvent /
+ * saveRecording / saveTranscript. Recordings are stored encrypted with the business's own key; transcripts too.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -15,19 +27,7 @@ import { asPlatform, enqueue } from "./runtime";
 import { sipUri } from "./adapters/telnyx";
 import type { LegState } from "./ports";
 
-/**
- * Calls, provider-neutral. One row in integrations.calls per call, whichever provider carried it.
- *
- * Click-to-call on the platform's voice account: the server checks the number (opt-out list, national Do Not Call
- * registry, calling hours in the lead's time zone, credits, a working business number), rings the rep's browser phone,
- * and when the rep answers dials the lead. When the lead answers and the business records calls, the consent message
- * plays to the lead first; only after it has finished are the two joined and the recording started, so nothing is ever
- * recorded before the disclosure. On hang-up the minutes are charged from the business's credits.
- *
- * A business's own phone system (RingCentral) writes the same rows through recordExternalCall / recordCallEvent /
- * saveRecording / saveTranscript. Recordings are stored encrypted with the business's own key; transcripts too.
- */
-
+/** Played at the start of a recorded call, before anyone speaks. */
 export const CONSENT_MESSAGE = "Hello. This call may be recorded and transcribed for quality and training.";
 
 /** Why a call can't be placed, with the message and when it next can be. */

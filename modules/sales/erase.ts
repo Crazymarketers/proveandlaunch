@@ -1,10 +1,9 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * Deletion on request (Integration Rulebook 2), for the privacy module. Both run in a platform transaction and
  * match people by the privacy fingerprints (modules/privacy/subject.ts), never by name.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
 
 /** How many businesses and people a request would touch. Counts only. */
 export async function countPeople(q: Queryable, hashes: string[]): Promise<{ businesses: number; people: number }> {

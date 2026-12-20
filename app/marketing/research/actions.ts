@@ -1,13 +1,13 @@
+/**
+ * Research workspace actions. Each checks research.workspace on the server here (requireActor answers 403) and again
+ * inside the research module, which also scopes everything to the signed-in person's business.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import * as Research from "@/modules/research";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
-/**
- * Research workspace actions. Each checks research.workspace on the server here (requireActor answers 403) and again
- * inside the research module, which also scopes everything to the signed-in person's business.
- */
 const who = () => requireActor("research.workspace");
 
 /** Saves a new experiment draft (research.workspace). */

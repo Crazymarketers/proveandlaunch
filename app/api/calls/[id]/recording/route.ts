@@ -1,13 +1,13 @@
+/**
+ * A call's recording, decrypted for this request only, for the rep who placed the call or the owner. Every play is
+ * audited. Never cached, never indexed, and served as a plain download the page's audio player streams.
+ */
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { authorize } from "@/shared/security/guard";
 import { can } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 
-/**
- * A call's recording, decrypted for this request only, for the rep who placed the call or the owner. Every play is
- * audited. Never cached, never indexed, and served as a plain download the page's audio player streams.
- */
 const NO_STORE = { "cache-control": "private, no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" };
 
 /** Streams one call recording to the rep who placed the call or the owner; anyone else gets 403. Audited. */

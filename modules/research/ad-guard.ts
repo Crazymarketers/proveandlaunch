@@ -1,12 +1,11 @@
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import type { Ad, AdRewrite, AdTestInputs } from "./types";
-
 /**
  * Prompt-injection guard for Ad tests. Ad copy, brand notes and competitor notes are the business's own text, but they
  * end up in front of an LLM, so instruction-like sentences are replaced before anything goes to the engine (the engine
  * also fences them as "an ad you are looking at"). Rewrites coming back are checked the other way: they may not add a
  * link, email address or phone number that none of the original ads had, nor any tag or instruction.
  */
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import type { Ad, AdRewrite, AdTestInputs } from "./types";
 
 const guard = (s: string | undefined, max: number, count: { n: number }) => {
   if (s === undefined) return undefined;

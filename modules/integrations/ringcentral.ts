@@ -1,3 +1,14 @@
+/**
+ * RingCentral for businesses that already use it. Each rep connects their own RingCentral user; ProveAndLaunch then
+ *  - places click-to-calls with RingOut, ringing the rep's own RingCentral number (desk phone and app) first;
+ *  - subscribes to the rep's telephony sessions, so calls they dial from RingCentral itself, and calls they receive,
+ *    reach the lead too, matched by phone number;
+ *  - after each call, reads the call log (duration, result, recording) and, where the business has RingSense, the
+ *    transcript and summary; recordings and transcripts are only taken in once the owner confirms that RingCentral's
+ *    automatic recording announcement is on (Rulebook 3: disclosure on every recorded or transcribed call).
+ * What happens to the call afterwards (timeline entry, AI summary, outcome tag) is shared with every calling provider
+ * and lives behind call-ledger.ts. Pages see "Call", never the provider's name, except on the rep's own connect card.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -13,18 +24,7 @@ import { linkExternal, type WebhookResult } from "./webhooks";
 import { callLedger, type CallLedger } from "./call-ledger";
 import { callBlock } from "./telephony";
 
-/**
- * RingCentral for businesses that already use it. Each rep connects their own RingCentral user; ProveAndLaunch then
- *  - places click-to-calls with RingOut, ringing the rep's own RingCentral number (desk phone and app) first;
- *  - subscribes to the rep's telephony sessions, so calls they dial from RingCentral itself, and calls they receive,
- *    reach the lead too, matched by phone number;
- *  - after each call, reads the call log (duration, result, recording) and, where the business has RingSense, the
- *    transcript and summary; recordings and transcripts are only taken in once the owner confirms that RingCentral's
- *    automatic recording announcement is on (Rulebook 3: disclosure on every recorded or transcribed call).
- * What happens to the call afterwards (timeline entry, AI summary, outcome tag) is shared with every calling provider
- * and lives behind call-ledger.ts. Pages see "Call", never the provider's name, except on the rep's own connect card.
- */
-
+/** How long after a click-to-call a call-log entry is matched to it. */
 export const DIAL_MATCH_MS = 10 * 60_000;
 /** Renew a webhook subscription this long before it expires. */
 export const RENEW_BEFORE_MS = 7 * 86400_000;

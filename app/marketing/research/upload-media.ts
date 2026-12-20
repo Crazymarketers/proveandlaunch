@@ -1,12 +1,12 @@
-"use client";
-import { completeMediaUploadAction, startMediaUploadAction } from "./actions";
-
 /**
  * Uploads a research file from the browser: the server checks its real type from the first 64 bytes, then the file
  * goes up in 8 MB parts, each with its sha256 so damage on the way is caught, then the upload is finished and the file
  * is checked and looked at in the background. The file's name never leaves the browser.
  */
+"use client";
+import { completeMediaUploadAction, startMediaUploadAction } from "./actions";
 
+/** The kinds of research file the upload accepts. */
 export type MediaKind = "image" | "video" | "audio";
 /** The answer to uploading a research file: its id, or a plain error. */
 export type Uploaded = { ok: true; assetId: string } | { ok: false; error: string };

@@ -1,8 +1,7 @@
-"use server";
 /**
  * Learning page server actions: record a manual post-launch signal (checked on the server in the module).
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import { recordManualSignal } from "@/modules/learning/manual";
 import { can } from "@/modules/identity/permissions";

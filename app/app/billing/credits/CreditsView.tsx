@@ -1,8 +1,8 @@
-"use client";
 /**
  * Page `/app/billing/credits`, the view part. Permission checked on the server by the page: `billing.manage`.
  * Shows the balance and credit packs; buying goes through Stripe Checkout, so card details never reach us.
  */
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

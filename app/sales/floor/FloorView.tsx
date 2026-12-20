@@ -1,11 +1,10 @@
-"use client";
 /**
  * Design: Sales Floor and dialer (3.5), client part. Three panes: the queue (tabs, priority or newest), the selected
  * person (why now, Call now, quick actions, AI brief, history) and the phone with talking points, objections and the
  * company. Calls use the same click-to-call as the lead page (recording consent is asked by the phone service; with no
  * phone service switched on it's a demo call and nothing is dialled). After a call the rep logs how it went.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";

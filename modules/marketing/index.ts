@@ -1,3 +1,8 @@
+/**
+ * The Marketing department: approvals for anything leaving marketing, the monthly research budget, notifications and
+ * summarised sales insight. Screens call the actor functions; other modules call the in-transaction ones
+ * (submitForApproval, isApproved, checkRunBudget, recordResearchSpend, onApproved, registerApprovalSource).
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, isMarketing, type Actor, type Permission } from "@/modules/identity/permissions";
@@ -12,11 +17,6 @@ import type { ApprovalKind, DeliveredEvent } from "@/shared/events/contracts";
 import { num } from "@/shared/format";
 import * as R from "./repo";
 
-/**
- * The Marketing department: approvals for anything leaving marketing, the monthly research budget, notifications and
- * summarised sales insight. Screens call the actor functions; other modules call the in-transaction ones
- * (submitForApproval, isApproved, checkRunBudget, recordResearchSpend, onApproved, registerApprovalSource).
- */
 export { KINDS, type ApprovalRow, type SourceRef, type Status } from "./repo";
 /** What can be submitted for approval, re-exported from the event contracts. */
 export type { ApprovalKind } from "@/shared/events/contracts";

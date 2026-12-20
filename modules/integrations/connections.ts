@@ -1,3 +1,9 @@
+/**
+ * Accounts a business connects itself (their calendar, phone system or email sequencer): OAuth tokens stored per
+ * business, encrypted with CONNECTIONS_ENCRYPTION_KEY and bound to that business and provider, refreshed here on the
+ * server. Nothing in this file returns a token to a caller that could hand it to a page: summaries carry no secrets,
+ * and accessToken() is only used by the integrations call path when it calls the provider.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withTenant, type TenantContext } from "@/shared/db/tenant";
@@ -8,13 +14,7 @@ import { assertCan, BUSINESS_ROLES, type Actor, type BusinessRole } from "@/modu
 import { getAdapter } from "./catalog";
 import { ProviderError, type FailureKind } from "./errors";
 
-/**
- * Accounts a business connects itself (their calendar, phone system or email sequencer): OAuth tokens stored per
- * business, encrypted with CONNECTIONS_ENCRYPTION_KEY and bound to that business and provider, refreshed here on the
- * server. Nothing in this file returns a token to a caller that could hand it to a page: summaries carry no secrets,
- * and accessToken() is only used by the integrations call path when it calls the provider.
- */
-
+/** Where a business's connected account stands. */
 export type ConnectionStatus = "active" | "needs_reconnect" | "disconnected";
 /** A business's connected account for a provider: label, status, expiry and scopes. Never the tokens. */
 export type ConnectionSummary = { id: string; providerKey: string; accountLabel: string; status: ConnectionStatus; expiresAt: Date | null; scopes: string[] };

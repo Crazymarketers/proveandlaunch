@@ -1,11 +1,10 @@
-import { randomBytes } from "node:crypto";
-import type { OutgoingEmail } from "../ports";
-
 /**
  * Plain-text email in RFC 5322 / MIME form, shared by the Gmail and SMTP adapters, plus the few parsing helpers the
  * IMAP adapter needs to match replies. Everything that goes into a header is checked here: a CR or LF can never reach
  * a header (no header injection), addresses must look like addresses, and non-ASCII text is RFC 2047 encoded.
  */
+import { randomBytes } from "node:crypto";
+import type { OutgoingEmail } from "../ports";
 
 const CRLF = "\r\n";
 const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;

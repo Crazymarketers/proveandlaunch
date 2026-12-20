@@ -1,10 +1,9 @@
-"use client";
 /**
  * Rerun with an improvement (client): pick one, two or all three improvements and a focus group, see what it costs,
  * and start it (the owner or a lead) or ask for it (a marketing member). Below, every rerun so far as Version B, C,
  * D with its estimate next to what really happened. The server re-checks the permission, the estimate and every limit.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

@@ -1,4 +1,3 @@
-"use client";
 /**
  * Reloads the page when the app has been updated under it.
  *
@@ -8,7 +7,7 @@
  * focus group). Here we spot that answer once, for every screen, say plainly what is happening and load the new
  * version. Nothing was saved by the failed call, so reloading loses nothing the server had.
  */
-
+"use client";
 import { useEffect, useState } from "react";
 
 const KEY = "pal:new-version-reload";
@@ -40,6 +39,7 @@ export function mayReload(now: number, store: Pick<Storage, "getItem" | "setItem
   return true;
 }
 
+/** Offers a reload when a newer version of the app has been deployed, so people don't keep using stale pages. */
 export function NewVersionReload() {
   const [show, setShow] = useState(false);
   useEffect(() => {

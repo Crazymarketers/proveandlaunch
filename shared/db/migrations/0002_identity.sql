@@ -1,3 +1,6 @@
+-- Identity: businesses (tenants), people, sessions and roles, with row-level security on every table. Everything else
+-- refers to these ids, which is why identity comes first. The database itself refuses a role change made by the
+-- person it applies to (guard below), so a bug in app code cannot let anyone raise their own role.
 create table identity.tenants (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(trim(name)) between 1 and 200),

@@ -1,3 +1,7 @@
+/**
+ * Page `/console/plans/providers`. Super admin only (plans.manage): what each data, calling, email and AI provider charges us, and what a waterfall (ask providers in order until one has the answer) costs per lookup and per success, set against the worst margin the price book gives on any plan. Provider names appear here and nowhere a business can see (Rule 4). Loading and errors use the console's shared states; anyone without plans.manage is turned away by requireActor.
+ * Permission checked on the server: `plans.manage`.
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
@@ -12,12 +16,6 @@ const c = (cents: number) => (cents >= 100 ? `$${(cents / 100).toFixed(2)}` : `$
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const tone = (m: number | null) => (m == null ? "" : m < 0 ? "bad" : m < THIN_MARGIN ? "warn" : "ok");
 
-/**
- * Super admin only (plans.manage): what each data, calling, email and AI provider charges us, and what a waterfall
- * (ask providers in order until one has the answer) costs per lookup and per success, set against the worst margin the
- * price book gives on any plan. Provider names appear here and nowhere a business can see (Rule 4). Loading and errors
- * use the console's shared states; anyone without plans.manage is turned away by requireActor.
- */
 export default async function ProviderCosts() {
   const actor = await requireActor("plans.manage");
   const { pc, pb } = await withPlatform({ userId: actor.userId }, async (q) => ({ pc: await providerCosts(q), pb: await priceBook(q) }));

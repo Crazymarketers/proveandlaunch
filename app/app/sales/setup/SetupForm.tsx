@@ -1,8 +1,7 @@
-"use client";
 /**
  * The form for one sales setup screen (client).
  */
-
+"use client";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Field } from "@/components/ui/Field";

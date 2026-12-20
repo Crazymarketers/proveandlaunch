@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 /**
  * Prompt-injection guard for every AI call in the platform (AI layer rule 4). Text from outside (provider imports,
  * notes, pasted meeting notes, web pages, briefs, transcripts) is cleaned, instruction-like text is removed, and what is
@@ -10,6 +8,7 @@ import { randomBytes } from "node:crypto";
  * guard and none of them depends on another product's module for it (docs/ai-layer-map.md R3). Pure: no database,
  * no network.
  */
+import { randomBytes } from "node:crypto";
 
 const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 

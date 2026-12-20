@@ -1,10 +1,11 @@
-import type { PanelPlaybook } from "@/modules/sales";
-
 /**
  * The Playbook panel on a lead and on the lists page: who to target, top objections with suggested answers, and the
  * messaging marketing approved. Only approved playbooks reach here, and nothing about how they were made. No design was
  * drawn for it; it uses the sales app's panel, list and tag styles.
  */
+import type { PanelPlaybook } from "@/modules/sales";
+
+/** The approved playbook for a lead or the lists page, or nothing when there is none. */
 export function PlaybookPanel({ playbooks, where }: { playbooks: PanelPlaybook[] | null; where: "lead" | "lists" }) {
   if (playbooks === null) return (
     <section className="panel" aria-labelledby="pb-h"><div className="panel-h"><h2 className="h2" id="pb-h">Playbook</h2></div>

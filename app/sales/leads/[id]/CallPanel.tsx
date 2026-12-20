@@ -1,3 +1,7 @@
+/**
+ * Calls and texts on the lead page, the same whichever phone service carries them: click-to-call, past calls with their
+ * recording and transcript, the assistant's call summary with a suggested outcome for the rep to confirm, and texts.
+ */
 "use client";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -6,10 +10,6 @@ import { useCallDock } from "@/components/sales/CallDock";
 import { approveCallSummary, callTranscript, rejectSuggestion, sendText } from "../../actions";
 import { callLead } from "../../phone-actions";
 
-/**
- * Calls and texts on the lead page, the same whichever phone service carries them: click-to-call, past calls with their
- * recording and transcript, the assistant's call summary with a suggested outcome for the rep to confirm, and texts.
- */
 type Point = { text: string; sources: string[] };
 /** A call's AI summary, waiting for the rep or approved. */
 export type CallSummaryView = { id: string; status: "pending" | "draft" | "approved" | "rejected" | "ready"; points: Point[]; outcome: string | null; nextStep: string; when: string } | null;

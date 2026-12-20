@@ -1,11 +1,12 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./categories";
-
 /**
  * Per-experiment numbers from learning's own tables (signals, phrases, ad results). Pure reads, inside the caller's
  * business transaction. Nothing here names a lead, a rep or an activity: callers get counts, shares and phrases.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { categorise, categoryOfOutcome, CATEGORY_LABEL, type Category } from "./categories";
+
+/** Smallest number of leads an aggregate may rest on before it is shown, so no figure points at one person. */
 export const MIN_GROUP = 5;            // an aggregate (an "actual", an insight) shows only once it rests on this many leads
 /** A lead-based prediction is scored once this many leads were contacted. */
 export const SCORE_CONTACTED = 20;     // a lead-based prediction is scored once this many leads were contacted

@@ -1,9 +1,3 @@
-"use server";
-import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import { can } from "@/modules/identity/permissions";
-import { requireActor, requestMeta } from "@/shared/security/request-context";
-
 /**
  * Server actions for the signed-in person's own mailbox (Gmail, Outlook, or another provider with an app password) and
  * for emailing a lead from it. Each checks the sales workspace permission here; the sales module checks again, applies
@@ -11,6 +5,12 @@ import { requireActor, requestMeta } from "@/shared/security/request-context";
  * Passwords go straight to the integrations module, are checked against the mail server, and are stored encrypted.
  * They are never logged and never sent back to the browser.
  */
+"use server";
+import { revalidatePath } from "next/cache";
+import * as S from "@/modules/sales";
+import { can } from "@/modules/identity/permissions";
+import { requireActor, requestMeta } from "@/shared/security/request-context";
+
 type Out = { ok: true; message: string } | { ok: false; error: string; field?: string };
 const NOPE: Out = { ok: false, error: "Only salespeople and the owner can do this." };
 

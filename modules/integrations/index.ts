@@ -1,3 +1,8 @@
+/**
+ * The integrations module's public face. Feature code imports from here only; it never touches an adapter, the
+ * registry, tokens or the job runtime. Every function takes the caller's business transaction, routes by the
+ * business's settings, and returns our own data: never a provider name, key or token.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { isOptedOut, isOptedOutHashed } from "@/modules/privacy";
@@ -18,12 +23,6 @@ import * as N from "./numbers";
 import * as X from "./texting";
 import * as D from "./dnc";
 import type { CompanyHit } from "./contract";
-
-/**
- * The integrations module's public face. Feature code imports from here only; it never touches an adapter, the
- * registry, tokens or the job runtime. Every function takes the caller's business transaction, routes by the
- * business's settings, and returns our own data: never a provider name, key or token.
- */
 
 export { eraseSubjects } from "./store";
 export { receiveWebhook, MAX_BODY as MAX_WEBHOOK_BODY, linkExternal, setupWebhook, setWebhookSecret, hasWebhookSecret, type WebhookResult } from "./webhooks";

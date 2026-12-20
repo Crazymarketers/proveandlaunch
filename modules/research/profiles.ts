@@ -1,5 +1,3 @@
-import { MODEL_TYPES, PROTOCOL, type ExperimentInputs, type Inputs, type ModelType } from "./types";
-
 /**
  * What each research model tells the shared layer about itself: how to estimate a run's work before it starts, how big
  * a focus group it accepts, and how many discussion rounds. Model threads (Ad test, Idea test, Reaction, Market) register
@@ -7,6 +5,7 @@ import { MODEL_TYPES, PROTOCOL, type ExperimentInputs, type Inputs, type ModelTy
  *
  * Estimates are ceilings: the engine is stopped at the estimated tokens, so a business never pays more than it accepted.
  */
+import { MODEL_TYPES, PROTOCOL, type ExperimentInputs, type Inputs, type ModelType } from "./types";
 
 /** The run as it will happen: who is in the focus group and how the protocol is set. */
 export type PlanShape = { personas: number; groups: number; rounds: number; interviews: number; questions: number; options: number; evidence: number };

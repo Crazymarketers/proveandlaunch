@@ -1,3 +1,14 @@
+/**
+ * Research → sales. When the marketing lead sends an experiment's buyer profile (research.buyer_profile.approved), this
+ * module builds a draft buyer list from it (searches through the integrations contract, cache-first, nothing revealed)
+ * and a draft playbook (the experiment's objections, a suggested answer for each, messaging lines). The lead reviews,
+ * edits and approves both; only then do they reach salespeople. Draft lists and playbooks are hidden from the sales
+ * role by row-level security as well as here.
+ *
+ * Sales → learning. For every lead that came from a research list, what happens on it (calls, emails, replies, meetings,
+ * outcome tags, stage changes, wins and losses) is published as sales.lead_signal with the experiment id, and what the
+ * customer said when a rep tagged an outcome as sales.objection_heard, cleaned. Learning never reads sales tables.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -11,18 +22,7 @@ import { Id, log, ok, refuse, run, writable, type Ctx, type Meta, type Result } 
 import * as R from "./repo";
 import { cleanPhrase } from "./phrases";
 
-/**
- * Research → sales. When the marketing lead sends an experiment's buyer profile (research.buyer_profile.approved), this
- * module builds a draft buyer list from it (searches through the integrations contract, cache-first, nothing revealed)
- * and a draft playbook (the experiment's objections, a suggested answer for each, messaging lines). The lead reviews,
- * edits and approves both; only then do they reach salespeople. Draft lists and playbooks are hidden from the sales
- * role by row-level security as well as here.
- *
- * Sales → learning. For every lead that came from a research list, what happens on it (calls, emails, replies, meetings,
- * outcome tags, stage changes, wins and losses) is published as sales.lead_signal with the experiment id, and what the
- * customer said when a rep tagged an outcome as sales.objection_heard, cleaned. Learning never reads sales tables.
- */
-
+/** Outbox consumer name for turning research buyer profiles into prospect lists. */
 export const RESEARCH_LIST_CONSUMER = "sales.research-profiles";
 /** Consumer name for attributing sales signals to the experiment a lead came from. */
 export const SIGNAL_CONSUMER = "sales.experiment-signals";

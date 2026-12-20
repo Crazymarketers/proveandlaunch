@@ -1,14 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { userNames } from "@/modules/identity/directory";
-import { mySignature } from "@/modules/identity/profile";
-import { isOptedOut } from "@/modules/privacy";
-import { companyMailbox, myMailbox, MailboxRefused, outreach, type CompanyMail, type MyMailbox } from "@/modules/integrations";
-import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
-import { ownLead } from "./leads";
-import * as R from "./repo";
-
 /**
  * One-to-one email from the rep's (or owner's) own connected mailbox: the lead page's Email panel and the setup page's
  * test email. The business's rules are applied here, on the server, before anything reaches the mailbox:
@@ -20,7 +9,18 @@ import * as R from "./repo";
  *  - at most the owner's daily limit per mailbox (and the platform's hard cap behind it).
  * Replies come back through the integrations module's reply job as email.replied / prospect.unsubscribed events.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { userNames } from "@/modules/identity/directory";
+import { mySignature } from "@/modules/identity/profile";
+import { isOptedOut } from "@/modules/privacy";
+import { companyMailbox, myMailbox, MailboxRefused, outreach, type CompanyMail, type MyMailbox } from "@/modules/integrations";
+import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
+import { ownLead } from "./leads";
+import * as R from "./repo";
 
+/** The daily sending limits an owner can choose per mailbox. */
 export const DAILY_LIMITS = [25, 50, 100, 200] as const;
 /**
  * Emails one mailbox may send in a day unless the owner chooses another limit. Keeps new mailboxes out of spam

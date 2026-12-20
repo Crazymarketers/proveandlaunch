@@ -1,3 +1,7 @@
+/**
+ * Next.js settings for the app. Kept small on purpose: hosting specifics live in open-next.config.ts and
+ * wrangler.jsonc, security headers in proxy.ts and public/_headers.
+ */
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {

@@ -1,3 +1,7 @@
+/**
+ * The first business sign-up steps on `/sign-up` (details, email code). Client side only collects and shows;
+ * the server checks every answer again.
+ */
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";

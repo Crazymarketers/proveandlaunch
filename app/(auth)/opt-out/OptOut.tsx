@@ -1,3 +1,7 @@
+/**
+ * The public opt-out form (`/opt-out`): anyone can stop contact from every business on the platform and ask for
+ * deletion. Client side only collects; the server action records it.
+ */
 "use client";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";

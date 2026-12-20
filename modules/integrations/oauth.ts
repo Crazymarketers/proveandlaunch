@@ -1,3 +1,8 @@
+/**
+ * Connecting a person's own account (OAuth 2 authorization code with PKCE S256). The state and the code verifier live
+ * in an encrypted, HttpOnly, SameSite=Lax cookie bound to the person, their business and the provider for ten minutes,
+ * so a callback can't be replayed into someone else's session, and the client secret never leaves the server.
+ */
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
@@ -8,11 +13,9 @@ import { isSwitchedOn } from "./catalog";
 import { saveUserConnection, userAdapter, type UserConnectionSummary } from "./user-connections";
 
 /**
- * Connecting a person's own account (OAuth 2 authorization code with PKCE S256). The state and the code verifier live
- * in an encrypted, HttpOnly, SameSite=Lax cookie bound to the person, their business and the provider for ten minutes,
- * so a callback can't be replayed into someone else's session, and the client secret never leaves the server.
+ * Cookie that holds an OAuth attempt's state and verifier, encrypted and bound to the person. `__Host-` keeps it
+ * on this host only.
  */
-
 export const OAUTH_COOKIE = "__Host-pl_oauth";
 /** How long a connect attempt may take before its state expires. */
 export const STATE_TTL_MS = 600_000;

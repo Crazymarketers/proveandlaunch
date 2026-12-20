@@ -1,3 +1,9 @@
+/**
+ * The polling fallback for email sequences. A connected account whose webhook isn't delivering (never registered, paused
+ * by the provider after failures, or not confirmed today), and every business on the lent platform account, has its
+ * active enrolments' activity read on a schedule. What comes back goes through the same once-only event path as a
+ * webhook, so the timeline and the internal events are the same either way.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -7,13 +13,7 @@ import type { OutreachActivityKind } from "./ports";
 import { asPlatform } from "./runtime";
 import { processEvent } from "./webhooks";
 
-/**
- * The polling fallback for email sequences. A connected account whose webhook isn't delivering (never registered, paused
- * by the provider after failures, or not confirmed today), and every business on the lent platform account, has its
- * active enrolments' activity read on a schedule. What comes back goes through the same once-only event path as a
- * webhook, so the timeline and the internal events are the same either way.
- */
-
+/** Minutes between polls of email-sequence activity when webhooks aren't delivering. */
 export const POLL_EVERY_MIN = 15;
 const PER_TENANT = 25;
 const HEALTH_CHECK_HOURS = 24;

@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console revenue and margin view (client): revenue, provider cost and margin by period.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { cents, money, num } from "@/shared/format";

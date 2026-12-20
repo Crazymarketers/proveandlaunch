@@ -1,7 +1,3 @@
-import "server-only";
-import { randomUUID } from "node:crypto";
-import { isTemplate, render, type Rendered, type TemplateData, type TemplateKey } from "./templates";
-
 /**
  * Platform email: account access, security notices and billing receipts, behind one small port. Callers name a
  * template and its values (templates.ts); there is no way to send free text, so this can't become a channel to
@@ -13,6 +9,10 @@ import { isTemplate, render, type Rendered, type TemplateData, type TemplateKey 
  *  - otherwise, outside production, kept in memory and printed (development);
  *  - in production with nothing set up, refused: we never pretend an email was sent.
  */
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { isTemplate, render, type Rendered, type TemplateData, type TemplateKey } from "./templates";
+
 export { type TemplateKey, type TemplateData } from "./templates";
 
 /** The env flag that switches the platform email provider on. Matches the adapter's flag in the integrations catalog. */

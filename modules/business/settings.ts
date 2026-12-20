@@ -1,7 +1,8 @@
+/** The business module's own table: how the business looks to its customers. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
-/** The business module's own table: how the business looks to its customers. */
+/** How the business looks to its customers (logo text, accent colour, recording choice). */
 export type Branding = { logoText: string; accent: string; keepRecordings: string };
 
 /** Creates the business's settings row with defaults (idempotent). */

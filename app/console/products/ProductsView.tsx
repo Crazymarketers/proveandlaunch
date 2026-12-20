@@ -1,4 +1,3 @@
-"use client";
 /**
  * Console products and partners view: which businesses use which products, and each partner's health. Partner names
  * appear here because this is the platform console only.
@@ -7,7 +6,7 @@
  * or Run). Each column shows the brand name with the plain words people use for it. The server refuses SMS without
  * Launch or Run, and the message shows as a toast.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

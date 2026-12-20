@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * One rule for every partner key, token or client secret someone pastes in (super admin console, a business's own
  * email-sequence key, webhook signing secrets). Safe to import in the browser: it holds no secrets and no server code.
@@ -14,6 +12,9 @@ import { z } from "zod";
  *   megabyte "key" filling the vault or a request header); it is far longer than any real key.
  * - Visible ASCII only means no control characters, so a key can never break the HTTP header it is sent in (ASVS 5.2).
  */
+import { z } from "zod";
+
+/** Shortest partner key accepted. */
 export const MIN_PARTNER_KEY = 16;
 /** Longest key accepted. Stops a huge paste filling the vault or a header; far longer than any real key. */
 export const MAX_PARTNER_KEY = 16_384;

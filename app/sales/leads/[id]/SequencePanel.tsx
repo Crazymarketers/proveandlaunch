@@ -1,3 +1,7 @@
+/**
+ * The lead page's email sequence panel: this lead's sequences (pause, resume, remove) and putting them in a new one after
+ * the rep has seen the sending limits and the unsubscribe rule. Activity from the sequence lands in History below.
+ */
 "use client";
 import Link from "next/link";
 import { useCallback } from "react";
@@ -7,10 +11,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { SequenceStart } from "@/components/sales/SequenceStart";
 import { changeSequence, sequenceReadiness, startSequence } from "../../actions";
 
-/**
- * The lead page's email sequence panel: this lead's sequences (pause, resume, remove) and putting them in a new one after
- * the rep has seen the sending limits and the unsubscribe rule. Activity from the sequence lands in History below.
- */
+/** What the sequence panel needs for one lead, shaped on the server. */
 export type SequenceData = {
   mode: "own" | "platform" | "demo" | "none"; needsReconnect: boolean; liveUpdates: boolean; unreachable: boolean; blocked: string | null;
   sequences: { id: string; name: string; active: boolean }[]; rules: readonly string[];

@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * The shape of a role template (Hiring pack H2): the questions the screener asks, the rubric that scores them, the
  * knockout rules, the credentials a role needs, languages, tone and the score thresholds. A template is plain data the
@@ -8,6 +6,7 @@ import { z } from "zod";
  * Nothing here may ask about, or knock out on, a protected characteristic (blueprint section 18: recruiting AI
  * organises evidence only, protected characteristics excluded, humans decide). The schema refuses such fields and labels.
  */
+import { z } from "zod";
 
 /** Words that name a protected characteristic. A field or label containing one is refused. */
 export const PROTECTED = /\b(age|dob|birth\w*|born|race|racial|ethnic\w*|religio\w*|sex|sexual\w*|gender|pregnan\w*|marital|married|disabilit\w*|national[ _]?origin|nationality|citizenship|veteran|genetic)\b/i;

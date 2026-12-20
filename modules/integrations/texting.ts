@@ -1,3 +1,9 @@
+/**
+ * Business texting (Rulebook 3): only after the business's carrier registration (A2P 10DLC) is approved and the number
+ * is on its campaign; every message carries the opt-out line; a STOP reply puts the person on the shared opt-out list at
+ * once (the carrier also blocks further texts from that business's profile). The message text is stored encrypted with
+ * the business's key; events carry only ids and fingerprints.
+ */
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
@@ -14,13 +20,7 @@ import { activeNumber, assignToCampaign, messagingProfileFor, priceOf, Telephony
 import { asPlatform } from "./runtime";
 import { RecipientBlocked } from "./adapters/telnyx";
 
-/**
- * Business texting (Rulebook 3): only after the business's carrier registration (A2P 10DLC) is approved and the number
- * is on its campaign; every message carries the opt-out line; a STOP reply puts the person on the shared opt-out list at
- * once (the carrier also blocks further texts from that business's profile). The message text is stored encrypted with
- * the business's key; events carry only ids and fingerprints.
- */
-
+/** Added to every business text (Rulebook 3). */
 export const OPT_OUT_LINE = "Reply STOP to opt out.";
 const STOP = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt[\s-]?out)\s*[.!]?\s*$/i;
 const START = /^\s*(start|unstop|yes)\s*[.!]?\s*$/i;

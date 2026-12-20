@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console incident view (client): the incident's timeline, affected services and the post-update / resolve actions.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";

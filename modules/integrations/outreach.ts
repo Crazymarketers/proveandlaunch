@@ -1,3 +1,9 @@
+/**
+ * Email sequences for feature code: which account serves the business, its sequences, what a rep must see before one
+ * starts, and enrolling, pausing, resuming and removing a lead. Every function takes the caller's business
+ * transaction and returns our own words, never a provider name, key or token. The opt-out list and this business's
+ * bounces and unsubscribes are checked before anything reaches a provider.
+ */
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
@@ -17,13 +23,7 @@ import { MOCK_SEQUENCES } from "./adapters/mock-outreach";
 import type { ProspectInput, SequenceReadiness, SequenceStep } from "./ports";
 import { cleanPartnerKey, KEY_TOO_LONG, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
-/**
- * Email sequences for feature code: which account serves the business, its sequences, what a rep must see before one
- * starts, and enrolling, pausing, resuming and removing a lead. Every function takes the caller's business
- * transaction and returns our own words, never a provider name, key or token. The opt-out list and this business's
- * bounces and unsubscribes are checked before anything reaches a provider.
- */
-
+/** Which sequence account serves a business: its own, the platform's lent account, demo, or none. */
 export type OutreachMode = "own" | "platform" | "demo" | "none";
 /** How email sequences work for this business right now. */
 export type OutreachStatus = { mode: OutreachMode; needsReconnect: boolean; liveUpdates: boolean };

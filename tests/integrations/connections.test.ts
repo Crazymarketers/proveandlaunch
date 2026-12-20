@@ -120,6 +120,6 @@ describe("per-business account tokens", () => {
   });
 
   it("is server-only", () => {
-    expect(readFileSync(join(__dirname, "../../modules/integrations/connections.ts"), "utf8").startsWith('import "server-only";')).toBe(true);
+    expect(readFileSync(join(__dirname, "../../modules/integrations/connections.ts"), "utf8").replace(/^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*))*\s*/, "").startsWith('import "server-only";')).toBe(true);
   });
 });

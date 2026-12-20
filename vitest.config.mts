@@ -1,3 +1,7 @@
+/**
+ * Vitest settings for the main suite (`npm test`): tenant isolation, permissions, modules and architecture
+ * guards against a real local Postgres, so row-level security is exercised for real.
+ */
 import { defineConfig } from "vitest/config";
 import path from "node:path";
 

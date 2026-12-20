@@ -1,10 +1,9 @@
-"use client";
 /**
  * Design: the shared "Remind me" dialog (Sales Floor, Meetings). Sets the lead's next step and time: it shows in
  * Follow-ups and on the overview when it's due, and a note goes on the lead's timeline. Email and text reminders to the
  * rep aren't sent yet, so only the in-app reminder is offered.
  */
-
+"use client";
 import { useState } from "react";
 import { Modal } from "./Modal";
 import { useRun } from "@/components/console/useRun";

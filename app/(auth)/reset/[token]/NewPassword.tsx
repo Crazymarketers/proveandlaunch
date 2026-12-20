@@ -1,8 +1,8 @@
-"use client";
 /**
  * Page `/reset/[token]`, the form part: choose a new password after following a reset email. The link is checked on
  * the server; this form only collects the password.
  */
+"use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";

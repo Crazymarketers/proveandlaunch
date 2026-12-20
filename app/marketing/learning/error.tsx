@@ -1,8 +1,7 @@
-"use client";
 /**
  * Error state for `/marketing/learning`.
  */
-
+"use client";
 import { ErrorState } from "@/components/ui/ErrorState";
 
 export default function LearningError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {

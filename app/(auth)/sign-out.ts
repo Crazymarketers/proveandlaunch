@@ -1,3 +1,8 @@
+/**
+ * Sign-out, shared by the business and staff sign-out routes: revokes the session on the server, audits it in the
+ * person's own business (or the platform for staff) and clears the cookie. One place, so both routes end a session
+ * the same way.
+ */
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";

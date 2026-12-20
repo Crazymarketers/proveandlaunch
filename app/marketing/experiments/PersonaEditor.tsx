@@ -1,11 +1,10 @@
-"use client";
 /**
  * Edit one simulated person in a focus group (2026-12-11): the short name, role, age, place, company size, industry,
  * income, needs, habits and objections. Lists are one item per line. The server checks the same limits as the builder
  * (research.approve, PersonaFieldsSchema), saves the change to the business's library too, and sends an approved group
  * back for approval. Errors are shown in place and nothing typed is lost.
  */
-
+"use client";
 import { useId, useState } from "react";
 import type { FocusGroupView } from "@/modules/research";
 import { editGroupPersona } from "../research/actions";

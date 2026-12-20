@@ -1,11 +1,12 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { optOutArgs, subjects, type Subject } from "./subject";
-
 /**
  * What other modules use, inside their own business transaction. A business can ask whether someone it already
  * knows has opted out, and can add someone; it can never list the shared opt-out list or take anyone off it.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { optOutArgs, subjects, type Subject } from "./subject";
+
+/** Whether this email or phone is on the shared opt-out list. */
 export async function isOptedOut(q: Queryable, p: { email?: string | null; phone?: string | null }): Promise<boolean> {
   const { items } = subjects(p);
   if (!items.length) return false;

@@ -1,13 +1,12 @@
-import { z } from "zod";
-import { PRICING_MODELS, priceLabel, type IdeaTestInputs } from "./inputs";
-import type { ResearchResultInput } from "../../types";
-
 /**
  * Turns the Concordia idea_test scenario's answer (its own snake_case JSON) into the standard ResearchResult with an
  * Idea test section. The answer is untrusted: it is parsed with bounded schemas here, the result is checked again with
  * ResearchResultSchema by the research module, and the written parts must not bring in links, email addresses or phone
  * numbers that the business didn't write itself (a sign that text in the inputs steered the simulation).
  */
+import { z } from "zod";
+import { PRICING_MODELS, priceLabel, type IdeaTestInputs } from "./inputs";
+import type { ResearchResultInput } from "../../types";
 
 const S = (max: number) => z.string().min(1).max(max);
 const Share = z.number().min(0).max(1);

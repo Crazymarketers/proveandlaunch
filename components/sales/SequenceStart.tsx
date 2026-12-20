@@ -1,10 +1,14 @@
-"use client";
-import { useEffect, useState } from "react";
-
 /**
  * Picking a sequence and confirming the sending rules before anyone is added. Shared by the lead page and the lists page.
  * The rep sees the connected mailboxes, the daily sending limit, what's left today and whether the sequence has an
  * unsubscribe link, then confirms; the server refuses a start without that confirmation, or without an unsubscribe link.
+ */
+"use client";
+import { useEffect, useState } from "react";
+
+/**
+ * What a rep must see before starting a sequence: mailboxes, daily limit, what's left today and whether there is
+ * an unsubscribe link.
  */
 export type Readiness = { mailboxes: number; dailyLimit: number | null; remainingToday: number | null; unsubscribeLink: boolean };
 type Res = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };

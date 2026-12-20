@@ -1,14 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import type { Mail } from "@/shared/mail/mailer";
-import { hashSubject } from "@/modules/privacy";
-import { raiseAlert } from "@/modules/admin/alerts";
-import { getAdapter, isSwitchedOn, resolveMail } from "./catalog";
-import { ProviderError } from "./errors";
-import { asPlatform, runProviderJob } from "./runtime";
-import { RESEND_KEY, type MailEvent, type MailEventType } from "./adapters/resend";
-import type { WebhookResult } from "./webhooks";
-
 /**
  * Platform email delivery (invites, sign-up codes, password resets and notices, security alerts, billing receipts).
  * Each send runs as a provider job (timeout, retries with backoff, rate limit, breaker, call log) with an idempotency
@@ -20,7 +9,18 @@ import type { WebhookResult } from "./webhooks";
  * Settings: MAIL_FROM ("ProveAndLaunch <no-reply@mail.example.com>", on the verified sending domain) and optional
  * MAIL_REPLY_TO.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import type { Mail } from "@/shared/mail/mailer";
+import { hashSubject } from "@/modules/privacy";
+import { raiseAlert } from "@/modules/admin/alerts";
+import { getAdapter, isSwitchedOn, resolveMail } from "./catalog";
+import { ProviderError } from "./errors";
+import { asPlatform, runProviderJob } from "./runtime";
+import { RESEND_KEY, type MailEvent, type MailEventType } from "./adapters/resend";
+import type { WebhookResult } from "./webhooks";
 
+/** The adapter that carries platform email. */
 export const MAIL_PROVIDER = RESEND_KEY;
 /** How long the platform email delivery log is kept. */
 export const MAIL_LOG_DAYS = 180;

@@ -1,11 +1,3 @@
-"use client";
-import { useEffect, useRef, useState } from "react";
-import type { BriefView } from "@/modules/research";
-import { answerBriefAction, answerBriefAloudAction, autofillBriefAction, briefAction, briefPrefillAction, setBriefFieldAction, startBriefAction, suggestBriefAction, updateBriefAction } from "../actions";
-import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
-import { choicesOf, isList, showValue, editValue } from "./brief-fill";
-import { uploadMedia } from "../upload-media";
-
 /**
  * The smart brief, on the wizard's first step. First, one box: the business types its website address or its name, and
  * we research the web and fill in the whole brief (what it is about, audience, industries, company sizes, locations,
@@ -14,6 +6,13 @@ import { uploadMedia } from "../upload-media";
  * Suggested with where it came from. Owners, marketing leads and members keep or change each one, then "Use these
  * answers" fills every step of the wizard. Nothing runs until they go through the steps as usual.
  */
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { BriefView } from "@/modules/research";
+import { answerBriefAction, answerBriefAloudAction, autofillBriefAction, briefAction, briefPrefillAction, setBriefFieldAction, startBriefAction, suggestBriefAction, updateBriefAction } from "../actions";
+import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
+import { choicesOf, isList, showValue, editValue } from "./brief-fill";
+import { uploadMedia } from "../upload-media";
 
 type Prefill = { brief: string; audience: { description: string; industries: string[]; companySizes: string[]; locations: string[]; jobTitles: string[] }; inputs: Record<string, unknown> };
 type Props = {

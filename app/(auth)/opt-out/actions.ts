@@ -1,3 +1,7 @@
+/**
+ * Server action behind the public opt-out page (`/opt-out`). No session exists, so no permission is checked; the
+ * privacy module rate limits per network address inside the database and records the opt-out for every business.
+ */
 "use server";
 import { publicOptOut } from "@/modules/privacy";
 import { requestMeta } from "@/shared/security/request-context";

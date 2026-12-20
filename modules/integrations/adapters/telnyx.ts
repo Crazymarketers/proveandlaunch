@@ -1,11 +1,3 @@
-import "server-only";
-import { createPublicKey, verify as edVerify } from "node:crypto";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import { Unsupported, type CallOpts, type FullCallingProvider, type LegState } from "../ports";
-import type { NormalizedWebhook, WebhookKind, WebhookSpec } from "../catalog";
-import type { Http } from "./apollo";
-
 /**
  * Telnyx behind the calling contract (developers.telnyx.com, read 2026-12-04). The super admin holds one Telnyx
  * account; each business gets its own numbers, its own messaging profile (carriers' STOP blocks apply per profile) and
@@ -25,7 +17,15 @@ import type { Http } from "./apollo";
  * of a signing secret), and refused when older than 5 minutes. Everything Telnyx returns is untrusted: validated, trimmed
  * and mapped into our own terms here. Never logged with a number or a key.
  */
+import "server-only";
+import { createPublicKey, verify as edVerify } from "node:crypto";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import { Unsupported, type CallOpts, type FullCallingProvider, type LegState } from "../ports";
+import type { NormalizedWebhook, WebhookKind, WebhookSpec } from "../catalog";
+import type { Http } from "./apollo";
 
+/** Adapter key for Telnyx calling and texting. */
 export const TELNYX_KEY = "Telnyx";
 /** The calling provider's API base URL. */
 export const TELNYX_BASE = "https://api.telnyx.com/v2";

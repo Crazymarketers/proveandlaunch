@@ -1,12 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { data as Data, researchModelCredentials, PLACE_LABELS, ProviderUnavailable, ProviderError, type DiscussionPost, type Place } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import type { RunLlm } from "./contract";
-import { keywords } from "./evidence";
-import { askJson, type Http } from "./llm-json";
-import type { UseCase } from "./use-case";
-
 /**
  * What people are saying (2026-12-10 design, step 3). Before simulated people are written, we listen to real public
  * discussion about the subject, in the business's own country and language: forum threads found by web search, and the
@@ -18,6 +9,14 @@ import type { UseCase } from "./use-case";
  * Privacy: searches are built from a few words of what we understood (never the brief itself, never CRM data), at most
  * 120 characters. Posts keep no author. Raw posts expire after 30 days; voices keep counts and labels.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { data as Data, researchModelCredentials, PLACE_LABELS, ProviderUnavailable, ProviderError, type DiscussionPost, type Place } from "@/modules/integrations";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import type { RunLlm } from "./contract";
+import { keywords } from "./evidence";
+import { askJson, type Http } from "./llm-json";
+import type { UseCase } from "./use-case";
 
 /** A post with how we read it. */
 export type ReadPost = DiscussionPost & { stance: Stance; themes: Theme[]; speaker: Speaker };

@@ -1,3 +1,11 @@
+/**
+ * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
+ * the business's own sales history (anonymised counts), the gathered evidence, or what real customers said (Learning).
+ * Each persona lists the evidence behind it.
+ *
+ * PersonaWriter is a port: the demo writer below is deterministic (no network, no LLM, no cost) so the whole flow can be
+ * built and tested; a live writer can replace it later behind the same shape.
+ */
 import { createHash } from "node:crypto";
 import type { AudienceFacts } from "@/modules/sales";
 import { keywords } from "./evidence";
@@ -8,15 +16,7 @@ import { PLACE_LABELS } from "@/modules/integrations";
 import type { GroupKind } from "./panel-plan";
 import { moodObjection, type LocalContext } from "./local";
 
-/**
- * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
- * the business's own sales history (anonymised counts), the gathered evidence, or what real customers said (Learning).
- * Each persona lists the evidence behind it.
- *
- * PersonaWriter is a port: the demo writer below is deterministic (no network, no LLM, no cost) so the whole flow can be
- * built and tested; a live writer can replace it later behind the same shape.
- */
-
+/** One piece of evidence a persona rests on, with its source. */
 export type StoredEvidence = { ref: string; source: string; kind: "web" | "document" | "dataset" | "business_data"; title: string; url: string | null; publishedAt: string | null; snippet: string };
 /** A real phrase from results, its category and share. */
 export type GroundingPhrase = { text: string; category: string; share: number };
@@ -54,6 +54,7 @@ export const MINDSETS = [
   { key: "price", label: "Price-conscious", habit: "Compares prices line by line and asks for a discount", objection: "Will push back on price and ask what’s cheaper" },
   { key: "status_quo", label: "Happy with today", habit: "Sticks with what works and avoids change", objection: "Doesn’t see why to change what already works" },
 ] as const;
+/** One persona mindset. */
 export type Mindset = (typeof MINDSETS)[number];
 const MINDSET_ORDER: Record<GroupKind, Mindset["key"][]> = {
   decides: ["pragmatist", "price", "sceptic", "early", "status_quo"],

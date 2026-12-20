@@ -1,3 +1,8 @@
+/**
+ * The adapter registry. Each provider is one adapter that implements one or more contracts (ports). The rest of
+ * the app never sees this file: it calls the integrations facade, which asks here which adapter serves a call.
+ * Adding a provider = write its adapter and register it here. Nothing else changes.
+ */
 import "server-only";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { decryptVault } from "@/shared/security/crypto";
@@ -28,12 +33,6 @@ import { GMAIL_KEY, gmail, gmailRequired, gmailScopes } from "./adapters/gmail";
 import { OUTLOOK_KEY, OUTLOOK_REQUIRED, OUTLOOK_SCOPES, outlookMail } from "./adapters/outlook-mail";
 import { GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
 import { IMAP_SMTP_KEY, imapSmtp } from "./adapters/imap-smtp";
-
-/**
- * The adapter registry. Each provider is one adapter that implements one or more contracts (ports). The rest of
- * the app never sees this file: it calls the integrations facade, which asks here which adapter serves a call.
- * Adding a provider = write its adapter and register it here. Nothing else changes.
- */
 
 /**
  * What an adapter gets to call its provider. apiKey() is the secret to send (a pasted key, or the access token from the

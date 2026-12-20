@@ -1,6 +1,3 @@
-"use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-
 /**
  * "Speak your brief": dictation for the research brief (2026-12-11, asked for by the business owner).
  *
@@ -14,6 +11,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
  * Chrome stops listening after a pause even in continuous mode, so a stop we didn't ask for restarts it, up to
  * MAX_MS in total, keeping what was already heard.
  */
+"use client";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Longest one dictation runs before it stops by itself (a brief is a few minutes of talking at most). */
 export const MAX_MS = 5 * 60_000;
@@ -84,8 +83,11 @@ export type SessionEvents = { text: (whole: string) => void; listening: (on: boo
 /** A running dictation: Stop keeps what was heard; abort drops the session (leaving the page). */
 export type Session = { stop(): void; abort(): void };
 
+/** Status line read out to screen readers while the browser is listening. */
 export const LISTENING = "Listening. Say what you sell, who to, where, and what you want to find out. Press Stop when you’re done.";
+/** Status line once dictation stops, asking the person to check the words. */
 export const DONE = "Done. Check the words and change anything we misheard.";
+/** Status line when dictation hits its five-minute cap. */
 export const TOO_LONG = "We stopped listening after five minutes. Check the words, then press Speak your brief to add more.";
 
 /**

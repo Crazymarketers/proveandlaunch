@@ -1,16 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { withSystem, withTenant } from "@/shared/db/tenant";
-import type { Queryable } from "@/shared/db/client";
-import { audit } from "@/shared/security/audit";
-import { publish } from "@/shared/events/outbox";
-import * as I from "@/modules/integrations";
-import { TemplateSpec, PROTECTED, CREDENTIAL_KINDS, type Spec, type CredentialKind, type CredentialStatus } from "./spec";
-import { evaluate, describeRules, type CredentialFact, type Evaluation, type Outcome } from "./rules";
-import { SEED_TEMPLATES, seedSpec, type SeedKey } from "./seeds";
-import { passRates, adverseImpact, auditCsv, type GroupRate, type Impact } from "./fairness";
-
 /**
  * The Hiring pack's core (Run; docs/hiring-pack-design.md, prompts H2, H4 and H6 in part). Role templates with versions
  * the owner approves, the candidate record, applications scored by the rules engine, credential checks with proof,
@@ -24,6 +11,18 @@ import { passRates, adverseImpact, auditCsv, type GroupRate, type Impact } from 
  * audited in the same transaction; events carry ids only; nobody is rejected without a person and a reason; no
  * template may ask about a protected characteristic; self-identification is never read row by row.
  */
+import "server-only";
+import { z } from "zod";
+import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { withSystem, withTenant } from "@/shared/db/tenant";
+import type { Queryable } from "@/shared/db/client";
+import { audit } from "@/shared/security/audit";
+import { publish } from "@/shared/events/outbox";
+import * as I from "@/modules/integrations";
+import { TemplateSpec, PROTECTED, CREDENTIAL_KINDS, type Spec, type CredentialKind, type CredentialStatus } from "./spec";
+import { evaluate, describeRules, type CredentialFact, type Evaluation, type Outcome } from "./rules";
+import { SEED_TEMPLATES, seedSpec, type SeedKey } from "./seeds";
+import { passRates, adverseImpact, auditCsv, type GroupRate, type Impact } from "./fairness";
 
 /** What every hiring command returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

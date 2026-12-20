@@ -1,14 +1,15 @@
+/**
+ * Research limits per plan, set by the super admin on the console's Research engines page. Two sources, one screen:
+ * experiments a month and ads per Ad test are this table (research.plan_limits); focus group size and discussion rounds
+ * are the shared research layer's plan caps (admin research settings), which the layer enforces at approval and estimate.
+ */
 import type { Queryable } from "@/shared/db/client";
 import { getTenant } from "@/modules/identity/directory";
 import type { ModelType } from "./types";
 import { engineKeyFor } from "./engine";
 import { capFor, type ResearchSettings } from "@/modules/admin/research-settings";
 
-/**
- * Research limits per plan, set by the super admin on the console's Research engines page. Two sources, one screen:
- * experiments a month and ads per Ad test are this table (research.plan_limits); focus group size and discussion rounds
- * are the shared research layer's plan caps (admin research settings), which the layer enforces at approval and estimate.
- */
+/** What a plan allows in research per month and per test. */
 export type PlanLimits = { maxExperimentsMonth: number; maxPersonas: number; maxRounds: number; maxAdsPerTest: number };
 /** For a plan with no row. Generous enough not to get in the way until the super admin sets real ones. */
 export const DEFAULT_LIMITS = { maxExperimentsMonth: 50, maxAdsPerTest: 6 };

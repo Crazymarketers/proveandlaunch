@@ -1,3 +1,8 @@
+/**
+ * Company settings → Phone. The owner buys and releases the business's numbers (paid in credits every month), decides
+ * whether calls are recorded, and fills in the carrier registration texting needs. The voice account is ProveAndLaunch's,
+ * so no service is named here. Buying asks for confirmation with the price; releasing asks for the number's last four digits.
+ */
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -5,11 +10,6 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 
-/**
- * Company settings → Phone. The owner buys and releases the business's numbers (paid in credits every month), decides
- * whether calls are recorded, and fills in the carrier registration texting needs. The voice account is ProveAndLaunch's,
- * so no service is named here. Buying asks for confirmation with the price; releasing asks for the number's last four digits.
- */
 type Num = { id: string; e164: string; display: string; status: "ordering" | "active" | "suspended" | "released" | "failed"; texting: string; monthlyCredits: number; nextCharge: string | null };
 type Choice = { e164: string; locality: string; region: string; texting: boolean; credits: number };
 type RegStatus = "none" | "draft" | "submitted" | "pending" | "approved" | "rejected";

@@ -1,3 +1,4 @@
+/** The owner's sales setup screens, as drawn: one saved section each. */
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -7,7 +8,7 @@ import { Id, log, ok, read, refuse, run, type Meta, type Result, writable } from
 import * as R from "./repo";
 import { toE164 } from "./phone";
 
-/** The owner's sales setup screens, as drawn: one saved section each. */
+/** The owner's sales setup sections, as drawn. */
 export const SECTIONS = ["outcomes", "campaigns", "listening", "signal", "enrichment", "email", "compliance", "review", "reports", "continuity"] as const;
 /** A sales setup section. */
 export type Section = (typeof SECTIONS)[number];

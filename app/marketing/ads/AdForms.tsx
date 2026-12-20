@@ -1,9 +1,8 @@
-"use client";
 /**
  * Ads page forms (client): launch an approved ad, report its results (typed or pasted from the ad platform's export) and
  * stop it. Every field has a visible label; checks run on leaving a field and the server checks everything again.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import { Field } from "@/components/ui/Field";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";

@@ -1,12 +1,12 @@
-import type { Queryable } from "@/shared/db/client";
-import type { Audience, ExperimentInputs as Inputs, ModelType, ResearchResult, Status } from "./types";
-
 /**
  * SQL for the research schema only. Business-facing reads run inside withTenant (row-level security keeps each business
  * to its own rows, and keeps salespeople out); the job queue is claimed as the platform and each job then runs inside the
  * experiment's own business (withSystem). Every query also names the tenant, so a missed context can't widen it.
  */
+import type { Queryable } from "@/shared/db/client";
+import type { Audience, ExperimentInputs as Inputs, ModelType, ResearchResult, Status } from "./types";
 
+/** One experiment as research stores it. */
 export type Experiment = {
   parentId?: string | null;
   id: string; tenantId: string; createdBy: string; modelType: ModelType; brief: string; audience: Audience; inputs: Inputs;

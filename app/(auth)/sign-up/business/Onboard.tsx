@@ -1,3 +1,7 @@
+/**
+ * The onboarding steps on `/sign-up/business` (products, business details, first invite). Kept client side so the
+ * answers survive a reload; the server checks every one again when the business is created.
+ */
 "use client";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";

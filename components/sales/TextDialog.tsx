@@ -1,10 +1,9 @@
-"use client";
 /**
  * Design: the shared "Text" dialog (Sales Floor, Inbox, Meetings). Texts go only to people who agreed to them: without
  * consent on record the dialog asks the rep to record it first (they said yes on a call or in a reply). The server
  * checks consent again and adds "Reply STOP to opt out." to every text. Sending a text later isn't offered yet.
  */
-
+"use client";
 import { useState } from "react";
 import { Modal } from "./Modal";
 import { useRun } from "@/components/console/useRun";

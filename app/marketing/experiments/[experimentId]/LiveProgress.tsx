@@ -1,8 +1,7 @@
-"use client";
 /**
  * Live run progress (client): polls the experiment's status and shows each protocol stage.
  */
-
+"use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Progress } from "@/modules/research";

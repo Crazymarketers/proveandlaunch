@@ -1,10 +1,9 @@
-import { TemplateSpec, type Spec } from "./spec";
-
 /**
  * Starter role templates (Hiring pack H2): dental assistant, registered nurse, HVAC technician and sales closer. A
  * business copies one into its own templates (modules/hiring createTemplate) and edits it there; these constants are
  * never changed by a business. Every seed is checked against TemplateSpec at import, and by tests/hiring/rules.test.ts.
  */
+import { TemplateSpec, type Spec } from "./spec";
 
 const r = (one: string, three: string, five: string) => ({ "1": one, "3": three, "5": five });
 

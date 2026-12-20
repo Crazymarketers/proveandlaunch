@@ -1,11 +1,3 @@
-import "server-only";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { mediaConf } from "./media/client";
-import { ok, refuse, tx, type Result } from "./tx";
-import * as R from "./repo";
-import * as L from "./layer-repo";
-import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
-
 /**
  * "What's happening": everything going on behind an experiment, in the business's own words, for the screen that
  * builds and runs it. Read-only, research.workspace, inside the business's own transaction (RLS).
@@ -14,7 +6,15 @@ import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
  * background job's turn (when it next runs, which try it is on). Never shows engine, provider or model names, or a
  * job's raw error text (that can name a provider): only that a try didn't work and when the next one is.
  */
+import "server-only";
+import { can, type Actor } from "@/modules/identity/permissions";
+import { mediaConf } from "./media/client";
+import { ok, refuse, tx, type Result } from "./tx";
+import * as R from "./repo";
+import * as L from "./layer-repo";
+import { isActive, mediaIdsOf, STATUS_LABELS, type Status } from "./types";
 
+/** Where one step of the live research activity stands. */
 export type StepState = "done" | "now" | "waiting" | "failed" | "skipped";
 /** One step from saving the experiment to results, with its state. */
 export type ActivityStep = { key: "files" | "saved" | "evidence" | "personas" | "approval" | "run" | "results"; label: string; state: StepState; detail: string | null };

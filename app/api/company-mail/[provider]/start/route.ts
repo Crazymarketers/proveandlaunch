@@ -1,3 +1,7 @@
+/**
+ * Route `/api/company-mail/[provider]/start`: the owner starts connecting the company's Google Workspace or
+ * Microsoft 365 mail. Permission checked on the server: `integrations.connect`.
+ */
 import { NextResponse } from "next/server";
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";

@@ -164,7 +164,7 @@ describe("per-person account tokens", () => {
   });
 
   it("is server-only", () => {
-    for (const f of ["user-connections.ts", "oauth.ts"]) expect(readFileSync(join(__dirname, "../../modules/integrations", f), "utf8").startsWith('import "server-only";')).toBe(true);
+    for (const f of ["user-connections.ts", "oauth.ts"]) expect(readFileSync(join(__dirname, "../../modules/integrations", f), "utf8").replace(/^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*))*\s*/, "").startsWith('import "server-only";')).toBe(true);
   });
 });
 

@@ -1,3 +1,7 @@
+/**
+ * Server action for the AI simulation consent screen (`/app/research/consent`). Checks the person may use
+ * research here; the disclaimer module checks again, validates the version and audits in one transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as Disclaimer from "@/modules/disclaimer";

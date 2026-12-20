@@ -1,3 +1,12 @@
+/**
+ * Manual signals: what a marketing lead saw after launch, logged by hand for Reaction and Market
+ * experiments when no integration reports it (the price buyers accepted, the market that took up the offer best).
+ *
+ * - Marketing lead and owner only (learning.record_signal), checked here on the server.
+ * - The free-text observation stays in this business's table; the event and the audit entry carry only ids, the
+ *   dimension, a metric name, a number and a date.
+ * - Append-only: a correction is a newer entry. The latest entry per dimension is the "actual" used for calibration.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -8,15 +17,6 @@ import { publish } from "@/shared/events/outbox";
 import { recalibrate } from "./calibrate";
 import { MANUAL_DIMENSIONS, MANUAL_MODELS } from "./manual-store";
 
-/**
- * Manual signals: what a marketing lead saw after launch, logged by hand for Reaction and Market
- * experiments when no integration reports it (the price buyers accepted, the market that took up the offer best).
- *
- * - Marketing lead and owner only (learning.record_signal), checked here on the server.
- * - The free-text observation stays in this business's table; the event and the audit entry carry only ids, the
- *   dimension, a metric name, a number and a date.
- * - Append-only: a correction is a newer entry. The latest entry per dimension is the "actual" used for calibration.
- */
 export { MANUAL_MODELS, MANUAL_DIMENSIONS, MANUAL_DIMENSION_LABEL, type ManualDimension, type ManualEntry } from "./manual-store";
 
 /** The caller's IP and user agent, for the audit log. */

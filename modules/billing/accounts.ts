@@ -1,11 +1,11 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * The billing module's own tables: a business's billing account, its invoices and its checkouts.
  * Every function takes the caller's transaction; callers have already passed their permission check.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
 
+/** A business's billing account (plan, Stripe customer, card state) as billing keeps it. */
 export type BillingAccount = {
   tenantId: string; stripeCustomerId: string | null; subscriptionId: string | null; cardBrand: string | null; cardLast4: string | null;
   trialEndsAt: Date | null; planChosenAt: Date | null; paymentFailedAt: Date | null; failedAmountCents: number | null;
@@ -80,6 +80,7 @@ export async function collectedCents(q: Queryable, from: Date, to: Date): Promis
 }
 
 // ---------- Invoices ----------
+/** One platform invoice as the owner's Billing screen shows it. */
 export type Invoice = { id: string; number: string; amountCents: number; currency: string; status: string; issuedAt: Date; url: string | null };
 /** The business's latest invoices from the platform (newest first). */
 export async function listInvoices(q: Queryable, tenantId: string, limit = 24): Promise<Invoice[]> {
@@ -102,6 +103,7 @@ export async function upsertInvoice(q: Queryable, i: { id: string; tenantId: str
 }
 
 // ---------- Checkouts ----------
+/** Records a checkout the business started, so a returning checkout can be matched to it. Safe to call twice. */
 export async function recordCheckout(q: Queryable, c: { id: string; tenantId: string; kind: "card" | "credits"; credits: number | null; amountCents: number | null; createdBy: string }) {
   await q.query("insert into billing.checkout_sessions(id, tenant_id, kind, credits, amount_cents, created_by) values ($1,$2,$3,$4,$5,$6) on conflict (id) do nothing",
     [c.id, c.tenantId, c.kind, c.credits, c.amountCents, c.createdBy]);
