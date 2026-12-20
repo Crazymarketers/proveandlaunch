@@ -19,7 +19,7 @@ export type ServiceRow = { key: string; label: string; blurb: string; on: boolea
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
 /** What they did in a period (counts from the audit log), with their last activity already written as "3 hours ago". */
-export type WorkView = { days: number; calls: number; texts: number; emails: number; meetings: number; research: number; other: number; lastAt: string | null };
+export type WorkView = { days: number; calls: number; texts: number; smsSends: number; emails: number; meetings: number; research: number; other: number; lastAt: string | null };
 
 /** Renders one member and their actions. The owner can't change their own role (the server refuses it too). */
 export function MemberView({ m, isMe, others, services, work, sells }: {
@@ -120,13 +120,13 @@ export function MemberView({ m, isMe, others, services, work, sells }: {
           </section>
           {work && (
             <section className="panel" aria-labelledby="work-h"><div className="panel-h"><h2 className="h2" id="work-h">Their work · last {work.days} days</h2></div>
-              {work.calls + work.texts + work.emails + work.meetings + work.research + work.other === 0 ? (
+              {work.calls + work.texts + work.smsSends + work.emails + work.meetings + work.research + work.other === 0 ? (
                 <div className="empty"><h3 className="h2">Nothing in the last {work.days} days</h3><span className="small">Calls, texts, emails and changes they make show here and on Activity.</span>
                   <Link className="btn ghost sm" href={`/app/activity?who=${m.id}`}>See all their activity</Link></div>
               ) : (
                 <>
                   <div className="pad">
-                    {([["Calls", work.calls], ["Texts", work.texts], ["Emails", work.emails], ["Meetings booked", work.meetings], ["Research runs", work.research], ["Other actions", work.other]] as const)
+                    {([["Calls", work.calls], ["Texts", work.texts], ["SMS sends", work.smsSends], ["Emails", work.emails], ["Meetings booked", work.meetings], ["Research runs", work.research], ["Other actions", work.other]] as const)
                       .map(([l, v]) => <div key={l} className="kv"><span>{l}</span><b className="num">{v}</b></div>)}
                     <div className="kv"><span>Last active</span><b>{work.lastAt ?? "—"}</b></div>
                   </div>

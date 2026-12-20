@@ -86,3 +86,11 @@ describe("downloading activity", () => {
     expect(a.metadata.after).toBe("4");
   });
 });
+
+describe("SMS sends count as their own kind of work", () => {
+  it("counts each SMS campaign a person started from the SMS area", async () => {
+    await db("insert into platform.audit_log(tenant_id, actor_user_id, actor_role, action, metadata) values ($1, $2, 'sales', 'sms.campaign_started', '{}')", [t, rep.userId]);
+    const w = await asOwner((q) => personWork(q, t, rep.userId, 30));
+    expect(w).toMatchObject({ calls: 1, smsSends: 1, texts: 0, other: 0 });
+  });
+});
