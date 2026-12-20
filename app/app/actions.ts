@@ -39,6 +39,8 @@ export async function restoreMember(i: Parameters<typeof C.restoreMember>[2]) { 
 export async function resetAccess(i: Parameters<typeof C.resetAccess>[2]) { return action("team.manage", C.resetAccess, i); }
 /** Changes someone's role. Only the owner assigns business roles, and nobody changes their own. */
 export async function changeRole(i: Parameters<typeof C.changeRole>[2]) { return action("team.manage", C.changeRole, i); }
+/** Chooses which services someone may use. Only the owner, never for themselves or another owner. */
+export async function setServices(i: Parameters<typeof C.setServices>[2]) { return action("team.manage", C.setServices, i); }
 /** Saves the business's settings. */
 export async function saveSettings(i: Parameters<typeof C.saveSettings>[2]) { return action("business.settings", C.saveSettings, i); }
 /** Requires two-step sign-in for everyone in the business, or not. */

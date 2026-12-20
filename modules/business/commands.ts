@@ -1,7 +1,8 @@
 import "server-only";
 import * as AiCap from "@/modules/billing/ai-cap";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, servicesForRole, type Actor, type Permission } from "@/modules/identity/permissions";
+import { SERVICES, serviceList, type Service } from "@/modules/identity/services";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit, countMine } from "@/shared/security/audit";
@@ -267,10 +268,50 @@ export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: 
     // Someone leaving sales hands their open leads to the owner, so no customer is left without a salesperson.
     const moved = isSeller(u.role) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
     await Dir.setRole(q, u.id, input.role);
+    // A new role offers different services, so a limit chosen for the old one starts over as "no limit" rather than
+    // leaving them with nothing (the owner can limit again on the same page). Recorded in the role change's audit line.
+    const hadLimit = !!u.services;
+    if (hadLimit) await Dir.setServices(q, u.id, null);
     await log(q, meta, { action: "team.role_changed", targetType: "user", targetId: u.id, field: "Role", before: roleLabel(u.role), after: roleLabel(input.role),
-      label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}` });
+      label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}${hadLimit ? " · services reset to everything their role allows" : ""}` });
     await publish(q, { type: "user.role_changed", tenantId, payload: { userId: u.id, from: u.role, to: input.role } });
+    if (hadLimit) await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: null } });
     return ok(`${u.name} is now ${roleLabel(input.role)}`, { id: u.id, from: u.role });
+  });
+}
+
+const ServicesInput = z.object({
+  id: z.string(),
+  services: z.array(z.enum(SERVICES, { message: "Choose services from the list." })).max(SERVICES.length),
+});
+
+/**
+ * The owner chooses which services someone may use (Team → person → Services). Services only take away: the role
+ * still decides department and whose data they see (modules/identity/services.ts). Nobody chooses their own, owners
+ * always have everything, and the database refuses both too (migration 0090).
+ *
+ * `services` lists what is switched on, out of what the business has and the role can use. When every one of those is
+ * on, the person is stored as "no limit", so a product the business adds later reaches them without another visit here.
+ * Services the role can't use are dropped, so the list never claims more than the person can open.
+ */
+export function setServices(actor: Actor, meta: Meta, input: z.input<typeof ServicesInput>) {
+  return run(actor, "team.manage", async (q, tenantId) => {
+    const p = ServicesInput.parse(input);
+    const u = await member(q, tenantId, p.id);
+    if (u.id === actor.userId) refuse("Nobody chooses their own services.");
+    if (u.role === "owner") refuse("Owners always have every service your business has.");
+    if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
+    const products = (await Dir.getTenant(q, tenantId))!.products;
+    const offered = servicesForRole(u.role as Actor["role"], products);
+    const chosen = SERVICES.filter((s) => p.services.includes(s) && offered.includes(s));
+    const next: Service[] | null = offered.every((s) => chosen.includes(s)) ? null : chosen;
+    const label = (x: readonly Service[] | null) => (x ? serviceList(x.filter((s) => offered.includes(s))) : "Everything");
+    if (label(u.services) === label(next)) return ok(`No change for ${u.name}`);
+    await Dir.setServices(q, u.id, next);
+    await log(q, meta, { action: "team.services_changed", targetType: "user", targetId: u.id, field: "Services", before: label(u.services), after: label(next),
+      label: `${u.name} can use ${label(next) === "None" ? "nothing yet" : label(next).toLowerCase()}` });
+    await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: next } });
+    return ok(`Services saved for ${u.name}. They see the change on their next page.`, { id: u.id, services: next });
   });
 }
 

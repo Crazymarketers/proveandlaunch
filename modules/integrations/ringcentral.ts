@@ -197,6 +197,8 @@ export async function setAnnouncementConfirmed(q: Queryable, actor: Actor, confi
  */
 export async function placeCall(q: Queryable, actor: Actor, p: { leadId: string; to: string; ledger?: CallLedger }): Promise<{ callRef: string | null }> {
   assertCan(actor, "sales.workspace", { tenantId: actor.tenantId });
+  // Placing a call is the Calls service, which the owner can switch off per person (migration 0090).
+  assertCan(actor, "calls.make", { tenantId: actor.tenantId });
   const ledger = p.ledger ?? callLedger();
   if (await isOptedOut(q, { phone: p.to })) throw new OptedOutError();
   const line = await myLine(q);

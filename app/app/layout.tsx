@@ -5,7 +5,7 @@
 
 import type { ReactNode } from "react";
 import { BizShell } from "@/components/business/BizShell";
-import { OwnerOnly } from "@/components/business/OwnerOnly";
+import { NoServices, OwnerOnly } from "@/components/business/OwnerOnly";
 import { shell } from "@/modules/business/overview";
 import { initials } from "@/shared/format";
 import { redirect } from "next/navigation";
@@ -16,6 +16,8 @@ import { NO_PRODUCTS, navFor, ownerHome } from "@/modules/identity/entitlements"
 
 export default async function BusinessLayout({ children }: { children: ReactNode }) {
   const actor = await ownerPage("business.settings");
+  // Someone the owner limited (Team → person → Services) who has nothing left to open is told so, not "owner only".
+  let limited = false;
   if (!actor) {
     // Salespeople work in the sales app; the owner pages stay owner-only.
     const me = await requireActor("business.read_own", { signIn: "/sign-in" });
@@ -24,7 +26,9 @@ export default async function BusinessLayout({ children }: { children: ReactNode
     if (can(me, "marketing.workspace", { tenantId: me.tenantId })) redirect("/marketing");
     // Research lives in the marketing app.
     if (can(me, "research.workspace", { tenantId: me.tenantId })) redirect("/marketing/research");
+    limited = !!me.services;
   }
+  if (!actor && limited) return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><NoServices /></main></div>;
   if (!actor) return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><OwnerOnly /></main></div>;
   const s = await asOwner(actor, (q, t) => shell(q, t, actor.userId));
   // The menu lists only sections of products the business has (the server refuses the others anyway).

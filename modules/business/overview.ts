@@ -85,12 +85,12 @@ export async function member(q: Queryable, tenantId: string, id: string) {
   const u = await Dir.getUser(q, id);
   if (u && u.tenantId === tenantId && u.status !== "disabled") {
     return { id: u.id, kind: "user" as const, name: u.name, email: (await loginNames(q, [u.id])).get(u.id) ?? "", role: roleName(u.role), status: "Active" as const,
-      mfa: u.mfa, seen: u.lastLoginAt, others };
+      mfa: u.mfa, seen: u.lastLoginAt, others, roleKey: u.role, services: u.services };
   }
   const i = await Dir.getInvitation(q, id);
   if (i && i.tenantId === tenantId && (await Dir.pendingInvitations(q, tenantId)).some((x) => x.id === i.id)) {
     return { id: i.id, kind: "invite" as const, name: i.name, email: i.email, role: roleName(i.role), status: i.expiresAt > new Date() ? "Invited" as const : "Expired" as const,
-      mfa: null, seen: null, others };
+      mfa: null, seen: null, others, roleKey: i.role, services: null };
   }
   return null;
 }
