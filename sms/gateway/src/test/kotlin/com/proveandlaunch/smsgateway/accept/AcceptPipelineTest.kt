@@ -141,4 +141,27 @@ class AcceptPipelineTest {
         val order = generateSequence { queue.poll(clock.instant()) }.map { it.messageClass }.toList()
         assertEquals(listOf(MessageClass.OTP, MessageClass.TRANSACTIONAL, MessageClass.MARKETING), order)
     }
+
+    @Test fun `a number the database skipped is never queued, and its customer is told once (migration 0093)`() {
+        val told = mutableListOf<Pair<String, String>>()
+        // The database answers: saved and charged as usual (or free), but skipped because the number never receives texts.
+        val store = MessageStore { _, d -> SaveResult.Saved(42L, d.expectedCharge, skipped = "unreachable") }
+        val p = AcceptPipeline(prices, store, dnd, ContentFilter(emptyList()), queue, clock, onSkipped = { m, why -> told += m.messageId to why })
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("Hi"), true)))
+        assertEquals("unreachable", r.skipped)
+        assertEquals(0, queue.size())
+        assertEquals(listOf(r.messageId to "unreachable"), told)
+        // Its queue room was given back: the login can still fill its whole queue.
+        assertTrue(queue.tryReserve(account.id, 1))
+    }
+
+    @Test fun `a message the database did not skip goes in the queue as before`() {
+        val store = MessageStore { _, d -> SaveResult.Saved(43L, d.expectedCharge) }
+        var told = 0
+        val p = AcceptPipeline(prices, store, dnd, ContentFilter(emptyList()), queue, clock, onSkipped = { _, _ -> told++ })
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("Hi"), true)))
+        assertNull(r.skipped)
+        assertEquals(1, queue.size())
+        assertEquals(0, told)
+    }
 }

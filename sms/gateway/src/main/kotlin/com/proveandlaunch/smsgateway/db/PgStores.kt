@@ -177,19 +177,22 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]")
         }
         val r = if (first.code == "duplicate") call("select messaging.gw_accepted('$door', ?::uuid, ?)", account.id, draft.ref) else first
-        if (r.ok && r.test) return SaveResult.Saved(null, Money(r.price ?: draft.expectedCharge.amountMinor, UCR), test = true)
-        return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR)) else refusal(r.code)
+        if (r.ok && r.test) return SaveResult.Saved(null, Money(r.price ?: draft.expectedCharge.amountMinor, UCR), test = true, skipped = r.skipped)
+        return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR), skipped = r.skipped) else refusal(r.code)
     }
 
-    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false)
+    /** [skipped]: "unreachable" or "blocked" when the database skipped the number (migration 0093), else null. */
+    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false, val skipped: String? = null)
 
     private fun call(sql: String, cred: String, arg: String): Answer = db.use { c ->
-        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0, r->>'test' from ($sql) as x(r)").use { ps ->
+        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0, r->>'test', r->'skipped'->>0 from ($sql) as x(r)").use { ps ->
             ps.setString(1, cred)
             ps.setString(2, arg)
             ps.executeQuery().use { rs ->
                 rs.next()
-                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong(), rs.getString(5) == "true")
+                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong(), rs.getString(5) == "true",
+                    // Any word here keeps the message out of the queue; null means it goes out as usual.
+                    rs.getString(6))
             }
         }
     }

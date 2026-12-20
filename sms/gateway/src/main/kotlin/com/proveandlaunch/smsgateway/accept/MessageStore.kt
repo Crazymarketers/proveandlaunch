@@ -38,7 +38,13 @@ data class Draft(
 sealed interface SaveResult {
     /** [dbId] is the database row (null in memory); [charged] is what was really taken. */
     /** [test]: a test key's message, checked and priced but not saved or charged. */
-    data class Saved(val dbId: Long?, val charged: Money, val test: Boolean = false) : SaveResult
+    /**
+     * [skipped]: the number is on the platform's list of numbers that never receive texts ("unreachable") or blocked by
+     * the super admin ("blocked"), and the business is checked against it (migration 0093). The database already saved
+     * it as rejected, so it must never be queued; [charged] is what the business paid for it (nothing when the super
+     * admin waived skipped texts for this business).
+     */
+    data class Saved(val dbId: Long?, val charged: Money, val test: Boolean = false, val skipped: String? = null) : SaveResult
     data class Refused(val status: Int, val reason: String) : SaveResult
 }
 

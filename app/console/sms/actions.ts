@@ -70,3 +70,16 @@ export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPass
 export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
 /** Revokes any business's API key, or sets its speed and message types. */
 export async function changeApiKey(i: unknown) { return act(M.changeApiKey, i); }
+
+// ---------- Unreachable numbers (owner, 20 Dec 2026: numbers that never receive texts are never submitted) ----------
+
+/** Blocks numbers pasted one per line, for every business checked against the list. */
+export async function blockNumbers(i: unknown) { return act(M.blockNumbers, i); }
+/** Unblocks one number (its learned failures stay). */
+export async function unblockNumber(i: unknown) { return act(M.unblockNumber, i); }
+/** Forgets one number's learned failures, so texts to it go out again. */
+export async function forgetNumber(i: unknown) { return act(M.forgetNumber, i); }
+/** Turns the check on or off for a business, with skipped texts charged or free. */
+export async function setBusinessReach(i: unknown) { return act(M.setBusinessReach, i); }
+/** Changes when a number counts as unreachable. */
+export async function setReachRules(i: unknown) { return act(M.setReachRules, i); }

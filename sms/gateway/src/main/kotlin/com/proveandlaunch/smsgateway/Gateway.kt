@@ -32,6 +32,8 @@ class Gateway private constructor(
     val reports: ReportDispatcher,
     val queue: LaneQueue,
     private val intake: ReceiptIntake,
+    /** Sends the rejected receipt of a skipped message a moment after its submit answer (see [SKIPPED_RECEIPT_DELAY_MS]). */
+    private val later: java.util.concurrent.ScheduledExecutorService,
     /** The one acceptance path, shared with the HTTP API so every door runs the same checks (build-quality rule 2). */
     val pipeline: AcceptPipeline,
 ) : AutoCloseable {
@@ -56,11 +58,22 @@ class Gateway private constructor(
         sweeper?.interrupt()
         front.close()
         intake.close()
+        later.shutdownNow()
         workers.shutdownNow()
         workers.awaitTermination(5, TimeUnit.SECONDS)
     }
 
     companion object {
+        /**
+         * How long a skipped message's receipt waits. The receipt is ready the moment the database answers, before the
+         * SMPP front door has written its submit_sm_resp; a receipt for a message id the client hasn't been given yet
+         * is dropped by many clients, so it goes a second later.
+         */
+        const val SKIPPED_RECEIPT_DELAY_MS = 1_000L
+
+        /** The network error code in a skipped message's receipt ("err:001", unknown subscriber, as most networks use it). */
+        const val SKIPPED_RECEIPT_ERROR = 1
+
         fun start(
             config: GatewayConfig,
             accounts: AccountStore,
@@ -94,8 +107,19 @@ class Gateway private constructor(
             val enqueue: (com.proveandlaunch.smsgateway.queue.QueuedMessage) -> Boolean = { m ->
                 if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) { track(m); queue.add(m, hold = false); true } else false
             }
+            val later = java.util.concurrent.ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("smsgw-skipped-", 0).daemon(true).factory())
+            // A skipped number (migration 0093): never queued, so its customer gets a rejected receipt from here. The
+            // database already fired the HTTP webhook; this is for SMPP logins that asked for a receipt.
+            val onSkipped: (com.proveandlaunch.smsgateway.queue.QueuedMessage, String) -> Unit = { m, _ ->
+                if (m.wantsReceipt) {
+                    reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
+                    try {
+                        later.schedule({ reports.report(m.messageId, ReportState.REJECTD, SKIPPED_RECEIPT_ERROR) }, SKIPPED_RECEIPT_DELAY_MS, TimeUnit.MILLISECONDS)
+                    } catch (e: java.util.concurrent.RejectedExecutionException) { /* shutting down: the status is in the database */ }
+                }
+            }
             val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
-                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track)
+                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped)
             // Messages accepted before a restart go back in the queue before any new traffic.
             durable?.scan(null, known::contains, enqueue)
             val front = SmppFrontDoor(
@@ -171,7 +195,7 @@ class Gateway private constructor(
                     }
                 }
             }
-            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit), pipeline)
+            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit), later, pipeline)
             front.start()
             loop.start()
             sweeper?.start()
