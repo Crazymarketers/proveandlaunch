@@ -1,3 +1,10 @@
+/**
+ * The AI sales assistant: call prep, follow-up drafts, meeting summaries, hot-lead flags and next actions.
+ * - Only the current business's data: everything is read through the sales module inside one RLS transaction.
+ * - Sources shown: every point cites the numbered sources it came from.
+ * - Nothing is sent: drafts wait for the rep, and approving logs it and hands the rep a ready-to-send email.
+ * - Imported text is cleaned and fenced (guard.ts), and answers are checked before anyone sees them (check.ts).
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity/permissions";
@@ -21,13 +28,6 @@ import { currentModel } from "./model";
 import { ask } from "./gateway";
 import * as R from "./repo";
 
-/**
- * The AI sales assistant: call prep, follow-up drafts, meeting summaries, hot-lead flags and next actions.
- * - Only the current business's data: everything is read through the sales module inside one RLS transaction.
- * - Sources shown: every point cites the numbered sources it came from.
- * - Nothing is sent: drafts wait for the rep, and approving logs it and hands the rep a ready-to-send email.
- * - Imported text is cleaned and fenced (guard.ts), and answers are checked before anyone sees them (check.ts).
- */
 export type { Brief, FollowUp, Summary, HotLead };
 /** A cited point in an assistant answer, re-exported for screens. */
 export type { Point } from "@/shared/security/prompt-guard";
@@ -91,7 +91,7 @@ export const CALL_SUMMARY_OP = "ai_summary";
 async function assertCanSpend(c: Ctx, credits: number) {
   await assertWritable(c.q, c.tenantId, c.isOwner ? "owner" : "team");
   if (!credits) return;
-  if ((await Ledger.balance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
+  if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
   // The owner's monthly AI cap (owner's choice 2026-12-14). Checked before the model is asked and again before charging.
   if (!(await aiCapAllows(c.q, c.tenantId, credits))) refuse(AI_CAP_REACHED);
 }
@@ -334,7 +334,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
       const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;
-      const short = price > 0 && ((await Ledger.balance(q, s.tenant_id)) < price || !(await aiCapAllows(q, s.tenant_id, price)));
+      const short = price > 0 && ((await Ledger.spendableBalance(q, s.tenant_id)) < price || !(await aiCapAllows(q, s.tenant_id, price)));
       return "error" in f || !t || short ? null : { facts: f, transcript: t.text, price };
     });
     if (!pre) {

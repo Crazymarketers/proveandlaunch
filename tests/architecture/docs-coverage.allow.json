@@ -1,16 +1,6 @@
 {
   "noHeader": [
-    "app/api/jobs/run/route.ts",
-    "app/console/error.tsx",
-    "app/marketing/nav.ts",
-    "components/marketing/MarketingShell.tsx",
-    "components/sales/SalesShell.tsx",
-    "components/ui/ConsoleShell.tsx",
-    "modules/admin/alerts.ts",
-    "modules/ai/index.ts",
-    "modules/billing/ledger.ts",
-    "modules/research/chat.ts",
-    "modules/sales/signal-billing.ts"
+    "components/ui/ConsoleShell.tsx"
   ],
   "undocumentedExports": {},
   "pageWithoutRoute": []

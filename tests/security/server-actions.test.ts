@@ -37,6 +37,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/console/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/console/research/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
   "app/console/privacy/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
+  "app/console/sms/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/app/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
   "app/app/sales/setup/actions.ts": { wrong: ["sales", "marketing_lead"], signIn: "/sign-in" },
   "app/app/research/consent/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
@@ -50,6 +51,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/marketing/experiments/[experimentId]/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/learning/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
   "app/marketing/ads/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
+  "app/sms/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   // Your own account (two-step sign-in): every signed-in role is the audience, so no role is wrong. Each action acts only on the caller's own row.
   "app/account/actions.ts": { wrong: [], signIn: "/sign-in" },
   "app/sales/import/actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sales-sign-in" },

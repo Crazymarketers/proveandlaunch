@@ -1,0 +1,72 @@
+/**
+ * Server actions for the console's SMS gateway screens. Each one checks platform.sms.manage on the server
+ * (requireActor) before the messaging action runs; the action checks again and writes its audit entry in the same
+ * transaction. Results never carry a partner password: it is set here and never read back.
+ */
+"use server";
+import { revalidatePath } from "next/cache";
+import { ZodError } from "zod";
+import * as M from "@/modules/messaging";
+import { requireActor, requestMeta } from "@/shared/security/request-context";
+
+type Cmd<R> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: M.Meta, input: unknown) => Promise<M.Result<R>>;
+async function act<R>(cmd: Cmd<R>, input: unknown): Promise<M.Result<R>> {
+  const actor = await requireActor("platform.sms.manage");
+  const r = await cmd(actor, await requestMeta(), input);
+  revalidatePath("/console/sms", "layout");
+  return r;
+}
+
+/** Adds or changes a partner (never its password). */
+export async function savePartner(i: unknown) { return act(M.savePartner, i); }
+/** Sets a partner's SMPP password; shown nowhere afterwards. */
+export async function setPartnerPassword(i: unknown) { return act(M.setPartnerPassword, i); }
+/** Records what a partner charges us per part from a date. */
+export async function publishPartnerPrice(i: unknown) { return act(M.publishPartnerPrice, i); }
+/** Sets a route's ordered partners, their markups and the sender names it carries. */
+export async function saveRoute(i: unknown) { return act(M.saveRoute, i); }
+/** Sets what one credit is worth. */
+export async function setCreditValue(i: unknown) { return act(M.setCreditValue, i); }
+/** Publishes a dated exchange rate. */
+export async function publishFxRate(i: unknown) { return act(M.publishFxRate, i); }
+/** Approves or refuses a sender name request. */
+export async function decideSenderId(i: unknown) { return act(M.decideSenderId, i); }
+/** Allows or stops transactional messages from an approved sender name. */
+export async function setSenderTransactional(i: unknown) { return act(M.setSenderTransactional, i); }
+/** Turns transactional messages on or off for one business. */
+export async function setBusinessTransactional(i: unknown) { return act(M.setBusinessTransactional, i); }
+/** Sets whether people can text back in a country. */
+export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
+
+/** Each partner's buying price, markup and sell price on the route a message would take (read only). */
+export async function routePrices(i: unknown): Promise<M.Result<Awaited<ReturnType<typeof M.routePrices>>>> {
+  const actor = await requireActor("platform.sms.manage");
+  try { return { ok: true, message: "", data: await M.routePrices(actor, i) }; }
+  catch (e) {
+    if (e instanceof ZodError) return { ok: false, error: "Pick a country, one network and one type of message to see the prices." };
+    throw e;
+  }
+}
+
+// ---------- Queues & speed, SMPP & HTTP (owner, 20 Dec 2026: "routing option, queuing option ... both for SMPP and HTTP") ----------
+
+/** Pauses, resumes or stops any business's campaign, with a reason the business is told. */
+export async function platformCampaignState(i: unknown) { return act(M.platformCampaignState, i); }
+/** Sets or lifts the super admin's speed ceiling on one campaign. */
+export async function setCampaignCap(i: unknown) { return act(M.setCampaignCap, i); }
+/** Sets one business's campaign limits (speed, running at once, drafts, numbers waiting). */
+export async function setCampaignLimits(i: unknown) { return act(M.setCampaignLimits, i); }
+/** Turns the one re-send of quiet OTP and transactional messages on or off, with its hourly cap. */
+export async function setResendSettings(i: unknown) { return act(M.setResendSettings, i); }
+/** Sets when a failing route raises an alert. */
+export async function setFailureAlertSettings(i: unknown) { return act(M.setFailureAlertSettings, i); }
+/** Sets the quality bar that moves a weak partner to the back of its routes. */
+export async function setDemotionSettings(i: unknown) { return act(M.setDemotionSettings, i); }
+/** Makes an SMPP login for a business; its password comes back once. */
+export async function createSmppLogin(i: unknown) { return act(M.createSmppLogin, i); }
+/** Replaces an SMPP login's password; the new one comes back once. */
+export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPassword, i); }
+/** Changes an SMPP login's addresses, speed, connections, message types or status. */
+export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
+/** Revokes any business's API key, or sets its speed and message types. */
+export async function changeApiKey(i: unknown) { return act(M.changeApiKey, i); }

@@ -1,10 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import * as Data from "@/modules/integrations/prospects";
-import type { CompanyFilters } from "@/modules/integrations/prospects";
-import * as Ledger from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/console";
-
 /**
  * Charging for searches by buying signal (pricing review 2026-12-05). The signals source bills us for every company it
  * returns (about 2¢ to 4¢), so a business pays `signals` credits (1) per company, the first time it sees that company.
@@ -12,6 +5,14 @@ import { priceBook } from "@/modules/admin/console";
  * cache) is free. Demo results are free. When the balance can't cover every new company, only what it can pay for is
  * kept, and companies already paid for are always kept.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import * as Data from "@/modules/integrations/prospects";
+import type { CompanyFilters } from "@/modules/integrations/prospects";
+import * as Ledger from "@/modules/billing/ledger";
+import { priceBook } from "@/modules/admin/console";
+
+/** Price book operation charged per company found by a signal search. */
 export const SIGNAL_OP = "signals";
 /** Days after which a company seen again is charged again. */
 export const SIGNAL_RECHARGE_DAYS = 90;
@@ -35,7 +36,7 @@ export async function chargeSignalHits<T extends { ref: string; source?: string 
   const fresh = billable.filter((r) => !paid.has(r));
   const each = Math.max(0, (await priceBook(q)).ops.find((o) => o.key === SIGNAL_OP)?.credits ?? DEFAULT_CREDITS);
   if (!fresh.length || !each) return { ...none, charged: fresh };
-  const affordable = Math.min(fresh.length, Math.floor((await Ledger.balance(q, tenantId)) / each));
+  const affordable = Math.min(fresh.length, Math.floor((await Ledger.spendableBalance(q, tenantId)) / each));
   const charged = fresh.slice(0, affordable);
   const unpaid = new Set(fresh.slice(affordable));
   const credits = Math.ceil(charged.length * each);

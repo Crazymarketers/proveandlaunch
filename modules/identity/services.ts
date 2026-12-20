@@ -36,18 +36,18 @@ export type Services = readonly Service[] | null | undefined;
 export const SERVICE_INFO: Record<Service, { label: string; blurb: string; product: Product }> = {
   sales: { label: "Sales", blurb: "Leads, pipeline, email, meetings and invoices", product: "launch" },
   voice: { label: "Calls", blurb: "Phone calls from the dialer", product: "launch" },
-  sms: { label: "Texting", blurb: "Texts to leads and customers", product: "sms" },
+  sms: { label: "Texting", blurb: "Texts to leads and customers, and the SMS area", product: "sms" },
   research: { label: "Research", blurb: "Experiments, personas and results", product: "prove" },
   marketing: { label: "Marketing", blurb: "Campaigns, ads, budget and approvals", product: "prove" },
   agents: { label: "AI agents", blurb: "Today, results, agents and approvals", product: "run" },
 };
 
 /**
- * Calls and texting are done from the sales app, so they need Sales too: a person with Calls but not Sales has nowhere
- * to place a call. Screens use this to explain the switch; the server needs no extra rule, since the sales app itself is
- * refused without Sales.
+ * Calls are made from the sales app, so they need Sales too: a person with Calls but not Sales has nowhere to place a
+ * call. Screens use this to explain the switch; the server needs no extra rule, since the sales app itself is refused
+ * without Sales. Texting doesn't need Sales: every department sends from its own SMS area (/sms, migration 0091).
  */
-export const SERVICE_NEEDS: Partial<Record<Service, Service>> = { voice: "sales", sms: "sales" };
+export const SERVICE_NEEDS: Partial<Record<Service, Service>> = { voice: "sales" };
 
 /**
  * Which services a permission belongs to: any one of them is enough. null means it belongs to no service (account, team,
@@ -65,6 +65,10 @@ export const PERMISSION_SERVICES: Record<Permission, readonly Service[] | null> 
   "calls.make": ["voice"],
   // Texting: sending texts and the carrier registration texting needs.
   "texting.send": ["sms"], "texting.manage": ["sms"],
+  // The SMS area (/sms): sending and managing keys. Allocating allowances is owner-only, and owners are never limited.
+  "sms.send": ["sms"], "sms.manage": ["sms"], "sms.allocate": null,
+  // The SMS gateway console is the super admin's.
+  "platform.sms.manage": null,
   // Research: experiments, personas, results, rounds and reruns.
   "research.workspace": ["research"], "research.approve": ["research"], "research.results.view": ["research"],
   "research.outcome.run": ["research"], "research.outcome.approve_round": ["research"], "research.chat": ["research"],
@@ -114,6 +118,7 @@ export const SERVICE_ROUTE_RULES: readonly (readonly [RegExp, readonly Service[]
   [/^\/marketing(\/|$)/, ["research", "marketing"]],
   [/^\/app\/research(\/|$)/, ["research"]],
   [/^\/api\/research(\/|$)/, ["research"]],
+  [/^\/sms(\/|$)/, ["sms"]],
   [/^\/app\/(today|results|agents|approvals|specialist)(\/|$)/, ["agents"]],
 ];
 

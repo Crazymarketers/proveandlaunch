@@ -46,6 +46,8 @@ this file only. The AI layer (every model call, whichever product makes it) is s
 
 - One credit ledger for the whole platform (`modules/billing/ledger.ts`). A product never keeps its own balance.
 - Paid work holds credits first, then settles to the real cost, and returns what was not used.
+- Check the balance before spending with `spendableBalance()` (not `balance()`), in the same transaction as the usage
+  line: it takes the business's spend lock, so two charges can't spend the same last credits (finding S-025).
 - Prices come from the price book the super admin publishes (`modules/admin`), never from numbers in the code.
 - A business that is read-only after its grace period can see its data but cannot start paid work.
 - Stripe runs in test mode until go-live. A business's own Stripe (for invoicing its customers) is a separate

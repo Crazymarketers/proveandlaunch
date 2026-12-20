@@ -67,11 +67,13 @@ describe("service rules (no database)", () => {
 
   it("offer only services the business has and the role can use", () => {
     expect(servicesForRole("sales", ALL)).toEqual(["sales", "voice", "sms"]);
-    expect(servicesForRole("marketing_lead", ALL)).toEqual(["research", "marketing"]);
-    expect(servicesForRole("sales_manager", ALL)).toEqual(["sales", "voice"]);
-    expect(servicesForRole("research", ALL)).toEqual(["research"]);
+    // Every department sends from its own SMS area, so every role that may send is offered Texting.
+    expect(servicesForRole("marketing_lead", ALL)).toEqual(["sms", "research", "marketing"]);
+    expect(servicesForRole("sales_manager", ALL)).toEqual(["sales", "voice", "sms"]);
+    expect(servicesForRole("research", ALL)).toEqual(["sms", "research"]);
     expect(servicesForRole("sales", { prove: false, launch: true, run: false, sms: false })).toEqual(["sales", "voice"]);
-    expect(servicesForRole("front_desk", ALL)).toEqual([]);
+    expect(servicesForRole("front_desk", ALL)).toEqual(["sms"]);
+    expect(servicesForRole("front_desk", { prove: false, launch: true, run: false, sms: false })).toEqual([]);
   });
 
   it("read stored lists safely: unknown names are dropped, so a bad row can only take away", () => {

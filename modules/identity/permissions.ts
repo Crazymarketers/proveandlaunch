@@ -151,6 +151,18 @@ const RULES = {
   "texting.send": ["owner", "sales"],
   /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
   "texting.manage": ["owner"],
+  /** Run the SMS gateway (sms/design/admin-controls.md): partners, routes, prices, rules, SMPP logins, refunds, pauses. */
+  "platform.sms.manage": ["super_admin"],
+  /**
+   * Send SMS through the gateway (estimate, send, schedule, stop a campaign) and pull delivery reports. Every
+   * department has its own SMS space (owner, 20 Dec 2026). Staff send only within the allowance the owner gives them
+   * (sms.allocate), and see only their own campaigns, or their department's if they lead it (migration 0091).
+   */
+  "sms.send": ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"],
+  /** Give each staff member an SMS allowance (monthly, one-off or no limit). Owner only, never for themselves. */
+  "sms.allocate": ["owner"],
+  /** The business's SMS set-up: API keys, sender name requests, webhook. Never a member (keys can spend credits). */
+  "sms.manage": ["owner", "marketing_lead"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */

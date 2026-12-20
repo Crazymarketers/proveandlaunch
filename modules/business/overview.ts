@@ -194,10 +194,11 @@ export async function activity(q: Queryable, tenantId: string, opts: { who?: str
 }
 
 /** What one person did in a period, counted from the audit log: the owner's quick report on Team → person. */
-export type PersonWork = { days: number; calls: number; texts: number; emails: number; meetings: number; research: number; other: number; lastAt: Date | null };
+export type PersonWork = { days: number; calls: number; texts: number; smsSends: number; emails: number; meetings: number; research: number; other: number; lastAt: Date | null };
 /** Which audit actions count as which kind of work. Everything else they did counts as "other". */
 const WORK_KINDS: Record<Exclude<keyof PersonWork, "days" | "other" | "lastAt">, readonly string[]> = {
-  calls: ["call.started"], texts: ["text.sent"], emails: ["mailbox.email_sent", "lead.emailed", "sequence.started"], meetings: ["meeting.booked"],
+  // texts are one-to-one Launch texts; smsSends are SMS campaigns the person started from the SMS area (/sms).
+  calls: ["call.started"], texts: ["text.sent"], smsSends: ["sms.campaign_started"], emails: ["mailbox.email_sent", "lead.emailed", "sequence.started"], meetings: ["meeting.booked"],
   research: ["research.experiment_run", "research.experiment_created", "research.rerun_started", "research.outcome_started"],
 };
 
@@ -207,7 +208,7 @@ export async function personWork(q: Queryable, tenantId: string, userId: string,
     `select action, count(*)::text n, max(at) last_at from platform.audit_log
      where tenant_id = $1 and actor_user_id = $2 and at >= now() - make_interval(days => $3) and action <> 'security.permission_denied'
      group by action`, [tenantId, userId, days]);
-  const out: PersonWork = { days, calls: 0, texts: 0, emails: 0, meetings: 0, research: 0, other: 0, lastAt: null };
+  const out: PersonWork = { days, calls: 0, texts: 0, smsSends: 0, emails: 0, meetings: 0, research: 0, other: 0, lastAt: null };
   for (const row of r.rows) {
     const kind = (Object.keys(WORK_KINDS) as (keyof typeof WORK_KINDS)[]).find((k) => WORK_KINDS[k].includes(row.action));
     out[kind ?? "other"] += Number(row.n);
