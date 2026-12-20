@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
 import { ASSIGNABLE_ROLES, assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
+import { AccountExists } from "@/modules/identity/errors";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -51,6 +52,8 @@ async function run(actor: Actor, perm: Permission, fn: (q: Queryable) => Promise
   } catch (e) {
     if (e instanceof UserError) return fail(e.message);
     if (e instanceof z.ZodError) return fail(e.issues[0]?.message ?? "Check the details and try again.");
+    // Lost a race for the same email or username (S-204): a plain answer, not an error screen.
+    if (e instanceof AccountExists) return fail(e.message);
     throw e;
   }
 }

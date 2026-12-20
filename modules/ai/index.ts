@@ -4,12 +4,13 @@ import { assertCan, can, type Actor } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import { priceBook } from "@/modules/admin/console";
 import * as Ledger from "@/modules/billing/ledger";
+import { aiCapAllows } from "@/modules/billing/ai-cap";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { withPlatform, withSystem, withTenant, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
-import { calling } from "@/modules/integrations";
+import { calling, modelFailure } from "@/modules/integrations";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { buildContext, type Flag } from "./context";
@@ -17,6 +18,7 @@ import { checkAnswer, type Brief, type FollowUp, type Summary } from "./check";
 import { scrubDraft, type Allowed } from "@/shared/security/prompt-guard";
 import { hotList, scoreLead, HOT_THRESHOLD, type HotLead } from "./hot";
 import { currentModel } from "./model";
+import { ask } from "./gateway";
 import * as R from "./repo";
 
 /**
@@ -90,7 +92,12 @@ async function assertCanSpend(c: Ctx, credits: number) {
   await assertWritable(c.q, c.tenantId, c.isOwner ? "owner" : "team");
   if (!credits) return;
   if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) refuse("Your business is out of credits. Ask your owner to top up.");
+  // The owner's monthly AI cap (owner's choice 2026-12-14). Checked before the model is asked and again before charging.
+  if (!(await aiCapAllows(c.q, c.tenantId, credits))) refuse(AI_CAP_REACHED);
 }
+
+/** Shown when the owner's monthly AI cap is used up. Says how to recover, and doesn't blame the person asking. */
+export const AI_CAP_REACHED = "Your business has used this month’s AI limit. Your owner can raise it in Billing.";
 
 /** Shared path for every model task: check, read, ask (outside any transaction), check the answer, then save, charge and audit. */
 /** Autopilot's extras for a draft it prepares itself: stored as a reply, why it was prepared, and a key so it's prepared once. */
@@ -116,9 +123,11 @@ async function generate(actor: Actor, meta: Meta, kind: "brief" | "follow_up" | 
 
   let raw: unknown;
   try {
-    raw = await model.generate({ task: kind, prompt: built.prompt, facts: built.facts });
+    // tx() above already refused an actor with no business, so tenantId is set here.
+    raw = await ask(model, `sales.${kind}`, { tenantId: actor.tenantId!, userId: actor.userId }, { task: kind, prompt: built.prompt, facts: built.facts });
   } catch (e) {
-    console.error(`[ai] ${kind} failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+    // Only the failure kind and its fixed reason: a raw error can quote the model's answer, which may name a lead (S-116).
+    console.error(`[ai] ${kind} failed: ${modelFailure(e).kind}: ${modelFailure(e).message}`);
     return { ok: false, error: TRY_AGAIN };
   }
   const answer = kind === "brief" ? checkAnswer("brief", raw, known, allowed) : kind === "follow_up" ? checkAnswer("follow_up", raw, known, allowed) : checkAnswer("summary", raw, known, allowed);
@@ -325,7 +334,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
       const f = await S.leadFacts(c, s.lead_id);
       const t = await calling.transcriptFor(q, s.call_id);
       const price = model.engine === "live" ? (await priceBook(q)).ops.find((o) => o.key === CALL_SUMMARY_OP)?.credits ?? 2 : 0;
-      const short = price > 0 && (await Ledger.spendableBalance(q, s.tenant_id)) < price;
+      const short = price > 0 && ((await Ledger.spendableBalance(q, s.tenant_id)) < price || !(await aiCapAllows(q, s.tenant_id, price)));
       return "error" in f || !t || short ? null : { facts: f, transcript: t.text, price };
     });
     if (!pre) {
@@ -336,13 +345,16 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
     const built = buildContext(pre.facts, "summary", pre.transcript, "Call transcript");
     const known = new Set(built.facts.sources.map((x) => x.id));
     let answer: Summary | null = null;
-    try { answer = checkAnswer("summary", await model.generate({ task: "summary", prompt: built.prompt, facts: built.facts }), known, allowedFor(pre.facts)); }
-    catch (e) { console.error(`[ai] call summary failed: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`); continue; }
+    try { answer = checkAnswer("summary", await ask(model, "sales.call_summary", { tenantId: s.tenant_id, userId: null }, { task: "summary", prompt: built.prompt, facts: built.facts }), known, allowedFor(pre.facts)); }
+    catch (e) { console.error(`[ai] call summary failed: ${modelFailure(e).kind}: ${modelFailure(e).message}`); continue; }
     if (!answer) continue; // left pending; tried again on the next run
     const used = new Set<string>(JSON.stringify(answer).match(/"S\d+"/g)?.map((x) => x.slice(1, -1)) ?? []);
     const sources = built.facts.sources.filter((x) => used.has(x.id) || x.kind === "notes").map((x) => ({ id: x.id, label: x.label, kind: x.kind }));
     const content = { ...answer, lead: `${built.facts.lead.name} · ${built.facts.lead.company}`, callId: s.call_id };
     await withSystem(s.tenant_id, async (q) => {
+      // Checked again where the charge is made (S-120): the model call can take a minute, and the cap or the balance may
+      // have been used up meanwhile. Then the summary stays queued, uncharged, for the next run.
+      if (pre.price && ((await Ledger.balance(q, s.tenant_id)) < pre.price || !(await aiCapAllows(q, s.tenant_id, pre.price)))) return;
       if (!(await R.fillCallSummary(q, s.tenant_id, s.id, { status: "draft", content, sources, flags: built.flags, engine: model.engine, credits: pre.price }))) return;
       if (pre.price) await Ledger.addEntry(q, { tenantId: s.tenant_id, delta: -pre.price, reason: `AI assistant: call summary for ${pre.facts.lead.name}`, kind: "usage", actorUserId: null, op: CALL_SUMMARY_OP, units: 1 });
       await publish(q, { type: "ai.suggestion_created", payload: { suggestionId: s.id, leadId: s.lead_id, kind: "call_summary" } });

@@ -63,7 +63,7 @@ describe("reading posts", () => {
     ] }) } }] };
     const http = (async () => ({ status: 200, ok: true, headers: { get: () => null }, json: async () => answer, text: async () => JSON.stringify(answer) })) as unknown as Parameters<typeof readWithModel>[2];
     const llm = { base_url: "https://llm.example/v1", api_key: "k", model: "m", embedding_model: "e" };
-    const r = await readWithModel(llm, posts, http);
+    const r = await readWithModel(llm, posts, http, await makeTenant(`Reader ${Math.random().toString(36).slice(2, 6)}`));
     expect(r[0]).toMatchObject({ stance: "praise", themes: ["price"], speaker: { experience: "new", stage: null } });
     expect(r[0].speaker.role).not.toMatch(/@|https?:/);
     expect(r[1].stance).toBe("complaint");

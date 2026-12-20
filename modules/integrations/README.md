@@ -22,6 +22,8 @@ Routing has two levels (migration 0076): the platform default (`integrations.def
 business's own choices (`integrations.routing`, only what differs). `route_for` reads business, then platform default,
 then the built-in default; `effectiveRoute()` is the same rule for screens. Calls and texts stay a per-business choice.
 Then `runtime.ts` runs each attempt as a job with a deadline, retries with backoff, a rate limit and a circuit breaker.
+AI model calls use the same runtime through `llm.ts` (`runModelCall`), with longer limits for a model answer
+(`MODEL_LIMITS`); `modules/ai/gateway.ts` is their only caller.
 If every provider fails it falls back to stored data (`store.ts`, only where the provider's terms allow keeping it,
 `terms.ts`), then to the demo adapter. Every call is recorded in the cost ledger (`ledger.ts`, `call-ledger.ts`).
 

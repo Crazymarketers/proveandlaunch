@@ -1107,7 +1107,7 @@ async function hear(e: R.Experiment, useCase: Parameters<typeof listen>[1]): Pro
   const where = useCase.country ?? e.audience.locations[0] ?? null;
   await note(e, { step: "listen", text: `Listening to what people say about this${where ? ` in ${where}` : ""}` });
   let heard: Awaited<ReturnType<typeof listen>>;
-  try { heard = await withSystem(e.tenantId, (q) => listen(q, useCase, e.competitors, e.audience.locations)); }
+  try { heard = await withSystem(e.tenantId, (q) => listen(q, useCase, e.competitors, e.audience.locations, e.tenantId)); }
   catch (err) { log("research listening failed", { experimentId: e.id, error: clean(err) }); await note(e, { step: "listen", text: "We couldn’t listen to public discussion this time, so the people are written from the other evidence" }); return null; }
   const s = heard.summary;
   if (!s.total) {
@@ -1150,7 +1150,7 @@ async function prep(e: R.Experiment): Promise<Again> {
   // Read the business before writing anyone (outside any transaction: the reader may call the research AI model).
   await note(e, { step: "understand", text: "Understanding your business" });
   const view = panelView(e.inputs);
-  const useCase = await understand({ brief: e.brief, audience: e.audience, options: view.options, evidence: found.items.map((x) => ({ title: x.title, snippet: x.snippet })) });
+  const useCase = await understand({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, options: view.options, evidence: found.items.map((x) => ({ title: x.title, snippet: x.snippet })) });
   await note(e, { step: "understand", text: `Understood: ${useCase.offer.length > 150 ? useCase.offer.slice(0, 149).trimEnd() + "…" : useCase.offer}` });
   // Listen to what real people say, in the business's own country (outside any transaction: platforms are called).
   const heard = await hear(e, useCase);
@@ -1265,7 +1265,7 @@ async function planGroups(e: R.Experiment, useCase: UseCase, local: LocalContext
     return { groups: fixed, note: null, basis: "basic" };
   }
   await note(e, { step: "plan", text: "Working out who should be in the room" });
-  const plan = await planPanel({ useCase, hints: view.segments, audienceDescription: e.audience.description, n, local });
+  const plan = await planPanel({ tenantId: e.tenantId, useCase, hints: view.segments, audienceDescription: e.audience.description, n, local });
   await note(e, { step: "plan", text: `${plan.groups.length} groups: ${plan.groups.map((g) => `${g.name} (${g.count})`).join(", ")}` });
   if (plan.note) await note(e, { step: "plan", text: plan.note });
   return plan;

@@ -18,6 +18,8 @@ export type { Limits } from "./ports";
  */
 
 const RETRYABLE: FailureKind[] = ["rate_limited", "timeout", "server", "network"];
+/** The fixed reason on a call refused because one business or person used up their share of the minute. */
+export const SHARE_REFUSAL = "Over this business's share of calls a minute";
 
 /** Each provider's limits live on its adapter in the registry (catalog.ts). LIMITS is a live view of them by key. */
 export const limitsFor = (key: string): Limits => getAdapter(key)?.limits ?? DEFAULT_LIMITS;
@@ -76,6 +78,13 @@ async function admit(key: string, ctx: CallCtx, operation: string, payload: unkn
       await q.query("update integrations.provider_state set breaker = 'half_open', updated_at = now() where provider_id = $1", [id]); // one trial call
     }
     if (s.throttled_until && +s.throttled_until > now()) return refuse("rate_limited", "Provider asked us to wait", "rate_limited");
+    // Each business's and person's share, checked before the shared window so a refused call doesn't use it up. Race-free:
+    // the provider_state row lock above serialises admissions for this provider. Earlier share refusals don't count.
+    const share = async (col: "tenant_id" | "user_id", id: string | null, max: number | undefined) => !!id && !!max && Number((await q.query<{ n: string }>(
+      `select count(*) n from integrations.jobs where provider_key = $1 and ${col} = $2 and created_at > now() - interval '1 minute'
+       and id <> $3 and last_error is distinct from $4`, [key, id, job, SHARE_REFUSAL])).rows[0].n) >= max;
+    if (await share("tenant_id", ctx.tenantId, lim.perTenantPerMinute) || await share("user_id", ctx.userId, lim.perUserPerMinute))
+      return refuse("rate_limited", SHARE_REFUSAL, "rate_limited");
     // Fixed one-minute window, kept below the provider's cap.
     const fresh = now() - +s.window_start >= 60_000;
     const count = fresh ? 1 : s.window_count + 1;
@@ -117,6 +126,7 @@ async function settle(key: string, providerId_: string, job: number, attempts: n
       return;
     }
     await q.query("update integrations.jobs set status = 'failed', attempts = $2, finished_at = now(), last_error = $3 where id = $1", [job, attempts, clean(err.message)]);
+    if (err.kind === "timeout" && lim.timeoutsTrip === false) return; // see Limits.timeoutsTrip
     const st = (await q.query<{ failures: number; breaker: string }>(
       "update integrations.provider_state set failures = failures + 1, updated_at = now() where provider_id = $1 returning failures, breaker", [providerId_])).rows[0];
     if (err.kind === "rate_limited" && err.retryAfterMs)
@@ -140,8 +150,9 @@ async function settle(key: string, providerId_: string, job: number, attempts: n
  * a timeout each, backing off between tries (or waiting as long as the provider asks, within the budget).
  */
 export async function runProviderJob<T>(key: string, ctx: CallCtx, operation: string, payload: unknown,
-  exec: (signal: AbortSignal) => Promise<T>, bill: (r: T) => Bill = () => ({ credits: 0, costCents: 0 }), opts: { accountScoped?: boolean } = {}): Promise<T> {
-  const lim = limitsFor(key);
+  exec: (signal: AbortSignal) => Promise<T>, bill: (r: T) => Bill = () => ({ credits: 0, costCents: 0 }), opts: { accountScoped?: boolean; limits?: Partial<Limits> } = {}): Promise<T> {
+  // A caller may widen limits for a slow kind of call (an AI model answer takes tens of seconds, a data lookup two).
+  const lim: Limits = { ...limitsFor(key), ...opts.limits };
   const a = await admit(key, ctx, operation, payload, lim);
   if ("refused" in a) throw a.refused;
   const started = now();

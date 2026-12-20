@@ -19,7 +19,9 @@ The AI sales assistant: call prep, follow-up drafts, meeting and call summaries,
 
 `index.ts` (actor functions), `model.ts` (the model port: demo or live, never a provider name), `adapters/mock.ts`
 (demo writer, no network), `adapters/anthropic.ts` (live writer, no tools, JSON schema answers), `schemas.ts`,
-`hot.ts` (rule-based hot-lead scoring), `repo.ts` (the module's table).
+`hot.ts` (rule-based hot-lead scoring), `repo.ts` (the module's table), `gateway.ts` (the one door for model calls:
+every live call runs through the integrations runtime with a deadline, retries, the circuit breaker and the console's
+pause switch, and is logged per business and purpose; the demo writer skips it).
 
 ## Tables (`ai` schema)
 

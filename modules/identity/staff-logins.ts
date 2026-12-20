@@ -8,6 +8,7 @@ import type { Queryable } from "@/shared/db/client";
 import { okEmail } from "./signup";
 import { hashPassword, validateNewPassword } from "./passwords";
 import type { Role } from "./permissions";
+import { AccountExists, isAccountClash } from "./errors";
 
 /**
  * Logins made directly by an owner (their own staff) or by platform staff, instead of an emailed invitation. The person gets
@@ -63,13 +64,17 @@ export async function loginInUse(q: Queryable, l: Login): Promise<boolean> {
   return r.rows[0].t;
 }
 
-/** Writes the login. Under an owner's context the database also refuses other businesses and owner or staff roles. */
+/**
+ * Writes the login. Under an owner's context the database also refuses other businesses and owner or staff roles.
+ * Throws AccountExists when another account took the same mailbox or username after the caller's loginInUse check.
+ */
 export async function insertLogin(q: Queryable, i: { tenantId: string | null; role: Role; name: string; login: Login; hash: string }): Promise<string> {
   const r = await q.query<{ id: string }>(
     // email_verified false: nobody proved the typed address is the person's (0067). A reset by email link proves it later.
     `insert into identity.users(tenant_id, email, username, name, role, password_hash, status, must_change_password, temp_password_expires_at, email_verified)
      values ($1, $2, $3, $4, $5, $6, 'active', true, now() + make_interval(days => $7), false) returning id`,
-    [i.tenantId, storedEmail(i.login), i.login.kind === "username" ? i.login.value : null, i.name, i.role, i.hash, TEMP_PASSWORD_DAYS]);
+    [i.tenantId, storedEmail(i.login), i.login.kind === "username" ? i.login.value : null, i.name, i.role, i.hash, TEMP_PASSWORD_DAYS])
+    .catch((e) => { throw isAccountClash(e) ? new AccountExists() : e; });
   return r.rows[0].id;
 }
 

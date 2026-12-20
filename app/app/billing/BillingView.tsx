@@ -5,6 +5,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { CheckoutReturn } from "@/components/business/CheckoutReturn";
 import * as A from "../actions";
+import { AiCapPanel, type AiCapView } from "./AiCapPanel";
 
 type Inv = { id: string; number: string; date: string; amount: string; status: string; url: string | null };
 const NOT_CONNECTED = "Payments aren’t connected yet, so nothing can be charged.";
@@ -16,6 +17,8 @@ export function BillingView(p: {
   usage: { op: string; label: string; count: string; credits: string; money: string }[];
   /** Prove, Launch, Run and the SMS add-on: on, asked for, or off. Only the platform switches a product on; the owner can ask. */
   products?: { key: Product; name: string; plain: string; blurb: string; state: "on" | "asked" | "off" }[];
+  /** The owner's monthly AI cap and this month's AI use (owner's choice 2026-12-14). */
+  aiCap: AiCapView;
 }) {
   const { run, pending } = useRun();
   const { ask, dialog } = useConfirm();
@@ -81,6 +84,7 @@ export function BillingView(p: {
           <section className="panel"><div className="panel-h"><h2 className="h2">Credits</h2></div>
             <div className="pad stack"><b className="num" style={{ fontSize: 26 }}>{p.credits}</b><span className="small muted">{p.days}</span><Link className="btn ghost" href="/app/billing/credits">Buy credits</Link></div>
           </section>
+          <AiCapPanel {...p.aiCap} />
           <section className="panel"><div className="panel-h"><h2 className="h2">Payment</h2></div>
             <div className="pad stack"><div className="kv"><span>Card</span><b>{p.card}</b></div>
               <button type="button" className="btn ghost" onClick={fix}>Update card</button>

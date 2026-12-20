@@ -45,6 +45,7 @@ export default async function Billing({ searchParams }: PageProps<"/app/billing"
       card={b.card ? `${b.card.brand} ending ${b.card.last4}` : "None yet"}
       portal={b.hasCustomer}
       products={products}
+      aiCap={b.aiCap}
       usage={b.usage.map((u) => ({ op: u.op, label: u.label, count: `${num(u.count)} ${u.count === 1 ? u.unit : u.units}`, credits: num(u.credits), money: money(u.credits * b.unit) }))}
     />
   );

@@ -62,6 +62,8 @@ export async function uploadAppLogo(form: FormData) {
 }
 /** Asks the platform for another product (Prove, Launch or Run); staff approve it in the console. */
 export async function requestProduct(i: Parameters<typeof C.requestProduct>[2]) { return action("billing.manage", C.requestProduct, i); }
+/** Sets or removes the business's monthly AI cap (owner only). */
+export async function setAiMonthlyCap(i: Parameters<typeof C.setAiMonthlyCap>[2]) { return action("billing.manage", C.setAiMonthlyCap, i); }
 /** Changes the business's plan. */
 export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return action("billing.manage", C.changePlan, i); }
 /** Starts a Stripe checkout for a plan or credit pack. */
