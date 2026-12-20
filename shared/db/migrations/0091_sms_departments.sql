@@ -17,7 +17,7 @@
 --    only, never the text, and the number shown with its last three digits hidden, so the console can trace a
 --    delivery problem without opening a support session (the text and full number stay behind the support gate).
 --
--- Numbered 0090: 0089 is the last on main (0085 and 0086 are this PR's earlier SMS migrations).
+-- Numbered 0091: 0089 is the last on main and 0090 is taken by the per-person services pull request (0085 and 0086 are this PR's earlier SMS migrations).
 -- Undo: drop policy department_scope on messaging.campaigns, messages, message_texts, campaign_recipients,
 -- message_retries; drop table messaging.sms_allowances; drop functions messaging.department_of, is_department_lead,
 -- sees_campaign, guard_campaign_department, platform_traffic, platform_messages, platform_message_days; drop trigger

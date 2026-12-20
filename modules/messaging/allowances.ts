@@ -10,7 +10,7 @@ import { asBusiness } from "./access";
  * SMS allowances (owner, 20 Dec 2026: "SMS allocation to any staff"). Every department can now send SMS, so the owner
  * decides how much each staff member may spend: a monthly amount, a one-off amount, no limit, or nothing. The owner
  * sends from the business balance without one. Allowances are set only by the owner and never by the person
- * themselves (rule 3); the database holds the same rule (messaging.sms_allowances policies, migration 0090).
+ * themselves (rule 3); the database holds the same rule (messaging.sms_allowances policies, migration 0091).
  *
  * Spent is what the person's campaigns were really charged in the period; held back is what their running campaigns
  * are still expected to cost. Send checks both before a campaign starts (startCampaign), so a staff member can't
@@ -112,7 +112,7 @@ const SetAllowance = z.object({
  * Setting a one-off amount starts its count again from now, so the owner tops someone up by setting it again.
  * Writes sms.allowance_set to the audit log in the same transaction, with the old and new values.
  */
-export function setAllowance(actor: Actor, meta: { ip: string; userAgent: string }, input: unknown): Promise<{ ok: true; message: string } | { ok: false; error: string; field?: string }> {
+export function setAllowance(actor: Actor, meta: { ip: string; userAgent: string }, input: unknown): Promise<{ ok: true; message: string; data: undefined } | { ok: false; error: string; field?: string }> {
   return asBusiness(actor, "sms.allocate", async (q, tenantId) => {
     const p = SetAllowance.safeParse(input);
     if (!p.success) return { ok: false, error: "Choose who it's for and how much, in whole credits.", field: "credits" };
@@ -132,6 +132,6 @@ export function setAllowance(actor: Actor, meta: { ip: string; userAgent: string
       metadata: { from: before ? { kind: before.kind, credits: Number(before.credits_ucr) / 1_000_000 } : null, to: { kind, credits: ucr / 1_000_000 } } });
     const words = kind === "none" ? `${person.name} can't send SMS now.` : kind === "unlimited" ? `${person.name} can send SMS with no limit.`
       : `${person.name} can spend ${p.data.credits!.toLocaleString("en-GB")} credits on SMS ${kind === "monthly" ? "each month" : "from now"}.`;
-    return { ok: true, message: words };
+    return { ok: true, message: words, data: undefined };
   });
 }

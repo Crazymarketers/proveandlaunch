@@ -46,7 +46,7 @@ describe("Marketing SMS views", () => {
   it("open one campaign by id only for its own business (a bad or foreign id is simply not found)", async () => {
     const [c] = await M.listCampaigns(owner);
     expect((await M.getCampaign(owner, c.id))?.name).toBe("Draft");
-    // A member sees only campaigns they made or started (migration 0090); this one was made by nobody in particular.
+    // A member sees only campaigns they made or started (migration 0091); this one was made by nobody in particular.
     expect(await M.getCampaign(member, c.id)).toBeNull();
     expect(await M.getCampaign(other, c.id)).toBeNull();
     expect(await M.getCampaign(owner, "not-a-uuid")).toBeNull();

@@ -47,7 +47,7 @@ beforeAll(async () => {
   await asOwner("update identity.tenants set products = $2 where id = any($1)", [[t, other], JSON.stringify(SMS)]);
   // Every business role sends SMS since 20 Dec 2026; this person stands for someone whose business has SMS switched off.
   owner = await person(t, "owner"); member = await person(t, "marketing_member"); rep = { ...(await person(t, "sales")), products: { ...SMS, sms: false } }; otherOwner = await person(other, "owner");
-  // Staff send within the owner's allowance (migration 0090); this member has no limit.
+  // Staff send within the owner's allowance (migration 0091); this member has no limit.
   await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $3)", [t, member.userId, owner.userId]);
   partner = randomUUID();
   await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ($1, $2, 'smpp', 'smsc.example.test', 2775, 'NGN', 'active')", [partner, `Retry ${partner.slice(0, 8)}`]);

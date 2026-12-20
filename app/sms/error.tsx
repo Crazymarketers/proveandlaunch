@@ -6,7 +6,7 @@
 import { usePathname } from "next/navigation";
 import { ErrorState } from "@/components/ui/ErrorState";
 
-const NAMES: [RegExp, string][] = [[/^\/sms$/, "SMS"], [/campaigns\/./, "this campaign"], [/campaigns/, "campaigns"], [/replies/, "the inbox"], [/senders/, "sender IDs"], [/developers/, "developer settings"]];
+const NAMES: [RegExp, string][] = [[/^\/sms$/, "SMS"], [/send/, "Send SMS"], [/reports/, "the reports"], [/allowances/, "allowances"], [/campaigns\/./, "this campaign"], [/campaigns/, "campaigns"], [/replies/, "the inbox"], [/senders/, "sender IDs"], [/developers/, "developer settings"]];
 
 export default function SmsError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const path = usePathname();

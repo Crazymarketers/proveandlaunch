@@ -49,3 +49,5 @@ export async function revokeApiKey(i: unknown) { return act("sms.manage", (a, m)
 export async function setWebhook(i: unknown) { return act("sms.manage", (a, m) => M.setWebhook(a, m, i)); }
 /** Rotates the webhook signing secret (shown once). */
 export async function rotateWebhookSecret() { return act("sms.manage", (a, m) => M.rotateWebhookSecret(a, m)); }
+/** Sets one staff member's SMS allowance (owner only, never their own). */
+export async function setAllowance(i: unknown) { return act("sms.allocate", (a, m) => M.setAllowance(a, m, i)); }

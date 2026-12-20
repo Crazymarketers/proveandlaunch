@@ -10,7 +10,7 @@ import { asBusiness, asPlatform } from "./access";
  * when it was collected, when it was submitted, delivery status ... plus a graph that shows network percentage and
  * one that shows delivery percentage"). One report for every department, filtered on the server.
  *
- * What each person sees is decided by row-level security (migration 0090), not by this file: the owner sees every
+ * What each person sees is decided by row-level security (migration 0091), not by this file: the owner sees every
  * message, a department lead their department's, anyone else the campaigns they made or started, and API or SMPP
  * traffic only the owner and the marketing lead. The report adds filters on top and never widens that.
  *
