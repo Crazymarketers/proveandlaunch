@@ -6,7 +6,7 @@ import { randomInt } from "node:crypto";
 import { asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /*
- * The super admin's actions on the unreachable-numbers list (modules/messaging/reach.ts, migration 0093). Permission
+ * The super admin's actions on the unreachable-numbers list (modules/messaging/reach.ts, migration 0094). Permission
  * first: no business role reaches any of them, and a business can't give itself free skips. Then each action does one
  * thing, keeps full numbers out of the audit log, and is audited in the same transaction.
  */

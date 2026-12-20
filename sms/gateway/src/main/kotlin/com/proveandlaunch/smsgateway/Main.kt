@@ -259,4 +259,6 @@ internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
 }
 
 /** A rule's action as a level; anything unknown is the strictest. */
-internal fun ruleLevel(action: String?): RuleLevel = when (action) { "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; else -> RuleLevel.BLOCK }
+internal fun ruleLevel(action: String?): RuleLevel = when (action) {
+    "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; "spam" -> RuleLevel.SPAM; else -> RuleLevel.BLOCK
+}

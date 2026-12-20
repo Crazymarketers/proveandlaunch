@@ -1,5 +1,5 @@
 /**
- * Numbers that never receive texts (owner, 20 Dec 2026, migration 0093): the super admin's list, the rules that learn
+ * Numbers that never receive texts (owner, 20 Dec 2026, migration 0094): the super admin's list, the rules that learn
  * it, the per-business switch with its charging choice, and the savings report.
  *
  * The owner's words: a business sending to 2 million numbers four times a month wastes texts on numbers that are

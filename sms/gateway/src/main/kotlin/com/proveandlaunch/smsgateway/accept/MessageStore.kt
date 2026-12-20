@@ -26,6 +26,11 @@ data class Draft(
     val expiresAt: Instant,
     /** Held by a content rule for the super admin's review: saved as held and never sent until released (S-033). */
     val held: Boolean = false,
+    /**
+     * Matched a spam word (migration 0093): charged like any other message, then finished at once as undelivered, so
+     * it is never sent. The database finishes it in the same transaction as the charge.
+     */
+    val stopped: Boolean = false,
     /** Whether the customer asked for a delivery report, kept with the message so a restart remembers it. */
     val wantsReceipt: Boolean = true,
     /** The customer's own reference (HTTP API), shown back to them with the message's status. */
@@ -40,7 +45,7 @@ sealed interface SaveResult {
     /** [test]: a test key's message, checked and priced but not saved or charged. */
     /**
      * [skipped]: the number is on the platform's list of numbers that never receive texts ("unreachable") or blocked by
-     * the super admin ("blocked"), and the business is checked against it (migration 0093). The database already saved
+     * the super admin ("blocked"), and the business is checked against it (migration 0094). The database already saved
      * it as rejected, so it must never be queued; [charged] is what the business paid for it (nothing when the super
      * admin waived skipped texts for this business).
      */

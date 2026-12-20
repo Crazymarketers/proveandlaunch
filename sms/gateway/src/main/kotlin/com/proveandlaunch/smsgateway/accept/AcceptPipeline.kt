@@ -53,7 +53,7 @@ data class SubmitRequest(
 sealed interface AcceptResult {
     /**
      * [test]: a test key's message, which passed every check but was neither saved, charged nor sent. [skipped]: why it
-     * will never be sent ("unreachable" or "blocked", migration 0093); its receipt says rejected.
+     * will never be sent ("unreachable" or "blocked", migration 0094); its receipt says rejected.
      */
     data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false,
                         val skipped: String? = null) : AcceptResult
@@ -141,10 +141,13 @@ class AcceptPipeline(
         val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(wanted, country.iso) else wanted
         // The customer may ask for a shorter life, never a longer one than the class allows.
         val life = req.validity?.takeIf { !it.isNegative && !it.isZero && it < validity(cls) } ?: validity(cls)
-        val held = !req.reviewed && (content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD)
+        // A spam word (the super admin's list, migration 0093): accepted and charged, never sent. It wins over a hold,
+        // since there is nothing left to review, and a review of the campaign doesn't lift it.
+        val stopped = content.level == RuleLevel.SPAM || senderRule.level == RuleLevel.SPAM
+        val held = !stopped && !req.reviewed && (content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD)
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
             Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(life),
-            held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)
+            held = held, stopped = stopped, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)
         val saved = try { store.save(account, draft) } catch (e: Exception) {
             // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
             queue.unreserve(account.id)
@@ -161,8 +164,10 @@ class AcceptPipeline(
             return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true, skipped = saved.skipped)
         }
 
+        // A stopped message goes through the queue only so its delivery report follows the submit answer; it is due at
+        // once, whatever its send time, because it will never be sent.
         val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
-            now, releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt)
+            now, if (stopped) now else releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt, stopped = stopped)
         if (saved.skipped != null) {
             // Saved as rejected in the same transaction that charged it: nothing goes in the queue, and no gateway can
             // claim it (gw_claim takes only queued or scheduled), so it never reaches a partner.

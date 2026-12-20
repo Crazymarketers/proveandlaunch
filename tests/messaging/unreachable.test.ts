@@ -5,7 +5,7 @@ import { PLATFORM_ACTOR, asOwner, makeTenant } from "../helpers/fixtures";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 
 /*
- * Numbers that never receive texts (owner, 20 Dec 2026, migration 0093): the platform learns them from every
+ * Numbers that never receive texts (owner, 20 Dec 2026, migration 0094): the platform learns them from every
  * business's delivery results, the super admin can block numbers by hand, and for the businesses the super admin
  * turns it on for, a listed number is accepted but never queued for a partner, charged or free as the super admin
  * chose. Database-level tests: the check inside gw_accept, the learning roll-up, and who may read or change the list.
@@ -106,6 +106,19 @@ describe("skipping listed numbers when sending", () => {
     expect(await message(r.ids[0])).toMatchObject({ status: "rejected", price_ucr: "0", waived_ucr: String(PRICE * 3) });
     expect(await credits(t)).toBe(before);
     expect(await carry(t)).toBe(0);
+  });
+
+  it("a spam text (0093) to a listed number is never skipped or free: charged and finished as a blocked word", async () => {
+    const { t, key } = await business();
+    await check(t, false);
+    const dead = number();
+    await makeUnreachable(dead);
+    const before = await credits(t);
+    const r = await accept(key, [{ ...item(dead, 2), spam: true } as ReturnType<typeof item>]);
+    expect(r.skipped).toEqual([null]);
+    expect(r.prices).toEqual([PRICE * 2]);
+    expect(await message(r.ids[0])).toMatchObject({ status: "failed", error_code: "1026", price_ucr: String(PRICE * 2), waived_ucr: null });
+    expect(before - (await credits(t))).toBe(3);
   });
 
   it("free skips go through even with no credit left, but every other rule still applies", async () => {

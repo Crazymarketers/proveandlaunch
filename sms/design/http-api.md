@@ -92,3 +92,11 @@ On the gateway (same process, separate port, behind TLS), so it shares the in-me
 In production the API port sits behind a reverse proxy (for example Caddy or nginx on the same server) with short
 header and body timeouts and connection caps per address and per IPv6 /64. The web app's
 own composer and campaigns use the same path through the database feeder, not this API.
+
+## Numbers that never receive texts (migration 0094)
+
+For a business the super admin checks against the unreachable list, a text to a listed number is still accepted with
+an id, but the send answer says `status: "rejected"` with `error_code` `skipped:unreachable` or `skipped:blocked`,
+and it is never handed to a partner. The usual webhook report follows (`rejected`, with the plain meaning), and an
+SMPP client gets a REJECTD receipt about a second after its submit answer. Whether it was charged depends on the
+business's setting; the business never sees the list itself.

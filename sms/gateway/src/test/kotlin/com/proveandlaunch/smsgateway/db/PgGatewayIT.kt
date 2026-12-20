@@ -196,7 +196,7 @@ class PgGatewayIT {
         }
     }
 
-    @Test fun `a number on the unreachable list is accepted, never sent, free when waived, and its receipt says rejected (0093)`() {
+    @Test fun `a number on the unreachable list is accepted, never sent, free when waived, and its receipt says rejected (0094)`() {
         seed(credits = 6)
         val dead = 2348039990000L + SecureRandom().nextInt(9999)
         exec("""insert into messaging.number_reach(msisdn, country, network, failure_days, first_failed_at, last_failed_at)

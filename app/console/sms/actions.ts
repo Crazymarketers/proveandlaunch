@@ -83,3 +83,7 @@ export async function forgetNumber(i: unknown) { return act(M.forgetNumber, i); 
 export async function setBusinessReach(i: unknown) { return act(M.setBusinessReach, i); }
 /** Changes when a number counts as unreachable. */
 export async function setReachRules(i: unknown) { return act(M.setReachRules, i); }
+/** Adds a spam, refused or held word to the super admin's list. */
+export async function addWordRule(i: unknown) { return act(M.addWordRule, i); }
+/** Takes a word off the list. */
+export async function removeWordRule(i: unknown) { return act(M.removeWordRule, i); }

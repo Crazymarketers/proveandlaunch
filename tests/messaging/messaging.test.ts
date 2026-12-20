@@ -340,7 +340,7 @@ describe("the gateway's database role", () => {
     const before = await balance();
     expect(await accept([item({ ref })])).toEqual({ ok: false, code: "duplicate" });
     const [again] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [login, ref]);
-    expect(again.r).toEqual({ ok: true, ids: first.ids, prices: first.prices });
+    expect(again.r).toEqual({ ok: true, ids: first.ids, prices: first.prices, skipped: [null] }); // skipped: migration 0094 (null = sent)
     expect(await balance()).toBe(before);
     const otherLogin = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.12"] })).login.id;
     const [other] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [otherLogin, ref]);

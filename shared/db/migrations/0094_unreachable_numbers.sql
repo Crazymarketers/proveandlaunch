@@ -29,12 +29,14 @@
 -- one up only when the super admin types it (reach_lookup). The list says only that texts didn't arrive, never who
 -- sent them or what they said.
 --
--- Numbered 0093: 0091 is the last on main and 0092 is taken by the voice network pull request (110).
+-- Numbered 0094: 0091 is the last on main, 0092 is the voice network pull request (110) and 0093 is spam words
+-- (pull request 113). This migration needs 0093 first: its gw_accept keeps 0093's spam flag (a spam text is charged
+-- and finished as undelivered, and is never skipped, since the business caused it, so it is never free).
 -- Undo: alter table messaging.messages drop column waived_ucr; drop index messaging.messages_reach_roll; drop tables
 -- messaging.number_reach, messaging.reach_settings, messaging.reach_businesses; drop functions messaging.number_state,
 -- roll_number_reach, reach_admin, reach_list, reach_lookup, reach_counts, reach_block, reach_unblock, reach_forget,
--- reach_savings, my_reach_setting; drop index messaging.messages_skipped; and re-run messaging.gw_accept, messaging.gw_accepted and messaging.gw_error_meaning
--- from 0085_messaging.sql. (Messages already skipped stay rejected with their skipped:* code, which the old
+-- reach_savings, my_reach_setting; drop index messaging.messages_skipped; and re-run messaging.gw_accept from
+-- 0093_sms_spam_words.sql and messaging.gw_accepted and messaging.gw_error_meaning from 0085_messaging.sql. (Messages already skipped stay rejected with their skipped:* code, which the old
 -- gw_error_meaning explains as "It couldn't be sent".)
 
 -- ---------- The list ----------
@@ -142,7 +144,7 @@ language plpgsql volatile security definer set search_path = pg_catalog, pg_temp
 declare
   v_tenant uuid; v_classes text[]; v_status text; v_test boolean := false; v_why text;
   v_n int; v_total bigint := 0; v_parts int := 0; v_prices bigint[] := '{}'; v_price bigint;
-  v_carry bigint; v_avail bigint; v_new bigint; v_ids bigint[];
+  v_carry bigint; v_avail bigint; v_new bigint; v_ids bigint[]; v_spam bigint[];
   -- Unreachable numbers: whether this business is checked, whether skipped texts are charged, and per item why it
   -- was skipped (null = sent) and what a free skip would have cost.
   v_check boolean := false; v_charge_skipped boolean := true; v_skips text[] := '{}'; v_skip text; v_waived bigint[] := '{}';
@@ -191,7 +193,10 @@ begin
     v_price := v_price * (it->>'parts')::int;
     -- Every other rule still applies to a skipped number (a bad sender or no price is refused, not skipped), so a
     -- business can't use the list to learn which numbers are unreachable without a message it could really send.
-    v_skip := case when v_check then messaging.number_state((it->>'msisdn')::bigint) end;
+    -- A spam text (0093) is never skipped: it is charged and finished as undelivered whatever the number, because
+    -- the business caused it, so the free skip must not reach it.
+    v_skip := case when v_check and not coalesce((it->>'spam')::boolean, false)
+                   then messaging.number_state((it->>'msisdn')::bigint) end;
     v_skips := v_skips || v_skip;
     if v_skip is not null and not v_charge_skipped then
       -- Free: nothing charged, and the price it would have cost kept as the business's saving.
@@ -257,7 +262,18 @@ begin
      where m.id = x.id and v_skips[x.ord] is not null;
   end if;
 
-  return jsonb_build_object('ok', true, 'ids', to_jsonb(v_ids), 'prices', to_jsonb(v_prices), 'skipped', to_jsonb(v_skips));
+  -- Spam words (0093, unchanged): charged like any other message, then finished at once as undelivered with the
+  -- blocked-word code, in the same transaction, so nothing can ever claim and send it.
+  select array_agg(v_ids[e.ord]) into v_spam
+    from jsonb_array_elements(p_items) with ordinality e(value, ord)
+   where coalesce((e.value->>'spam')::boolean, false);
+  if v_spam is not null then
+    update messaging.messages set status = 'failed', error_code = '1026', done_at = now()
+     where id = any(v_spam) and tenant_id = v_tenant;
+  end if;
+
+  return jsonb_build_object('ok', true, 'ids', to_jsonb(v_ids), 'prices', to_jsonb(v_prices), 'skipped', to_jsonb(v_skips),
+                            'stopped', coalesce(to_jsonb(v_spam), '[]'::jsonb));
 exception
   when invalid_text_representation or numeric_value_out_of_range or check_violation or not_null_violation
        or invalid_datetime_format or datetime_field_overflow then

@@ -28,6 +28,11 @@ data class QueuedMessage(
     /** After this the message is not sent (marked expired). Null in development mode means never. */
     val expiresAt: Instant? = null,
     val seq: Long = 0,
+    /**
+     * Matched a spam word: charged and already finished as undelivered in the database (migration 0093). The send loop
+     * never hands it to a partner; it only sends the customer's delivery report, after the submit answer.
+     */
+    val stopped: Boolean = false,
 )
 
 /**

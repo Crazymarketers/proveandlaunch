@@ -166,7 +166,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
             "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
             "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
-            "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
+            "held" to draft.held, "spam" to draft.stopped, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
         // The door decides which credential the database checks: an SMPP login, an API key or a web campaign. Anything
@@ -181,7 +181,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR), skipped = r.skipped) else refusal(r.code)
     }
 
-    /** [skipped]: "unreachable" or "blocked" when the database skipped the number (migration 0093), else null. */
+    /** [skipped]: "unreachable" or "blocked" when the database skipped the number (migration 0094), else null. */
     private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false, val skipped: String? = null)
 
     private fun call(sql: String, cred: String, arg: String): Answer = db.use { c ->

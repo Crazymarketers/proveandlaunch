@@ -239,7 +239,7 @@ class HttpApi(
                 is AcceptResult.Accepted -> linkedMapOf<String, Any?>("to" to to, "id" to (if (r.test) null else r.messageId),
                     "status" to when { r.test -> "test"; r.skipped != null -> "rejected"; r.held -> "held"; r.releaseAt.isAfter(clock.instant()) -> "scheduled"; else -> "queued" },
                     "parts" to message.parts, "price" to credits(r.charged.amountMinor), "send_at" to r.releaseAt.toString()).also { m ->
-                    // A number that never receives texts (migration 0093): accepted with an id, not sent. The same code
+                    // A number that never receives texts (migration 0094): accepted with an id, not sent. The same code
                     // as the message's status and webhook, so the customer reconciles it like any other rejection.
                     if (r.skipped != null) m["error_code"] = "skipped:${r.skipped}"
                 }
