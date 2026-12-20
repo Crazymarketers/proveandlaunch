@@ -1,0 +1,100 @@
+# Partner connections
+
+How the gateway talks to the partners who carry our messages to the networks (and to other countries).
+
+## Kinds
+
+| Kind | Used for | Notes |
+| --- | --- | --- |
+| SMPP 3.4 client bind | Most partners | Our main path: fast, reports come back on the same bind |
+| HTTP | Partners without SMPP | One adapter per partner style; same `MessageSender` port |
+
+Every partner sits behind the same port (`MessageSender`), with a timeout, retries with a cap, and a circuit breaker.
+
+## SMPP binds out
+
+- **Bind type**: transceiver where the partner allows it (send and receive on one connection); otherwise one
+  transmitter plus one receiver.
+- **Several binds per partner** where the agreed TPS needs it; traffic is spread across them.
+- **Window**: the number of submits waiting for a response, per bind, set from the partner's limit (roughly TPS × round
+  trip time). A full window means the next message waits.
+- **Keep-alive**: `enquire_link` every 30 seconds; no answer in 10 seconds closes and rebinds.
+- **Rebind** with growing waits (1 s, 2 s, 4 s … up to 60 s) and an alert after 1 minute down.
+- **TLS** when the partner supports it; otherwise a private line or VPN, recorded per partner (`private_link`). In
+  production a partner with neither is refused. Only a private-line partner may sit on a private address.
+- **Addresses** are checked at every connect, on the address actually used; ports below 1024 are refused.
+- **Credentials** are stored encrypted with their own key (`SMS_PARTNER_KEY`, bound to the partner id), never the vault
+  key; only the gateway can read them and the console never shows them. SMPP passwords are at most 8 characters.
+
+## Submit
+
+1. Encode the text (GSM-7 or UCS-2), split into parts with our own concatenation header (UDH) so we control the part
+   count we charged for.
+2. Set source address type from the sender (alphanumeric, short code, or number). Registered delivery is asked on the
+   first part only, and that part's report settles the whole message (one report a message, like the customer sees).
+3. Store the partner's message id from `submit_sm_resp` against our part id. Some partners give ids in hex and report
+   them in decimal (or the reverse). Each partner has one stated rule (`report_id_format`: same, dec_to_hex,
+   hex_to_dec) and both ids are turned into one form by it; never guessed both ways, which could match another
+   message. Ids must be 1 to 65 printable characters.
+4. Each part takes its own place in the partner's speed limit. A later part the partner is briefly too busy for is
+   tried again on the same bind; if it can't go, the message ends failed with our code 0x412 (partly sent).
+
+## Delivery reports
+
+- Partners send `deliver_sm` with a receipt (`id:… stat:DELIVRD err:…`) or the TLV fields
+  (`receipted_message_id`, `message_state`). Both are read.
+- ENROUTE and ACCEPTED are not answers and are skipped. A partner may push at most 4× its sending speed (at least 50
+  a second); more is answered "throttled".
+- A report can arrive **before** the submit response, **twice**, or **days late**. Reports are matched by partner +
+  partner message id; an early report waits briefly for its submit response; duplicates are ignored.
+- Partner states map to ours: delivered, undeliverable, expired, rejected, unknown, with the partner's error code kept
+  for the console and a plain meaning for the customer.
+
+## Inbound messages (replies, MO)
+
+`deliver_sm` that is not a receipt is an inbound message. It is matched to a business by the number or short code it
+was sent to, checked for opt-out words (STOP and the like), stored, and passed to the business (SMPP bind or webhook,
+later the Inbox). Phase 1 stores them; the inbox and two-way flows come later (needs a short code or long numbers).
+
+## Partner balance and health
+
+Where a partner offers a balance check, the gateway reads it hourly and alerts when it runs low. Health (binds up,
+window use, errors, throttling, report rate) is recorded per minute for the console.
+
+## As built (step 5, 13 Dec 2026)
+
+Built: binds, windows, speed limits, keep-alive, rebind with backoff, TLS with host-name checks, route order, two
+failover rounds, permanent refusals not retried, no-answer as `unknown`, reports by text or TLV, hex/decimal ids,
+early reports waited for (1 s, then 4 s), reports after a restart matched in the database (within 72 hours), our cost
+stored per message, the review fixes S-042 to S-051. Not yet: inbound messages are only audited (not stored),
+partner balance and per-minute health, the alert after 1 minute down, automatic demotion, and the transactional re-send.
+
+## As built (step 8, partner health, 13 Dec 2026)
+
+Every 30 seconds the gateway reports each partner's binds wanted and up (`messaging.gw_partner_status`), refused
+partners included as 0 up, over its own database connection. The scheduled jobs (every 5 minutes) then raise a high
+alert for the super admin when an active partner has had no bind up for over a minute, when an active partner isn't
+reported at all, or when the gateway has stopped reporting for over 2 minutes (or never reported). One open alert per
+cause, raised again only after a person closes it. Alerts come first, so a slow roll-up can't lose one. About once an
+hour the last 3 hours of messages are rolled up per partner, network and UTC hour: sent, delivered, failed and the
+average delay to a delivered report (`messaging.partner_health`). Review S-081 to S-086. Not yet: partner balance,
+per-minute window and throttling figures, per-attempt figures (each message counts against the last partner that
+carried it), which auto-demotion needs.
+
+## As built (step 8, replies, 13 Dec 2026)
+
+A `deliver_sm` that isn't a receipt is read (GSM, Latin-1 or UCS-2; a part header skipped; text or message_payload)
+and stored before it is acknowledged (`messaging.gw_inbound`, own connection). Whose it is: a number one business
+holds (`messaging.reply_numbers`, set by the super admin with the partners that carry it); on a shared number, the one
+business that texted that phone from it within 72 hours, and nobody when two did. A reply from a partner that doesn't
+carry the number is nobody's. The text is sealed for that business and kept 90 days, the row 2 years; nobody's
+replies keep no text and go after 30 days, at most 10,000 a partner a day. A whole-reply STOP goes on the shared
+opt-out list within one scheduled tick (recorded as the business it answered); START and HELP are marked. The
+business reads its replies with `listReplies`. Review S-087 to S-093. Not yet: passing replies on to the business
+over SMPP or webhooks, STOP/HELP confirmation texts (owner to decide), a STOP nobody could be matched to (no business
+to record it as), and erasing a person's SMS data on a deletion request (S-090).
+
+## Testing partners
+
+A fake partner (SMSC simulator) in the test suite can accept, throttle, refuse, go silent, report late, report twice,
+or never report, so every path above has a test before a real partner is connected.

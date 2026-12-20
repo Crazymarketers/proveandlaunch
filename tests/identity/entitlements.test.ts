@@ -85,7 +85,7 @@ describe("permissions follow the products", () => {
 describe("sections of the app", () => {
   it.each([
     ["/sales", ["launch"]], ["/sales/leads/123", ["launch"]], ["/app/sales/setup/outcomes", ["launch"]], ["/api/calls/1/recording", ["launch"]],
-    ["/marketing", ["prove"]], ["/marketing/research/new", ["prove"]], ["/app/research", ["prove"]], ["/api/research/media/a/parts/1", ["prove"]],
+    ["/marketing", ["prove"]], ["/marketing/research/new", ["prove"]], ["/sms", ["sms"]], ["/sms/campaigns/1", ["sms"]], ["/app/research", ["prove"]], ["/api/research/media/a/parts/1", ["prove"]],
     ["/app/today", ["run"]], ["/app/results", ["run"]], ["/app/agents", ["run"]], ["/app/approvals", ["run"]], ["/app/specialist", ["run"]],
     ["/app", null], ["/app/billing", null], ["/app/settings", null], ["/app/team/1", null], ["/console/businesses", null], ["/sign-in", null], ["/", null],
   ] as const)("%s needs %j", (path, need) => {

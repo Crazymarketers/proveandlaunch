@@ -73,11 +73,11 @@ export const productList = (p: Products): string => productsOn(p).map((k) => PRO
  */
 export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> = {
   "platform.console": null, "business.manage_all": null, "integrations.manage": null, "plans.manage": null, "audit.read_all": null,
-  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.voice.manage": null,
+  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null, "platform.voice.manage": null,
   "business.read_own": null, "business.settings": null, "billing.manage": null, "team.manage": null, "audit.read_own": null,
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)
-  "sales.workspace": ["launch"], "sales.team": ["launch"], "payments.invoice": ["launch"],
+  "sales.workspace": ["launch"], "sales.team": ["launch"], "payments.invoice": ["launch"], "calls.make": ["launch"],
   // Run (agents): the Hiring pack
   "hiring.manage": ["run"], "hiring.review": ["run"],
   // Prove (research and the marketing workspace)
@@ -92,6 +92,8 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "run.workspace": ["run"], "run.manage": ["run"], "run.approve": ["run"],
   // SMS (the texting add-on): texts to people and the carrier registration texting needs.
   "texting.send": ["sms"], "texting.manage": ["sms"],
+  // The SMS gateway's bulk sending and set-up (Marketing department): the same add-on switch.
+  "sms.send": ["sms"], "sms.manage": ["sms"], "sms.allocate": ["sms"],
 };
 
 /** Whether the switches allow a permission. Undefined switches belong to trusted internal callers (see Actor). */
@@ -121,6 +123,8 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   [/^\/app\/sales(\/|$)/, ["launch"]],
   [/^\/api\/calls(\/|$)/, ["launch"]],
   [/^\/marketing(\/|$)/, ["prove"]],
+  // SMS is its own area (owner, 14 Dec 2026): the add-on alone opens it.
+  [/^\/sms(\/|$)/, ["sms"]],
   [/^\/app\/research(\/|$)/, ["prove"]],
   [/^\/api\/research(\/|$)/, ["prove"]],
   [/^\/app\/(today|results|agents|approvals|specialist)(\/|$)/, ["run"]],
@@ -159,6 +163,7 @@ const OWNER_NAV: readonly (NavLink & { needs: readonly Product[] | null; runOnly
   { href: "/app/sales", label: "Sales", needs: ["launch"] },
   { href: "/app/research", label: "Research", needs: ["prove"] },
   { href: "/marketing", label: "Marketing", needs: ["prove"] },
+  { href: "/sms", label: "SMS", needs: ["sms"] },
   { href: "/app/settings", label: "Settings", needs: null },
   { href: "/app/billing", label: "Billing", needs: null },
   { href: "/app/activity", label: "Activity", needs: null, runOnly: "hide" },

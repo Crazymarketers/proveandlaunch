@@ -24,6 +24,8 @@ const IC = {
   seq: "M5 4h4v4H5zM15 10h4v4h-4zM5 16h4v4H5zM9 6h3a3 3 0 0 1 3 3v1M9 18h3a3 3 0 0 0 3-3v-1",
   spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
 };
+/** The SMS area's icon, the same speech bubble as in the SMS and Marketing menus. */
+const SMS_ICON = "M4 5h16v11H9l-5 4zM8 10h8M8 13h5";
 type Item = { href: string; label: string; icon: string; on: (path: string, view: string | null) => boolean };
 const NAV: Item[] = [
   { href: "/sales", label: "Overview", icon: IC.grid, on: (p) => p === "/sales" },
@@ -40,13 +42,16 @@ const NAV: Item[] = [
 ];
 
 /** Design: the sales app shell (Prospects-lists and siblings). Salespeople never see the wallet, team, integrations or admin here. */
-export function SalesShell({ business, me, initials, role, roleLabel = "Sales", showSearch, newMatches = 0, readOnly = false, brand = null, children }: { business: string; me: string; initials: string; role: "owner" | "sales"; roleLabel?: string; showSearch: boolean; newMatches?: number; readOnly?: boolean; brand?: ShellBrandProps; children: ReactNode }) {
+export function SalesShell({ business, me, initials, role, roleLabel = "Sales", showSearch, newMatches = 0, readOnly = false, brand = null, sms = false, children }: { business: string; me: string; initials: string; role: "owner" | "sales"; roleLabel?: string; showSearch: boolean; newMatches?: number; readOnly?: boolean; brand?: ShellBrandProps;
+  /** Adds the link to Sales SMS (the department's own SMS space, owner 20 Dec 2026) when the server allows sms.send. */
+  sms?: boolean; children: ReactNode }) {
   const path = usePathname();
   const view = useSearchParams().get("view");
   const [menu, setMenu] = useState(false);
   const [acct, setAcct] = useState(false);
   const coIni = business.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  const items = NAV.filter((n) => showSearch || n.href !== "/sales/prospects");
+  const items = [...NAV.filter((n) => showSearch || n.href !== "/sales/prospects"),
+    ...(sms ? [{ href: "/sms", label: "SMS", icon: SMS_ICON, on: (p: string) => p.startsWith("/sms") }] : [])];
   return (
     <ToastProvider>
       <div className={"app v3 pc bx sl" + (brand ? " branded" : "")} style={brand?.style as CSSProperties | undefined}>

@@ -67,6 +67,15 @@ const TENANT_TABLES = [
   "marketing.budgets",
   "marketing.spend",
   "marketing.notifications",
+  // SMS gateway (migration 0085): logins, keys, sender names, messages and their texts, the charge carry.
+  "messaging.smpp_logins",
+  "messaging.api_keys",
+  "messaging.sender_ids",
+  "messaging.messages",
+  "messaging.message_texts",
+  "messaging.message_retries",
+  "messaging.charge_carry",
+  "messaging.sms_allowances",
   // Each business's voice limits (migration 0092): readable by the business, written only by the super admin.
   "voice.limits",
 ];
@@ -95,11 +104,48 @@ const PLATFORM_ONLY = [
   "integrations.research_model_settings",
   // The platform's own partner sign-ins ("Sign in with <partner>" on the console): tokens, vault-encrypted.
   "integrations.platform_connections",
+  // SMS partners, routes, costs and rules (migration 0085): a business never sees a partner, a route or a cost.
+  "messaging.partners",
+  "messaging.routes",
+  "messaging.partner_prices",
+  "messaging.rate_cards",
+  // Shared price plans and which business is on which (step 10d): prices and margins, super admin only.
+  "messaging.price_plans",
+  "messaging.tenant_price_plans",
+  "messaging.credit_value",
+  // Route sender lists and the per-business transactional switch (owner, 13 Dec 2026).
+  "messaging.route_senders",
+  "messaging.transactional_businesses",
+  "messaging.country_replies",
+  "messaging.fx_rates",
+  "messaging.content_rules",
+  "messaging.protected_senders",
+  "messaging.dnd_fingerprints",
+  "messaging.message_routes",
+  "messaging.http_idempotency",
+  "messaging.money_checks",
+  "messaging.money_settlements",
+  "messaging.partner_status",
+  "messaging.archive_exports",
+  "messaging.archive_export_ids",
+  "messaging.partner_health",
+  "messaging.demotion_settings",
+  "messaging.message_resends",
+  "messaging.resend_settings",
+  "messaging.failure_alert_settings",
   // Our own voice network (migration 0092): carriers, their costs and our routes, so the super admin only.
   "voice.trunks", "voice.rate_decks", "voice.rates", "voice.route_rules", "voice.price_lists", "voice.prices", "voice.fx_rates", "voice.numbers",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
+
+/**
+ * Rows a context can see in a table. count(*) rather than select *, because some tables keep secret columns (password
+ * and key hashes, partner credentials) out of the app's column grants, and select * on those is refused outright.
+ */
+async function visible(run: <T>(fn: (q: import("@/shared/db/client").Queryable) => Promise<T>) => Promise<T>, table: string): Promise<number> {
+  return run(async (q) => (await q.query<{ n: number }>(`select count(*)::int n from ${table}`)).rows[0].n);
+}
 const asA = () => ({ tenantId: f.a, userId: f.ownerA, role: "owner" as const });
 
 beforeAll(async () => {
@@ -142,8 +188,7 @@ describe("tenant isolation (row-level security)", () => {
   });
 
   it.each(PLATFORM_ONLY)("a business can never read platform-only table %s", async (table) => {
-    const rows = await withTenant(asA(), (q) => q.query(`select * from ${table}`));
-    expect(rows.rowCount).toBe(0);
+    expect(await visible((fn) => withTenant(asA(), fn), table)).toBe(0);
   });
 
   it("a business can read research engines and plan limits but never change them", async () => {
@@ -176,8 +221,7 @@ describe("tenant isolation (row-level security)", () => {
   });
 
   it.each([...TENANT_TABLES, ...PLATFORM_ONLY, "identity.tenants"])("an anonymous context sees nothing in %s", async (table) => {
-    const rows = await withAnonymous((q) => q.query(`select * from ${table}`));
-    expect(rows.rowCount).toBe(0);
+    expect(await visible(withAnonymous, table)).toBe(0);
   });
 
   it("a spoofed platform flag without the platform context is ignored", async () => {
@@ -235,7 +279,7 @@ describe("database roles and RLS coverage", () => {
       const r = await c.query(`
         select n.nspname || '.' || c.relname as t, c.relrowsecurity as on, c.relforcerowsecurity as forced
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops','voice')`);
+        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops','messaging','voice')`);
       expect(r.rowCount).toBeGreaterThan(10);
       const bad = r.rows.filter((x) => !x.on || !x.forced).map((x) => x.t);
       expect(bad).toEqual([]);
@@ -250,7 +294,7 @@ describe("database roles and RLS coverage", () => {
     try {
       const r = await c.query(`
         select table_schema || '.' || table_name as t from information_schema.tables
-        where table_schema in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','marketing') and table_type = 'BASE TABLE'
+        where table_schema in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','marketing','messaging') and table_type = 'BASE TABLE'
           and table_schema || '.' || table_name not in ('identity.tenants','admin.plans','admin.incidents','admin.incident_updates','integrations.providers','integrations.provider_keys',
             -- Platform-wide by design; writes are platform-only (checked below in 'platform-only tables').
             'admin.price_book','admin.operation_prices','admin.platform_settings','platform.queues',
@@ -273,7 +317,35 @@ describe("database roles and RLS coverage", () => {
             -- What each provider charges us and the waterfall model: platform-only (listed in PLATFORM_ONLY).
             'admin.provider_costs','admin.waterfall_routes','admin.waterfall_steps',
             -- The platform default route (one row): platform-only (listed in PLATFORM_ONLY).
-            'integrations.default_routing')
+            'integrations.default_routing',
+            -- SMS partners, prices, rules and learned DND fingerprints: platform-only (listed in PLATFORM_ONLY). Routes and
+            -- rate cards carry an optional tenant_id for one business's override, so they are platform-only too.
+            'messaging.partners','messaging.partner_prices','messaging.fx_rates','messaging.content_rules',
+            'messaging.protected_senders','messaging.dnd_fingerprints','messaging.message_routes',
+            -- HTTP Idempotency-Key answers: reached only by the gateway's functions, keyed by API key.
+            'messaging.http_idempotency',
+            -- Days the SMS money check ran: counts only, platform-only.
+            'messaging.money_checks',
+            -- Each partner's connections and hourly delivery figures: platform-only, about partners, not businesses.
+            'messaging.partner_status','messaging.partner_health',
+            -- Archive exports to R2 (counts, checksum, object name) and the ids each one holds: platform-only.
+            'messaging.archive_exports','messaging.archive_export_ids',
+            -- The quality bar for demoting partners: one platform row.
+            'messaging.demotion_settings',
+            -- The first partner of a re-sent message: partner ids, references and costs only.
+            'messaging.message_resends',
+            -- The re-send switch and hourly limit: one platform row.
+            'messaging.resend_settings',
+            -- When route failures raise an alert, and the last daily summary day: one platform row.
+            'messaging.failure_alert_settings',
+            -- Shared price plans: names and notes only; their prices are rate_cards lines.
+            'messaging.price_plans',
+            -- What one credit is worth, for cost-plus prices: one platform row.
+            'messaging.credit_value',
+            -- The sender names a 'listed' route may carry: route rows, no business.
+            'messaging.route_senders',
+            -- Whether a country carries replies, and to what: one platform row per country.
+            'messaging.country_replies')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

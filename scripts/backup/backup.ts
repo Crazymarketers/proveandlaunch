@@ -23,7 +23,7 @@ import path from "node:path";
  */
 export const APP_SCHEMAS = [
   "app", "identity", "platform", "admin", "billing", "integrations", "business", "sales", "ai", "privacy", "public",
-  "ads", "agents", "disclaimer", "hiring", "learning", "marketing", "ops", "payments", "research", "voice",
+  "ads", "agents", "disclaimer", "hiring", "learning", "marketing", "messaging", "ops", "payments", "research", "voice",
 ];
 /** Extensions whose types the app's columns use; a restore creates them first so those columns resolve. */
 const EXTENSIONS = ["citext", "pgcrypto", "vector"];

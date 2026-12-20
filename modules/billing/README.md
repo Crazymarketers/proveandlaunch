@@ -30,3 +30,9 @@ Billing screens need `billing.manage` (owner). The webhook verifies Stripe's sig
 acts as the system user inside the business it belongs to.
 
 Tests: `tests/billing/`.
+
+## History
+
+| Date | What | Why | PR |
+| --- | --- | --- | --- |
+| 2026-12-13 | One spend lock per business: `spendableBalance()` for every spend check (AI, lookups, signal search, research chat) and the SMS gateway's `billing.sms_balance_ucr` | Two charges at once could both spend the last credits (finding S-025) | 99 |

@@ -27,6 +27,12 @@ const OPERATIONAL = new Set([
   "integrations.webhook_receipts",
   "learning.accuracy", "learning.changes", "learning.experiments", "learning.grounding_state",
   "marketing.budgets", "marketing.notifications", "marketing.spend",
+  // SMS gateway set-up the super admin runs from the console (migration 0085): logins and keys (hashes hidden by column
+  // grants), sender names, the charge carry, and per-business price and route overrides. Messages and texts are gated.
+  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.tenant_price_plans", "messaging.transactional_businesses", "messaging.routes",
+  // Staff SMS allowances (migration 0091): a credit limit per person, no message, number or text. Staff can't read
+  // them anyway (owner_sets policy), so the gate would add nothing.
+  "messaging.sms_allowances",
   "payments.accounts", "payments.products", "payments.stripe_events",
   "platform.audit_log", "platform.events_outbox", "platform.failed_jobs", "platform.webhook_deliveries",
   "privacy.deletion_requests", "privacy.opt_outs",

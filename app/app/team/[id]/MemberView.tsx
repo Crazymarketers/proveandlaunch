@@ -1,7 +1,7 @@
 "use client";
 /**
- * Owner member page view (client): one person's role, access and accounts, with change role, reset access, remove and
- * restore.
+ * Owner member page view (client): one person's role, services, access and accounts, with change role, choose services,
+ * reset access, remove and restore. The server decides everything; this only shows it and sends the owner's choices.
  */
 
 import Link from "next/link";
@@ -14,10 +14,17 @@ import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
 import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel } from "@/modules/identity/permissions";
 
+/** One service the owner can switch for this person, as the server offers it (modules/identity/services.ts). */
+export type ServiceRow = { key: string; label: string; blurb: string; on: boolean; needs: string | null; available: boolean; roles: string | null };
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
+/** What they did in a period (counts from the audit log), with their last activity already written as "3 hours ago". */
+export type WorkView = { days: number; calls: number; texts: number; smsSends: number; emails: number; meetings: number; research: number; other: number; lastAt: string | null };
+
 /** Renders one member and their actions. The owner can't change their own role (the server refuses it too). */
-export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: { id: string; name: string; role: string }[] }) {
+export function MemberView({ m, isMe, others, services, work, sells }: {
+  m: M; isMe: boolean; others: { id: string; name: string; role: string }[]; services: ServiceRow[]; work: WorkView | null; sells: boolean;
+}) {
   const router = useRouter();
   const { run, fire, pending } = useRun();
   const { ask, dialog } = useConfirm();
@@ -33,9 +40,19 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
   const [role, setRole] = useState<(typeof ROLES)[number][0]>(current);
   const HELP: Record<string, string> = Object.fromEntries(BUSINESS_ROLES.map((r) => [roleLabel(r), ROLE_SUMMARY[r]]));
   const saveRole = () => ask({ title: `Make ${m.name} ${ROLES.find(([v]) => v === role)![1]}?`,
-    description: isSeller(current) && !isSeller(role) ? "Their open leads move to you. They can be moved on from the pipeline." : "They see the new workspace next time a page loads.", verb: "Change role" },
+    description: (isSeller(current) && !isSeller(role) ? "Their open leads move to you. They can be moved on from the pipeline." : "They see the new workspace next time a page loads.")
+      + (services.some((x) => !x.on) ? " Their services go back to everything the new role allows." : ""), verb: "Change role" },
     () => run(A.changeRole({ id: m.id, role }), { onOk: () => router.refresh() }));
   const inv = m.kind === "invite";
+  // Services switched on here, saved together with one button so the owner can change several at once.
+  const savedOn = services.filter((x) => x.on).map((x) => x.key).join();
+  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(services.map((x) => [x.key, x.on])));
+  const chosen = services.filter((x) => x.available && on[x.key]).map((x) => x.key);
+  const changed = chosen.join() !== savedOn;
+  const canSwitch = !isOwner && !isMe && !inv && m.status === "Active";
+  const saveServices = () => ask({ title: chosen.length ? `Save ${m.name}’s services?` : `Turn off every service for ${m.name}?`, verb: "Save services",
+    description: chosen.length ? "They see only what’s switched on, from their next page. Nothing they made is lost." : "They can still sign in, but can’t open anything until you turn a service back on. Nothing they made is lost." },
+    () => run(A.setServices({ id: m.id, services: chosen as never }), { onOk: () => router.refresh() }));
 
   const reset = () => ask({ title: `Reset access for ${m.name}?`, verb: "Reset access",
     description: noEmail ? "They’re signed out everywhere and you get a new temporary password to give them. Nothing they made is lost." : "They’re signed out everywhere and get a new sign-in link. Nothing they made is lost." },
@@ -74,6 +91,51 @@ export function MemberView({ m, isMe, others }: { m: M; isMe: boolean; others: {
               )}
             </div>
           </section>
+          <section className="panel" aria-labelledby="svc-h"><div className="panel-h"><h2 className="h2" id="svc-h">Services</h2></div>
+            {isOwner || isMe ? (
+              <div className="pad small muted">Owners always have every service your business has.</div>
+            ) : inv ? (
+              <div className="pad small muted">Choose their services once they’ve joined. Until then they get everything their role allows.</div>
+            ) : !services.some((x) => x.available) ? (
+              <div className="empty"><h3 className="h2">No services to choose</h3><span className="small">Their role doesn’t use any of your business’s services. Change their role to give them some.</span></div>
+            ) : (
+              <>
+                <div className="pad small muted" style={{ paddingBottom: 0 }}>Choose what {m.name} can use. Their role still decides whose work they see.</div>
+                <div className="list">
+                  {services.map((x) => (
+                    <div className="li" key={x.key}>
+                      <span className="grow"><b id={`svc-${x.key}`}>{x.label}</b><small id={`svc-${x.key}-d`}>{x.available
+                        ? <>{x.blurb}{x.needs && on[x.key] && !on[services.find((y) => y.label === x.needs)?.key ?? ""] ? ` · needs ${x.needs} to be used` : ""}</>
+                        : <>Not part of their role. {x.roles}</>}</small></span>
+                      <button type="button" className={"toggle" + (x.available && on[x.key] ? " on" : "")} role="switch" aria-checked={x.available && !!on[x.key]}
+                        aria-labelledby={`svc-${x.key}`} aria-describedby={`svc-${x.key}-d`}
+                        disabled={!canSwitch || pending || !x.available} onClick={() => setOn((o) => ({ ...o, [x.key]: !o[x.key] }))} />
+                    </div>
+                  ))}
+                </div>
+                {canSwitch && <div className="pad row"><button type="button" className="btn lime sm" disabled={pending || !changed} aria-busy={pending} onClick={saveServices}>Save services</button>
+                  {changed && <button type="button" className="btn ghost sm" onClick={() => setOn(Object.fromEntries(services.map((x) => [x.key, x.on])))}>Undo changes</button>}</div>}
+              </>
+            )}
+          </section>
+          {work && (
+            <section className="panel" aria-labelledby="work-h"><div className="panel-h"><h2 className="h2" id="work-h">Their work · last {work.days} days</h2></div>
+              {work.calls + work.texts + work.smsSends + work.emails + work.meetings + work.research + work.other === 0 ? (
+                <div className="empty"><h3 className="h2">Nothing in the last {work.days} days</h3><span className="small">Calls, texts, emails and changes they make show here and on Activity.</span>
+                  <Link className="btn ghost sm" href={`/app/activity?who=${m.id}`}>See all their activity</Link></div>
+              ) : (
+                <>
+                  <div className="pad">
+                    {([["Calls", work.calls], ["Texts", work.texts], ["SMS sends", work.smsSends], ["Emails", work.emails], ["Meetings booked", work.meetings], ["Research runs", work.research], ["Other actions", work.other]] as const)
+                      .map(([l, v]) => <div key={l} className="kv"><span>{l}</span><b className="num">{v}</b></div>)}
+                    <div className="kv"><span>Last active</span><b>{work.lastAt ?? "—"}</b></div>
+                  </div>
+                  <div className="pad row"><Link className="btn ghost sm" href={`/app/activity?who=${m.id}`}>See all their activity</Link>
+                    {sells && <Link className="btn ghost sm" href={`/sales/conversations?rep=${m.id}`}>See their calls</Link>}</div>
+                </>
+              )}
+            </section>
+          )}
           <section className="panel"><div className="panel-h"><h2 className="h2">Their accounts</h2></div>
             <div className="empty"><h3 className="h2">No accounts yet</h3><span className="small">Accounts they own appear here.</span><Link className="btn ghost sm" href="/app/sales">View sales</Link></div>
           </section>

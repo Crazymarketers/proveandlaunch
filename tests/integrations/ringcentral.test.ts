@@ -339,6 +339,8 @@ describe("RingCentral for a business's reps", () => {
     await as(repA, (q) => recordOptOut(q, { phone: "+15125550766", note: "test" }));
     await expect(as(repA, (q) => RC.placeCall(q, repA, { leadId: lead, to: "+15125550766" }))).rejects.toBeInstanceOf(RC.OptedOutError);
     await expect(as(mktA, (q) => RC.placeCall(q, mktA, { leadId: lead, to: "+15125550142" }))).rejects.toBeInstanceOf(ForbiddenError);
+    // The owner switched Calls off for this rep (migration 0090): refused before anything is dialled.
+    await expect(as(repA, (q) => RC.placeCall(q, { ...repA, services: ["sales"] }, { leadId: lead, to: "+15125550143" }))).rejects.toBeInstanceOf(ForbiddenError);
     expect(of("startCall")).toEqual([]);
   });
 
