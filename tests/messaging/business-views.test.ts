@@ -19,7 +19,8 @@ beforeAll(async () => {
   for (const t of [a, b]) await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
   owner = { userId: await makeUser(a, "owner"), tenantId: a, role: "owner", products: SMS };
   member = { userId: await makeUser(a, "marketing_member"), tenantId: a, role: "marketing_member", products: SMS };
-  sales = { userId: await makeUser(a, "sales"), tenantId: a, role: "sales", products: SMS };
+  // Every business role sends SMS since 20 Dec 2026; this person stands for someone whose business has SMS switched off.
+  sales = { userId: await makeUser(a, "sales"), tenantId: a, role: "sales", products: { ...SMS, sms: false } };
   other = { userId: await makeUser(b, "owner"), tenantId: b, role: "owner", products: SMS };
   await asOwner(`insert into messaging.sender_ids(tenant_id, sender, country, status, note) values ($1, 'ShopUG', 'UG', 'approved', null),
     ($1, 'NopeUG', 'UG', 'refused', 'Name belongs to another company'), ($2, 'OtherUG', 'UG', 'requested', null)`, [a, b]);
@@ -43,10 +44,12 @@ describe("Marketing SMS views", () => {
   });
 
   it("open one campaign by id only for its own business (a bad or foreign id is simply not found)", async () => {
-    const [c] = await M.listCampaigns(member);
-    expect((await M.getCampaign(member, c.id))?.name).toBe("Draft");
+    const [c] = await M.listCampaigns(owner);
+    expect((await M.getCampaign(owner, c.id))?.name).toBe("Draft");
+    // A member sees only campaigns they made or started (migration 0090); this one was made by nobody in particular.
+    expect(await M.getCampaign(member, c.id)).toBeNull();
     expect(await M.getCampaign(other, c.id)).toBeNull();
-    expect(await M.getCampaign(member, "not-a-uuid")).toBeNull();
+    expect(await M.getCampaign(owner, "not-a-uuid")).toBeNull();
     await expect(M.getCampaign(sales, c.id)).rejects.toThrow(ForbiddenError);
   });
 

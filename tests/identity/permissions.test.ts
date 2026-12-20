@@ -62,7 +62,9 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "texting.send": ["owner", "sales"],
   "texting.manage": ["owner"],
   "platform.sms.manage": ["super_admin"],
-  "sms.send": ["owner", "marketing_lead", "marketing_member"],
+  // Every department sends SMS within the owner's allowance (owner, 20 Dec 2026).
+  "sms.send": ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"],
+  "sms.allocate": ["owner"],
   "sms.manage": ["owner", "marketing_lead"],
 };
 
@@ -198,7 +200,7 @@ describe("extended role helpers", () => {
     expect(isResearch("co_admin_research")).toBe(true);
     expect(isMarketing("research")).toBe(false);
   });
-  it("front desk can open nothing but its own business's basics", () => {
-    expect(PERMISSIONS.filter((p) => can(frontDesk, p, { tenantId: T1 }))).toEqual(["business.read_own"]);
+  it("front desk can open nothing but its own business's basics and SMS (every department sends, owner 20 Dec 2026)", () => {
+    expect(PERMISSIONS.filter((p) => can(frontDesk, p, { tenantId: T1 }))).toEqual(["business.read_own", "sms.send"]);
   });
 });

@@ -135,6 +135,10 @@ export async function twoTenants() {
     const [c] = await asOwner<{ id: string }>(`insert into messaging.campaigns(tenant_id, name, sender, class, text_enc, parts, encoding, retry)
       values ($1, 'Retry', 'TestCo', 'transactional', 'v1.x.y.z', 1, 'gsm7', true) returning id`, [t]);
     await asOwner("insert into messaging.message_retries(message_id, tenant_id, campaign_id) values ($1, $2, $3)", [m.id, t, c.id]);
+    // An SMS allowance for one staff member (migration 0090), so the isolation test covers it.
+    const [u] = await asOwner<{ id: string }>(`insert into identity.users(tenant_id, email, name, role, password_hash, status)
+      values ($1, $2, 'Allowance holder', 'sales', 'x', 'active') returning id::text`, [t, `allow-${randomUUID().slice(0, 8)}@example.test`]);
+    await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $2)", [t, u.id]);
   }
   return { a, b, ownerA, ownerB };
 }

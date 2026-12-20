@@ -13,6 +13,7 @@ import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProbl
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
+import { allowanceRefusal } from "./allowances";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -508,31 +509,41 @@ export function campaignBreakdown(actor: Actor, input: unknown): Promise<Result<
   return asBusiness(actor, "sms.send", async (q) => {
     const p = z.object({ campaignId: uuid }).strict().safeParse(input);
     if (!p.success) return fail("That campaign wasn't found.");
-    const c = (await q.query<{ class: string; parts: number }>("select class, parts from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
-    if (!c) return fail("That campaign wasn't found.");
-    // Counted per prefix in SQL (a million numbers never leave the database), then named per network here.
-    const prefixes = (await q.query<{ prefix: string; n: number }>(`select case when msisdn between 2340000000000 and 2349999999999
-        then substr(msisdn::text, 4, 4) else 'x' end prefix, count(*)::int n
-      from messaging.campaign_recipients where campaign_id = $1 and state = 0 group by 1`, [p.data.campaignId])).rows;
-    const counts = new Map<string, number>();
-    for (const r of prefixes) {
-      const place = r.prefix === "x" ? { country: "XX", network: "other" } : numberPlace("234" + r.prefix + "000000");
-      const k = `${place.country}:${place.network}`;
-      counts.set(k, (counts.get(k) ?? 0) + r.n);
-    }
-    const lines: BreakdownLine[] = [];
-    let total = 0, unpriced = 0;
-    for (const [k, n] of [...counts.entries()].sort()) {
-      const [country, network] = k.split(":");
-      const price = country === "XX" ? null : (await q.query<{ p: string | null }>("select messaging.my_price($1,$2,$3)::text p", [country, network, c.class])).rows[0].p;
-      const per = price === null ? null : Number(price);
-      const cost = per === null ? null : per * c.parts * n;
-      if (cost === null) unpriced += n; else total += cost;
-      lines.push({ country, network, numbers: n, priceUcr: per, costUcr: cost });
-    }
+    const e = await estimate(q, p.data.campaignId);
+    if (!e) return fail("That campaign wasn't found.");
     const bal = (await q.query<{ b: string | null }>("select messaging.my_sms_balance()::text b")).rows[0];
-    return done("Breakdown ready.", { lines, totalUcr: total, unpriced, balanceUcr: Number(bal.b ?? 0) });
+    return done("Breakdown ready.", { ...e, balanceUcr: Number(bal.b ?? 0) });
   });
+}
+
+/**
+ * The per-network count and cost of a campaign's waiting numbers, in the caller's transaction (the breakdown before
+ * Send, and Send's allowance check). Null when the campaign isn't one the caller can see.
+ */
+async function estimate(q: Queryable, campaignId: string): Promise<{ lines: BreakdownLine[]; totalUcr: number; unpriced: number } | null> {
+  const c = (await q.query<{ class: string; parts: number }>("select class, parts from messaging.campaigns where id = $1", [campaignId])).rows[0];
+  if (!c) return null;
+  // Counted per prefix in SQL (a million numbers never leave the database), then named per network here.
+  const prefixes = (await q.query<{ prefix: string; n: number }>(`select case when msisdn between 2340000000000 and 2349999999999
+      then substr(msisdn::text, 4, 4) else 'x' end prefix, count(*)::int n
+    from messaging.campaign_recipients where campaign_id = $1 and state = 0 group by 1`, [campaignId])).rows;
+  const counts = new Map<string, number>();
+  for (const r of prefixes) {
+    const place = r.prefix === "x" ? { country: "XX", network: "other" } : numberPlace("234" + r.prefix + "000000");
+    const k = `${place.country}:${place.network}`;
+    counts.set(k, (counts.get(k) ?? 0) + r.n);
+  }
+  const lines: BreakdownLine[] = [];
+  let total = 0, unpriced = 0;
+  for (const [k, n] of [...counts.entries()].sort()) {
+    const [country, network] = k.split(":");
+    const price = country === "XX" ? null : (await q.query<{ p: string | null }>("select messaging.my_price($1,$2,$3)::text p", [country, network, c.class])).rows[0].p;
+    const per = price === null ? null : Number(price);
+    const cost = per === null ? null : per * c.parts * n;
+    if (cost === null) unpriced += n; else total += cost;
+    lines.push({ country, network, numbers: n, priceUcr: per, costUcr: cost });
+  }
+  return { lines, totalUcr: total, unpriced };
 }
 
 const StartCampaign = z.object({
@@ -549,6 +560,12 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
     const r = await q.query("update messaging.campaigns set per_minute = $2 where id = $1 and status = 'draft'", [p.data.campaignId, p.data.perMinute]);
     if (!r.rowCount) return fail("Only a draft campaign can be started.");
+    // Staff send within the allowance the owner gave them (owner, 20 Dec 2026). The expected cost is kept on the
+    // campaign so what is still to go out stays held against the allowance; the row lock stops two starts at once.
+    const e = await estimate(q, p.data.campaignId);
+    const refusal = await allowanceRefusal(q, actor.tenantId!, actor, e?.totalUcr ?? 0);
+    if (refusal) return fail(refusal);
+    await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [p.data.campaignId, e?.totalUcr ?? 0]);
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [p.data.campaignId, p.data.startAt ?? null])).rows[0].ok;
     if (!ok1) return fail("Add at least one number before starting.");
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
@@ -1836,3 +1853,5 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
 }
 export * from "./console";
 export * from "./business";
+export * from "./allowances";
+export * from "./reports";

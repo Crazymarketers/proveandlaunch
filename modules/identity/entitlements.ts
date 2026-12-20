@@ -93,7 +93,7 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   // SMS (the texting add-on): texts to people and the carrier registration texting needs.
   "texting.send": ["sms"], "texting.manage": ["sms"],
   // The SMS gateway's bulk sending and set-up (Marketing department): the same add-on switch.
-  "sms.send": ["sms"], "sms.manage": ["sms"],
+  "sms.send": ["sms"], "sms.manage": ["sms"], "sms.allocate": ["sms"],
 };
 
 /** Whether the switches allow a permission. Undefined switches belong to trusted internal callers (see Actor). */

@@ -47,7 +47,8 @@ beforeAll(async () => {
   process.env.SMS_TEXT_KEY = Buffer.alloc(32, 5).toString("base64");
   t = await makeTenant(); other = await makeTenant();
   await asOwner("update identity.tenants set products = $2 where id = any($1)", [[t, other], JSON.stringify(SMS)]);
-  owner = await person(t, "owner"); rep = await person(t, "sales"); otherOwner = await person(other, "owner");
+  // Every business role sends SMS since 20 Dec 2026; this person stands for someone whose business has SMS switched off.
+  owner = await person(t, "owner"); rep = { ...(await person(t, "sales")), products: { ...SMS, sms: false } }; otherOwner = await person(other, "owner");
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   [partner, stranger] = [randomUUID(), randomUUID()];
   for (const id of [partner, stranger])

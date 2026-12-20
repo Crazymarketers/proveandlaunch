@@ -33,7 +33,10 @@ beforeAll(async () => {
   process.env.SMS_TEXT_KEY = Buffer.alloc(32, 3).toString("base64");
   t = await makeTenant(); other = await makeTenant();
   await asOwner("update identity.tenants set products = $2 where id = any($1)", [[t, other], JSON.stringify(SMS)]);
-  owner = await person(t, "owner"); member = await person(t, "marketing_member"); rep = await person(t, "sales");
+  // Every business role sends SMS since 20 Dec 2026; this person stands for someone whose business has SMS switched off.
+  owner = await person(t, "owner"); member = await person(t, "marketing_member"); rep = { ...(await person(t, "sales")), products: { ...SMS, sms: false } };
+  // Staff send within the owner's allowance (migration 0090); this member has no limit.
+  await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $3)", [t, member.userId, owner.userId]);
   otherOwner = await person(other, "owner");
   const admin: Actor = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   const { id } = ok(await M.requestSenderId(owner, meta, { sender: "ShopNG" }));

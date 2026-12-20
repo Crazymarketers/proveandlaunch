@@ -45,7 +45,10 @@ beforeAll(async () => {
   process.env.SMS_TEXT_KEY = Buffer.alloc(32, 7).toString("base64");
   t = await makeTenant(); other = await makeTenant();
   await asOwner("update identity.tenants set products = $2 where id = any($1)", [[t, other], JSON.stringify(SMS)]);
-  owner = await person(t, "owner"); member = await person(t, "marketing_member"); rep = await person(t, "sales"); otherOwner = await person(other, "owner");
+  // Every business role sends SMS since 20 Dec 2026; this person stands for someone whose business has SMS switched off.
+  owner = await person(t, "owner"); member = await person(t, "marketing_member"); rep = { ...(await person(t, "sales")), products: { ...SMS, sms: false } }; otherOwner = await person(other, "owner");
+  // Staff send within the owner's allowance (migration 0090); this member has no limit.
+  await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $3)", [t, member.userId, owner.userId]);
   partner = randomUUID();
   await db("insert into messaging.partners(id, name, kind, host, port, currency, status) values ($1, $2, 'smpp', 'smsc.example.test', 2775, 'NGN', 'active')", [partner, `Retry ${partner.slice(0, 8)}`]);
   for (const s of ["ShopNG", "ShopAlerts"]) await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, $2, 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t, s]);
