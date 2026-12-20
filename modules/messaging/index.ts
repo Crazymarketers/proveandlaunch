@@ -1855,3 +1855,4 @@ export * from "./console";
 export * from "./business";
 export * from "./allowances";
 export * from "./reports";
+export * from "./platform";

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
 import type { ApiKeyView } from "@/modules/messaging";
+import { ShownOnce } from "@/components/sms/ShownOnce";
 import { createApiKey, revokeApiKey, rotateWebhookSecret, setWebhook } from "../actions";
 
 type Login = { id: string; systemId: string; label: string; tps: number; status: string; lastBindAt: Date | null };
@@ -54,7 +55,7 @@ export function DevelopersView({ keys, webhook, logins }: { keys: ApiKeyView[]; 
         onSubmit={async () => { const err = await run(revokeApiKey({ keyId: revoke.id })); if (err) return { error: err }; setRevoke(null); }}>
         <p className="small">Requests with <span className="num">{revoke.prefix}…</span> are refused from now on. A revoked key can’t be turned back on.</p>
       </FormDialog>}
-      {shown && <Shown {...shown} onClose={() => setShown(null)} />}
+      {shown && <ShownOnce {...shown} onClose={() => setShown(null)} />}
     </div>
   );
 }
@@ -115,17 +116,5 @@ function Webhook({ url, onSecret }: { url: string | null; onSecret: (secret: str
         <p className="small">The old secret stops working at once, so reports fail your check until your server has the new one.</p>
       </FormDialog>}
     </section>
-  );
-}
-
-function Shown({ title, value, line, onClose }: { title: string; value: string; line: string; onClose: () => void }) {
-  const [copied, setCopied] = useState<"" | "yes" | "no">("");
-  return (
-    <FormDialog eyebrow="Shown once" title={title} verb="I’ve saved it" hideCancel onClose={onClose} onSubmit={async () => { onClose(); }}>
-      <div className="field"><label htmlFor="sh-v">Copy it now</label>
-        <input id="sh-v" className="input num" readOnly value={value} onFocus={(e) => e.currentTarget.select()} /></div>
-      <div><button type="button" className="btn ghost sm" onClick={() => (navigator.clipboard ? navigator.clipboard.writeText(value) : Promise.reject()).then(() => setCopied("yes"), () => setCopied("no"))}>{copied === "yes" ? "Copied" : "Copy"}</button></div>
-      <p className="small" aria-live="polite">{copied === "no" ? "Your browser didn’t let us copy it. Select the text above and copy it yourself. " : ""}{line}</p>
-    </FormDialog>
   );
 }

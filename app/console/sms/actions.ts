@@ -47,3 +47,26 @@ export async function routePrices(i: unknown): Promise<M.Result<Awaited<ReturnTy
     throw e;
   }
 }
+
+// ---------- Queues & speed, SMPP & HTTP (owner, 20 Dec 2026: "routing option, queuing option ... both for SMPP and HTTP") ----------
+
+/** Pauses, resumes or stops any business's campaign, with a reason the business is told. */
+export async function platformCampaignState(i: unknown) { return act(M.platformCampaignState, i); }
+/** Sets or lifts the super admin's speed ceiling on one campaign. */
+export async function setCampaignCap(i: unknown) { return act(M.setCampaignCap, i); }
+/** Sets one business's campaign limits (speed, running at once, drafts, numbers waiting). */
+export async function setCampaignLimits(i: unknown) { return act(M.setCampaignLimits, i); }
+/** Turns the one re-send of quiet OTP and transactional messages on or off, with its hourly cap. */
+export async function setResendSettings(i: unknown) { return act(M.setResendSettings, i); }
+/** Sets when a failing route raises an alert. */
+export async function setFailureAlertSettings(i: unknown) { return act(M.setFailureAlertSettings, i); }
+/** Sets the quality bar that moves a weak partner to the back of its routes. */
+export async function setDemotionSettings(i: unknown) { return act(M.setDemotionSettings, i); }
+/** Makes an SMPP login for a business; its password comes back once. */
+export async function createSmppLogin(i: unknown) { return act(M.createSmppLogin, i); }
+/** Replaces an SMPP login's password; the new one comes back once. */
+export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPassword, i); }
+/** Changes an SMPP login's addresses, speed, connections, message types or status. */
+export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
+/** Revokes any business's API key, or sets its speed and message types. */
+export async function changeApiKey(i: unknown) { return act(M.changeApiKey, i); }

@@ -20,7 +20,8 @@
 -- Numbered 0091: 0089 is the last on main and 0090 is taken by the per-person services pull request (0085 and 0086 are this PR's earlier SMS migrations).
 -- Undo: drop policy department_scope on messaging.campaigns, messages, message_texts, campaign_recipients,
 -- message_retries; drop table messaging.sms_allowances; drop functions messaging.department_of, is_department_lead,
--- sees_campaign, guard_campaign_department, platform_traffic, platform_messages, platform_message_days; drop trigger
+-- sees_campaign, guard_campaign_department, platform_traffic, platform_messages, platform_message_days,
+-- platform_campaigns, platform_set_campaign_cap; revoke update (classes) on messaging.api_keys from proveandlaunch_app; drop trigger
 -- guard_campaign_department; alter table messaging.campaigns drop column department, started_by, allowance_ucr; and
 -- re-run messaging.set_campaign_state and messaging.cancel_message from 0085_messaging.sql.
 
@@ -279,6 +280,41 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
 $$;
 revoke all on function messaging.platform_messages(timestamptz, timestamptz, uuid, text[], text, uuid, text, bigint, int) from public;
 grant execute on function messaging.platform_messages(timestamptz, timestamptz, uuid, text[], text, uuid, text, bigint, int) to proveandlaunch_app;
+
+-- Campaigns sending or paused across every business, for the console's queue screen: what each one is, how fast it
+-- may go and how far it has got. No text and no numbers. The rows sit behind the support gate, which stopping a
+-- campaign for abuse must not need opening (the same reason as platform_campaign_info).
+create or replace function messaging.platform_campaigns(p_tenant uuid default null)
+returns table (id uuid, tenant_id uuid, name text, sender text, class text, department text, status text, status_reason text,
+  per_minute int, platform_cap_per_minute int, recipients int, accepted int, refused int, started_at timestamptz)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select c.id, c.tenant_id, c.name, c.sender, c.class, c.department, c.status, c.status_reason, c.per_minute, c.platform_cap_per_minute,
+         c.recipients, c.accepted, c.refused, c.started_at
+    from messaging.campaigns c
+   where app.is_platform() and c.status in ('running', 'paused') and (p_tenant is null or c.tenant_id = p_tenant)
+   order by c.status, c.started_at desc nulls last
+   limit 200
+$$;
+revoke all on function messaging.platform_campaigns(uuid) from public;
+grant execute on function messaging.platform_campaigns(uuid) to proveandlaunch_app;
+
+-- The super admin's speed ceiling for one campaign (null lifts it). The business's own speed is untouched; the gateway
+-- uses the lower of the two. Returns the business, for the audit entry, or nothing if the campaign isn't found.
+create or replace function messaging.platform_set_campaign_cap(p_id uuid, p_cap int) returns uuid
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare t uuid;
+begin
+  if not app.is_platform() then raise exception 'platform only' using errcode = 'insufficient_privilege'; end if;
+  if p_cap is not null and (p_cap < 1 or p_cap > 60000) then raise exception 'cap out of range' using errcode = 'check_violation'; end if;
+  update messaging.campaigns set platform_cap_per_minute = p_cap where id = p_id and status in ('draft', 'running', 'paused') returning tenant_id into t;
+  return t;
+end $$;
+revoke all on function messaging.platform_set_campaign_cap(uuid, int) from public;
+grant execute on function messaging.platform_set_campaign_cap(uuid, int) to proveandlaunch_app;
+
+-- The super admin sets which kinds of message a business's API key may send (finding S-052 kept that to the platform:
+-- guard_api_key refuses the change from anyone else). Until now no screen could, so the column had no grant.
+grant update (classes) on messaging.api_keys to proveandlaunch_app;
 
 -- The plain-words meaning of an error code, for the reports' "Why" column. Pure text (no table reads), so the app may call it.
 grant execute on function messaging.gw_error_meaning(text, text) to proveandlaunch_app;

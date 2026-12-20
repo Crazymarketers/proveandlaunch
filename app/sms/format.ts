@@ -14,7 +14,7 @@ export const pct = (part: number, whole: number) => (whole ? `${((part / whole) 
 export function campaignState(c: { status: string; startAt: Date | null; statusReason: string | null; recipients: number; accepted: number }): [string, string] {
   if (c.status === "running" && c.startAt && new Date(c.startAt).getTime() > Date.now()) return [`Starts ${new Date(c.startAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`, ""];
   if (c.status === "running") return [`Sending ${c.recipients ? Math.floor((c.accepted / c.recipients) * 100) : 0}%`, "lime"];
-  if (c.status === "paused") return [c.statusReason === "no_credit" ? "Paused: out of credits" : c.statusReason ? "Paused by us" : "Paused", "alert"];
+  if (c.status === "paused") return [c.statusReason === "no_credit" ? "Paused: out of credits" : c.statusReason && c.statusReason !== "by_business" ? "Paused by us" : "Paused", "alert"];
   if (c.status === "done") return ["Done", "ok"];
   if (c.status === "stopped") return ["Stopped", "ghost"];
   return ["Draft", ""];
