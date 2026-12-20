@@ -37,6 +37,8 @@ export const SMS_DEPARTMENTS = ["owner", "marketing", "sales", "research", "fron
 export const REPORT_MAX_DAYS = 31;
 /** Rows per page of the detailed list. */
 export const REPORT_PAGE = 50;
+/** Downloads one person may make in an hour. */
+export const EXPORTS_PER_HOUR = 10;
 /** Most rows in one download. */
 export const REPORT_EXPORT_MAX = 50_000;
 
@@ -163,8 +165,14 @@ export function smsReport(actor: Actor, input: ReportFilter = {}): Promise<SmsRe
  * The same messages as a download (CSV), up to {@link REPORT_EXPORT_MAX} rows, newest first, with the text when it is
  * still kept (90 days). Writes sms.report_exported to the audit log: a download holds people's numbers.
  */
-export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: string; userAgent: string }): Promise<string> {
+export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: string; userAgent: string }): Promise<string | null> {
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const { audit, countMine } = await import("@/shared/security/audit");
+    // Each download reads and opens up to 50,000 texts, so a person gets EXPORTS_PER_HOUR an hour (ASVS L2 limits on
+    // costly actions; security review, 20 Dec 2026). The audit log is the counter. Null tells the route to say so.
+    // One person's downloads wait for each other, so a burst of parallel requests can't all see the old count (S-207).
+    await q.query("select pg_advisory_xact_lock(hashtextextended('sms.report_export:' || app.current_user_id()::text, 0))");
+    if (await countMine(q, "sms.report_exported", 60) >= EXPORTS_PER_HOUR) return null;
     const p = Filter.safeParse(input);
     const f = p.success ? p.data : {};
     const w = window(f);
@@ -173,7 +181,6 @@ export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: stri
       from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id left join messaging.message_texts t on t.message_id = m.id
       where ${sql} order by m.id desc limit ${REPORT_EXPORT_MAX}`, args)).rows;
     const names = await userNames(q, raw.map((r) => r.started_by));
-    const { audit } = await import("@/shared/security/audit");
     await audit(q, { action: "sms.report_exported", targetType: "sms_report", targetId: tenantId, ip: meta.ip.slice(0, 100), userAgent: meta.userAgent.slice(0, 400),
       metadata: { rows: raw.length, from: w.fromDay, to: w.toDay, filters: { ...f, after: undefined } } });
     const head = ["Message id", "To", "Network", "Sender", "How it was sent", "Campaign", "Department", "Sent by", "Sent", "Collected", "Submitted", "Report", "Status", "Why", "Parts", "Cost (credits)", "Message"];

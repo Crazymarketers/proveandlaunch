@@ -24,6 +24,9 @@ Rules: `sms/guidelines/`.
 | `business.ts` | Read views for the Marketing SMS pages (sms.send): the business's overview figures and its sender names |
 | `parts.ts` | SMS part counting with no imports, so the browser's message box counts parts exactly as the gateway charges them |
 | `console.ts` | Read views for the console's SMS gateway pages (platform only): overview counts, partners, routes, sender names, exchange rates |
+| `allowances.ts` | Staff SMS allowances (owner sets them, sms.allocate): what each person has spent and holds, the check at Send and at resume |
+| `reports.ts` | Delivery reports for every department (who sees what is row-level security, migration 0091), the CSV download (10 an hour), and the super admin's traffic view (masked numbers, no text) |
+| `platform.ts` | The super admin's queue and connection controls: campaigns sending or paused, speed ceilings, limits per business, every API key and webhook |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
@@ -62,8 +65,14 @@ super admin each partner's sell price and what a failover leaves us. Platform on
 
 ## Permissions
 
-`platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (owner, marketing lead and
-member). The business ones need the `sms` add-on switched on.
+`platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (every business role, each
+within the allowance the owner gives them; migration 0091), `sms.allocate` (owner: sets staff allowances). The business
+ones need the `sms` add-on switched on.
+
+Who sees which campaigns, messages and replies (restrictive policies `department_scope`, migration 0091): the owner sees
+all; a department lead (marketing lead, sales co-admin, sales manager, research co-admin) sees their department's;
+everyone else the campaigns they made or started. API and SMPP messages, and replies nobody could match, only the owner
+and the marketing lead.
 
 ## Audit actions
 
@@ -71,7 +80,7 @@ member). The business ones need the `sms` add-on switched on.
 `sms.api_key_revoked`, `sms.sender_requested`, `sms.sender_approved`, `sms.sender_refused`, `sms.rate_published`,
 `sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
-`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
+`sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Departments: `sms.allowance_set` (old and new, and how many campaigns it paused), `sms.report_exported`, `sms.campaign_cap_set`, `sms.api_key_limits_set`, `sms.api_key_revoked_platform` (super admin, with a reason). Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
 
 ## Events
 

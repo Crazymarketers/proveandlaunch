@@ -19,7 +19,7 @@
 --
 -- Numbered 0091: 0089 is the last on main and 0090 is taken by the per-person services pull request (0085 and 0086 are this PR's earlier SMS migrations).
 -- Undo: drop policy department_scope on messaging.campaigns, messages, message_texts, campaign_recipients,
--- message_retries; drop table messaging.sms_allowances; drop functions messaging.department_of, is_department_lead,
+-- message_retries, inbound_messages; drop table messaging.sms_allowances; drop functions messaging.department_of, is_department_lead,
 -- sees_campaign, guard_campaign_department, platform_traffic, platform_messages, platform_message_days,
 -- platform_campaigns, platform_set_campaign_cap; revoke update (classes) on messaging.api_keys from proveandlaunch_app; drop trigger
 -- guard_campaign_department; alter table messaging.campaigns drop column department, started_by, allowance_ucr; and
@@ -125,14 +125,22 @@ create policy department_scope on messaging.message_retries as restrictive for a
   with check ((select app.is_platform()) or (select app.current_role()) in ('owner', 'system')
          or exists (select 1 from messaging.messages m where m.id = message_id));
 
+-- Replies follow the message they answer (security review, 20 Dec 2026): with every department able to send, a STOP
+-- to marketing's campaign must not show in the front desk's inbox. A reply nobody could match to a message has no
+-- department, so only those who manage SMS see it.
+create policy department_scope on messaging.inbound_messages as restrictive for all
+  using ((select app.is_platform()) or (select app.current_role()) in ('owner', 'system', 'marketing_lead')
+         or (reply_to is not null and exists (select 1 from messaging.messages m where m.id = reply_to)));
+
 -- Every business role may now start, pause and stop the campaigns it can see; who may send at all is the app's
 -- sms.send permission plus the allowance. Otherwise as in 0085: see that file for the reasons behind each step.
 create or replace function messaging.set_campaign_state(p_id uuid, p_action text, p_start_at timestamptz default null) returns boolean
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare v record; n int; v_platform boolean := app.is_platform();
 begin
+  -- coalesce: a session with a business but no role must be refused, not let through by a null comparison.
   if not v_platform and (app.current_tenant() is null
-       or (app.current_role() <> 'system' and messaging.department_of(app.current_role()) is null)) then
+       or (coalesce(app.current_role(), '') <> 'system' and messaging.department_of(app.current_role()) is null)) then
     raise exception 'set_campaign_state needs a business context' using errcode = 'insufficient_privilege';
   end if;
   -- The owner role bypasses RLS, so the business's own campaigns, and this person's view of them, are picked out here.
@@ -174,11 +182,11 @@ create or replace function messaging.cancel_message(p_id bigint) returns boolean
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare n int; c uuid; ok boolean := true;
 begin
-  if app.current_tenant() is null or (app.current_role() <> 'system' and messaging.department_of(app.current_role()) is null) then
+  if app.current_tenant() is null or (coalesce(app.current_role(), '') <> 'system' and messaging.department_of(app.current_role()) is null) then
     raise exception 'cancel_message needs a business context' using errcode = 'insufficient_privilege';
   end if;
   select m.campaign_id into c from messaging.messages m where m.id = p_id and m.tenant_id = app.current_tenant();
-  if app.current_role() not in ('owner', 'system') then
+  if coalesce(app.current_role(), '') not in ('owner', 'system') then
     if c is null then ok := app.current_role() = 'marketing_lead';
     else select messaging.sees_campaign(x.department, x.created_by, x.started_by) into ok from messaging.campaigns x where x.id = c;
     end if;
@@ -256,7 +264,7 @@ revoke all on function messaging.platform_message_days(timestamptz, timestamptz,
 grant execute on function messaging.platform_message_days(timestamptz, timestamptz, uuid) to proveandlaunch_app;
 
 -- One page of messages for tracing a delivery problem: when each step happened, which partner carried it and the
--- error, newest first, 50 at most. The number keeps only its country code and first digits (last three hidden) and
+-- error, newest first, 50 at most. The number keeps only its country code and network prefix (first 7 digits) and its last 2 digits and
 -- the text is never returned. Filter by business, status, network, partner, or one message id (ref).
 create or replace function messaging.platform_messages(p_from timestamptz, p_to timestamptz, p_tenant uuid, p_status text[],
   p_network text, p_partner uuid, p_ref text, p_before bigint, p_limit int)
@@ -264,7 +272,7 @@ returns table (id bigint, ref text, tenant_id uuid, door text, sender text, numb
   class text, parts smallint, status text, error_code text, price_ucr bigint, accepted_at timestamptz, release_at timestamptz,
   submitted_at timestamptz, done_at timestamptz, partner_id uuid, partner_ref text, attempts smallint)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select m.id, m.ref, m.tenant_id, m.door, m.sender, left(m.msisdn::text, greatest(length(m.msisdn::text) - 3, 1)) || '•••',
+  select m.id, m.ref, m.tenant_id, m.door, m.sender, left(m.msisdn::text, 7) || '•••' || right(m.msisdn::text, 2),
          m.country, m.network, m.class, m.parts, m.status, m.error_code, m.price_ucr, m.accepted_at, m.release_at,
          m.submitted_at, m.done_at, r.partner_id, r.partner_ref, r.attempts
     from messaging.messages m left join messaging.message_routes r on r.message_id = m.id

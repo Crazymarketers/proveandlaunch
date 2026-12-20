@@ -70,16 +70,36 @@ async function view(q: Queryable, tenantId: string, p: { id: string; name: strin
  * Checks, inside Send's transaction, that `costUcr` fits what the person has left; returns the refusal to show, or
  * null when it fits. The owner always fits (the business balance is their limit). The row stays locked to commit.
  */
-export async function allowanceRefusal(q: Queryable, tenantId: string, actor: Actor, costUcr: number): Promise<string | null> {
+export async function allowanceRefusal(q: Queryable, tenantId: string, actor: Actor, costUcr: number, unpriced = 0): Promise<string | null> {
   if (actor.role === "owner") return null;
   const row = await readRow(q, tenantId, actor.userId, true);
   if (!row || row.kind === "none") return "You don't have an SMS allowance yet. Ask the owner to give you one, then send again.";
   if (row.kind === "unlimited") return null;
+  // A number with no price yet counts as nothing in the estimate, but would be charged in full if a price is published
+  // before it goes, so a limited allowance can't take it (security review, 20 Dec 2026).
+  if (unpriced > 0) return `${unpriced.toLocaleString("en-GB")} ${unpriced === 1 ? "number has" : "numbers have"} no price yet, so we can't check them against your allowance. Remove them, or ask the owner to send this campaign.`;
   const { spent, held } = await spentAndHeld(q, tenantId, actor.userId, periodStart(row));
   const left = Math.max(0, Number(row.credits_ucr) - spent - held);
   if (costUcr <= left) return null;
   const c = (u: number) => (u / 1_000_000).toLocaleString("en-GB", { maximumFractionDigits: 2 });
   return `This campaign needs about ${c(costUcr)} credits and your SMS allowance has ${c(left)} left${row.kind === "monthly" ? " this month" : ""}. Remove some numbers, or ask the owner for more.`;
+}
+
+/**
+ * Checks a resume against the allowance of whoever pressed Send: a campaign the owner has since taken the allowance
+ * away from, or whose starter has spent past a lowered allowance, can't be resumed by anyone but the owner. The
+ * paused campaign's own remaining cost is already in `held`, so this only refuses when the allowance no longer covers it.
+ */
+export async function resumeRefusal(q: Queryable, tenantId: string, actor: Actor, campaignId: string): Promise<string | null> {
+  if (actor.role === "owner") return null;
+  const starter = (await q.query<{ started_by: string | null }>("select started_by::text from messaging.campaigns where id = $1", [campaignId])).rows[0]?.started_by;
+  if (!starter) return null;
+  const row = await readRow(q, tenantId, starter, true);
+  if (row?.kind === "unlimited") return null;
+  if (!row || row.kind === "none") return "The person who sent this campaign has no SMS allowance now. Ask the owner to resume it or give them an allowance.";
+  const { spent, held } = await spentAndHeld(q, tenantId, starter, periodStart(row));
+  if (spent + held <= Number(row.credits_ucr)) return null;
+  return "The SMS allowance of the person who sent this campaign doesn't cover the rest of it. Ask the owner for more, or to resume it.";
 }
 
 /** The signed-in person's own allowance, for the SMS home and the send screens. */
@@ -128,10 +148,19 @@ export function setAllowance(actor: Actor, meta: { ip: string; userAgent: string
       values ($1, $2, $3, $4, now(), $5, now())
       on conflict (tenant_id, user_id) do update set kind = excluded.kind, credits_ucr = excluded.credits_ucr, since = now(),
         set_by = excluded.set_by, updated_at = now()`, [tenantId, userId, kind, ucr, actor.userId]);
+    // A lowered allowance pauses what it no longer covers, so the owner's limit holds from now, not from the next Send.
+    let paused = 0;
+    if (kind !== "unlimited") {
+      const { spent, held } = kind === "none" ? { spent: 0, held: 1 } : await spentAndHeld(q, tenantId, userId, kind === "monthly" ? periodStart({ kind, since: new Date() } as Row) : new Date());
+      if (spent + held > ucr) {
+        const ids = (await q.query<{ id: string }>("select id::text from messaging.campaigns where tenant_id = $1 and started_by = $2 and status = 'running'", [tenantId, userId])).rows;
+        for (const c of ids) if ((await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'pause') ok", [c.id])).rows[0].ok) paused++;
+      }
+    }
     await audit(q, { action: "sms.allowance_set", targetType: "user", targetId: userId, ip: meta.ip.slice(0, 100), userAgent: meta.userAgent.slice(0, 400),
-      metadata: { from: before ? { kind: before.kind, credits: Number(before.credits_ucr) / 1_000_000 } : null, to: { kind, credits: ucr / 1_000_000 } } });
+      metadata: { from: before ? { kind: before.kind, credits: Number(before.credits_ucr) / 1_000_000 } : null, to: { kind, credits: ucr / 1_000_000 }, pausedCampaigns: paused } });
     const words = kind === "none" ? `${person.name} can't send SMS now.` : kind === "unlimited" ? `${person.name} can send SMS with no limit.`
       : `${person.name} can spend ${p.data.credits!.toLocaleString("en-GB")} credits on SMS ${kind === "monthly" ? "each month" : "from now"}.`;
-    return { ok: true, message: words, data: undefined };
+    return { ok: true, message: paused ? `${words} ${paused === 1 ? "Their running campaign is" : `${paused} of their running campaigns are`} paused: the new allowance doesn't cover the rest.` : words, data: undefined };
   });
 }

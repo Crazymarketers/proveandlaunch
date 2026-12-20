@@ -13,7 +13,7 @@ import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProbl
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
-import { allowanceRefusal } from "./allowances";
+import { allowanceRefusal, resumeRefusal } from "./allowances";
 
 /**
  * The SMS gateway's server actions (design: sms/design/admin-controls.md). No screens yet (owner, 13 Dec 2026); the
@@ -563,13 +563,13 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     // Staff send within the allowance the owner gave them (owner, 20 Dec 2026). The expected cost is kept on the
     // campaign so what is still to go out stays held against the allowance; the row lock stops two starts at once.
     const e = await estimate(q, p.data.campaignId);
-    const refusal = await allowanceRefusal(q, actor.tenantId!, actor, e?.totalUcr ?? 0);
+    const refusal = await allowanceRefusal(q, actor.tenantId!, actor, e?.totalUcr ?? 0, e?.unpriced ?? 0);
     if (refusal) return fail(refusal);
     await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [p.data.campaignId, e?.totalUcr ?? 0]);
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [p.data.campaignId, p.data.startAt ?? null])).rows[0].ok;
     if (!ok1) return fail("Add at least one number before starting.");
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
-      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null } });
+      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0 } });
     return done("Campaign started. Messages go out at the speed you chose.", undefined);
   })).then(async (r) => { if (r.ok && actor.tenantId) await screenNow(actor.tenantId, (input as { campaignId: string }).campaignId); return r; });
 }
@@ -579,6 +579,10 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
   return withLimits(asBusiness(actor, "sms.send", async (q) => {
     const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]) }).strict().safeParse(input);
     if (!p.success) return fail("That campaign wasn't found.");
+    if (p.data.action === "resume") {
+      const refusal = await resumeRefusal(q, actor.tenantId!, actor, p.data.campaignId);
+      if (refusal) return fail(refusal);
+    }
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, $2) ok", [p.data.campaignId, p.data.action])).rows[0].ok;
     if (!ok1) return fail(`The campaign can't be ${p.data.action === "stop" ? "stopped" : p.data.action + "d"} now. Refresh to see its state.`);
     await audit(q, { action: `sms.campaign_${p.data.action === "stop" ? "stopped" : p.data.action + "d"}`, targetType: "sms_campaign",
@@ -1802,14 +1806,15 @@ export function listReplies(actor: Actor, input: { before?: string } = {}): Prom
     const before = input.before && /^[0-9]{1,18}$/.test(input.before) ? input.before : null;
     // Someone who may only send campaigns (a marketing member) sees replies to campaigns and the STOP/START/HELP
     // words, not answers to messages a business's own systems sent over the API or SMPP, such as codes and alerts
-    // (finding S-181, marketing rule 4). SMS managers see every reply.
+    // (finding S-181, marketing rule 4). SMS managers see every reply. Row-level security (migration 0091) also keeps
+    // each department to replies to messages it can see, so a keyword reply to another department's campaign is hidden.
     const all = can(actor, "sms.manage", { tenantId });
     const rows = (await q.query<{ id: string; msisdn: string; to_number: string; text_enc: string | null; keyword: string | null; received_at: Date; reply_ref: string | null; campaign: string | null }>(
       `select i.id::text, i.msisdn::text, i.to_number, i.text_enc, i.keyword, i.received_at, m.ref reply_ref, c.name campaign
          from messaging.inbound_messages i left join messaging.messages m on m.id = i.reply_to
          left join messaging.campaigns c on c.id = m.campaign_id
         where i.tenant_id = $1 and ($2::bigint is null or i.id < $2::bigint)
-          and ($3 or i.keyword is not null or m.campaign_id is not null) order by i.id desc limit 50`, [tenantId, before, all])).rows;
+          and ($3 or m.campaign_id is not null or (i.keyword is not null and m.id is not null)) order by i.id desc limit 50`, [tenantId, before, all])).rows;
     return rows.map((r) => {
       let text: string | null = null;
       // A text that won't open (a rotated key, a damaged row) shows as unreadable rather than failing the list.

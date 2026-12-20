@@ -62,12 +62,14 @@ describe("Marketing SMS views", () => {
     expect(await M.listApiKeys(owner)).toEqual([]);
   });
 
-  it("show a marketing member only campaign replies and STOP/START/HELP, managers every reply (S-181)", async () => {
+  it("show a marketing member only replies to campaigns they can see, managers every reply (S-181)", async () => {
     const dd = () => [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await asOwner(`insert into messaging.inbound_messages(tenant_id, to_number, msisdn, keyword, matched_by, dedupe) values
       ($1, '33021', 256700000001, null, 'number', $2), ($1, '33021', 256700000002, 'stop', 'number', $3)`, [a, dd(), dd()]);
     expect((await M.listReplies(owner)).map((r) => r.from).sort()).toEqual(["256700000001", "256700000002"]);
-    expect((await M.listReplies(member)).map((r) => r.from)).toEqual(["256700000002"]);
+    // A STOP that answers no message has no department, so only SMS managers see it (security review, 20 Dec 2026):
+    // with every department sending, it may answer anyone's text. Keyword replies to their own campaigns still show.
+    expect((await M.listReplies(member)).map((r) => r.from)).toEqual([]);
     expect(await M.listReplies(other)).toEqual([]);
   });
 

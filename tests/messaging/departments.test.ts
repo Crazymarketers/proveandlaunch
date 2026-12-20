@@ -159,6 +159,32 @@ describe("SMS allowances", () => {
   });
 });
 
+describe("SMS allowances: enforced after Send too (security review, 20 Dec 2026)", () => {
+  it("pauses what a lowered allowance no longer covers, and only the owner can resume it", async () => {
+    const running = await asOwner<{ id: string }>("select id::text from messaging.campaigns where tenant_id = $1 and name = 'Two numbers'", [t]);
+    const r = ok(await M.setAllowance(owner, meta, { userId: sales.userId, kind: "none" }) as M.Result<undefined>);
+    expect(r).toBeUndefined();
+    const [c] = await asOwner<{ status: string }>("select status from messaging.campaigns where id = $1", [running[0].id]);
+    expect(c.status).toBe("paused");
+    const again = await M.setCampaignState(sales, meta, { campaignId: running[0].id, action: "resume" });
+    expect(again.ok ? "" : again.error).toMatch(/no SMS allowance now/);
+    expect((await M.setCampaignState(owner, meta, { campaignId: running[0].id, action: "resume" })).ok).toBe(true);
+    const [a] = await asOwner<{ metadata: { pausedCampaigns: number } }>(
+      "select metadata from platform.audit_log where target_id = $1 and action = 'sms.allowance_set' order by at desc limit 1", [sales.userId]);
+    expect(a.metadata.pausedCampaigns).toBe(1);
+    ok(await M.setAllowance(owner, meta, { userId: sales.userId, kind: "monthly", credits: 5 }));
+  });
+
+  it("refuses numbers with no price yet for a limited allowance", async () => {
+    ok(await M.setAllowance(owner, meta, { userId: research.userId, kind: "monthly", credits: 100 }));
+    const c = await draft(research, "Kenya numbers");
+    // No Kenyan price is published in this test, so the number can't be checked against the allowance.
+    ok(await M.addCampaignNumbers(research, meta, { campaignId: c, numbers: ["+254712000111"], consent: true }));
+    const r = await M.startCampaign(research, meta, { campaignId: c });
+    expect(r.ok ? "" : r.error).toMatch(/no price yet/);
+  });
+});
+
 describe("SMS reports", () => {
   let mk: string, sl: string;
   beforeAll(async () => {
@@ -207,7 +233,7 @@ describe("SMS reports", () => {
   });
 
   it("downloads a spreadsheet only of what the person may see, and records the download", async () => {
-    const csv = await M.smsReportCsv(sales, {}, meta);
+    const csv = (await M.smsReportCsv(sales, {}, meta))!;
     const lines = csv.trim().split("\r\n");
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain('"Collected"');
@@ -216,10 +242,16 @@ describe("SMS reports", () => {
     expect(a).toHaveLength(1);
   });
 
+  it("allows 10 downloads an hour per person", async () => {
+    for (let i = 1; i < M.EXPORTS_PER_HOUR; i++) expect(await M.smsReportCsv(sales, {}, meta)).not.toBeNull();
+    expect(await M.smsReportCsv(sales, {}, meta)).toBeNull();
+    expect(await M.smsReportCsv(owner, {}, meta)).not.toBeNull();
+  });
+
   it("gives the super admin counts and masked messages, never a text or a whole number", async () => {
     const r = await M.platformReport(admin, { tenant: t });
     expect(r.totals.messages).toBe(7);
-    expect(r.rows.every((x) => x.toMasked.endsWith("•••") && !x.toMasked.includes("678"))).toBe(true);
+    expect(r.rows.every((x) => x.toMasked === "2547123•••78")).toBe(true);
     expect(JSON.stringify(r)).not.toContain("254712345678");
     await expect(M.platformReport(owner)).rejects.toThrow(ForbiddenError);
     // The definer functions return nothing outside the platform's context.
@@ -227,5 +259,23 @@ describe("SMS reports", () => {
       q.query("select * from messaging.platform_messages(now() - interval '1 day', now() + interval '1 hour', null, null, null, null, null, null, 50)"));
     expect(none.rowCount).toBe(0);
     void PLATFORM_ACTOR;
+  });
+});
+
+describe("SMS replies follow the department of the message they answer", () => {
+  it("hides a STOP to marketing's campaign from the front desk, and unmatched replies from staff", async () => {
+    const [c] = await asOwner<{ id: string }>("select id::text from messaging.campaigns where tenant_id = $1 and name = 'Member promo'", [t]);
+    await message(t, c.id, "delivered", "safaricom");
+    const [m] = await asOwner<{ id: string }>("select id::text from messaging.messages where campaign_id = $1 order by id desc limit 1", [c.id]);
+    const dd = () => [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await asOwner(`insert into messaging.inbound_messages(tenant_id, to_number, msisdn, keyword, matched_by, reply_to, dedupe) values
+      ($1, '33021', 254712345678, 'stop', 'number', $2, $3), ($1, '33021', 254712345679, 'stop', 'number', null, $4)`, [t, m.id, dd(), dd()]);
+    const seen = async (a: Actor) => (await M.listReplies(a)).map((r) => r.from).sort();
+    expect(await seen(owner)).toEqual(["254712345678", "254712345679"]);
+    expect(await seen(member)).toEqual(["254712345678"]);
+    expect(await seen(desk)).toEqual([]);
+    expect(await seen(sales)).toEqual([]);
+    const raw = await withTenant({ tenantId: t, userId: desk.userId, role: "front_desk" }, (q) => q.query("select id from messaging.inbound_messages"));
+    expect(raw.rowCount).toBe(0);
   });
 });

@@ -26,6 +26,7 @@ export async function GET(req: Request): Promise<Response> {
   }
   const filters = Object.fromEntries(new URL(req.url).searchParams.entries());
   const csv = await smsReportCsv(actor, filters, meta);
+  if (csv === null) return new Response("You’ve downloaded 10 reports in the last hour. Try again in a little while, or narrow the dates on the Reports page.", { status: 429, headers: { "Retry-After": "600" } });
   const day = new Date().toISOString().slice(0, 10);
   return new Response(csv, { headers: {
     "Content-Type": "text/csv; charset=utf-8",
