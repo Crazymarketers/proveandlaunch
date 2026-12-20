@@ -31,6 +31,8 @@ export type EventPayloads = {
   "user.invited": { email: string; role: Role };
   "user.joined": { userId: string; role: Role };
   "user.role_changed": { userId: string; from: string; to: string };
+  /** The owner changed which services someone may use (null: no limit). Later: the learning loop and seat reports read it. */
+  "user.services_changed": { userId: string; services: string[] | null };
   "user.removed": { userId: string; accountsTo: string | null };
   "user.restored": { userId: string };
   "user.invite_withdrawn": { email: string };

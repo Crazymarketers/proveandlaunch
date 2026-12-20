@@ -8,6 +8,7 @@ import { withAnonymous } from "@/shared/db/tenant";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import type { Role } from "./permissions";
 import { readProducts, type Products } from "./entitlements";
+import { readServices, type Service } from "./services";
 
 /** Session limits (8 hours absolute, 30 minutes idle) and the cookie name. */
 export const SESSION = { absoluteHours: 8, idleMinutes: 30, pendingMinutes: 10, cookie: "__Host-mf_session" } as const;
@@ -19,6 +20,8 @@ export type SessionUser = {
   sessionId: string; userId: string; tenantId: string | null; role: Role; name: string; email: string;
   /** The business's product switches (null for platform staff, who have no business). */
   products: Products | null;
+  /** The services the owner gave this person (migration 0090). Null means no limit: always so for owners and staff. */
+  services: readonly Service[] | null;
 };
 
 /** Starts a session and returns its token (to set as the cookie). A pending session only allows finishing MFA. */
@@ -45,6 +48,8 @@ type Row = {
   must_change_password: boolean;
   /** The business's product switches (migration 0068); null for platform staff. */
   products: unknown;
+  /** The person's services (migration 0090); null when the owner hasn't limited them. */
+  services: unknown;
 };
 
 /** Raw row for a token, with no validity checks. Used by the MFA step on pending tokens. */
@@ -91,7 +96,10 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   });
   if (!s) return null;
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email,
-    products: s.tenant_id ? readProducts(s.products) : null };
+    products: s.tenant_id ? readProducts(s.products) : null,
+    // Owners always have everything their business has (the database refuses a list on them; this ignores a stale one
+    // left from before someone was made owner).
+    services: s.tenant_id && s.role !== "owner" ? readServices(s.services) : null };
 }
 
 /** Ends one session (sign-out). */

@@ -33,6 +33,7 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "hiring.manage": ["owner"],
   "hiring.review": ["owner"],
   "sales.workspace": ["owner", "co_admin_sales", "sales_manager", "sales"],
+  "calls.make": ["owner", "co_admin_sales", "sales_manager", "sales"],
   "sales.team": ["owner", "co_admin_sales", "sales_manager"],
   "platform.research": ["super_admin"],
   "research.workspace": ["owner", "co_admin_research", "marketing_lead", "marketing_member", "research"],

@@ -8,6 +8,7 @@ import { cache } from "react";
 import { getSession } from "@/modules/identity/sessions";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
 import { NO_PRODUCTS, pathAllowed } from "@/modules/identity/entitlements";
+import { servicePathAllowed } from "@/modules/identity/services";
 import { brandForHost } from "@/modules/business/white-label";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
@@ -54,19 +55,21 @@ export async function authorize(
     if (owner && owner.tenantId !== s.tenantId) throw new UnauthenticatedError();
   }
   // Products travel with the actor, so can() and every module's assertCan() refuse what the business hasn't switched on.
-  const actor: Actor = s.tenantId ? { userId: s.userId, tenantId: s.tenantId, role: s.role, products: s.products ?? NO_PRODUCTS }
+  // So do the services the owner gave this person (null: no limit).
+  const actor: Actor = s.tenantId ? { userId: s.userId, tenantId: s.tenantId, role: s.role, products: s.products ?? NO_PRODUCTS, services: s.services ?? null }
     : { userId: s.userId, tenantId: s.tenantId, role: s.role };
   // With no explicit target, a tenant permission applies to the actor's own business (RLS pins that too).
   const allowed = can(actor, perm, target ?? { tenantId: actor.tenantId });
   // The section being opened must belong to a product the business has (a Run-only business gets 403 on /sales, for example).
-  const sectionOk = !actor.products || !meta.path || pathAllowed(actor.products, meta.path);
+  // ...and to a service the owner gave this person (a rep without Sales gets 403 on /sales).
+  const sectionOk = !actor.products || !meta.path || (pathAllowed(actor.products, meta.path) && servicePathAllowed(actor.services, meta.path));
   if (allowed && sectionOk) return actor;
 
   await asActor(actor, async (q) => {
     await audit(q, {
       action: "security.permission_denied", targetType: "permission", targetId: perm,
       ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { targetTenantId: target?.tenantId ?? null, ...(allowed ? { path: meta.path?.slice(0, 200), reason: "product_off" } : {}) },
+      metadata: { targetTenantId: target?.tenantId ?? null, ...(allowed ? { path: meta.path?.slice(0, 200), reason: pathAllowed(actor.products!, meta.path ?? "") ? "service_off" : "product_off" } : {}) },
     });
     await q.query("select admin.record_security_signal('failed_permission_check', 'medium', $1, $2::jsonb)", [
       `${s.role} tried ${perm}`, JSON.stringify({ permission: perm, ip: meta.ip }),

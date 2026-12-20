@@ -10,6 +10,7 @@ import type { BusinessRole } from "./permissions";
 import type { Queryable } from "@/shared/db/client";
 import { readProducts, type Product, type Products } from "./entitlements";
 import type { RunIntake } from "./run-intake";
+import { readServices, type Service } from "./services";
 import { AccountExists, isAccountClash } from "./errors";
 
 /**
@@ -107,10 +108,12 @@ export async function seatsInUse(q: Queryable, tenantId: string): Promise<number
 /**
  * A user as other modules see them: role, business, status, MFA and last sign-in. Never the email or password hash.
  */
-export type UserRecord = { id: string; name: string; role: string; tenantId: string | null; status: string; mfa: boolean; lastLoginAt: Date | null };
-type UserRow = { id: string; name: string; role: string; tenant_id: string | null; status: string; mfa_enabled: boolean; last_login_at: Date | null };
-const toUser = (u: UserRow): UserRecord => ({ id: u.id, name: u.name, role: u.role, tenantId: u.tenant_id, status: u.status, mfa: u.mfa_enabled, lastLoginAt: u.last_login_at });
-const USER_COLS = "id, name, role, tenant_id, status, mfa_enabled, last_login_at";
+/** One person. `services` is what the owner gave them (migration 0090); null means no limit. */
+export type UserRecord = { id: string; name: string; role: string; tenantId: string | null; status: string; mfa: boolean; lastLoginAt: Date | null; services: readonly Service[] | null };
+type UserRow = { id: string; name: string; role: string; tenant_id: string | null; status: string; mfa_enabled: boolean; last_login_at: Date | null; services: string[] | null };
+const toUser = (u: UserRow): UserRecord => ({ id: u.id, name: u.name, role: u.role, tenantId: u.tenant_id, status: u.status, mfa: u.mfa_enabled, lastLoginAt: u.last_login_at,
+  services: readServices(u.services) });
+const USER_COLS = "id, name, role, tenant_id, status, mfa_enabled, last_login_at, services";
 
 /** A business's people, owners first. */
 export async function listPeople(q: Queryable, tenantId: string): Promise<UserRecord[]> {
@@ -151,6 +154,13 @@ export async function userIdsByName(q: Queryable, text: string, limit = 500): Pr
 export async function tenantIdsByName(q: Queryable, text: string, limit = 500): Promise<string[]> {
   if (!text.trim()) return [];
   return (await q.query<{ id: string }>("select id from identity.tenants where name ilike $1 escape '\\' limit $2", [likeText(text.trim()), limit])).rows.map((r) => r.id);
+}
+/**
+ * Sets the services an owner gave someone (null: no limit). Callers check team.manage and that the person is in their
+ * business and isn't an owner or themselves; the database checks the same (identity.guard_services, migration 0090).
+ */
+export async function setServices(q: Queryable, userId: string, services: readonly Service[] | null): Promise<void> {
+  await q.query("update identity.users set services = $2 where id = $1", [userId, services ? [...services] : null]);
 }
 /** Callers must check canAssignRole first. */
 export async function setRole(q: Queryable, userId: string, role: BusinessRole): Promise<void> {
