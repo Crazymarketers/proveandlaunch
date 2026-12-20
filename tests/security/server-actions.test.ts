@@ -34,6 +34,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/console/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/console/research/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
   "app/console/privacy/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
+  "app/console/voice/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/app/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
   "app/app/sales/setup/actions.ts": { wrong: ["sales", "marketing_lead"], signIn: "/sign-in" },
   "app/app/research/consent/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },

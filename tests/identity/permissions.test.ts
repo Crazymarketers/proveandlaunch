@@ -59,6 +59,7 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "run.manage": ["owner"],
   "run.approve": ["owner"],
   "platform.agents": ["super_admin"],
+  "platform.voice.manage": ["super_admin"],
   "texting.send": ["owner", "sales"],
   "texting.manage": ["owner"],
 };

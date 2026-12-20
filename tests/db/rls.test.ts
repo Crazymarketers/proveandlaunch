@@ -67,6 +67,8 @@ const TENANT_TABLES = [
   "marketing.budgets",
   "marketing.spend",
   "marketing.notifications",
+  // Each business's voice limits (migration 0092): readable by the business, written only by the super admin.
+  "voice.limits",
 ];
 const PLATFORM_ONLY = [
   // Platform default routing (migration 0076).
@@ -93,6 +95,8 @@ const PLATFORM_ONLY = [
   "integrations.research_model_settings",
   // The platform's own partner sign-ins ("Sign in with <partner>" on the console): tokens, vault-encrypted.
   "integrations.platform_connections",
+  // Our own voice network (migration 0092): carriers, their costs and our routes, so the super admin only.
+  "voice.trunks", "voice.rate_decks", "voice.rates", "voice.route_rules", "voice.price_lists", "voice.prices", "voice.fx_rates", "voice.numbers",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -231,7 +235,7 @@ describe("database roles and RLS coverage", () => {
       const r = await c.query(`
         select n.nspname || '.' || c.relname as t, c.relrowsecurity as on, c.relforcerowsecurity as forced
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops')`);
+        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops','voice')`);
       expect(r.rowCount).toBeGreaterThan(10);
       const bad = r.rows.filter((x) => !x.on || !x.forced).map((x) => x.t);
       expect(bad).toEqual([]);
