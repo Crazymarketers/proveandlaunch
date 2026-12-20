@@ -15,47 +15,12 @@ import { dirname, join } from "node:path";
 const REPO = join(__dirname, "../..");
 
 /**
- * Imports that still close a loop across modules, each "from -> to". They are all one loop, held together by three
- * kinds of edge; the rest (sales -> integrations and so on) are normal imports that only count because of them:
- * - integrations -> privacy and privacy -> integrations: privacy calls each module to erase a person. Owed by step 3
- *   (privacy asks for erasure through an outbox event, so it imports nobody).
- * - integrations/ringcentral -> sales: finding the lead for a call from the business's own phone system. Owed by step 3.
- * - shared/mail -> integrations and integrations/catalog -> shared/mail: platform mail lives in integrations. Owed by step 4.
- * Fix plan: docs/reviews/2026-12-20-docs-and-independence-review.md.
+ * Imports that still close a loop across modules, each "from -> to". Platform mail sits in shared/mail but sends
+ * through integrations, and the integrations catalog uses shared/mail. Owed by step 4 (front doors) of the fix plan in
+ * docs/reviews/2026-12-20-docs-and-independence-review.md. Privacy and the phone-system lead lookup were fixed in step 3.
  */
 const KNOWN_CROSSING: string[] = [
-  "modules/integrations/adapters/saleshandy.ts -> modules/privacy/index.ts",
   "modules/integrations/catalog.ts -> shared/mail/mailer.ts",
-  "modules/integrations/dnc.ts -> modules/privacy/index.ts",
-  "modules/integrations/index.ts -> modules/privacy/index.ts",
-  "modules/integrations/mail.ts -> modules/privacy/index.ts",
-  "modules/integrations/mailbox.ts -> modules/privacy/index.ts",
-  "modules/integrations/outreach.ts -> modules/privacy/index.ts",
-  "modules/integrations/ringcentral.ts -> modules/privacy/index.ts",
-  "modules/integrations/ringcentral.ts -> modules/sales/index.ts",
-  "modules/integrations/store.ts -> modules/privacy/index.ts",
-  "modules/integrations/telephony.ts -> modules/privacy/index.ts",
-  "modules/integrations/texting.ts -> modules/privacy/index.ts",
-  "modules/integrations/webhooks.ts -> modules/privacy/index.ts",
-  "modules/privacy/commands.ts -> modules/integrations/index.ts",
-  "modules/sales/calls.ts -> modules/integrations/index.ts",
-  "modules/sales/calls.ts -> modules/privacy/index.ts",
-  "modules/sales/common.ts -> modules/integrations/prospects.ts",
-  "modules/sales/conversations.ts -> modules/integrations/index.ts",
-  "modules/sales/email.ts -> modules/integrations/index.ts",
-  "modules/sales/email.ts -> modules/privacy/index.ts",
-  "modules/sales/import.ts -> modules/privacy/index.ts",
-  "modules/sales/inbox.ts -> modules/integrations/index.ts",
-  "modules/sales/meetings.ts -> modules/integrations/index.ts",
-  "modules/sales/prospects.ts -> modules/integrations/index.ts",
-  "modules/sales/prospects.ts -> modules/integrations/prospects.ts",
-  "modules/sales/research.ts -> modules/integrations/prospects.ts",
-  "modules/sales/sequence-library.ts -> modules/integrations/index.ts",
-  "modules/sales/sequences.ts -> modules/integrations/index.ts",
-  "modules/sales/sequences.ts -> modules/privacy/index.ts",
-  "modules/sales/setup-detail.ts -> modules/integrations/index.ts",
-  "modules/sales/signal-billing.ts -> modules/integrations/prospects.ts",
-  "modules/sales/signals.ts -> modules/integrations/prospects.ts",
   "shared/mail/mailer.ts -> modules/integrations/index.ts",
 ];
 

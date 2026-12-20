@@ -127,3 +127,19 @@ Each step is its own pull request with tests first, so any one can be undone alo
   business phone system adapter finding a lead through sales (step 3), and platform mail in `shared/mail` calling
   into integrations (step 4). No admin file is in any loop now.
 
+## What step 3 changed
+
+- **Privacy imports none of the modules it deletes from.** Sales, integrations and agents each register an eraser
+  with privacy (`modules/privacy/erasers.ts`) instead of privacy calling them. The console loads all three
+  (`app/console/privacy/erasers.ts`).
+- **Why not an outbox event, as the plan said.** An event would make deletion happen later, module by module, so a
+  person could be gone from one module and still present in another until the rest caught up, and the super admin
+  would no longer see "Deleted from N businesses" when they press the button. With erasers, deletion stays one
+  transaction: everywhere or nowhere. If any eraser isn't loaded, the deletion stops before deleting anything and
+  fails as a server error, so it lands on the problem list rather than leaving data behind. Tests check the console
+  loads every required eraser and that a missing one deletes nothing.
+- **The business phone system finds a call's lead without importing sales.** Sales registers its lookup with
+  integrations (`modules/integrations/lead-lookup.ts`); the webhook routes already load sales, and a test checks they
+  keep doing so. If the lookup were missing, the webhook fails and is retried instead of filing calls without a lead.
+- **What the loop list still holds:** platform mail (`shared/mail` and the integrations catalog), owed by step 4.
+

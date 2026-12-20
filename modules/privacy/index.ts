@@ -10,3 +10,4 @@ export {
 } from "./commands";
 export { isOptedOut, isOptedOutHashed, optedOutAmong, optedOutPeople, recordOptOut } from "./optouts";
 export { hashSubject, isEmail, normalizeEmail, maskPhone } from "./subject";
+export { registerEraser, missingErasers, REQUIRED_ERASERS, type Eraser, type Erased, type EraserName } from "./erasers";

@@ -5,7 +5,7 @@
 import { MAX_WEBHOOK_BODY, receiveWebhook } from "@/modules/integrations";
 import { readCapped } from "@/shared/security/body";
 import { dispatchEvents } from "@/shared/events/consume";
-import "@/modules/sales"; // registers the sales timeline consumer
+import "@/modules/sales"; // registers the sales timeline consumer and the lead lookup for calls (modules/integrations/lead-lookup.ts)
 
 /** Webhooks from an account a business connected. The last path segment is that account's private webhook address. */
 export async function POST(req: Request, ctx: { params: Promise<{ provider: string; connection: string }> }) {

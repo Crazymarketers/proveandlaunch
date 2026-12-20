@@ -13,7 +13,7 @@ import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 import { hashSubject, isOptedOut, recordOptOut } from "@/modules/privacy";
-import { calling, phoneLine, ProviderError, ProviderUnavailable, TelephonyRefused, CONSENT_MESSAGE, OPT_OUT_LINE, type CallView, type StartedCall, type TextView } from "@/modules/integrations";
+import { calling, phoneLine, ProviderError, ProviderUnavailable, TelephonyRefused, CONSENT_MESSAGE, OPT_OUT_LINE, type CallView, type StartedCall, type TextView, registerLeadFinder } from "@/modules/integrations";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import { ownLead } from "./leads";
 import * as R from "./repo";
@@ -230,3 +230,6 @@ export async function findLeadByPhone(q: Queryable, phoneE164: string, repUserId
   const l = await R.leadByPhone(q, t, phoneE164, repUserId);
   return l ? { leadId: l.id, ownerId: l.ownerId } : null;
 }
+
+// The business's own phone system (integrations) finds call leads through this; integrations never imports sales.
+registerLeadFinder(findLeadByPhone);

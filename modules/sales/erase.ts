@@ -1,9 +1,11 @@
 /**
- * Deletion on request (Integration Rulebook 2), for the privacy module. Both run in a platform transaction and
- * match people by the privacy fingerprints (modules/privacy/subject.ts), never by name.
+ * Deletion on request (Integration Rulebook 2): the sales module's part. Both run in the privacy module's platform
+ * transaction and match people by the privacy fingerprints (modules/privacy/subject.ts), never by name. This file
+ * registers them with privacy (modules/privacy/erasers.ts) so privacy never imports sales (finding F-100).
  */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
+import { registerEraser } from "@/modules/privacy";
 
 /** How many businesses and people a request would touch. Counts only. */
 export async function countPeople(q: Queryable, hashes: string[]): Promise<{ businesses: number; people: number }> {
@@ -16,3 +18,5 @@ export async function erasePeople(q: Queryable, hashes: string[]): Promise<{ ten
   return (await q.query<{ o_tenant: string; o_people: number; o_leads: number }>("select * from sales.erase_people($1::text[])", [hashes])).rows
     .map((r) => ({ tenantId: r.o_tenant, people: r.o_people, leads: r.o_leads }));
 }
+
+registerEraser("sales", { erase: erasePeople, count: countPeople });
