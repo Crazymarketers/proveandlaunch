@@ -35,6 +35,8 @@ function friendly(e: unknown, fallback: string): Out {
 export async function callLead(i: { leadId: string }): Promise<Out> {
   const a = await seller();
   if (!a) return NOPE;
+  // The owner can switch calls off for one person (Calls service); placeCall refuses too.
+  if (!can(a, "calls.make", { tenantId: a.tenantId })) return { ok: false, error: "Calls aren’t turned on for you. Ask your owner if you need them." };
   const d = await S.leadDetail(a, String(i.leadId ?? ""));
   if (!d.ok || !d.data) return { ok: false, error: "That lead isn’t yours to call, or it no longer exists." };
   if (d.data.optedOut) return { ok: false, error: "They asked not to be contacted, so we didn’t call." };

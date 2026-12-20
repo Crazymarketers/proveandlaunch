@@ -7,7 +7,7 @@ change plan and start Stripe checkouts. Commands check permission on the server 
 
 | File | Purpose |
 | --- | --- |
-| `commands.ts` | Owner commands: invite / create login / remove / restore members, change roles, reset access, settings, MFA rule, data export, closing request, plan change, checkout and billing portal |
+| `commands.ts` | Owner commands: invite / create login / remove / restore members, change roles, choose each person's services, reset access, settings, MFA rule, data and activity export, closing request, plan change, checkout and billing portal |
 | `overview.ts` | Read models for the owner screens (dashboard, team, member, billing, plans, credits, settings, activity) |
 | `signup.ts` | Onboarding after a verified sign-up: creates the business, owner, settings and billing account in one transaction |
 | `settings.ts` | The module's own table: branding |
@@ -22,7 +22,17 @@ and are changed through `identity/directory.ts`.
 
 Publishes `business.signed_up`, `business.updated`, `business.closing_requested`, `settings.changed`, `plan.changed`,
 `user.invited`, `user.joined`, `user.role_changed`, `user.removed`, `user.restored`, `user.invite_withdrawn`,
-`user.access_reset`. Consumes none.
+`user.access_reset`, `user.services_changed`. Consumes none.
+
+## Each person's services and work (2026-12-20)
+
+- `setServices` (team.manage): the owner switches Sales, Calls, Texting, Research, Marketing and AI agents per person.
+  Rules and enforcement live in `identity/services.ts` (migration 0090). A role change resets the person to no limit.
+- `activity()` covers every business role (managers, co-admins, research and front desk were missing before), and
+  narrows to one person (`who`) and a period (`days`) in SQL. `personWork()` counts one person's calls, texts, emails,
+  meetings, research runs and other actions over 30 days for Team → person (index `audit_log_tenant_actor_at`, 0090).
+- `exportActivity` (business.settings) downloads Activity as formula-safe CSV, at most 5,000 rows, audited as
+  `activity.exported`. Texts sent from the SMS area have their own log with export (`/sms/reports`, SMS screens work).
 
 ## Branded app (white-label, migration 0068)
 

@@ -15,6 +15,7 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 | `passwords.ts` | Argon2id (WASM) hashing and the new-password rules (12+ characters) |
 | `totp.ts` | RFC 6238 codes and otpauth URLs |
 | `invitations.ts`, `signup.ts`, `password-reset.ts`, `staff-logins.ts`, `first-admin.ts` | The account flows |
+| `services.ts` | Each person's services (Sales, Calls, Texting, Research, Marketing, AI agents) and the checks `can()` and the guard use |
 | `errors.ts` | `ForbiddenError`, `UnauthenticatedError` |
 
 ## Tables (`identity` schema)
@@ -42,11 +43,28 @@ Billing, `identity.product_requests`). Two checks run on the server, and both fa
 Billing) and `ownerHome()` where they land. `run-intake.ts` holds the industry and result a Run business works towards.
 Later stages reuse `entitled()`, `assertEntitled()`, `hasProduct()` and `pathAllowed()`; add new paths to `ROUTE_RULES`.
 
+## Services (per person, migration 0090)
+
+The owner chooses what each person may use on Team → person → Services (`setServices` in `modules/business`):
+Sales, Calls, Texting, Research, Marketing and AI agents (`services.ts`). Stored on `identity.users.services`; null
+means no limit, which is everyone until an owner switches something off. Services only take away: the business's
+products and the person's role still apply, and a service never widens a role (`docs/decisions/0002-per-person-services.md`).
+
+- **Per permission:** `PERMISSION_SERVICES` names each permission's services (typed over every permission). `can()`
+  refuses a permission whose services are all off. `calls.make` is the permission for placing a call (Calls service).
+- **Per path:** `SERVICE_ROUTE_RULES`; `authorize()` refuses `/sales` without Sales, research pages without Research,
+  and so on, audited as `security.permission_denied` with `reason: service_off`.
+- **Database:** `identity.guard_services` lets only an owner of the same business (or the platform) change a list,
+  never their own; owners and staff can't have one; `users_services_valid` allows known names, each once.
+  `identity.session_lookup` returns the list, so it applies from the person's next request.
+- `servicesForRole()` (permissions.ts) lists what the owner can switch for a role in this business. When every offered
+  service is on, the list is stored as null, so a product added later reaches the person.
+
 On a business's own address (white-label), `signIn({ onlyTenant })` and the guard accept only that business's people.
 
 ## Events
 
-Publishes `user.joined`. (Most team events are published by `business` and `admin`, which call into this module.)
+Publishes `user.joined`. `business` publishes `user.services_changed` when an owner changes someone's services. (Most team events are published by `business` and `admin`, which call into this module.)
 Consumes none.
 
 ## Rules this module enforces

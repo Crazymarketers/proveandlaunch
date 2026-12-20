@@ -23,9 +23,12 @@ const OUTCOME_TEXT: Record<string, string> = { connected: "Connected", no_answer
 export const clock = (s: number | null) => `${String(Math.floor((s ?? 0) / 60)).padStart(2, "0")}:${String((s ?? 0) % 60).padStart(2, "0")}`;
 
 /** The call history: all the team's calls for the owner (or only their own with `mine`), a salesperson's own calls. */
-export function conversations(actor: Actor, opts: { mine?: boolean } = {}): Promise<Result<CallRowView[]>> {
+export function conversations(actor: Actor, opts: { mine?: boolean; rep?: string | null } = {}): Promise<Result<CallRowView[]>> {
   return run(actor, "sales.workspace", async (c) => {
-    return ok(await toRows(c, (await calling.recentCalls(c.q, 200)).filter((x) => !opts.mine || x.userId === c.userId)));
+    // One rep's calls (the owner's "See their calls" from Team → person). Only for people who see the team; a rep's own
+    // list is already theirs alone (row-level security), so `rep` can't widen it.
+    const rep = c.seesTeam && opts.rep ? opts.rep : null;
+    return ok(await toRows(c, (await calling.recentCalls(c.q, 200)).filter((x) => (!opts.mine || x.userId === c.userId) && (!rep || x.userId === rep))));
   });
 }
 
