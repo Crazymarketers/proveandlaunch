@@ -91,8 +91,18 @@ class Gateway private constructor(
                 if (m.wantsReceipt) reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
             }
             // Adds a message found in the database (restart or sweep); false when the queue is full, so the rest wait.
+            // These messages were accepted earlier (a held text the super admin released, a save whose answer was lost, or
+            // a restart), so they are checked again against today's spam and blocked words: a word added since then
+            // still stops them (finding S-228). A match is finished as undelivered, like a spam word at acceptance.
             val enqueue: (com.proveandlaunch.smsgateway.queue.QueuedMessage) -> Boolean = { m ->
-                if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) { track(m); queue.add(m, hold = false); true } else false
+                if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) {
+                    val levels = listOf(filter.check(m.message.text, m.messageClass).level, filter.checkSender(m.source, m.messageClass).level)
+                    val stop = com.proveandlaunch.smsgateway.policy.RuleLevel.SPAM in levels || com.proveandlaunch.smsgateway.policy.RuleLevel.BLOCK in levels
+                    if (stop) m.dbId?.let { status?.record(it, "failed", "1026") }
+                    track(m)
+                    queue.add(if (stop) m.copy(stopped = true, releaseAt = clock.instant()) else m, hold = false)
+                    true
+                } else false
             }
             val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
                 maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track)
@@ -113,6 +123,13 @@ class Gateway private constructor(
                         continue
                     }
                     val id = msg.dbId
+                    // A spam word (migration 0093): charged, already finished as undelivered in the database, and never
+                    // handed to a partner. Only the customer's delivery report goes out.
+                    if (msg.stopped) {
+                        id?.let(known::remove)
+                        reports.report(msg.messageId, ReportState.UNDELIV, SmppStatus.VENDOR_BLOCKED_CONTENT)
+                        continue
+                    }
                     // Past its expiry: never sent (it was charged at acceptance; refunds are manual, sms/design/money.md).
                     val expires = msg.expiresAt
                     if (expires != null && !clock.instant().isBefore(expires)) {

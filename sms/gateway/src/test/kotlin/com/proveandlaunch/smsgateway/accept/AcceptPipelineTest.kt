@@ -52,6 +52,25 @@ class AcceptPipelineTest {
         assertEquals(800, two.charged.amountMinor)
     }
 
+    @Test fun `a spam word is accepted and charged, saved as stopped and due at once, never held (migration 0093)`() {
+        val saved = mutableListOf<Draft>()
+        val q = LaneQueue()
+        val p = AcceptPipeline(prices, MessageStore { _, d -> saved += d; SaveResult.Saved(7, d.expectedCharge) }, dnd,
+            ContentFilter(listOf(ContentRule("free bet", RuleLevel.SPAM), ContentRule("promo", RuleLevel.HOLD))), q, clock)
+        // A marketing text outside promo hours would normally wait; a stopped one is due now because it never goes out.
+        clock.set(Instant.parse("2026-12-12T22:00:00Z"))
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("promo: free b.e.t inside"), true)))
+        assertEquals(400, r.charged.amountMinor)
+        assertTrue(saved.single().stopped)
+        assertEquals(false, saved.single().held) // spam wins over a hold: nothing is left to review
+        val m = q.poll(clock.instant())!!
+        assertTrue(m.stopped)
+        assertEquals(r.messageId, m.messageId)
+        // A reviewed campaign text still can't send a spam word.
+        assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("free bet"), true, reviewed = true)))
+        assertTrue(saved.last().stopped)
+    }
+
     @Test fun `client-split messages longer than the part limit are refused (S-016)`() {
         val part = SmsText.read(byteArrayOf(0x05, 0x00, 0x03, 0x07, 11, 1) + "hello".toByteArray(), 0, true)
         val r = pipeline.accept(account, SubmitRequest("ACME", "08031234567", "", part, true))

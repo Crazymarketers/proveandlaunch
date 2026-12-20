@@ -133,6 +133,18 @@ class SmppServerTest {
         assertEquals(DeliveryReceiptState.DELIVRD, r.finalStatus)
     }
 
+    @Test fun `a spam word is charged and answered as undelivered, and never reaches a partner`() {
+        val gw = gateway(TestAccounts.acme())
+        val receipts = LinkedBlockingQueue<DeliverSm>()
+        val before = gw.ledger.balance("tenant-1", "NGN")
+        val id = bind(gw, receipts = receipts).send(text = "Claim your FREE B3T today")
+        // The loopback partner would answer "delivered": an undelivered report means the message never went to it.
+        val r = assertNotNull(receipts.poll(5, TimeUnit.SECONDS), "no delivery report").shortMessageAsDeliveryReceipt
+        assertEquals(id, r.id)
+        assertEquals(DeliveryReceiptState.UNDELIV, r.finalStatus)
+        assertEquals(before - 400, gw.ledger.balance("tenant-1", "NGN"))
+    }
+
     @Test fun `reports for messages sent on a transmitter wait for a receiver to bind`() {
         val gw = gateway(TestAccounts.acme())
         val id = bind(gw, type = BindType.BIND_TX).send()

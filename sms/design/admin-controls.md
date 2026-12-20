@@ -11,7 +11,7 @@ screens call. Each checks its permission on the server and writes an audit entry
 | Partners | Add, edit, pause/resume, set binds, TPS and window, store credentials (shown masked), test the bind |
 | Routes | Set the ordered partner list per country + network + class; business overrides; route tester |
 | Prices | Publish a rate card (sell, µcr) and partner price list (cost) from a date; FX rates |
-| Rules | Content rules (block / hold / warn), protected sender IDs, promo hours, DND list refresh date |
+| Rules | Content rules (spam: charge and never send / block / hold / warn; Console → Spam words, migration 0093), protected sender IDs, promo hours, DND list refresh date |
 | Businesses | Turn SMS on, set rates and limits per business, approve sender IDs, pause/resume a business |
 | Logins | Make an SMPP login for a business (password shown once), reset, lock/unlock, set IP ranges |
 | Traffic | Live counts, held messages (release or refuse), retry or move selected failed messages to another route |

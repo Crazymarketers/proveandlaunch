@@ -45,7 +45,7 @@ class TestGateway private constructor(val gateway: Gateway, val ledger: InMemory
                 configure(GatewayConfig(host = "127.0.0.1", port = 0, maxFailures = maxFailures,
                     tls = keystore?.let { TlsSettings(it, PASS) })),
                 accounts = InMemoryAccountStore(accounts), prices = prices, ledger = ledger, dnd = InMemoryDnd(emptySet()),
-                filter = ContentFilter(listOf(ContentRule("loan approved", RuleLevel.BLOCK))),
+                filter = ContentFilter(listOf(ContentRule("loan approved", RuleLevel.BLOCK), ContentRule("free bet", RuleLevel.SPAM))),
                 sender = LoopbackSender(), audit = audit, clock = middayInLagos(),
             )
             return TestGateway(gw, ledger, audit, keystore)
