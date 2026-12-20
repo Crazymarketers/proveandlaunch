@@ -14,7 +14,7 @@ import { createSession } from "@/modules/identity/sessions";
 import * as Dir from "@/modules/identity/directory";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
 import { DEFAULT_PRODUCTS, hasAnyProduct, productList, type Product, type Products } from "@/modules/identity/entitlements";

@@ -13,6 +13,8 @@ import { assertCan, type Actor } from "@/modules/identity/permissions";
 import * as Ledger from "@/modules/billing/ledger";
 import { invoke } from "./call";
 import { asPlatform } from "./runtime";
+// The price book leaf imports no other module, so a static import can't close a loop (it used to come from the console).
+import { priceBook } from "@/modules/admin/price-book";
 
 /** A telephony action that was refused for a reason the person can fix. The message is safe to show. */
 export class TelephonyRefused extends Error { constructor(msg: string) { super(msg); this.name = "TelephonyRefused"; } }
@@ -23,8 +25,6 @@ const refuse = (msg: string): never => { throw new TelephonyRefused(msg); };
 export const DEFAULT_PRICES = { number: 30, minute: 3, sms: 2, text_registration: 850, text_registration_monthly: 140 } as const;
 /** The credit price of a phone number operation, from the price book (or the default). */
 export async function priceOf(q: Queryable, key: keyof typeof DEFAULT_PRICES): Promise<number> {
-  // Loaded when needed: the console module reads the integrations registry, so a static import would be circular.
-  const { priceBook } = await import("@/modules/admin/console");
   const v = (await priceBook(q)).ops.find((o) => o.key === key)?.credits;
   return Math.max(0, Math.ceil(v ?? DEFAULT_PRICES[key]));
 }

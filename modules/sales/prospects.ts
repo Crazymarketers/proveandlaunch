@@ -12,7 +12,7 @@ import { data as Integrations } from "@/modules/integrations";
 import type { CompanyFilters, CompanyHit } from "@/modules/integrations/prospects";
 import * as Ledger from "@/modules/billing/ledger";
 import { ReadOnlyAccount } from "@/modules/billing/standing";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { publish } from "@/shared/events/outbox";
 import { isOptedOut } from "@/modules/privacy/optouts";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";

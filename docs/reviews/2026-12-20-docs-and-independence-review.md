@@ -106,3 +106,24 @@ Each step is its own pull request with tests first, so any one can be undone alo
 - 425 source files now open with a header (and migration 0002 gained one). Where a file's overview was written after its imports, it moved to the top unchanged;
   elsewhere a short header was written. 190 exports gained a TSDoc comment. No code changed.
 - Findings F-100 to F-104 are in `docs/findings.md`.
+
+## What step 2 changed
+
+- **Price book and audit labels are leaf files.** `priceBook()` moved from `modules/admin/console.ts` into
+  `modules/admin/price-book.ts`, and the audit action names into `modules/admin/audit-labels.ts`. Neither imports
+  any other module, so the ten modules that charge credits (ai, billing, business, integrations, learning, research,
+  sales) no longer depend on the console's read models, which themselves read identity, billing and integrations.
+  `console.ts` re-exports both so console pages are unchanged. Two `await import(...)` workarounds in
+  `modules/integrations/numbers.ts` and `outreach-usage.ts` became ordinary imports.
+- **Why not move the price book into billing, as the plan said.** Its tables live in the `admin` schema, and
+  billing reading them would break the module-boundary rule; moving the tables needs a migration. A leaf file fixes
+  the loop with no table move and no migration. Alerts stay in `modules/admin/alerts.ts` for the same reason: that
+  file already imported no other module, so integrations using it never closed a loop.
+- **New guard: `tests/architecture/module-cycles.test.ts`.** It follows every import (static and dynamic) in
+  `modules/` and `shared/`, finds every import loop, and fails if one crosses modules unless it is in its list of
+  loops still owed. That list may only shrink. It also checks the leaf files stay leaves and that no other module
+  imports `modules/admin/console.ts`.
+- **What the list still holds** (one loop, 33 imports): privacy and integrations calling each other (step 3), the
+  business phone system adapter finding a lead through sales (step 3), and platform mail in `shared/mail` calling
+  into integrations (step 4). No admin file is in any loop now.
+
