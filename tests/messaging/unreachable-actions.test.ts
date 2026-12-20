@@ -30,7 +30,7 @@ describe("unreachable numbers: who may use the controls", () => {
     await expect(M.lookupNumber(owner, number())).rejects.toBeInstanceOf(ForbiddenError);
     await expect(M.blockNumbers(owner, meta, { numbers: number(), note: "x" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(M.setBusinessReach(owner, meta, { tenantId: t, mode: "free", reason: "x" })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(M.setReachRules(owner, meta, { minFailureDays: 2, minSpanDays: 0, recheckDays: 7, countExpired: true, reason: "x" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(M.setReachRules(owner, meta, { minFailureDays: 2, minSpanDays: 0, recheckDays: 7, countExpired: true, countedCodes: ["dlr:1"], reason: "x" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(M.reachSavings(owner, new Date(Date.now() - 86_400_000), new Date())).rejects.toBeInstanceOf(ForbiddenError);
   });
 
@@ -72,19 +72,23 @@ describe("unreachable numbers: the super admin's controls", () => {
     expect(await M.unblockNumber(admin, meta, { number: a, reason: "again" })).toMatchObject({ ok: false });
     expect(await M.forgetNumber(admin, meta, { number: "12", reason: "x" })).toMatchObject({ ok: false, field: "number" });
     expect(await M.lookupNumber(admin, "hello")).toBeNull();
+    // Each lookup of a typed number is audited, masked (S-239).
+    const looked = await asOwner<{ metadata: unknown }>("select metadata from platform.audit_log where action = 'sms.number_looked_up' and metadata->>'number' = $1", [`${a.slice(0, -3)}xxx`]);
+    expect(looked.length).toBeGreaterThanOrEqual(2);
   });
 
   it("changes the rules within their bounds, audited with the old and new values", async () => {
     const before = (await M.reachOverview(admin)).rules;
-    expect(await M.setReachRules(admin, meta, { minFailureDays: 1, minSpanDays: 7, recheckDays: 90, countExpired: true, reason: "x" })).toMatchObject({ ok: false, field: "minFailureDays" });
-    expect(await M.setReachRules(admin, meta, { minFailureDays: 4, minSpanDays: 90, recheckDays: 30, countExpired: true, reason: "x" })).toMatchObject({ ok: false, field: "recheckDays" });
-    expect(await M.setReachRules(admin, meta, { minFailureDays: 5, minSpanDays: 10, recheckDays: 120, countExpired: false, reason: "Fewer false positives" })).toMatchObject({ ok: true });
-    expect((await M.reachOverview(admin)).rules).toMatchObject({ minFailureDays: 5, minSpanDays: 10, recheckDays: 120, countExpired: false });
+    expect(await M.setReachRules(admin, meta, { minFailureDays: 1, minSpanDays: 7, recheckDays: 90, countExpired: true, countedCodes: ["dlr:1"], reason: "x" })).toMatchObject({ ok: false, field: "minFailureDays" });
+    expect(await M.setReachRules(admin, meta, { minFailureDays: 4, minSpanDays: 90, recheckDays: 30, countExpired: true, countedCodes: ["dlr:1"], reason: "x" })).toMatchObject({ ok: false, field: "recheckDays" });
+    expect(await M.setReachRules(admin, meta, { minFailureDays: 5, minSpanDays: 10, recheckDays: 120, countExpired: false, countedCodes: ["dlr:1", "dlr:9", "dlr:1"], reason: "Fewer false positives" })).toMatchObject({ ok: true });
+    expect(await M.setReachRules(admin, meta, { minFailureDays: 5, minSpanDays: 10, recheckDays: 120, countExpired: false, countedCodes: ["drop table"], reason: "x" })).toMatchObject({ ok: false });
+    expect((await M.reachOverview(admin)).rules).toMatchObject({ minFailureDays: 5, minSpanDays: 10, recheckDays: 120, countExpired: false, countedCodes: ["dlr:1", "dlr:9"] });
     const [a] = await asOwner<{ metadata: { was: { min_failure_days: number }; now: { minFailureDays: number } } }>(
       "select metadata from platform.audit_log where action = 'sms.reach_rules_set' order by at desc limit 1");
     expect(a.metadata.was.min_failure_days).toBe(before.minFailureDays);
     expect(a.metadata.now.minFailureDays).toBe(5);
-    await M.setReachRules(admin, meta, { minFailureDays: 4, minSpanDays: 7, recheckDays: 90, countExpired: true, reason: "Back to defaults" });
+    await M.setReachRules(admin, meta, { minFailureDays: 4, minSpanDays: 7, recheckDays: 90, countExpired: false, countedCodes: ["dlr:1", "dlr:9", "dlr:11", "dlr:13"], reason: "Back to defaults" });
   });
 
   it("the scheduled check learns from finished messages and reports how many it read", async () => {

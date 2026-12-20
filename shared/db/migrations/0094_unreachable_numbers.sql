@@ -19,7 +19,8 @@
 --  * reach_businesses: which businesses are checked, and whether their skipped texts are charged. Only the super
 --    admin sets it (platform-only), so no business can turn the saving on for itself.
 --  * gw_accept: for a checked business, a listed number is accepted (the business gets its message id as usual),
---    saved as rejected with error code skipped:unreachable or skipped:blocked, and never queued, so it can never
+--    saved as rejected with error code skipped:unreachable (blocked numbers too: the business isn't told the super
+--    admin blocked it), and never queued, so it can never
 --    reach a partner. Charged at the normal price, or at nothing with the price it would have cost kept in
 --    messages.waived_ucr, so the saving can be shown to the business exactly. The status change fires the usual
 --    webhook, and the gateway sends an SMPP receipt, so customers' systems keep reconciling.
@@ -64,6 +65,7 @@ create table messaging.number_reach (
 -- The console's lists: learned numbers by last failure, blocked numbers by when they were blocked.
 create index number_reach_failed on messaging.number_reach(last_failed_at desc) where failure_days > 0;
 create index number_reach_blocked on messaging.number_reach(blocked_at desc) where blocked;
+create index number_reach_spent on messaging.number_reach(msisdn) where failure_days = 0 and not blocked;
 alter table messaging.number_reach enable row level security;
 alter table messaging.number_reach force row level security;
 create policy platform_only on messaging.number_reach using ((select app.is_platform())) with check ((select app.is_platform()));
@@ -78,10 +80,15 @@ create table messaging.reach_settings (
   min_failure_days int not null default 4 check (min_failure_days between 2 and 30),
   min_span_days int not null default 7 check (min_span_days between 0 and 180),
   recheck_days int not null default 90 check (recheck_days between 7 and 365),
-  -- A text that expired unanswered usually means a phone off or out of coverage. Counting it is on by default because
-  -- in Nigeria dead numbers often come back as expired rather than undelivered; the day rule keeps a phone that was
-  -- off for a weekend off the list.
-  count_expired boolean not null default true,
+  -- A text that expired unanswered usually means a phone off or out of coverage, or a partner that stopped sending
+  -- reports. Off by default (security review S-234): one partner going quiet must not fill the shared list. The super
+  -- admin can turn it on where dead numbers come back as expired rather than undelivered.
+  count_expired boolean not null default false,
+  -- Which undelivered codes count (S-234): only those that say something about the number itself (not in use,
+  -- barred, can't receive texts). A refused sender name, a content refusal or a network fault says nothing about the
+  -- number, so a business sending with a bad sender name can't put good numbers on everyone's list.
+  counted_codes text[] not null default '{dlr:1,dlr:9,dlr:11,dlr:13}'
+    check (cardinality(counted_codes) between 1 and 50),
   -- The roll-up's cursor: the last message read, by (done_at, id). Starts at the beginning, so history counts.
   rolled_to timestamptz not null default 'epoch',
   rolled_id bigint not null default 0,
@@ -95,7 +102,7 @@ alter table messaging.reach_settings enable row level security;
 alter table messaging.reach_settings force row level security;
 create policy platform_only on messaging.reach_settings using ((select app.is_platform())) with check ((select app.is_platform()));
 -- The cursor moves only inside roll_number_reach.
-grant select, update (min_failure_days, min_span_days, recheck_days, count_expired, updated_by, updated_at)
+grant select, update (min_failure_days, min_span_days, recheck_days, count_expired, counted_codes, updated_by, updated_at)
   on messaging.reach_settings to proveandlaunch_app;
 
 -- Businesses whose texts are checked against the list. No row = not checked (the default for everyone).
@@ -127,16 +134,20 @@ create index messages_skipped on messaging.messages(tenant_id, accepted_at) wher
  * different days, over enough time, with no delivery since, and the last failure recent enough). Used inside
  * gw_accept for businesses that are checked; one primary-key read.
  */
-create or replace function messaging.number_state(p_msisdn bigint) returns text
+-- p_class: a one-time code is only ever skipped when the super admin blocked the number by hand (S-234): a code someone
+-- is waiting for must not be lost to a learned guess.
+-- The console asks with class 'marketing' (the plain rule); gw_accept passes the text's own class.
+create or replace function messaging.number_state(p_msisdn bigint, p_class text) returns text
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select case when r.blocked then 'blocked'
+              when p_class = 'otp' then null
               when r.failure_days >= s.min_failure_days
                and r.last_failed_at - r.first_failed_at >= make_interval(days => s.min_span_days)
                and r.last_failed_at > now() - make_interval(days => s.recheck_days) then 'unreachable' end
     from messaging.number_reach r, messaging.reach_settings s
    where r.msisdn = p_msisdn
 $$;
-revoke all on function messaging.number_state(bigint) from public;
+revoke all on function messaging.number_state(bigint, text) from public;
 
 -- The 0085 acceptance, plus the check against the list for businesses that have it (marked "Unreachable numbers").
 create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
@@ -195,8 +206,10 @@ begin
     -- business can't use the list to learn which numbers are unreachable without a message it could really send.
     -- A spam text (0093) is never skipped: it is charged and finished as undelivered whatever the number, because
     -- the business caused it, so the free skip must not reach it.
-    v_skip := case when v_check and not coalesce((it->>'spam')::boolean, false)
-                   then messaging.number_state((it->>'msisdn')::bigint) end;
+    -- A test key never checks (S-233, see below). A business is told only "unreachable", never whether the super admin
+    -- blocked the number by hand (S-238): that difference stays on the console.
+    v_skip := case when v_check and not v_test and not coalesce((it->>'spam')::boolean, false)
+                    and messaging.number_state((it->>'msisdn')::bigint, it->>'class') is not null then 'unreachable' end;
     v_skips := v_skips || v_skip;
     if v_skip is not null and not v_charge_skipped then
       -- Free: nothing charged, and the price it would have cost kept as the business's saving.
@@ -211,9 +224,12 @@ begin
     i := i + 1;
   end loop;
 
-  -- Test keys run every check, then stop: nothing saved, nothing charged.
+  -- Test keys run every check, then stop: nothing saved, nothing charged. They never say whether a number is on the
+  -- list (S-233): a test key costs nothing, so it would let a business read the platform's list for free. The prices
+  -- they show are the prices a live send would pay.
   if v_test then
-    return jsonb_build_object('ok', true, 'test', true, 'ids', '[]'::jsonb, 'prices', to_jsonb(v_prices), 'skipped', to_jsonb(v_skips));
+    return jsonb_build_object('ok', true, 'test', true, 'ids', '[]'::jsonb, 'prices', to_jsonb(v_prices),
+                              'skipped', to_jsonb(v_skips));
   end if;
 
   -- One charge at a time per business: the carry row is the lock, so two batches can't both spend the last credit.
@@ -256,7 +272,7 @@ begin
   -- Skipped numbers end here: rejected before sending, never queued, so no gateway can claim them (gw_claim takes
   -- only queued or scheduled). An update rather than an insert as rejected, so the queue_webhook trigger sends the
   -- business its usual report. The text is kept like any other, so a skipped message can still be retried by hand.
-  if array_position(v_skips, 'blocked') is not null or array_position(v_skips, 'unreachable') is not null then
+  if array_position(v_skips, 'unreachable') is not null then
     update messaging.messages m set status = 'rejected', error_code = 'skipped:' || v_skips[x.ord], done_at = now()
       from unnest(v_ids) with ordinality x(id, ord)
      where m.id = x.id and v_skips[x.ord] is not null;
@@ -309,7 +325,6 @@ language sql immutable set search_path = pg_catalog, pg_temp as $$
       when 'rejected' then 'It was refused before sending.'
       else null end
     when p_code = 'skipped:unreachable' then 'Not sent: texts to this number haven''t arrived on several recent days, so it was skipped to save the cost.'
-    when p_code = 'skipped:blocked' then 'Not sent: this number is on the blocked list, so it was skipped.'
     when p_code = 'held_refused' then 'Our team reviewed this held message and didn''t send it.'
     when p_code = 'text_unreadable' then 'It couldn''t be sent because its stored text couldn''t be read. Contact support.'
     when p_code = 'restart' then 'Our service restarted while handing it over, so we can''t tell whether it left. It won''t be sent again.'
@@ -359,61 +374,74 @@ begin
   if not pg_try_advisory_xact_lock(hashtext('messaging.roll_number_reach')) then return -1; end if;
   select * into s from messaging.reach_settings for update;
 
-  create temp table if not exists reach_batch (msisdn bigint, done_at timestamptz, id bigint, ok boolean, expired boolean, country text, network text) on commit drop;
-  truncate reach_batch;
-  insert into reach_batch
-  select m.msisdn, m.done_at, m.id, m.status = 'delivered', m.status = 'expired', m.country, m.network
-    from messaging.messages m
-   where m.status in ('delivered','failed','expired') and m.done_at is not null
-     and (m.done_at, m.id) > (s.rolled_to, s.rolled_id) and m.done_at < now() - interval '2 minutes'
-   order by m.done_at, m.id
-   limit least(greatest(p_limit, 1), 100000);
-  get diagnostics n = row_count;
+  -- One statement, no temporary tables (security review S-232): this function runs as the table owner, and a temp
+  -- table that another role made first on the same pooled connection would be used in its place, with any trigger on
+  -- it running as the owner. Common table expressions can't be swapped from outside.
+  with batch as (
+    -- The next messages in finishing order. Fifteen minutes back, not now: done_at is the finishing transaction's start
+    -- time, so a slow transaction can commit well after it (S-235); reading too early would pass it for good.
+    select m.msisdn, m.done_at, m.id, m.status, m.error_code, m.country, m.network
+      from messaging.messages m
+     where m.status in ('delivered','failed','expired') and m.done_at is not null
+       and (m.done_at, m.id) > (s.rolled_to, s.rolled_id) and m.done_at < now() - interval '15 minutes'
+     order by m.done_at, m.id
+     limit least(greatest(p_limit, 1), 100000)
+  ), taken as (
+    -- Only messages a partner took, and only results that say something about the number (S-234): a delivery, an
+    -- undelivered code on the counted list, or an expiry when expiries count.
+    select b.msisdn, b.done_at, b.status = 'delivered' ok, b.country, b.network
+      from batch b
+     where exists (select 1 from messaging.message_routes r where r.message_id = b.id and r.partner_ref is not null)
+       and (b.status = 'delivered'
+            or (b.status = 'failed' and b.error_code = any(s.counted_codes))
+            or (b.status = 'expired' and s.count_expired))
+  ), agg as (
+    -- Per number: its last delivery in this batch, and its failures after that delivery (all of them if none), as
+    -- distinct UTC days, so one bad hour counts once.
+    select x.msisdn, max(x.country) country, max(x.network) network, max(x.done_at) filter (where x.ok) delivered_at,
+           count(distinct (x.done_at at time zone 'UTC')::date) filter (where not x.ok and x.after_delivery)::int fail_days,
+           min(x.done_at) filter (where not x.ok and x.after_delivery) first_fail,
+           max(x.done_at) filter (where not x.ok and x.after_delivery) last_fail
+      from (select t.*, t.done_at > coalesce(max(t.done_at) filter (where t.ok) over (partition by t.msisdn), '-infinity') after_delivery
+              from taken t) x
+     group by x.msisdn
+  ), upd as (
+    -- Numbers already on the list.
+    update messaging.number_reach r set
+      country = coalesce(a.country, r.country), network = coalesce(a.network, r.network),
+      failure_days = case when a.delivered_at is not null then a.fail_days
+                          when a.fail_days = 0 then r.failure_days
+                          -- The batch's first failure day is already counted when it is the row's last failure day.
+                          else least(r.failure_days + a.fail_days
+                                 - case when r.last_failed_at is not null
+                                         and (r.last_failed_at at time zone 'UTC')::date = (a.first_fail at time zone 'UTC')::date then 1 else 0 end, 1000) end,
+      first_failed_at = case when a.delivered_at is not null then a.first_fail else coalesce(r.first_failed_at, a.first_fail) end,
+      last_failed_at = case when a.delivered_at is not null then a.last_fail else greatest(r.last_failed_at, a.last_fail) end,
+      last_delivered_at = greatest(r.last_delivered_at, a.delivered_at),
+      updated_at = now()
+      from agg a
+     where a.msisdn = r.msisdn
+    returning r.msisdn
+  ), ins as (
+    -- New numbers, only when they failed (a number that only delivers is never stored). A number already on the list
+    -- conflicts and is left to the update above.
+    insert into messaging.number_reach(msisdn, country, network, failure_days, first_failed_at, last_failed_at, last_delivered_at)
+    select a.msisdn, a.country, a.network, a.fail_days, a.first_fail, a.last_fail, a.delivered_at
+      from agg a where a.fail_days > 0
+    on conflict (msisdn) do nothing
+    returning msisdn
+  )
+  select (select count(*) from batch), l.done_at, l.id into n, v_to, v_id
+    from (select 1) one
+    left join lateral (select b.done_at, b.id from batch b order by b.done_at desc, b.id desc limit 1) l on true;
+
   if n = 0 then
     update messaging.reach_settings set rolled_at = now();
     return 0;
   end if;
-  select b.done_at, b.id into v_to, v_id from reach_batch b order by b.done_at desc, b.id desc limit 1;
-  -- Only messages a partner took, and expired ones only when they count.
-  delete from reach_batch b
-   where not exists (select 1 from messaging.message_routes r where r.message_id = b.id and r.partner_ref is not null)
-      or (b.expired and not s.count_expired);
-
-  create temp table if not exists reach_agg (msisdn bigint primary key, country text, network text, delivered_at timestamptz,
-    fail_days int, first_fail timestamptz, last_fail timestamptz) on commit drop;
-  truncate reach_agg;
-  -- Per number: its last delivery in this batch, and its failures after that delivery (all of them if none).
-  insert into reach_agg
-  select x.msisdn, max(x.country), max(x.network), max(x.done_at) filter (where x.ok),
-         count(distinct (x.done_at at time zone 'UTC')::date) filter (where not x.ok and x.after_delivery),
-         min(x.done_at) filter (where not x.ok and x.after_delivery), max(x.done_at) filter (where not x.ok and x.after_delivery)
-    from (select b.*, b.done_at > coalesce(max(b.done_at) filter (where b.ok) over (partition by b.msisdn), '-infinity') after_delivery
-            from reach_batch b) x
-   group by x.msisdn;
-
-  -- Numbers already on the list.
-  update messaging.number_reach r set
-    country = coalesce(a.country, r.country), network = coalesce(a.network, r.network),
-    failure_days = case when a.delivered_at is not null then a.fail_days
-                        when a.fail_days = 0 then r.failure_days
-                        -- The batch's first failure day is already counted when it is the row's last failure day.
-                        else least(r.failure_days + a.fail_days
-                               - case when r.last_failed_at is not null
-                                       and (r.last_failed_at at time zone 'UTC')::date = (a.first_fail at time zone 'UTC')::date then 1 else 0 end, 1000) end,
-    first_failed_at = case when a.delivered_at is not null then a.first_fail else coalesce(r.first_failed_at, a.first_fail) end,
-    last_failed_at = case when a.delivered_at is not null then a.last_fail else greatest(r.last_failed_at, a.last_fail) end,
-    last_delivered_at = greatest(r.last_delivered_at, a.delivered_at),
-    updated_at = now()
-    from reach_agg a
-   where a.msisdn = r.msisdn;
-  -- New numbers, only when they failed (a number that only delivers is never stored).
-  insert into messaging.number_reach(msisdn, country, network, failure_days, first_failed_at, last_failed_at, last_delivered_at)
-  select a.msisdn, a.country, a.network, a.fail_days, a.first_fail, a.last_fail, a.delivered_at
-    from reach_agg a where a.fail_days > 0
-  on conflict (msisdn) do nothing;
-  -- A delivered number that isn't blocked leaves the list: nothing left to remember.
-  delete from messaging.number_reach r using reach_agg a
-   where r.msisdn = a.msisdn and r.failure_days = 0 and not r.blocked;
+  -- A delivered number that isn't blocked leaves the list: nothing left to remember. A separate statement, because the
+  -- update above must land first; the partial index keeps it to the few rows a delivery just reset.
+  delete from messaging.number_reach r where r.failure_days = 0 and not r.blocked;
 
   update messaging.reach_settings set rolled_to = v_to, rolled_id = v_id, rolled_at = now();
   return n;
@@ -455,10 +483,10 @@ begin
   else
     return query
     select left(r.msisdn::text, -3) || 'xxx', r.country, r.network, r.failure_days::int, r.first_failed_at, r.last_failed_at,
-           r.last_delivered_at, r.blocked, r.block_note, r.blocked_at, coalesce(messaging.number_state(r.msisdn), 'watching')
+           r.last_delivered_at, r.blocked, r.block_note, r.blocked_at, coalesce(messaging.number_state(r.msisdn, 'marketing'), 'watching')
       from messaging.number_reach r
      where r.failure_days > 0 and not r.blocked and (p_country is null or r.country = p_country)
-       and (messaging.number_state(r.msisdn) is not null) = (p_kind = 'unreachable')
+       and (messaging.number_state(r.msisdn, 'marketing') is not null) = (p_kind = 'unreachable')
      order by r.last_failed_at desc, r.msisdn
      offset greatest(coalesce(p_offset, 0), 0) limit least(greatest(coalesce(p_limit, 50), 1), 100);
   end if;
@@ -474,7 +502,7 @@ language plpgsql stable security definer set search_path = pg_catalog, pg_temp a
 begin
   perform messaging.reach_admin();
   return query select r.country, r.network, r.failure_days::int, r.first_failed_at, r.last_failed_at, r.last_delivered_at, r.blocked,
-                      r.block_note, r.blocked_at, coalesce(messaging.number_state(r.msisdn), 'watching')
+                      r.block_note, r.blocked_at, coalesce(messaging.number_state(r.msisdn, 'marketing'), 'watching')
                  from messaging.number_reach r where r.msisdn = p_msisdn;
 end $$;
 revoke all on function messaging.reach_lookup(bigint) from public;
@@ -487,8 +515,8 @@ language plpgsql stable security definer set search_path = pg_catalog, pg_temp a
 begin
   perform messaging.reach_admin();
   return query
-  select count(*) filter (where not r.blocked and messaging.number_state(r.msisdn) = 'unreachable'),
-         count(*) filter (where not r.blocked and r.failure_days > 0 and messaging.number_state(r.msisdn) is null),
+  select count(*) filter (where not r.blocked and messaging.number_state(r.msisdn, 'marketing') = 'unreachable'),
+         count(*) filter (where not r.blocked and r.failure_days > 0 and messaging.number_state(r.msisdn, 'marketing') is null),
          count(*) filter (where r.blocked),
          (select s.rolled_at from messaging.reach_settings s), (select s.rolled_to from messaging.reach_settings s)
     from messaging.number_reach r;
@@ -551,13 +579,13 @@ grant execute on function messaging.reach_forget(bigint) to proveandlaunch_app;
  * waived (the business's saving). Counts and money only. At most 93 days, read through (tenant_id, accepted_at).
  */
 create or replace function messaging.reach_savings(p_from timestamptz, p_to timestamptz)
-returns table (tenant_id uuid, skipped bigint, unreachable bigint, blocked bigint, parts bigint, charged_ucr bigint, waived_ucr bigint)
+returns table (tenant_id uuid, skipped bigint, parts bigint, charged_ucr bigint, waived_ucr bigint)
 language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
 begin
   perform messaging.reach_admin();
   if p_to <= p_from or p_to - p_from > interval '93 days' then raise exception 'reach_savings: up to 93 days'; end if;
   return query
-  select m.tenant_id, count(*), count(*) filter (where m.error_code = 'skipped:unreachable'), count(*) filter (where m.error_code = 'skipped:blocked'),
+  select m.tenant_id, count(*),
          coalesce(sum(m.parts), 0)::bigint, coalesce(sum(m.price_ucr), 0)::bigint, coalesce(sum(m.waived_ucr), 0)::bigint
     from messaging.messages m
    where m.accepted_at >= p_from and m.accepted_at < p_to

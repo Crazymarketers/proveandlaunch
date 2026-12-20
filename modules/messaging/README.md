@@ -69,9 +69,11 @@ Unreachable numbers (migration 0094, platform only): `number_reach` (one row per
 the app can't read the number column, only masked lists and a typed lookup), `reach_settings` (one row: failure days,
 span, recheck window, whether expired counts, and the roll-up cursor) and `reach_businesses` (which businesses are
 checked; `charge_skipped` false makes their skipped texts free). `gw_accept` saves a checked business's text to a
-listed number as `rejected` with `error_code` `skipped:unreachable` or `skipped:blocked`, never queued, priced as usual
-or at 0 with the waived price in `messages.waived_ucr`. A spam text (0093) is never skipped. `roll_number_reach` (system
-context only, from the jobs route) learns the list from finished messages a partner took.
+listed number as `rejected` with `error_code` `skipped:unreachable`, never queued, priced as usual
+or at 0 with the waived price in `messages.waived_ucr`. A business is only told `skipped:unreachable`, blocked
+numbers too; test keys never check; one-time codes are skipped only for numbers blocked by hand. A spam text (0093) is never skipped. `roll_number_reach` (system
+context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
+(`reach_settings.counted_codes`) and expired texts only when switched on.
 
 ## Permissions
 
@@ -93,7 +95,7 @@ and the marketing lead.
 `sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Departments: `sms.allowance_set` (old and new, and how many campaigns it paused), `sms.report_exported`, `sms.campaign_cap_set`, `sms.api_key_limits_set`, `sms.api_key_revoked_platform` (super admin, with a reason). Spam and blocked words: `sms.word_rule_added`, `sms.word_rule_removed` (the word, its action and where it is checked). Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
 
 Unreachable numbers: `sms.numbers_blocked` (count and masked numbers), `sms.number_unblocked`,
-`sms.number_forgotten`, `sms.reach_rules_set` (was and now), `sms.reach_business_set` (against the business: off,
+`sms.number_forgotten`, `sms.number_looked_up` (masked), `sms.reach_rules_set` (was and now), `sms.reach_business_set` (against the business: off,
 charged or free).
 
 ## Events

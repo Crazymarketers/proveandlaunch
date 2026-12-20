@@ -110,7 +110,7 @@ export function NumbersView({ overview, list, kind, country, checked, savings, s
       <section className="panel" aria-labelledby="nr-r"><div className="panel-h"><h2 className="h2" id="nr-r">When a number counts</h2>
         <button type="button" className="btn ghost sm" onClick={() => setRules(true)}>Change rules</button></div>
         <div className="list"><div className="li"><span className="grow"><b className="small">Failed on {r.minFailureDays} different days, at least {r.minSpanDays} days apart from first to last, with no delivery since</b>
-          <small>{r.countExpired ? "Texts that expired unanswered count as failures" : "Only undelivered texts count; expired ones don’t"} · let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
+          <small>Undelivered codes that count: <span className="mono">{r.countedCodes.join(", ")}</span> · {r.countExpired ? "texts that expired unanswered count too" : "expired texts don’t count"} · one-time codes skipped only when blocked by hand · let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
       </section>
 
       {block && <BlockDialog onClose={() => setBlock(false)} submit={(v) => runForm(run, blockNumbers(v), () => setBlock(false))} />}
@@ -178,8 +178,8 @@ function OneDialog({ start, onClose, submit }: { start: { number: string; action
 }
 
 function RulesDialog({ start, onClose, submit }: { start: ReachOverview["rules"]; onClose: () => void;
-  submit: Submit<{ minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean; reason: string }> }) {
-  const [v, setV] = useState({ minFailureDays: String(start.minFailureDays), minSpanDays: String(start.minSpanDays), recheckDays: String(start.recheckDays), countExpired: start.countExpired, reason: "" });
+  submit: Submit<{ minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean; countedCodes: string[]; reason: string }> }) {
+  const [v, setV] = useState({ minFailureDays: String(start.minFailureDays), minSpanDays: String(start.minSpanDays), recheckDays: String(start.recheckDays), countExpired: start.countExpired, codes: start.countedCodes.join(", "), reason: "" });
   const field = (k: "minFailureDays" | "minSpanDays" | "recheckDays", label: string, hint: string) => (
     <div className="field"><label htmlFor={`rr-${k}`}>{label}</label><input id={`rr-${k}`} name={k} className="input num" inputMode="numeric" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><small className="muted">{hint}</small></div>);
   return (
@@ -188,14 +188,18 @@ function RulesDialog({ start, onClose, submit }: { start: ReachOverview["rules"]
         const nums = { minFailureDays: int(v.minFailureDays), minSpanDays: int(v.minSpanDays), recheckDays: int(v.recheckDays) };
         const bad = (Object.keys(nums) as (keyof typeof nums)[]).find((k) => Number.isNaN(nums[k]));
         if (bad) return { error: "Use whole numbers of days.", field: bad };
+        const countedCodes = v.codes.split(/[\s,]+/).map((c) => c.trim()).filter(Boolean);
+        if (!countedCodes.length) return { error: "Keep at least one code.", field: "countedCodes" };
         if (!v.reason.trim()) return { error: "Say why the rules change.", field: "reason" };
-        return submit({ ...nums, countExpired: v.countExpired, reason: v.reason.trim() });
+        return submit({ ...nums, countExpired: v.countExpired, countedCodes, reason: v.reason.trim() });
       }}>
       <div style={FIELDS_GRID}>
         {field("minFailureDays", "Failed on at least (days)", "Different days, 2 to 30. One bad day counts once.")}
         {field("minSpanDays", "Spread over at least (days)", "From first to last failure, 0 to 180.")}
         {field("recheckDays", "Let through again after (days)", "Since its last failure, 7 to 365. Numbers get new owners.")}
       </div>
+      <div className="field"><label htmlFor="rr-codes">Undelivered codes that count</label><input id="rr-codes" name="countedCodes" className="input mono" maxLength={600} value={v.codes} onChange={(e) => setV({ ...v, codes: e.target.value })} />
+        <small className="muted">Only codes that mean the number itself is dead or barred, like dlr:1. A network fault or a refused sender says nothing about the number.</small></div>
       <label className="check small"><input type="checkbox" name="countExpired" checked={v.countExpired} onChange={(e) => setV({ ...v, countExpired: e.target.checked })} /> Count texts that expired unanswered as failures</label>
       <div className="field"><label htmlFor="rr-why">Why</label><input id="rr-why" name="reason" className="input" maxLength={300} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></div>
     </FormDialog>

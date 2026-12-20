@@ -96,7 +96,7 @@ own composer and campaigns use the same path through the database feeder, not th
 ## Numbers that never receive texts (migration 0094)
 
 For a business the super admin checks against the unreachable list, a text to a listed number is still accepted with
-an id, but the send answer says `status: "rejected"` with `error_code` `skipped:unreachable` or `skipped:blocked`,
-and it is never handed to a partner. The usual webhook report follows (`rejected`, with the plain meaning), and an
+an id, but the send answer says `status: "rejected"` with `error_code` `skipped:unreachable` (also for a
+number blocked by hand), and it is never handed to a partner. The usual webhook report follows (`rejected`, with the plain meaning), and an
 SMPP client gets a REJECTD receipt about a second after its submit answer. Whether it was charged depends on the
 business's setting; the business never sees the list itself.

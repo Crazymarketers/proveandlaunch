@@ -18,6 +18,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { asBusiness, asPlatform } from "./access";
+import { getTenant } from "@/modules/identity/directory";
 import { normaliseMsisdn } from "./text";
 import type { Meta, Result } from "./index";
 
@@ -37,6 +38,8 @@ export const REACH_PAGE = 50;
 /** When a number counts as unreachable (messaging.reach_settings), and how current the list is. */
 export type ReachRules = {
   minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean;
+  /** Undelivered codes that count against a number. */
+  countedCodes: string[];
   /** When the scheduled check last read delivery results, and up to which finish time. */
   rolledAt: Date | null; rolledTo: Date;
 };
@@ -49,10 +52,10 @@ export function reachOverview(actor: Actor): Promise<ReachOverview> {
   return asPlatform(actor, async (q) => {
     const [c] = (await q.query<{ unreachable: string; watching: string; blocked: string; rolled_at: Date | null; rolled_to: Date }>(
       "select unreachable::text, watching::text, blocked::text, rolled_at, rolled_to from messaging.reach_counts()")).rows;
-    const [s] = (await q.query<{ min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean }>(
-      "select min_failure_days, min_span_days, recheck_days, count_expired from messaging.reach_settings")).rows;
+    const [s] = (await q.query<{ min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean; counted_codes: string[] }>(
+      "select min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings")).rows;
     return { unreachable: Number(c.unreachable), watching: Number(c.watching), blocked: Number(c.blocked),
-      rules: { minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired,
+      rules: { minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired, countedCodes: s.counted_codes,
         rolledAt: c.rolled_at, rolledTo: c.rolled_to } };
   });
 }
@@ -95,6 +98,8 @@ export function lookupNumber(actor: Actor, raw: string): Promise<{ number: strin
     const n = normaliseMsisdn(String(raw ?? "").slice(0, 40));
     if (!n) return null;
     const [r] = (await q.query<RawEntry>("select * from messaging.reach_lookup($1)", [n])).rows;
+    // Reading one person's number history is recorded (S-239), with the number masked like everywhere else.
+    await audit(q, { tenantId: null, action: "sms.number_looked_up", targetType: "sms_number", metadata: { number: masked(n), listed: !!r } });
     return { number: n, entry: r ? toEntry(n, r) : null };
   });
 }
@@ -167,6 +172,9 @@ const Rules = z.object({
   minSpanDays: z.number().int().min(0, "Use 0 to 180 days.").max(180, "Use 0 to 180 days."),
   recheckDays: z.number().int().min(7, "Use 7 to 365 days.").max(365, "Use 7 to 365 days."),
   countExpired: z.boolean(),
+  // Undelivered codes that count against a number (S-234): partner report codes (dlr:1) or plain numbers.
+  countedCodes: z.array(z.string().trim().regex(/^(dlr:)?\d{1,6}$/, "Write each code like dlr:1.")).min(1, "Keep at least one code.").max(50, "Use at most 50 codes.")
+    .transform((c) => [...new Set(c)]),
   reason: z.string().trim().min(1, "Say why the rules change.").max(300),
 }).strict().refine((r) => r.minSpanDays < r.recheckDays, { message: "Let numbers through again later than the spread you ask for.", path: ["recheckDays"] });
 
@@ -175,9 +183,9 @@ export function setReachRules(actor: Actor, meta: Meta, input: unknown): Promise
   return asPlatform(actor, async (q) => {
     const p = Rules.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the rules.", p.error.issues[0]?.path.join("."));
-    const [was] = (await q.query("select min_failure_days, min_span_days, recheck_days, count_expired from messaging.reach_settings for update")).rows;
-    await q.query("update messaging.reach_settings set min_failure_days = $1, min_span_days = $2, recheck_days = $3, count_expired = $4, updated_by = $5, updated_at = now()",
-      [p.data.minFailureDays, p.data.minSpanDays, p.data.recheckDays, p.data.countExpired, actor.userId]);
+    const [was] = (await q.query("select min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings for update")).rows;
+    await q.query("update messaging.reach_settings set min_failure_days = $1, min_span_days = $2, recheck_days = $3, count_expired = $4, counted_codes = $5, updated_by = $6, updated_at = now()",
+      [p.data.minFailureDays, p.data.minSpanDays, p.data.recheckDays, p.data.countExpired, p.data.countedCodes, actor.userId]);
     const { reason, ...now } = p.data;
     await audit(q, { tenantId: null, action: "sms.reach_rules_set", targetType: "sms_reach_settings", reason, ...meta4(meta), metadata: { was, now } });
     return { ok: true, message: "Rules saved. The next texts are checked with them.", data: undefined };
@@ -215,8 +223,8 @@ export function setBusinessReach(actor: Actor, meta: Meta, input: unknown): Prom
     const p = BusinessMode.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the setting.", p.error.issues[0]?.path.join("."));
     const { tenantId, mode, note, reason } = p.data;
-    const exists = (await q.query("select 1 from identity.tenants where id = $1", [tenantId])).rowCount;
-    if (!exists) return fail("That business wasn't found.");
+    // Through identity's own lookup: messaging never reads identity's tables (module boundaries, S-240).
+    if (!(await getTenant(q, tenantId))) return fail("That business wasn't found.");
     const [was] = (await q.query<{ charge_skipped: boolean }>("select charge_skipped from messaging.reach_businesses where tenant_id = $1 for update", [tenantId])).rows;
     const before: ReachMode = !was ? "off" : was.charge_skipped ? "charged" : "free";
     if (mode === "off") await q.query("delete from messaging.reach_businesses where tenant_id = $1", [tenantId]);
@@ -231,7 +239,7 @@ export function setBusinessReach(actor: Actor, meta: Meta, input: unknown): Prom
 }
 
 /** Skipped texts and money per business over a period (at most 93 days). */
-export type ReachSavings = { tenantId: string; skipped: number; unreachable: number; blocked: number; parts: number; chargedUcr: number; waivedUcr: number };
+export type ReachSavings = { tenantId: string; skipped: number; parts: number; chargedUcr: number; waivedUcr: number };
 
 const Period = z.object({ from: z.date(), to: z.date() }).refine((p) => p.to > p.from && p.to.getTime() - p.from.getTime() <= 93 * 86_400_000);
 
@@ -239,9 +247,9 @@ const Period = z.object({ from: z.date(), to: z.date() }).refine((p) => p.to > p
 export function reachSavings(actor: Actor, from: Date, to: Date): Promise<ReachSavings[]> {
   return asPlatform(actor, async (q) => {
     if (!Period.safeParse({ from, to }).success) return [];
-    return (await q.query<{ tenant_id: string; skipped: string; unreachable: string; blocked: string; parts: string; charged_ucr: string; waived_ucr: string }>(
-      "select tenant_id::text, skipped::text, unreachable::text, blocked::text, parts::text, charged_ucr::text, waived_ucr::text from messaging.reach_savings($1, $2) order by skipped desc",
-      [from, to])).rows.map((r) => ({ tenantId: r.tenant_id, skipped: Number(r.skipped), unreachable: Number(r.unreachable), blocked: Number(r.blocked),
+    return (await q.query<{ tenant_id: string; skipped: string; parts: string; charged_ucr: string; waived_ucr: string }>(
+      "select tenant_id::text, skipped::text, parts::text, charged_ucr::text, waived_ucr::text from messaging.reach_savings($1, $2) order by skipped desc",
+      [from, to])).rows.map((r) => ({ tenantId: r.tenant_id, skipped: Number(r.skipped),
       parts: Number(r.parts), chargedUcr: Number(r.charged_ucr), waivedUcr: Number(r.waived_ucr) }));
   });
 }

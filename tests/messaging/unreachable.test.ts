@@ -133,15 +133,16 @@ describe("skipping listed numbers when sending", () => {
     expect(await accept(key, [item(dead), item(number())])).toMatchObject({ ok: false, code: "no_credit" });
   });
 
-  it("skips a blocked number as skipped:blocked, even with a delivery on record", async () => {
+  it("skips a blocked number (told to the business as unreachable), even with a delivery on record", async () => {
     const { t, key } = await business();
     await check(t, true);
     const n = number();
     await db("select messaging.reach_block($1::bigint[], 'Owner asked', null)", [[n]]);
     await asOwner("update messaging.number_reach set last_delivered_at = now() where msisdn = $1", [n]);
     const r = await accept(key, [item(n)]);
-    expect(r.skipped).toEqual(["blocked"]);
-    expect(await message(r.ids[0])).toMatchObject({ status: "rejected", error_code: "skipped:blocked" });
+    // The business is told "unreachable", never that someone blocked it by hand (S-238).
+    expect(r.skipped).toEqual(["unreachable"]);
+    expect(await message(r.ids[0])).toMatchObject({ status: "rejected", error_code: "skipped:unreachable" });
   });
 
   it("sends to a number still being watched, or one whose last failure is older than the recheck window", async () => {
@@ -155,6 +156,17 @@ describe("skipping listed numbers when sending", () => {
     expect((await accept(key, [item(watching), item(old), item(tooQuick)])).skipped).toEqual([null, null, null]);
   });
 
+  it("a one-time code is skipped only when the number was blocked by hand (S-234)", async () => {
+    const { t } = await business();
+    await check(t, true);
+    const dead = number(), blocked = number();
+    await makeUnreachable(dead);
+    await db("select messaging.reach_block($1::bigint[], 'Owner asked', null)", [[blocked]]);
+    expect((await asOwner<{ s: string | null }>("select messaging.number_state($1, 'otp') s", [dead]))[0].s).toBeNull();
+    expect((await asOwner<{ s: string | null }>("select messaging.number_state($1, 'otp') s", [blocked]))[0].s).toBe("blocked");
+    expect((await asOwner<{ s: string | null }>("select messaging.number_state($1, 'transactional') s", [dead]))[0].s).toBe("unreachable");
+  });
+
   it("answers a lost save with whether it was skipped, and a test key checks without saving", async () => {
     const { t, key } = await business();
     await check(t, true);
@@ -166,7 +178,10 @@ describe("skipping listed numbers when sending", () => {
     expect(again).toMatchObject({ ok: true, skipped: ["unreachable"] });
     await asOwner("update messaging.api_keys set mode = 'test' where id = $1", [key]);
     const r = await accept(key, [item(dead)]);
-    expect(r).toMatchObject({ ok: true, test: true, ids: [], skipped: ["unreachable"] });
+    // A test key costs nothing, so it never says whether a number is listed (S-233), and its price is the live one.
+    expect(r).toMatchObject({ ok: true, test: true, ids: [], skipped: [null], prices: [PRICE] });
+    await check(t, false);
+    expect(await accept(key, [item(dead)])).toMatchObject({ skipped: [null], prices: [PRICE] });
   });
 
   it("queues the business's usual webhook report for a skipped API message, with the plain meaning", async () => {
@@ -186,10 +201,10 @@ describe("skipping listed numbers when sending", () => {
 // ---------- Learning the list ----------
 
 /** A message that finished `daysAgo` days back with `status`, taken by the partner (partner reference) unless told not. */
-async function finished(key: string, msisdn: string, status: string, daysAgo: number, taken = true): Promise<void> {
+async function finished(key: string, msisdn: string, status: string, daysAgo: number, taken = true, code: string | null = status === "failed" ? "dlr:1" : null): Promise<void> {
   const r = await accept(key, [item(msisdn)]);
   const id = r.ids[0];
-  await asOwner("update messaging.messages set status = $2, done_at = now() - make_interval(secs => $3::float8 * 86400) where id = $1", [id, status, daysAgo]);
+  await asOwner("update messaging.messages set status = $2, error_code = $4, done_at = now() - make_interval(secs => $3::float8 * 86400) where id = $1", [id, status, daysAgo, code]);
   if (taken) await asOwner("insert into messaging.message_routes(message_id, partner_id, partner_ref) values ($1, $2, $3)", [id, partner, `p${id}`]);
 }
 /** Runs the roll-up from just before `since` until it has read everything. */
@@ -202,7 +217,7 @@ async function roll(sinceDays: number) {
 }
 const row = async (msisdn: string) => (await asOwner<{ failure_days: number; blocked: boolean; last_delivered_at: Date | null }>(
   "select failure_days, blocked, last_delivered_at from messaging.number_reach where msisdn = $1", [msisdn]))[0];
-const state = async (msisdn: string) => (await asOwner<{ s: string | null }>("select messaging.number_state($1) s", [msisdn]))[0].s;
+const state = async (msisdn: string) => (await asOwner<{ s: string | null }>("select messaging.number_state($1, 'marketing') s", [msisdn]))[0].s;
 
 describe("learning the list from delivery results", () => {
   it("lists a number after failures on 4 different days over a week, counting one bad day once", async () => {
@@ -244,6 +259,9 @@ describe("learning the list from delivery results", () => {
     await finished(key, n, "rejected", 10);
     await finished(key, n, "unknown", 9);
     await finished(key, n, "failed", 8, false);
+    // Codes that say nothing about the number (a network fault, a refused sender, none at all) never count (S-234).
+    await finished(key, n, "failed", 6, true, "dlr:34");
+    await finished(key, n, "failed", 5, true, null);
     await asOwner("update messaging.reach_settings set count_expired = false");
     await finished(key, n, "expired", 7);
     await roll(11);
@@ -256,7 +274,7 @@ describe("learning the list from delivery results", () => {
     expect(await row(n)).toMatchObject({ failure_days: 0, blocked: true });
   });
 
-  it("waits for messages that finished in the last two minutes, and runs one at a time", async () => {
+  it("waits for messages that finished in the last fifteen minutes (S-235), and runs one at a time", async () => {
     const { key } = await business();
     const n = number();
     await finished(key, n, "failed", 0);
@@ -322,8 +340,8 @@ describe("who may see and change the list", () => {
     const dead = number();
     await makeUnreachable(dead);
     await accept(key, [item(dead, 2), item(dead)]);
-    const [s] = await db<{ skipped: string; unreachable: string; parts: string; charged_ucr: string; waived_ucr: string }>(
-      "select skipped::text, unreachable::text, parts::text, charged_ucr::text, waived_ucr::text from messaging.reach_savings(now() - interval '1 hour', now() + interval '1 minute') where tenant_id = $1", [t]);
-    expect(s).toEqual({ skipped: "2", unreachable: "2", parts: "3", charged_ucr: "0", waived_ucr: String(PRICE * 3) });
+    const [s] = await db<{ skipped: string; parts: string; charged_ucr: string; waived_ucr: string }>(
+      "select skipped::text, parts::text, charged_ucr::text, waived_ucr::text from messaging.reach_savings(now() - interval '1 hour', now() + interval '1 minute') where tenant_id = $1", [t]);
+    expect(s).toEqual({ skipped: "2", parts: "3", charged_ucr: "0", waived_ucr: String(PRICE * 3) });
   });
 });
