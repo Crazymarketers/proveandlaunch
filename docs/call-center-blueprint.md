@@ -1,205 +1,183 @@
-# Call center blueprint (voice)
+# Voice network and call center blueprint (version 2)
 
 Status: **proposal, waiting for the owner's OK.** No build code is written until this is approved.
-Date: 20 December 2026. Screens: `/mnt/project-files/call-center/screens/` (desktop and phone for each).
+Date: 20 December 2026. Version 1 (approved 15:29 UTC) used resold carriers such as SignalWire and started in the US.
+At 15:30 UTC the owner changed the goal: **we are the provider.** We connect straight to telcos in each country, sell
+voice to other businesses the way Twilio does, and run our own call center product on top. This version replaces v1.
+Screens: `/mnt/project-files/call-center/screens/` and the clickable walkthrough.
 
-## 1. What we are building, in one paragraph
+## 1. The answer in one paragraph
 
-A full call center inside Prove and Launch. Customers call a business's number and hear its menu ("press 1 for
-sales"). The call waits in the right queue and goes to the best free person who has the right skill. That person's
-browser rings, and the caller's record opens on their screen before they say hello. People can also call out, one
-lead at a time or through a dialer that rings the next lead for them. Every call is recorded (where the business turned
-recording on), has a call record, and shows up in live wallboards and reports. A supervisor can listen to a live call,
-whisper to their person, or join the call. The owner plans staffing from forecast call volume. It all runs in the
-cloud on **any number of voice carriers**, not only one.
+We build our own voice network from open-source parts that real carriers use. It has a SIP edge that talks to telcos
+and to customers, media servers that run menus, queues, recordings and conferences, a real-time rating engine that
+stops a call before it costs more than the customer has, and our own API. On one side it connects to **telcos and
+wholesale carriers** country by country (direct where we hold the licence and the interconnect contract, through a
+licensed local partner where we don't yet). On the other side, **customers connect to us**: businesses on our call
+center app, developers on our Voice API, and phone systems on our SIP trunks. We buy minutes at carrier prices and sell
+them with our margin, exactly like the SMS gateway does for texts.
 
-## 2. Do you need hardware?
+## 2. Being honest about "direct to every telco"
 
-No. Everything is in the cloud:
+The software is the easy half. In every country, a direct connection to MTN, Airtel, AT&T or Vodafone also needs
+paperwork that only you can sign:
 
-| Piece | Where it runs | What you buy |
+| Country type | What you need to connect directly | What we do until then |
 | --- | --- | --- |
-| Phone numbers and phone lines (SIP trunks) | Voice carriers: Telnyx today, more added in the console | Per number and per minute, through credits |
-| The call brain (menu, queues, who gets the call, dialer pacing) | Our app on Cloudflare, plus one live "room" per business for real-time state | Nothing new (Workers Paid already covers it) |
-| The softphone | Built into the browser (WebRTC) | Agents need Chrome and a USB headset (about $30–80) |
-| Optional, later: our own switch (FreeSWITCH) | Two small cloud servers with fixed addresses, like the SMS gateway | About $50 a month, only when volume makes it cheaper |
+| Nigeria | A voice licence from the NCC (the SMS licence does not cover voice). Likely routes: Interconnect Exchange, International Gateway, or Unified Access. Then an interconnect agreement with each network (MTN, Airtel, Glo, 9mobile), or one clearing-house deal that reaches all of them. Local termination is regulated (about ₦3.90 a minute to established networks, under review in 2026). | Terminate through a licensed Nigerian interconnect partner over SIP. Our router treats it as just another trunk. |
+| United States | Register as a voice provider with the FCC (Form 499, Robocall Mitigation Database), get our own STIR/SHAKEN certificate (since 18 Sep 2025 you can't use someone else's), and E911 for numbers we give out. Small providers don't interconnect with AT&T or Verizon one by one: they buy from carrier-level wholesalers (Bandwidth, Sinch/Inteliquent, Lumen, Peerless). That is still "carrier price", not Twilio's retail price. | Use one carrier-level wholesaler for US termination and numbers. |
+| Other countries | Each has its own licence, numbering rules, lawful-intercept and data-retention duties, and emergency-call rules. | Wholesale A–Z carriers (for example BICS, Tata, iBasis, IDT) reach almost every country at wholesale rates while we sign direct deals where volume justifies it. |
 
-Desk phones are optional. A business that wants them can plug a SIP desk phone into the same login later.
+So the network is built to hold **any number of trunks per country, of three kinds**: direct telco, licensed local
+partner, and wholesale A–Z carrier. The router picks the cheapest one that meets quality for each call, and moves to the
+next on failure. As you sign more direct deals, you add them in the console; nothing in the code changes. Telnyx stays
+connected as one trunk (it is a licensed carrier with its own network) so calls work from day one while contracts are
+signed. Twilio and SignalWire are not used.
 
-## 3. Many voice carriers, like SMS (the owner's rule of 20 Dec)
+**Legal check needed before traffic flows in each country.** I'll write a per-country checklist, but a telecom lawyer
+in each country must confirm the licence route.
 
-Voice follows the same rule as SMS and data: **every capability can have several providers**, picked and ordered by
-the super admin, with fail-over.
+## 3. The layers, and the open-source part for each
 
-The key design choice that makes this possible: **the call brain is ours, not the carrier's.** Queues, agent states,
-skill routing, the phone menu and dialer pacing live in our database and our real-time rooms. A carrier only does
-simple steps we ask for: answer, play a message, collect a key press, hold with music, dial, bridge two calls, put
-people in a conference with roles (listen, whisper, join), record, hang up. Any carrier that can do those steps can
-plug in. If one carrier fails, calls move to the next one in the route.
+Everything below runs as separate services beside the app (like the research engines and the SMS gateway), so their
+open-source licences don't touch our own code. Versions are pinned and licences recorded in `docs/engine-licenses.md`.
 
-Carrier adapters, each behind one contract (`modules/integrations/ports/voice.ts`) with a mock, a timeout, retries and
-a circuit breaker:
+| Layer | What it does | Open source we use | Licence |
+| --- | --- | --- | --- |
+| 1. SIP edge (session border controller) | Front door for every telco trunk and every customer: checks who is calling (password or fixed IP), hides our network, blocks scanners and floods, picks the route, signs and checks caller ID (STIR/SHAKEN) | **Kamailio** (used by large carriers and CPaaS platforms), with its dispatcher, routing and stirshaken modules | GPL-2.0 |
+| 2. Media relay | Carries the audio, crosses firewalls, encrypts for browsers (SRTP/DTLS), converts codecs (G.711, G.729, Opus), forks audio for recording | **rtpengine** | GPL-3.0 |
+| 3. Call apps | Phone menus, queues, hold music, recordings, conferences with listen / whisper / join, text-to-speech, speech recognition hooks | **FreeSWITCH** media servers | MPL-1.1 |
+| 4. Programmable voice API | Twilio-style API: customers get webhooks on each call and answer with simple JSON steps (say, play, gather, dial, queue, record, conference). Our call center app uses the same API | **jambonz** (made for building your own CPaaS; uses drachtio, rtpengine and FreeSWITCH inside), or our own API driving FreeSWITCH directly (decision below) | MIT |
+| 5. Rating and prepaid balance | Prices every call by destination prefix from rate decks, checks balance before connecting, cuts the call when credit runs out, rates call records | **CGRateS** real-time rating, feeding our one credit ledger | GPL-3.0 |
+| 6. Routing (least cost and quality) | Per prefix: ordered trunks by cost, answer rate and delay; fail-over; per-customer route plans | Our routing tables in Postgres, loaded by Kamailio | ours |
+| 7. Numbers | Inventory of numbers per country and supplier, assignment to customers, porting in and out, emergency address where needed | Our tables and screens | ours |
+| 8. Browser phone | Agents call from the browser | WebRTC through Kamailio + rtpengine (or jambonz) with the **SIP.js** library in the page | MIT |
+| 9. Watching quality | Records SIP signalling for troubleshooting; answer rate, delay, call length, sound score per trunk | **Homer** (run unmodified) and **Prometheus + Grafana** | AGPL-3.0, Apache-2.0 |
+| 10. Fraud | Toll fraud is the biggest money risk for a voice provider: international premium numbers, hacked customer SIP accounts, SIM-box fraud, caller ID spoofing | Kamailio limits (pike, per-account call and spend limits), APIBAN scanner block lists, our rules on countries and prefixes, CGRateS spend caps | GPL-2.0 / ours |
+| 11. The app | Super admin console, owner call center, staff call desk, customer self-service, billing | Our Next.js app on Cloudflare (no audio passes through it) | ours |
 
-| Carrier | Why | Order |
+### Decision: how much of the call layer we write ourselves
+
+- **A. jambonz for the programmable layer (recommended).** It already does Twilio-style webhooks and JSON steps,
+  multi-tenant accounts, SIP trunks, WebRTC and speech, on FreeSWITCH. MIT licence, so we can change it freely. We put
+  Kamailio in front for carrier trunks and fraud control. Fastest route to "people connect to us like Twilio".
+- **B. Kamailio + FreeSWITCH + our own API.** Most control, the standard carrier stack, but months more work to reach
+  what jambonz gives on day one.
+
+## 4. Where it runs
+
+Audio can't run on Cloudflare Workers; it needs servers with fixed addresses, close to the telcos.
+
+- **Points of presence (PoPs):** start with **Lagos** (a data centre where Nigerian networks and partners are present)
+  and **one in Europe or the US East coast** for international wholesale carriers. Each PoP has 2 edge servers and 2
+  media servers for fail-over. Some telcos require a physical cross-connect in their data centre; others accept SIP
+  over the internet or a VPN.
+- **Rough cost to start:** about $400–900 a month for two PoPs on cloud servers, before minutes. Colocation and
+  cross-connects come later when a telco asks for them.
+- The app stays on Cloudflare and talks to the network over a signed, private API. Postgres (Supabase) stays the
+  record for customers, numbers, routes, prices and call records.
+
+## 5. Who connects to us, and how
+
+| Customer type | How they connect | What they see |
 | --- | --- | --- |
-| Telnyx | Already built (calls, browser phone, recording, numbers). Has queues and conference roles too. | Phase 1 |
-| Second carrier (choice below) | Fail-over and price competition from day one | Phase 1 |
-| More: Twilio, Vonage, Plivo, SignalWire, Bandwidth | Added one at a time in the console | Phase 3 |
-| Any SIP trunk (through our own switch) | Cheapest minutes and local carriers in other countries, such as Nigeria | Phase 3, optional |
-| RingCentral (the business's own phone system) | Stays as it is: calls logged into our records, but not part of our queues | Already built |
+| A business on our platform | Our call center app (sections 7–8) | Call center in their menu; never a carrier name |
+| A developer building their own app | Voice API: REST plus webhooks, JSON steps, a browser phone SDK, API keys | Developers page: keys, webhooks, logs, numbers, usage |
+| A business with its own phone system or dialer | SIP trunk: login and password or fixed IPs, numbers pointed at their system, calls out at our rates | SIP trunks page: credentials, allowed IPs, channels, countries |
+| A reseller (later) | Sub-accounts with their own prices | Phase 2, as with SMS |
 
-Businesses and staff never see a carrier name. They see "your number" and "your phone line".
+Every customer has: a prepaid balance in credits (one ledger for SMS and voice), channel limits (calls at once),
+countries allowed (home country only until checked), a daily spend cap, and their own price list (the default sell
+price list or a custom one the super admin sets).
 
-**Routes and prices** work like SMS routes: for each country (and number type: mobile, landline, toll-free) the super
-admin sets an ordered list of 2–3 carriers, each with its buy price per minute and our markup. The business is charged
-the sell price from the price book. Inbound minutes, outbound minutes, recording minutes, transcription minutes,
-numbers and agent seats are all priced in the price book, so no call runs at a loss.
+## 6. How a call flows through our network
 
-## 4. How a call flows
+**Outbound** (customer to the world): the customer's app, SIP trunk or our call desk sends the call → Kamailio checks
+who they are, their channels, country rules and fraud rules → CGRateS checks the balance and sets the longest the call
+may last → our routing picks the best trunk for the number's prefix → contact rules for the destination country
+(do-not-call, calling hours, consent) where the customer uses our dialer → the telco rings the person → audio flows
+through rtpengine → on hang-up the call record is rated and charged. If a trunk fails or answers too slowly, the next
+trunk is tried within the same call.
 
-### Incoming call
+**Inbound** (the world to a customer): the telco sends a call to one of our numbers → Kamailio finds who owns it →
+it goes to that customer's webhook (Voice API), SIP trunk, or our call center app (menu, queue, agent) → charged per
+minute and per number per month.
 
-1. A customer calls the business's number. The carrier sends a signed event to our webhook (signature, replay window
-   and size cap checked before anything is read).
-2. We find the business from the number and its **phone menu** (IVR): opening hours, holiday closures, a greeting,
-   "press 1 for sales, 2 for support", or "say what you need" later.
-3. The choice sends the call to a **queue**. The caller hears hold music and, if the business wants, their place in
-   line, how long the wait is, and an offer to get a call back instead of waiting.
-4. **The router (ACD)** picks the person: free right now, has the queue's skill (higher skill level first), longest
-   idle among equals. Priority callers (VIP customers, callbacks due) go first. If nobody answers in the ring time,
-   it tries the next person. If the wait passes the queue's limit, the call overflows to another queue, voicemail or a
-   callback.
-5. The person's browser rings with a **screen pop**: who is calling, their lead or customer record, last calls,
-   open deals, notes. Unknown callers get "new caller, create a record".
-6. When recording is on, the announcement plays to the caller before recording starts (as today).
-7. On hang-up the person has a short **wrap-up** time to tag the outcome, add notes and set a follow-up. Then they are
-   offered calls again.
+## 7. The call center app on top (from v1, unchanged)
 
-### Outgoing call
+All of v1's call center stays: phone menus, queues with skills and priority, the router that picks the free person with
+the right skill, callbacks, voicemail, the agent call desk with the caller's record popping up, wrap-up and outcome
+tags, supervisors listening, whispering and joining (on their own team, audited), preview and progressive dialer
+(predictive later, off by default), live wallboard, reports, call records, staffing plan, and the five states on every
+screen. It is simply **customer number one** of our own network.
 
-- **Click to call** (exists today) moves onto the same carrier routes and call records.
-- **Dialer campaigns** call a list for a team:
-  - **Preview:** the person sees the next lead, reads it, then presses Call.
-  - **Progressive:** the next lead is dialled the moment the person is free (one call per free person).
-  - **Predictive (later, off by default):** dials more leads than free people, using answer rates. The super admin
-    turns it on per business only after a legal check, and only for leads with written consent on file.
-- Before **every** dialled number, on the server: shared opt-out list, the business's do-not-contact list, the
-  national Do Not Call registry (fresh within 31 days), calling hours in the lead's own time zone (8am–9pm, stricter
-  where a state is stricter), credits, and the carrier route for that country. A refusal is recorded with its reason.
-- Dialler safety rules (FTC Telemarketing Sales Rule): a person must be connected within 2 seconds of the lead's
-  greeting; abandoned calls stay at or under 3% of answered calls per campaign over 30 days, and the dialer slows
-  itself down before it gets there; an abandoned call plays a short recorded message with the business's name and
-  number; calls ring at least 15 seconds or 4 rings before giving up. The meter is on the campaign screen.
-- Caller ID is always a number the business owns and is registered for (STIR/SHAKEN attestation through the carrier).
-
-### Supervisor controls
-
-From the wallboard, a supervisor can **listen** (nobody hears them), **whisper** (only their person hears them) or
-**join** (everyone hears them) on any live call in their team. Each is a permission, is audited (who, which call,
-when, how long) and is never available on calls outside the supervisor's team. This uses conference roles on the
-carrier (Telnyx: monitor, whisper, barge), or our own switch later.
-
-## 5. Who does what (fits today's roles and the owner's "Calls" switch)
+## 8. Roles
 
 | Layer | Who | What they get |
 | --- | --- | --- |
-| Super admin | Platform staff | Console → **Voice**: carriers and keys (masked), routes and prices per country, per-business limits (lines at once, dialer modes allowed, predictive on/off), live traffic and quality across carriers, money (cost, revenue, margin) |
-| Owner | Business owner (and co-admin for sales) | **Call center** in their menu: phone numbers, phone menu builder, queues and skills, who is an agent, dialer campaigns, wallboard, reports, staffing plan, recording and retention settings |
-| Supervisor | Sales manager (and owner, co-admin for sales) | Wallboard with listen, whisper and join for their team; reports for their team |
-| Agent | Sales, sales manager, front desk, with the owner's **Calls** service switched on (PR 108) | The **agent desk**: status, softphone, screen pop, wrap-up, callbacks, dialer session |
+| Super admin | Platform staff | Console → **Voice network**: trunks to telcos and carriers, rate decks, routes, numbers inventory, customers and their limits, fraud controls, live traffic and quality, money |
+| Owner | Business owner (and co-admin for sales) | **Call center** (numbers, menus, queues, agents, dialer, wallboard, reports, staffing, settings) and **Developers** (API keys, SIP trunks, webhooks, usage) |
+| Supervisor | Sales manager (and owner, co-admin for sales) | Wallboard with listen, whisper, join for their team |
+| Agent | Sales, sales manager, front desk, with the owner's **Calls** service on (PR 108) | Call desk; front desk takes incoming calls only |
 
-- Front desk people take **incoming** calls only (their role already exists for "hand-offs when that opens").
-- Salespeople take incoming and outgoing.
-- The owner's per-person services (PR 108) decide who can make calls at all. "Calls" off means no agent desk.
-- New permissions, all checked on the server with `assertCan()`: `calls.answer` (be in queues), `calls.make` (from
-  PR 108), `calls.supervise` (listen, whisper, join), `callcenter.manage` (numbers, menus, queues, campaigns,
-  staffing), `callcenter.reports`, and `platform.voice.manage` for the console.
-- Nobody can add themselves to a queue skill, raise their own priority or supervise their own calls.
+Permissions, all checked on the server: `calls.answer`, `calls.make`, `calls.supervise`, `callcenter.manage`,
+`callcenter.reports`, `voice.developer` (keys and trunks), and `platform.voice.manage` in the console.
 
-## 6. Data (one new module, `modules/callcenter`, schema `callcenter`)
+## 9. Data
 
-Every table has `tenant_id` and forced row-level security; salespeople see only their own calls (rep-level rule,
-as today), supervisors their team, owners everything.
+- New schema `voice` (the network, owned by the voice module): `trunks` (each telco or carrier: kind, country, SIP
+  hosts, IPs, codecs, capacity, status), `rate_decks` and `rates` (buy price per prefix per trunk, with dates),
+  `routes` (per prefix: ordered trunks), `price_lists` and `prices` (our sell price per prefix), `numbers` (inventory:
+  country, supplier trunk, status, customer), `customer_trunks` (SIP logins and IPs, hashed passwords), `api_keys`
+  (hashed), `limits`, `cdr` (one record per call leg: times, trunk, prefix, buy, sell, result codes).
+- New schema `callcenter` for the app on top (menus, queues, skills, agent states, callbacks, campaigns, forecasts,
+  shifts), as in v1.
+- Tenant tables have `tenant_id` with forced row-level security; platform tables (trunks, rate decks, routes) are
+  readable by the console only. Both schemas are added to backups and the RLS and module-boundary tests. Migrations
+  start at **0092**. Call records are big: kept 90 days in Postgres, then archived monthly to the private R2 bucket
+  (same as SMS), kept 2 years.
 
-| Table | What |
-| --- | --- |
-| `callcenter.menus`, `menu_nodes` | The phone menu tree per number: hours, greeting, options, destinations |
-| `callcenter.queues` | Name, skill, priority, ring time, max wait, overflow, hold music, callback offer, service level target |
-| `callcenter.agent_skills` | Person × skill × level (set by the owner only) |
-| `callcenter.agent_states` | Available, on a call, wrap-up, break, offline, with start time (history kept for reports) |
-| `callcenter.waiting` | Calls in a queue right now and their priority |
-| `callcenter.callbacks` | Callers who asked for a call back, and when |
-| `callcenter.campaigns`, `campaign_leads` | Dialer campaigns, mode, pacing, schedule, results per lead |
-| `callcenter.cdr` | One call record per call leg: times (ring, wait, talk, hold, wrap-up), queue, person, outcome, carrier, cost |
-| `callcenter.forecasts`, `shifts` | Staffing plan: forecast per half hour, shifts per person |
+## 10. Security and compliance
 
-Calls themselves stay in `integrations.calls` (one row per call, whichever carrier), recordings stay encrypted per
-business as today. Migration numbers start at **0092** (0090 is PR 108, 0091 the SMS thread). Every new schema is
-added to the backup script and the RLS and module-boundary tests.
+- Fraud first: new customers can call only their home country; premium and high-cost prefixes blocked by default;
+  per-customer channels, calls-per-second and daily spend caps; alerts and automatic pause on spikes; SIP passwords
+  long and random, IP lists encouraged; scanner IPs blocked at the edge.
+- Encryption: TLS for SIP and SRTP for audio wherever the other side supports it; always for browsers.
+- Caller ID: customers can only send numbers they own or have verified. STIR/SHAKEN signing once the US filings are done.
+- Recording: announcement before recording; two-party-consent places always announce; recordings encrypted per business.
+- Per country: lawful-intercept and data-retention duties and emergency calls are part of each country's go-live checklist.
+- Keys and trunk passwords only in the console, masked; webhooks signed both ways; personal data out of logs; the
+  30-day deletion rule covers recordings and call records.
 
-Events out: `call.queued`, `call.offered`, `call.answered`, `call.abandoned`, `call.completed`, `agent.state_changed`,
-`campaign.finished`. Sales listens to `call.completed` for the lead timeline and Learning for outcome tags.
+## 11. Build order (each step one pull request)
 
-## 7. Real time
-
-Wallboards and agent states change every second. Each business gets one live room (a Cloudflare Durable Object) that
-holds its queues and agent states in memory, receives carrier events and pushes updates to browsers over a WebSocket.
-The database stays the record; the room is rebuilt from it if it restarts. This keeps the router fast (no database
-round trip to pick an agent) and costs very little.
-
-## 8. Reports
-
-Live: calls waiting, longest wait, people by state, service level today (answered within the target, for example 80%
-in 20 seconds), abandoned today.
-History, by queue, person, campaign and hour: calls offered, answered, abandoned (and after how long), average speed
-of answer, average handle time (talk + hold + wrap-up), first-call resolution (no repeat call from the same number on
-the same topic within 7 days), transfers, callbacks kept, dialer contact rate and abandon rate, cost. Call record
-search with recording playback (audited) and CSV export.
-
-## 9. Staffing plan (workforce planning)
-
-Forecast calls per half hour from the last 8 weeks (same weekday), adjusted for holidays. Erlang C works out how many
-people are needed to meet each queue's service level target. The owner sees needed versus scheduled per half hour,
-builds shifts and breaks, and sees adherence (were people available when scheduled). Later: shift swaps and time-off
-requests.
-
-## 10. Security and compliance (checked before merge)
-
-- Tenant isolation and permission tests first, as always. Rep-level rule: a person can't open another person's call,
-  recording or call record by id.
-- Carrier webhooks verified before parsing; keys encrypted, shown masked, only in the console.
-- Recording consent: announcement before recording; two-party-consent states always announce; supervisor listening is
-  covered by the same announcement ("may be monitored or recorded").
-- Contact rules on the server before every outbound dial (section 4), refusals recorded with reasons.
-- Predictive dialing off by default; needs the super admin to turn it on per business, and consent on each lead.
-- Toll fraud: per-business limits on lines at once and spend per day, countries allowed per business (off by default
-  for anything but home country), alerts on sudden spikes, the same as SMS fraud controls.
-- Personal data out of logs; phone numbers stored encrypted with a hash for matching, as today.
-- 30-day deletion rule and retention settings cover recordings, call records and callbacks.
-
-## 11. Build order (each step is one pull request)
-
-| Step | What | Who sees it |
+| Step | What | Where |
 | --- | --- | --- |
-| 1 | Voice contract for many carriers; Telnyx moved onto it; second carrier adapter; Console → Voice carriers and routes | Super admin |
-| 2 | `callcenter` module and tables; queues, skills, agent states, live room; permissions and tests | — |
-| 3 | Incoming calls: numbers to menus, phone menu builder, queues, router, callbacks, voicemail | Owner |
-| 4 | Agent desk: status, softphone, screen pop, wrap-up, transfer | Agents |
-| 5 | Wallboard with listen, whisper, join | Owner, supervisors |
-| 6 | Dialer campaigns: preview and progressive | Owner, agents |
-| 7 | Reports and call record search | Owner, supervisors |
-| 8 | Staffing plan | Owner |
-| 9 | Console: live traffic, quality per carrier, money | Super admin |
-| Later | Predictive dialer, more carriers, our own switch with SIP trunks, other countries, speech menus, AI call summaries in the desk | — |
+| 1 | Voice network data and console: trunks, rate deck upload (CSV from carriers), routes per prefix with least cost and fail-over, sell price lists, numbers inventory, customer limits; tests first | App |
+| 2 | The network itself: Kamailio + rtpengine + FreeSWITCH (+ jambonz if chosen) as containers, config built from step 1's tables, a local test rig with SIPp so calls are tested without real money; deploy scripts for two PoPs | `services/voice` |
+| 3 | Rating and balance: CGRateS fed by our rate decks and price lists; call records rated into the credit ledger; spend caps | Network + app |
+| 4 | Customer access: Voice API (webhooks, JSON steps), SIP trunks for customers, browser phone, Developers page | App + network |
+| 5 | Call center core: queues, skills, agent states, live room per business | App |
+| 6 | Incoming calls: numbers to menus, menu builder, router, callbacks, voicemail | App |
+| 7 | Agent call desk and wallboard with listen, whisper, join | App |
+| 8 | Dialer (preview, progressive), reports, call records, staffing | App |
+| 9 | Fraud dashboards, quality per trunk, money; Homer and Grafana | Console + network |
+| Later | Predictive dialer, resellers and sub-accounts, STIR/SHAKEN signing, more PoPs and countries | |
 
-## 12. Decisions for the owner
+Steps 1 to 3 can be built and tested fully with test trunks before any contract is signed.
 
-1. **Second carrier for phase 1.** Recommended: SignalWire (low price per minute, built on FreeSWITCH, same steps as
-   Twilio) with Twilio as the third. Alternatives: Twilio first (best known, dearer), Plivo, Vonage.
-2. **Countries.** Recommended: US first (all today's calling rules are US), Nigeria next once a Nigerian carrier is
-   chosen and the local calling rules are checked.
-3. **Predictive dialer.** Recommended: build preview and progressive now; predictive later and off by default.
-4. **Our own switch (FreeSWITCH).** Recommended: later, when monthly minutes make it cheaper, or when a local carrier
-   only offers a SIP trunk.
-5. **Front desk.** Recommended: front desk people take incoming calls only.
-6. **How agents are charged.** Recommended: per minute (as today) plus a monthly price per agent seat in the price book.
+## 12. What only you can do (in parallel with the build)
+
+1. Confirm the target countries (below) and start the licence check with a telecom lawyer in each.
+2. Talk to partners: in Nigeria a licensed interconnect partner and the networks themselves; for the US a carrier-level
+   wholesaler; one or two wholesale A–Z carriers for the rest of the world. I'll write the technical sheet they ask for
+   (our IPs, codecs, capacity, contacts).
+3. US only: FCC filings (Form 499, Robocall Mitigation Database, STIR/SHAKEN certificate), when you're ready for US traffic.
+4. Choose the data centre in Lagos (I'll shortlist).
+
+## 13. Decisions for the owner
+
+1. **Programmable layer:** jambonz on FreeSWITCH behind Kamailio (recommended, faster) or our own API on FreeSWITCH.
+2. **First countries:** recommended Nigeria first, then the US and the UK; please list the others you plan.
+3. **Keep Telnyx as one trunk** while direct deals are signed: recommended yes.
+4. Everything else from v1 stands (preview and progressive dialer now, predictive later and off by default; front
+   desk takes incoming calls only; per-minute plus per-seat pricing).
