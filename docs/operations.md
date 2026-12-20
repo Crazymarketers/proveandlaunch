@@ -98,6 +98,26 @@ that check passes, use that file in the steps below. Hourly points go back 72 ho
    (create the two roles and the `extensions` schema first, as in `shared/db/bootstrap.ts`), then point the
    Hyperdrive config at it. Do this with the person who owns the data; it can't be undone.
 
+## SMS archive (monthly)
+
+`.github/workflows/sms-archive.yml` runs at 08:41 UTC on the 3rd of each month, after a fresh backup and its restore
+check. It uses the backup secrets. Each run either finishes an export a past run left waiting, or exports the oldest
+month that ended over 90 days ago, uploads it to `sms-archive/<yyyy-mm>-<export id>-<sha12>.ndjson.gz.gpg` (never
+over an existing object), downloads it back, checks it, and removes those messages. One export per run: run it again
+by hand to catch up several months.
+
+If it fails (Slack says "SMS archive stopped"), no message has been lost: messages are removed only after their copy
+in R2 has been checked. Run it again by hand. The next run picks up the waiting export:
+
+- its copy is in R2: checked again, then removal carries on;
+- its copy never landed and nothing was removed yet: the export is abandoned and the month goes out again next run;
+- its copy is missing but some messages were removed: the run stops. Look for the object in R2, and in the backups
+  from before the run (`daily/`), before doing anything else. Do not delete `messaging.archive_exports` rows.
+
+To read an archive: download it, `gpg --decrypt` with the `BACKUP_PASSPHRASE` of its `key_version`, `gunzip`, one JSON
+message per line. Keep old passphrases for 25 months. Owed at hosting: an R2 retention lock on `sms-archive/` for 24
+months, and a dedicated database role for this job (S-094, S-098).
+
 ## Rate limits
 
 Two layers:

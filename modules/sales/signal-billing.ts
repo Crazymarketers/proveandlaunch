@@ -35,7 +35,7 @@ export async function chargeSignalHits<T extends { ref: string; source?: string 
   const fresh = billable.filter((r) => !paid.has(r));
   const each = Math.max(0, (await priceBook(q)).ops.find((o) => o.key === SIGNAL_OP)?.credits ?? DEFAULT_CREDITS);
   if (!fresh.length || !each) return { ...none, charged: fresh };
-  const affordable = Math.min(fresh.length, Math.floor((await Ledger.balance(q, tenantId)) / each));
+  const affordable = Math.min(fresh.length, Math.floor((await Ledger.spendableBalance(q, tenantId)) / each));
   const charged = fresh.slice(0, affordable);
   const unpaid = new Set(fresh.slice(affordable));
   const credits = Math.ceil(charged.length * each);

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { shell } from "@/modules/business/overview";
 import * as M from "@/modules/marketing";
-import { can, roleLabel } from "@/modules/identity/permissions";
+import { can, notEntitled, roleLabel } from "@/modules/identity/permissions";
 import { withTenant } from "@/shared/db/tenant";
 import { initials } from "@/shared/format";
 import { MARKETING_NAV } from "./nav";
@@ -30,7 +30,10 @@ export default async function MarketingLayout({ children }: { children: ReactNod
   }
   const s = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" }, (q) => shell(q, actor.tenantId!, actor.userId));
   const [waiting, budget] = await Promise.all([M.inboxCount(actor), M.budget(actor)]);
-  const items = MARKETING_NAV.filter((n) => can(actor, n.perm, { tenantId: actor.tenantId })).map(({ key, label, href, icon }) => ({ key, label, href, icon }));
+  // The SMS link also needs the business's SMS add-on: a role that may send texts still gets no link to an area its
+  // business hasn't turned on.
+  const items = MARKETING_NAV.filter((n) => can(actor, n.perm, { tenantId: actor.tenantId }) && !notEntitled(actor, n.perm))
+    .map(({ key, label, href, icon, group }) => ({ key, label, href, icon, group }));
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
       items={items} waiting={waiting.ok ? waiting.data : 0} budget={budget.ok ? { limit: budget.data.limit, left: budget.data.left } : { limit: null, left: null }} readOnly={s.readOnly} brand={s.brand}>
