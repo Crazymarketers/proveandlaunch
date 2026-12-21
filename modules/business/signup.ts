@@ -14,6 +14,7 @@ import { createSession } from "@/modules/identity/sessions";
 import * as Dir from "@/modules/identity/directory";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
+import { recordReferral } from "@/modules/billing/wallet";
 import { priceBook } from "@/modules/admin/console";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
@@ -24,7 +25,9 @@ import { checkRunIntake } from "@/modules/identity/run-intake";
  * What the onboarding form sends. `hereFor` is the answer to "What are you here for?" (Research, Sales, Agents; one or
  * more), and with Agents, `run` is the industry and the result the agents work towards.
  */
-export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null; hereFor?: Product[]; run?: { industry: string; result: string } | null };
+export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null; hereFor?: Product[]; run?: { industry: string; result: string } | null;
+  /** A referral code from a `/sign-up?ref=` link; a bad or unknown code is ignored, never an error. */
+  referral?: string | null };
 type Errors = Partial<Record<keyof OnboardInput | "runIndustry" | "runResult", string>>;
 /** The created business and a pending session (MFA still to set up), or field errors. */
 export type CompleteResult =
@@ -92,6 +95,7 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     if (starter.credits > 0) await Ledger.addEntry(q, { tenantId: c.tenantId, delta: starter.credits, reason: `${starter.name} plan credits`, kind: "opening", actorUserId: c.userId });
     await Billing.openAccount(q, c.tenantId, new Date(Date.now() + SIGNUP.trialDays * 86_400_000));
     await createSettings(q, c.tenantId);
+    await recordReferral(q, c.tenantId, input.referral);
     await audit(q, { action: "business.signed_up", targetType: "business", targetId: c.tenantId, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { field: "Plan", before: "—", after: `${starter.name} trial · ${productList(products)}`, label: `Business created` } });
     await publish(q, { type: "business.signed_up", tenantId: c.tenantId, payload: { businessId: c.tenantId, name: business, plan: starter.key } });

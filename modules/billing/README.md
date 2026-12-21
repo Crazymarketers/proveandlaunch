@@ -13,15 +13,22 @@ invoices and checkouts, the credit ledger, payment standing (active, grace, read
 | `ledger.ts` | Credit balances, ledger entries (purchases, usage, refunds, adjustments) and usage reports, called by other modules in their own transaction |
 | `standing.ts` | Whether a business may do new work after a failed payment (`assertWritable`, `PAYMENT_GRACE_DAYS`) |
 | `receipts.ts` | Emails a receipt to each owner when an invoice is paid (once per invoice and owner) |
+| `gateways.ts` | SMS wallet payment partners (BetaSMS spec phase 2): one adapter each for Paystack and Flutterwave hosted checkout (we never see a card, PIN or code), test keys only until go-live, 15 s timeout, checkout host pinned, webhook signature check |
+| `wallet.ts` | SMS wallet (migration 0096): top-ups (credits fixed when the page opens, added once when the partner confirms the exact amount, late payments still credited, mismatches set aside), promo codes (once per business, total cap, automatic promos), referrals (share with a cap, paid once after the first top-up), console credits with a second person (large or repeated), wallet settings and history |
 
 ## Tables (`billing` schema)
 
 `accounts`, `invoices`, `checkout_sessions`, `credit_ledger`, `stripe_events` (webhook de-duplication).
+SMS wallet (0096): `topups`, `promo_uses`, `referral_codes`, `referrals` (business, forced RLS; only the system or the
+platform may record how a top-up ended); `wallet_settings`, `promo_codes`, `credit_requests` (platform only).
+Definer functions: `my_wallet_rules`, `topup_tenant`, `record_referral`, `promo_for`, `claim_promo`, `reward_referral`
+(the last two need the ledger's purchase line as proof the money arrived).
 
 ## Events
 
 Publishes `billing.card_updated`, `billing.payment_failed`, `billing.invoice_paid`, `billing.subscription_changed`,
-`credits.purchased` (from the verified Stripe webhook, `app/api/stripe/webhook/route.ts`).
+`credits.purchased` (from the verified Stripe webhook, `app/api/stripe/webhook/route.ts`, and from a paid SMS wallet
+top-up, with `currency` and `amountMinor`).
 Consumes `billing.invoice_paid` (receipts).
 
 ## Access
@@ -29,10 +36,17 @@ Consumes `billing.invoice_paid` (receipts).
 Billing screens need `billing.manage` (owner). The webhook verifies Stripe's signature before anything is read and
 acts as the system user inside the business it belongs to.
 
-Tests: `tests/billing/`.
+Wallet audit actions: `wallet.topup_started`, `wallet.topup_page_opened`, `wallet.topup_paid`, `wallet.topup_mismatch`,
+`wallet.referral_rewarded` (in the referrer's log), `wallet.history_exported`, `wallet.settings_changed`,
+`wallet.promo_created`, `wallet.promo_on|off`, `credits.approval_requested`, `credits.request_refused|cancelled`.
+Console credits, wallet settings and new promos need the person's authenticator code (`confirmMyCode`); the undo
+reverses one exact ledger line (`undoEntry`).
+
+Tests: `tests/billing/`, `tests/messaging/wallet.test.ts`.
 
 ## History
 
 | Date | What | Why | PR |
 | --- | --- | --- | --- |
 | 2026-12-13 | One spend lock per business: `spendableBalance()` for every spend check (AI, lookups, signal search, research chat) and the SMS gateway's `billing.sms_balance_ucr` | Two charges at once could both spend the last credits (finding S-025) | 99 |
+| 2026-12-21 | SMS wallet: Paystack/Flutterwave top-ups, promo codes, referrals, second person for large or repeated console credits, code on every money change (migration 0096) | BetaSMS spec phase 2; security review S-248 to S-259 | 115 |

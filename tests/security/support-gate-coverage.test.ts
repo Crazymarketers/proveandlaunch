@@ -16,6 +16,9 @@ import { asOwner, makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtur
 const OPERATIONAL = new Set([
   "admin.security_alerts", "admin.support_access", "ads.receipts",
   "billing.accounts", "billing.checkout_sessions", "billing.credit_ledger", "billing.invoices", "billing.stripe_events",
+  // Wallet (migration 0096): top-ups, promo uses, referral codes and referrals hold amounts and codes, no text or
+  // personal details; console credits waiting for a second person are platform-only.
+  "billing.topups", "billing.promo_uses", "billing.referral_codes", "billing.referrals", "billing.credit_requests",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

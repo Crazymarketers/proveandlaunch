@@ -31,10 +31,32 @@ export async function balances(q: Queryable): Promise<Map<string, number>> {
  * One ledger movement. Usage entries say which price-book operation they paid for (op) and how many units
  * (lookups, call minutes, text parts), so billing can show usage by kind without reading other modules' tables.
  */
-export async function addEntry(q: Queryable, e: { tenantId: string; delta: number; reason: string; kind: LedgerKind; actorUserId: string | null; op?: string; units?: number }): Promise<void> {
+export async function addEntry(q: Queryable, e: { tenantId: string; delta: number; reason: string; kind: LedgerKind; actorUserId: string | null; op?: string; units?: number }): Promise<string> {
   const op = e.kind === "usage" ? e.op ?? opFromReason(e.reason) : e.op ?? null;
-  await q.query("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units) values ($1,$2,$3,$4,$5,$6,$7)",
+  const r = await q.query<{ id: string }>("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units) values ($1,$2,$3,$4,$5,$6,$7) returning id::text",
     [e.tenantId, e.delta, e.reason, e.kind, e.actorUserId, op, op ? Math.max(0, Math.round(e.units ?? 1)) : null]);
+  return r.rows[0]!.id;
+}
+
+/**
+ * Takes back one console credit line within its undo window (finding S-248). The undo names the exact line, and only
+ * the person who made it, on the same business, within `windowSeconds`, can reverse it once. Before this, the undo
+ * took any amount from the browser, so anyone with console rights could move credits without a code.
+ * Returns the reversed amount, or null when the line can't be undone.
+ */
+export async function undoEntry(q: Queryable, e: { tenantId: string; entryId: string; actorUserId: string; windowSeconds: number }): Promise<number | null> {
+  // One undo at a time per business, so two clicks can't both reverse the same line.
+  await q.query("select pg_advisory_xact_lock(hashtext('billing.undo:' || $1))", [e.tenantId]);
+  const r = await q.query<{ delta: number }>(
+    `select delta from billing.credit_ledger
+      where id = $1::bigint and tenant_id = $2 and actor_user_id = $3 and kind in ('purchase','promo','correction','refund')
+        and created_at > now() - make_interval(secs => $4)
+        and not exists (select 1 from billing.credit_ledger u where u.tenant_id = $2 and u.kind = 'adjustment' and u.reason = 'Undone: line ' || $1)`,
+    [e.entryId, e.tenantId, e.actorUserId, e.windowSeconds]);
+  const line = r.rows[0];
+  if (!line) return null;
+  await addEntry(q, { tenantId: e.tenantId, delta: -line.delta, reason: `Undone: line ${e.entryId}`, kind: "adjustment", actorUserId: e.actorUserId });
+  return -line.delta;
 }
 
 /** For a usage writer that doesn't pass op yet: the same patterns migration 0028 used on older rows. */

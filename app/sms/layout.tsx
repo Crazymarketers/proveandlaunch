@@ -29,6 +29,7 @@ const ICONS = {
   replies: "M4 4h16v12H5.2L4 17.2zM8 9h8",
   senders: "M4 6h16M4 12h10M4 18h7",
   developers: "M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12",
+  wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V6a2 2 0 012-2h10M15 13.5h2",
 };
 
 export default async function SmsLayout({ children }: { children: ReactNode }) {
@@ -45,6 +46,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     { key: "reports", label: "Reports", href: "/sms/reports", icon: ICONS.reports },
     { key: "replies", label: "Inbox", href: "/sms/replies", icon: ICONS.replies },
     { key: "senders", label: "Sender IDs", href: "/sms/senders", icon: ICONS.senders },
+    { key: "wallet", label: "Wallet", href: "/sms/wallet", icon: ICONS.wallet },
     ...(g.allocate ? [{ key: "allowances", label: "Allowances", href: "/sms/allowances", icon: ICONS.allowances }] : []),
     ...(g.manage ? [{ key: "developers", label: "Developers", href: "/sms/developers", icon: ICONS.developers }] : []),
   ];

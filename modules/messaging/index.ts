@@ -2048,3 +2048,4 @@ export * from "./platform";
 export * from "./reach";
 export * from "./words";
 export * from "./contacts";
+export * from "./wallet";

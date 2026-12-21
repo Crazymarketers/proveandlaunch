@@ -142,6 +142,14 @@ export async function twoTenants() {
     // An address book group with one number (migration 0095), so the isolation test covers both tables.
     const [g] = await asOwner<{ id: string }>("insert into messaging.contact_groups(tenant_id, name, consent_source) values ($1, 'Book', 'test fixture') returning id::text", [t]);
     await asOwner("insert into messaging.contacts(group_id, tenant_id, msisdn, network) values ($1, $2, 2348031234567, 'mtn')", [g.id, t]);
+    // A paid top-up that used a promo, and a referral code (migration 0096), so the isolation test covers the wallet.
+    const ref = `pl_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    const [tp] = await asOwner<{ id: string }>(`insert into billing.topups(tenant_id, gateway, reference, currency, amount_minor, credits, created_by, status, paid_at)
+      values ($1, 'paystack', $2, 'NGN', 100000, 200, $1, 'paid', now()) returning id::text`, [t, ref]);
+    const [pr] = await asOwner<{ id: string }>("insert into billing.promo_codes(code, label, kind, value, currency, created_by) values ($1, 'fixture', 'credits', 5, 'NGN', $2) returning id::text",
+      [`FX-${randomUUID().slice(0, 8).toUpperCase()}`, t]);
+    await asOwner("insert into billing.promo_uses(promo_id, tenant_id, topup_id, credits) values ($1, $2, $3, 5)", [pr.id, t, tp.id]);
+    await asOwner("insert into billing.referral_codes(tenant_id, code) values ($1, $2)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
   }
   return { a, b, ownerA, ownerB };
 }

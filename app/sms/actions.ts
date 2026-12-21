@@ -72,3 +72,10 @@ export async function restoreContactGroup(i: unknown) { return act("sms.send", (
 export async function addGroupsToCampaign(i: unknown) { return act("sms.send", (a, m) => M.addGroupsToCampaign(a, m, i)); }
 /** Ends a repeating campaign's series. */
 export async function stopRepeats(i: unknown) { return act("sms.send", (a, m) => M.stopRepeats(a, m, i)); }
+
+/** What a top-up would buy, with any promo (owner). */
+export async function previewTopup(i: unknown) { return act("billing.manage", (a, m) => M.previewSmsTopup(a, m, i), false); }
+/** Starts a top-up and returns the payment partner's page (owner). */
+export async function startTopup(i: unknown) { return act("billing.manage", (a, m) => M.startSmsTopup(a, m, i), false); }
+/** Checks a returned top-up with the partner and adds its credits once (owner). */
+export async function confirmTopup(reference: unknown) { return act("billing.manage", (a) => M.confirmSmsTopup(a, reference)); }

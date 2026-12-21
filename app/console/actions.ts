@@ -46,6 +46,14 @@ export async function changePlan(i: Parameters<typeof C.changePlan>[2]) { return
 export async function setSeats(i: Parameters<typeof C.setSeats>[2]) { return action("business.manage_all", C.setSeats)(i); }
 /** Adds or takes away a business's credits as a ledger line with a reason. */
 export async function adjustCredits(i: Parameters<typeof C.adjustCredits>[2]) { return action("business.manage_all", C.adjustCredits)(i); }
+/** Approves, refuses or cancels a console credit that waits for a second person (maker-checker). */
+export async function decideCreditRequest(i: Parameters<typeof C.decideCreditRequest>[2]) { return action("business.manage_all", C.decideCreditRequest)(i); }
+/** Saves the wallet settings: top-up limits, referral share and cap, second-approval amount. */
+export async function saveWalletSettings(i: Parameters<typeof C.saveWalletSettings>[2]) { return action("business.manage_all", C.saveWalletSettings)(i); }
+/** Adds a promo code. */
+export async function createPromo(i: Parameters<typeof C.createPromo>[2]) { return action("business.manage_all", C.createPromo)(i); }
+/** Switches a promo code on or off. */
+export async function setPromoActive(i: Parameters<typeof C.setPromoActive>[2]) { return action("business.manage_all", C.setPromoActive)(i); }
 /** Undoes a credit change with the reverse ledger line. */
 export async function reverseCredits(i: Parameters<typeof C.reverseCredits>[2]) { return action("business.manage_all", C.reverseCredits)(i); }
 /** Creates a login for someone in a business, owners included, with a temporary password shown once. */

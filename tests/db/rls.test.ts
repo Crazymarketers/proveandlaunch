@@ -15,6 +15,10 @@ const TENANT_TABLES = [
   "billing.invoices",
   "billing.checkout_sessions",
   "billing.stripe_events",
+  // Wallet (migration 0096).
+  "billing.topups",
+  "billing.promo_uses",
+  "billing.referral_codes",
   "sales.companies",
   "sales.contacts",
   "sales.suppressions",
@@ -80,6 +84,10 @@ const TENANT_TABLES = [
   "messaging.contacts",
 ];
 const PLATFORM_ONLY = [
+  // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
+  "billing.wallet_settings",
+  "billing.promo_codes",
+  "billing.credit_requests",
   // Platform default routing (migration 0076).
   "integrations.default_routing",
   // Provider prices and the waterfall model (pricing review 2026-12-05): they name providers, so the super admin only.
@@ -350,7 +358,9 @@ describe("database roles and RLS coverage", () => {
             'messaging.country_replies',
             -- Numbers that never receive texts (no business's data: delivery results only) and the rules that list
             -- them: platform-only (listed in PLATFORM_ONLY).
-            'messaging.number_reach','messaging.reach_settings')
+            'messaging.number_reach','messaging.reach_settings',
+            -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
+            'billing.wallet_settings','billing.promo_codes')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {
