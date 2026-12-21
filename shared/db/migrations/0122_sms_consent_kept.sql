@@ -17,7 +17,7 @@
 -- Undo (back up messaging.consent_records first; it is proof the business may need):
 --   drop trigger contacts_keep_consent on messaging.contacts; drop function messaging.keep_consent();
 --   drop function messaging.consent_storage_due(int); drop function messaging.purge_consent_records();
---   drop table messaging.consent_records; put notices_kind_check back from 0099 and purge_deleted_groups back from 0095.
+--   drop table messaging.consent_records; put notices_kind_check back from 0118 and purge_deleted_groups back from 0095.
 
 create table messaging.consent_records (
   id bigint generated always as identity primary key,
@@ -126,4 +126,4 @@ end $$;
 
 alter table messaging.notices drop constraint notices_kind_check;
 alter table messaging.notices add constraint notices_kind_check check (kind in ('sender_decided', 'campaign_done', 'campaign_paused',
-  'campaign_stopped', 'topup_paid', 'kyc_decided', 'low_balance', 'big_campaign', 'support_reply', 'consent_storage'));
+  'campaign_stopped', 'topup_paid', 'kyc_decided', 'low_balance', 'big_campaign', 'support_reply', 'email_complaints', 'consent_storage'));
