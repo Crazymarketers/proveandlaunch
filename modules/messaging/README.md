@@ -57,6 +57,13 @@ platform-only. The gateway calls `gw_probes_due`, `gw_probe_sent`, `gw_probe_rep
 only), which alerts on fakes and on many wrong keys. Audit: `sms.test_handset_added`, `sms.test_handset_changed`,
 `sms.probe_settings_set`. Tests: `tests/messaging/test-handsets.test.ts`, gateway `partners/ProberTest.kt`.
 
+## Number lookups (migration 0120)
+
+`lookups.ts`: which network numbers waiting in campaigns are on today (HLR / MNP, IND-024 G10), through the
+`number_lookup` port in `modules/integrations`. Tables `lookup_settings`, `number_networks`, platform-only.
+`checkNumberLookups` (jobs route) uses `lookup_candidates` (system only); the gateway reads `gw_ported_numbers`.
+Audit: `sms.lookup_settings_set`. Tests: `tests/messaging/number-lookups.test.ts`, gateway `RoutingTest` (moved number).
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,

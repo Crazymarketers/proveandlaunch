@@ -143,3 +143,5 @@ export async function addTestHandset(i: unknown) { return act(M.addTestHandset, 
 export async function changeTestHandset(i: unknown) { return act(M.changeTestHandset, i); }
 /** Sets how often test texts go, the daily cap, the wait and the fake-report alert level. */
 export async function setProbeSettings(i: unknown) { return act(M.setProbeSettings, i); }
+/** Switches number lookups on or off and sets their countries, daily cap and how long answers are kept. */
+export async function setLookupSettings(i: unknown) { return act(M.setLookupSettings, i); }

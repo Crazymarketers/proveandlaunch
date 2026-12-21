@@ -113,8 +113,14 @@ first tool for "why did this go that way?".
 ## Number portability
 
 Phase 1 uses prefix tables (a ported number may be routed by its old network; partners usually still deliver it).
-Later: a number-lookup (HLR) partner behind the same port, with results cached for 30 days, used for routes where the
-price difference between networks is worth it.
+
+As built (migration 0120, 21 Dec 2026): a `number_lookup` port (any number of partners, a demo outside production).
+When the super admin turns lookups on (Console → SMS gateway → Number lookups), the jobs route looks up the numbers
+waiting in running or paused campaigns in the chosen countries (Nigeria for now), one run at a time, within a daily cap
+counted before each call, and keeps each answer up to 30 days. The gateway reloads the moved numbers every 15 minutes
+and routes one by its real network only when that network has partners for the message, none dearer than the prefix
+route's, and no route there lists sender names (S-388); otherwise by prefix. The business always pays the prefix
+route's price, as shown before sending.
 
 ## Who may send what, from which name (owner, 13 Dec 2026)
 
