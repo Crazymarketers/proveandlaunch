@@ -15,6 +15,19 @@ const TENANT_TABLES = [
   "billing.invoices",
   "billing.checkout_sessions",
   "billing.stripe_events",
+  // Wallet (migration 0096).
+  "billing.topups",
+  "billing.promo_uses",
+  "billing.referral_codes",
+  // Resellers (migration 0097): a business's own reseller row and its monthly fees. reseller_customers and
+  // reseller_transfers are shared by two businesses on purpose (the reseller and its customer both see the row), so
+  // tests/messaging/resellers.test.ts checks them instead.
+  "billing.resellers",
+  "billing.reseller_fees",
+  // Business controls (migration 0098): ID check level, requests and papers.
+  "identity.kyc_status",
+  "identity.kyc_requests",
+  "identity.kyc_documents",
   "sales.companies",
   "sales.contacts",
   "sales.suppressions",
@@ -76,10 +89,62 @@ const TENANT_TABLES = [
   "messaging.message_retries",
   "messaging.charge_carry",
   "messaging.sms_allowances",
-  // Each business's voice limits (migration 0092): readable by the business, written only by the super admin.
+  "messaging.contact_groups",
+  "messaging.contacts",
+  // Notices, read marks and the owner's alert levels (migration 0099).
+  "messaging.notices",
+  "messaging.notice_reads",
+  "messaging.owner_alerts",
+  // Support conversations and each person's scheduled reports (migration 0100).
+  "messaging.support_tickets",
+  "messaging.support_messages",
+  // Voice SMS (migration 0101): saved voice messages, sends and their calls.
+  "messaging.voice_clips",
+  "messaging.voice_campaigns",
+  "messaging.voice_calls",
+  // Email newsletters (migration 0102): From addresses, newsletters and their addresses.
+  "messaging.email_senders",
+  "messaging.newsletters",
+  "messaging.newsletter_recipients",
+  // Airtime and bills purchases (migration 0103).
+  "messaging.bill_orders",
+  "messaging.report_schedules",
+  // USSD menus, dials and what callers typed (migration 0104).
+  "messaging.ussd_menus",
+  "messaging.ussd_sessions",
+  "messaging.ussd_answers",
+  // Each business's voice limits (migration 0115): readable by the business, written only by the super admin.
   "voice.limits",
 ];
 const PLATFORM_ONLY = [
+  // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
+  "billing.wallet_settings",
+  // Wallet settings changes waiting for a second person (migration 0105, S-253): platform rows, no business.
+  "billing.wallet_settings_requests",
+  // Reseller fee bands (migration 0097).
+  "billing.reseller_fee_tiers",
+  // Voice SMS prices by calling code (migration 0101): the business reads them through my_voice_prices().
+  "messaging.voice_prices",
+  // The price per email (migration 0102): the business reads it through my_email_price().
+  "messaging.email_settings",
+  // Airtime and bills products and limits (migration 0103): businesses read them through my_bill_products() and my_bill_limits().
+  "messaging.bill_products",
+  "messaging.bill_settings",
+  // Businesses the super admin let buy airtime and bills (migration 0103, S-314).
+  "messaging.bill_businesses",
+  // USSD price and the codes we hold (migration 0104): businesses read theirs through my_ussd_price() and my_ussd_codes().
+  "messaging.ussd_settings",
+  "messaging.ussd_codes",
+  // What a business owes below a whole credit for USSD sessions (migration 0104, S-326).
+  "messaging.ussd_carry",
+  // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
+  "identity.staff_roles",
+  "messaging.business_features",
+  // Banners (who else they went to) and the platform's alert levels (migration 0099).
+  "messaging.banners",
+  "messaging.notice_settings",
+  "billing.promo_codes",
+  "billing.credit_requests",
   // Platform default routing (migration 0076).
   "integrations.default_routing",
   // Provider prices and the waterfall model (pricing review 2026-12-05): they name providers, so the super admin only.
@@ -133,7 +198,17 @@ const PLATFORM_ONLY = [
   "messaging.message_resends",
   "messaging.resend_settings",
   "messaging.failure_alert_settings",
-  // Our own voice network (migration 0092): carriers, their costs and our routes, so the super admin only.
+  // Numbers that never receive texts and which businesses are checked against them (migration 0093): super admin only.
+  "messaging.number_reach",
+  "messaging.reach_settings",
+  // Promotion hours and blocked countries (migration 0108): platform rows, no business.
+  "messaging.promo_hours", "messaging.country_blocks",
+  // Countries open to every business and the traffic spike rule (migration 0114): one platform row.
+  "messaging.traffic_guard",
+  // Answers to HELP and STOP on or off, and their daily total (migration 0109): one platform row.
+  "messaging.auto_reply_settings",
+  "messaging.reach_businesses",
+  // Our own voice network (migration 0115): carriers, their costs and our routes, so the super admin only.
   "voice.trunks", "voice.rate_decks", "voice.rates", "voice.route_rules", "voice.price_lists", "voice.prices", "voice.fx_rates", "voice.numbers",
 ];
 
@@ -345,7 +420,31 @@ describe("database roles and RLS coverage", () => {
             -- The sender names a 'listed' route may carry: route rows, no business.
             'messaging.route_senders',
             -- Whether a country carries replies, and to what: one platform row per country.
-            'messaging.country_replies')
+            'messaging.country_replies',
+            -- Numbers that never receive texts (no business's data: delivery results only) and the rules that list
+            -- them: platform-only (listed in PLATFORM_ONLY).
+            'messaging.number_reach','messaging.reach_settings',
+            -- Promotion hours and blocked countries (migration 0108): platform rows (listed in PLATFORM_ONLY).
+            'messaging.promo_hours','messaging.country_blocks',
+            -- Country access and spike rule (migration 0114): one platform row (listed in PLATFORM_ONLY).
+            'messaging.traffic_guard',
+            -- Auto-reply switch (migration 0109): one platform row (listed in PLATFORM_ONLY).
+            'messaging.auto_reply_settings',
+            -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
+            'billing.wallet_settings','billing.promo_codes','billing.wallet_settings_requests',
+            -- Reseller fee bands (migration 0097): platform rows (listed in PLATFORM_ONLY).
+            'billing.reseller_fee_tiers',
+            -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every
+            -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
+            'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings',
+            -- Voice SMS prices by calling code (migration 0101): platform rows (listed in PLATFORM_ONLY).
+            'messaging.voice_prices',
+            -- The price per email (migration 0102): one platform row (listed in PLATFORM_ONLY).
+            'messaging.email_settings',
+            -- Airtime and bills products and limits (migration 0103): platform rows (listed in PLATFORM_ONLY).
+            'messaging.bill_products','messaging.bill_settings',
+            -- The USSD price per session (migration 0104): one platform row (listed in PLATFORM_ONLY).
+            'messaging.ussd_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

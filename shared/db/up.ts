@@ -1,10 +1,10 @@
-import { bootstrap } from "./bootstrap";
-
 /**
  * Local development only: creates the database and the two roles on a Postgres you already run
  * (Docker, Homebrew or a package), using the names and passwords in MIGRATION_DATABASE_URL and DATABASE_URL.
  * Then run `npm run db:migrate && npm run db:seed`. Refuses any host that isn't this machine.
  */
+import { bootstrap } from "./bootstrap";
+
 const LOCAL = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 function parts(name: string) {

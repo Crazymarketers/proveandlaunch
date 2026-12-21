@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console support access view (client): request time-limited, read-only access to a business (the owner approves).
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";

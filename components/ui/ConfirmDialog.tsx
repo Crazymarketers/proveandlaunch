@@ -1,9 +1,8 @@
-"use client";
 /**
  * Accessible confirm dialog (client) with an optional "type the name to confirm" field, used before destructive
  * actions.
  */
-
+"use client";
 import { useEffect, useRef, useState } from "react";
 
 /** What the dialog asks and how it confirms. */

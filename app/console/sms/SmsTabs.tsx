@@ -9,6 +9,18 @@ const TABS = [
   ["overview", "/console/sms", "Overview"], ["partners", "/console/sms/partners", "Partners"], ["routes", "/console/sms/routes", "Routes & prices"],
   ["senders", "/console/sms/senders", "Sender IDs"], ["countries", "/console/sms/countries", "Replies by country"],
   ["traffic", "/console/sms/traffic", "Traffic"], ["queues", "/console/sms/queues", "Queues & speed"], ["connections", "/console/sms/connections", "SMPP & HTTP"],
+  ["numbers", "/console/sms/numbers", "Unreachable numbers"],
+  ["words", "/console/sms/words", "Spam words"],
+  ["wallet", "/console/sms/wallet", "Wallet & promos"],
+  ["resellers", "/console/sms/resellers", "Resellers"],
+  ["features", "/console/sms/features", "Feature switches"],
+  ["kyc", "/console/sms/kyc", "ID checks"],
+  ["notices", "/console/sms/notices", "Banners & alerts"],
+  ["support", "/console/sms/support", "Support"],
+  ["voice", "/console/sms/voice", "Voice SMS"],
+  ["email", "/console/sms/email", "Email newsletters"],
+  ["bills", "/console/sms/bills", "Airtime & bills"],
+  ["ussd", "/console/sms/ussd", "USSD"],
 ] as const;
 
 /** Which tab is open. */

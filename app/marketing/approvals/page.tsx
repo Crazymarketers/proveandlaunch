@@ -14,6 +14,16 @@ export const metadata: Metadata = { title: "Approvals" };
 const STATUS: Record<M.Status, [string, string]> = { pending: ["Waiting", "st warn"], approved: ["Approved", "st ok"], rejected: ["Sent back", "st bad"], withdrawn: ["Withdrawn", "st"] };
 type Row = M.ApprovalRow & { submittedByName: string; decidedByName: string | null };
 
+/**
+ * A waiting item shows how long it has waited, marked overdue after a day; after three days the owner is asked to step in
+ * (docs/industry/marketing/RULES.md). Decided items show their outcome.
+ */
+function Status({ a }: { a: Row }) {
+  if (a.status !== "pending") return <span className={STATUS[a.status][1]}>{STATUS[a.status][0]}</span>;
+  const w = M.waiting(a.createdAt);
+  return <span className="stack s4"><span className={w.overdue ? "st bad" : "st warn"}>{w.label}</span>{w.escalate && <small className="muted">Ask the owner to decide</small>}</span>;
+}
+
 function Table({ rows, who }: { rows: Row[]; who: "submitter" | "decider" }) {
   return (
     <div className="tbl-wrap">
@@ -25,7 +35,7 @@ function Table({ rows, who }: { rows: Row[]; who: "submitter" | "decider" }) {
             <td>{M.KIND_LABEL[a.kind]}</td>
             <td>{who === "submitter" ? a.submittedByName : a.decidedByName ?? "—"}</td>
             <td className="muted">{ago(a.decidedAt ?? a.createdAt)}</td>
-            <td><span className={STATUS[a.status][1]}>{STATUS[a.status][0]}</span></td>
+            <td><Status a={a} /></td>
           </tr>))}
         </tbody>
       </table>

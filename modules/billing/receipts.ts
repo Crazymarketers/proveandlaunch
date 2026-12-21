@@ -1,3 +1,8 @@
+/**
+ * Billing receipts by platform email. When an invoice is paid (billing.invoice_paid, published by the Stripe webhook),
+ * each owner of the business gets a receipt. Runs in the business's own transaction. The mail key is fixed per invoice
+ * and owner, so a retried event never sends a receipt twice. With platform email not set up yet, nothing is sent.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
@@ -5,11 +10,7 @@ import type { DeliveredEvent } from "@/shared/events/contracts";
 import { mailConfigured, sendMail } from "@/shared/mail/mailer";
 import { getTenant, listOwners, userEmails } from "@/modules/identity/directory";
 
-/**
- * Billing receipts by platform email. When an invoice is paid (billing.invoice_paid, published by the Stripe webhook),
- * each owner of the business gets a receipt. Runs in the business's own transaction. The mail key is fixed per invoice
- * and owner, so a retried event never sends a receipt twice. With platform email not set up yet, nothing is sent.
- */
+/** Outbox consumer name for sending receipts, so each paid invoice's receipt is handled once. */
 export const RECEIPTS_CONSUMER = "billing.receipts";
 const safeKey = (s: string) => s.replace(/[^A-Za-z0-9:_.-]/g, "_").slice(0, 200);
 

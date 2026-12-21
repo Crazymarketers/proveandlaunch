@@ -9,18 +9,20 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listCampaigns, myAllowance, mySenderIds, smsOverview } from "@/modules/messaging";
+import { listCampaigns, myAllowance, myCreditValue, mySenderIds, smsOverview } from "@/modules/messaging";
 import { SPACES } from "./departments";
 import { NoSms } from "./NoSms";
 import { smsPage } from "./guard";
-import { campaignState, credits, n, pct } from "./format";
+import { campaignState, credits, money, n, pct } from "./format";
 
 export const metadata: Metadata = { title: "SMS" };
 
 export default async function Sms() {
   const g = await smsPage();
   if (!g) return <NoSms />;
-  const [o, campaigns, senders, a] = [await smsOverview(g.actor), await listCampaigns(g.actor), await mySenderIds(g.actor), await myAllowance(g.actor)];
+  const [o, campaigns, senders, a, cv] = [await smsOverview(g.actor), await listCampaigns(g.actor), await mySenderIds(g.actor), await myAllowance(g.actor), await myCreditValue(g.actor)];
+  // The balance in money too (BetaSMS spec: "units presented in naira and units"), once the credit value is published.
+  const worth = money(o.balanceUcr, cv);
   const space = SPACES[g.department];
   const approved = senders.filter((s) => s.status === "approved");
   const outOfCredit = campaigns.filter((c) => c.status === "paused" && c.statusReason === "no_credit");
@@ -37,7 +39,7 @@ export default async function Sms() {
         <div className="ph-r">{approved.length > 0 ? <><Link className="btn ghost" href="/sms/reports">Open reports</Link><Link className="btn lime" href="/sms/send">Send SMS</Link></>
           : g.manage && <Link className="btn lime" href="/sms/senders">Request a sender name</Link>}</div></div>
       <div className="kpis k4">
-        {a.kind === "owner" ? <div className="kpi"><span className="eyebrow">Credits left</span><b>{credits(o.balanceUcr)}</b><span className="delta">{g.canTopUp ? <Link href="/app/billing">Top up</Link> : "Ask the owner to top up"}</span></div>
+        {a.kind === "owner" ? <div className="kpi"><span className="eyebrow">Credits left</span><b>{credits(o.balanceUcr)}</b><span className="delta">{worth ? <>worth {worth} · </> : null}{g.canTopUp ? <Link href="/app/billing">Top up</Link> : "Ask the owner to top up"}</span></div>
           : <div className="kpi"><span className="eyebrow">Your SMS allowance</span><b>{a.leftUcr === null ? "No limit" : credits(a.leftUcr)}</b>
             <span className="delta">{a.kind === "none" ? "ask the owner for one" : a.kind === "monthly" ? "left this month" : a.kind === "total" ? "left" : `business has ${credits(o.balanceUcr)}`}</span></div>}
         <div className="kpi"><span className="eyebrow">Sent (24h)</span><b>{n(o.last24h.accepted)}</b><span className="delta">{n(o.last24h.waiting)} on the way</span></div>

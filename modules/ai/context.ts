@@ -1,12 +1,13 @@
+/**
+ * Builds what the assistant may see for one lead: numbered sources from this business's own data only.
+ * Contact emails and phone numbers are never sent to the model; a draft's recipient is set on the server.
+ */
 import type { LeadFacts } from "@/modules/sales";
 import { OUTCOME_LABEL, STAGE_LABEL, KIND_LABEL, RESPONSE_LABEL, meetingTime } from "@/modules/sales";
 import { cleanText, fenceSources, neutralize } from "@/shared/security/prompt-guard";
 import type { Task } from "./schemas";
 
-/**
- * Builds what the assistant may see for one lead: numbered sources from this business's own data only.
- * Contact emails and phone numbers are never sent to the model; a draft's recipient is set on the server.
- */
+/** One numbered source the assistant may cite, from this business's own data only. */
 export type Source = { id: string; label: string; kind: "lead" | "company" | "signal" | "activity" | "notes" | "meeting" | "playbook"; text: string; at?: string; outcome?: string | null };
 /** A warning shown next to an answer, like "notes had text that looked like an instruction". */
 export type Flag = { id: string; label: string };

@@ -1,10 +1,9 @@
-"use client";
 /**
  * The business owner workspace shell: sidebar navigation, business name and the signed-in person. The menu comes from
  * the server (modules/identity/entitlements.ts navFor), so it only lists sections of products the business has; the
  * server refuses the rest anyway. A branded app shows the business's own name, logo and colours instead of the platform's.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";

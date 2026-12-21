@@ -1,10 +1,9 @@
-"use client";
 /**
  * The design's modal frame (scrim, header with eyebrow and title, scrolling body, footer), shared by the sales dialogs
  * (AI auto follow-up, Text, Remind me). Focus moves into it, Tab is trapped, Escape closes, and focus returns to the
  * button that opened it.
  */
-
+"use client";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** One sales dialog. `width` is the design's max width; `foot` is the left side of the footer. */

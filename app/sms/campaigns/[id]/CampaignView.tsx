@@ -1,4 +1,3 @@
-"use client";
 /**
  * One SMS campaign (client). A draft walks through step 2 (numbers: pasted or from a file, sent to the server in
  * pieces so a million numbers never travel in one request) and step 3 (the cost per network and the balance after,
@@ -8,14 +7,16 @@
  * Every rule is checked again on the server: consent, opt-outs, the business's limits and the price. Nothing here
  * decides what is charged; the breakdown is the server's own figure.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
 import type { BreakdownLine, CampaignView as Campaign } from "@/modules/messaging";
-import { addCampaignNumbers, campaignBreakdown, setCampaignState, startCampaign } from "../../actions";
+import { readNumbersFile } from "@/components/sms/numbersFile";
+import { numbersInText } from "@/modules/messaging/numbers";
+import { addCampaignNumbers, addGroupsToCampaign, campaignBreakdown, setCampaignState, startCampaign, stopRepeats } from "../../actions";
 import { campaignState, credits, creditsDown, n, network } from "../../format";
 
 /** Numbers sent per request: well inside the server's 50,000 and the 2 MB request limit (next.config.ts). */
@@ -23,13 +24,13 @@ const PIECE = 20_000;
 /** A campaign's ceiling (modules/messaging CAMPAIGN_MAX_NUMBERS); checked again on the server. */
 const MAX = 1_000_000;
 
-/** Pulls phone numbers out of pasted text or a CSV: any run of 7 to 16 digits, with an optional leading +. */
-function numbersIn(text: string): string[] {
-  return text.match(/\+?\d[\d ()-]{5,20}\d/g)?.map((x) => x.replace(/[ ()-]/g, "")).filter((x) => /^\+?\d{7,16}$/.test(x)) ?? [];
-}
+/** Pulls phone numbers out of pasted text or a CSV (the shared rule in modules/messaging/numbers.ts). */
+const numbersIn = numbersInText;
+/** An address book group as the draft offers it. */
+type Group = { id: string; name: string; size: number };
 
 /** Renders the campaign. */
-export function CampaignView({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
+export function CampaignView({ c, canTopUp, groups = [] }: { c: Campaign; canTopUp: boolean; groups?: Group[] }) {
   const [label, tag] = campaignState(c);
   const draft = c.status === "draft";
   return (
@@ -37,7 +38,7 @@ export function CampaignView({ c, canTopUp }: { c: Campaign; canTopUp: boolean }
       <div className="ph"><div className="ph-l"><span className="eyebrow"><Link href="/sms/campaigns">Campaigns</Link> · {c.class === "transactional" ? "Transactional" : "Marketing"}</span>
         <h1 className={c.name.length > 32 ? "h1" : "display d-m"}>{c.name}</h1>
         <p className="lede">From <span className="num">{c.sender}</span> · {c.parts} {c.parts === 1 ? "part" : "parts"} per message · <span className={"tag " + tag}>{label}</span></p></div></div>
-      {draft ? <Draft c={c} canTopUp={canTopUp} /> : <Sending c={c} canTopUp={canTopUp} />}
+      {draft ? <Draft c={c} canTopUp={canTopUp} groups={groups} /> : <Sending c={c} canTopUp={canTopUp} />}
     </div>
   );
 }
@@ -47,12 +48,12 @@ function Steps({ on }: { on: 2 | 3 }) {
   return <ol className="steps" aria-label="Campaign steps" style={{ listStyle: "none", margin: 0, padding: 0, flexDirection: "row" }}>{s(1, "Message")}{s(2, "Numbers")}{s(3, "Check cost and send")}</ol>;
 }
 
-function Draft({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
+function Draft({ c, canTopUp, groups }: { c: Campaign; canTopUp: boolean; groups: Group[] }) {
   return (
     <>
       <Steps on={c.recipients ? 3 : 2} />
       <div className="split">
-        <Numbers c={c} />
+        <div className="stack s16"><Numbers c={c} />{groups.length > 0 && <FromGroups c={c} groups={groups} />}</div>
         {/* Keyed on the count, so adding numbers drops the old cost and checks again (finding S-158). */}
         <Review key={c.recipients} c={c} canTopUp={canTopUp} />
       </div>
@@ -78,7 +79,7 @@ function Numbers({ c }: { c: Campaign }) {
     if (!f) return setFile(null);
     if (f.size > 40 * 1024 * 1024) { setFile(null); return setError("That file is over 40 MB. Split it, or keep only the phone number column."); }
     setBusy("Reading the file…");
-    try { setFile({ name: f.name, numbers: numbersIn(await f.text()) }); } catch { setError("We couldn’t read that file. Save it as CSV or plain text and try again."); }
+    try { setFile(await readNumbersFile(f)); } catch (e) { setError((e as Error).message || "We couldn’t read that file. Save it as CSV or plain text and try again."); }
     setBusy(null);
   }
 
@@ -115,8 +116,8 @@ function Numbers({ c }: { c: Campaign }) {
             placeholder={"08031234567\n+2348031234567"} aria-describedby="cn-th" />
           <small className="muted" id="cn-th">One per line, or separated by commas. Local numbers like 0803… are read as Nigerian.</small></div>
         <div className="field"><label htmlFor="cn-f">Or choose a file</label>
-          <input id="cn-f" ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" className="input" disabled={!!busy} onChange={(e) => readFile(e.target.files?.[0])} />
-          <small className="muted">CSV or text, up to {n(MAX)} numbers. We read the phone numbers and ignore other columns.</small></div>
+          <input id="cn-f" ref={fileRef} type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="input" disabled={!!busy} onChange={(e) => readFile(e.target.files?.[0])} />
+          <small className="muted">Excel (.xlsx), CSV or text, up to {n(MAX)} numbers. We read the phone numbers and ignore other columns.</small></div>
         {list.length > 0 && <p className="small" aria-live="polite"><b className="num">{n(list.length)}</b> numbers found{file ? <> in {file.name}</> : null}.</p>}
         <label className="check small"><input type="checkbox" name="consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={!!busy} />
           Everyone on this list agreed to get texts from us.</label>
@@ -129,7 +130,45 @@ function Numbers({ c }: { c: Campaign }) {
   );
 }
 
+/** Adds saved address book groups to the draft; the server reads them, so the numbers never come to the browser. */
+function FromGroups({ c, groups }: { c: Campaign; groups: Group[] }) {
+  const { run } = useRun();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const count = groups.filter((g) => picked.includes(g.id)).reduce((s, g) => s + g.size, 0);
+  async function add() {
+    setError(null);
+    if (!picked.length) return setError("Choose at least one group.");
+    if (!consent) return setError("Confirm that everyone in these groups agreed to get texts from you.");
+    setBusy(true);
+    const err = await run(addGroupsToCampaign({ campaignId: c.id, groupIds: picked, consent: true }));
+    setBusy(false);
+    if (err) return setError(err);
+    setPicked([]); setConsent(false);
+  }
+  return (
+    <section className="panel" aria-labelledby="cg-h">
+      <div className="panel-h"><h2 className="h2" id="cg-h">From your address book</h2><Link className="small" href="/sms/contacts">Manage groups</Link></div>
+      <div className="stack s16 pad">
+        <fieldset className="stack s8" style={{ border: 0, padding: 0, margin: 0 }}><legend className="sr-only">Groups</legend>
+          {groups.slice(0, 50).map((g) => <label key={g.id} className="check small"><input type="checkbox" checked={picked.includes(g.id)} disabled={busy}
+            onChange={(e) => setPicked(e.target.checked ? [...picked, g.id].slice(0, 20) : picked.filter((x) => x !== g.id))} /> {g.name} <span className="muted num">{n(g.size)}</span></label>)}
+        </fieldset>
+        {picked.length > 0 && <p className="small" aria-live="polite">Up to <b className="num">{n(count)}</b> numbers; repeats across groups count once.</p>}
+        <label className="check small"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={busy} /> Everyone in these groups agreed to get texts from us.</label>
+        {error && <p className="notice alert small" role="alert">{error}</p>}
+        <div><button type="button" className="btn ghost" onClick={() => void add()} disabled={busy}>{busy ? "Adding…" : "Add groups"}</button></div>
+      </div>
+    </section>
+  );
+}
+
 type Breakdown = { lines: BreakdownLine[]; totalUcr: number; unpriced: number; balanceUcr: number };
+
+/** How often a campaign can repeat, as people say it. */
+const EVERY = { day: "Every day", week: "Every week", month: "Every month" } as const;
 
 /** One label and value row, in the workspace's .kv row style. */
 const Kv = ({ k, children }: { k: string; children: ReactNode }) => <div className="kv"><span>{k}</span><b>{children}</b></div>;
@@ -150,6 +189,8 @@ function Review({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
   const [when, setWhen] = useState<"now" | "later">("now");
   const [at, setAt] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [every, setEvery] = useState<"" | "day" | "week" | "month">("");
+  const [times, setTimes] = useState(4);
 
   async function check() {
     setError(null); setBusy(true);
@@ -180,7 +221,9 @@ function Review({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
 
   async function send(): Promise<FormError> {
     if (when === "later" && !at) return { error: "Choose when it starts.", field: "startAt" };
-    const err = await run(startCampaign({ campaignId: c.id, perMinute: speed, ...(when === "later" ? { startAt: new Date(at).toISOString() } : {}) }));
+    if (every && (times < 2 || times > 52)) return { error: "Choose 2 to 52 sends in all.", field: "times" };
+    const err = await run(startCampaign({ campaignId: c.id, perMinute: speed, ...(when === "later" ? { startAt: new Date(at).toISOString() } : {}),
+      ...(every ? { repeat: { every, times } } : {}) }));
     if (err) return { error: err };
     setConfirm(false);
   }
@@ -212,12 +255,18 @@ function Review({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
               <label className="check small"><input type="radio" name="when" value="now" checked={when === "now"} onChange={() => setWhen("now")} />Now</label>
               <label className="check small"><input type="radio" name="when" value="later" checked={when === "later"} onChange={() => setWhen("later")} />At a set time</label></div>
             {when === "later" && <><label htmlFor="cr-at" className="small">Start at</label><input id="cr-at" name="startAt" type="datetime-local" className="input" value={at} onChange={(e) => setAt(e.target.value)} /></>}</fieldset>
+          <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <div className="field"><label htmlFor="cr-r">Repeat</label><select id="cr-r" name="repeat" className="select" value={every} onChange={(e) => setEvery(e.target.value as typeof every)}>
+              <option value="">Send once</option>{(Object.keys(EVERY) as (keyof typeof EVERY)[]).map((k) => <option key={k} value={k}>{EVERY[k]}</option>)}</select></div>
+            {every && <div className="field"><label htmlFor="cr-x">Sends in all</label><input id="cr-x" name="times" type="number" min={2} max={52} className="input" style={{ width: 100 }} value={times} onChange={(e) => setTimes(Number(e.target.value))} /></div>}
+          </div>
+          {every && <p className="small muted">Each repeat goes to the same numbers with the same message, is made a day before it’s due, and is charged only when it goes. Anyone who opts out in between is left out.</p>}
           <div><button type="button" className="btn lime" onClick={() => void openConfirm()} disabled={going === 0 || busy}>{when === "now" ? "Send campaign" : "Schedule campaign"}</button></div>
         </>}
       </div>
       {confirm && b && <FormDialog eyebrow="Check cost and send · 3 of 3" title={`Send to ${n(going)} numbers?`} verb={when === "now" ? "Send now" : "Schedule"} onClose={() => setConfirm(false)} onSubmit={send}>
         <div><Kv k="From"><span className="num">{c.sender}</span></Kv><Kv k="Cost up to"><span className="num">{credits(b.totalUcr)}</span> credits</Kv>
-          <Kv k="Speed">{n(speed)} a minute</Kv><Kv k="Starts">{when === "now" ? "Now" : at ? new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Choose a time"}</Kv></div>
+          <Kv k="Speed">{n(speed)} a minute</Kv>{every && <Kv k="Repeats">{EVERY[every]}, {n(times)} sends in all</Kv>}<Kv k="Starts">{when === "now" ? "Now" : at ? new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Choose a time"}</Kv></div>
         {b.unpriced > 0 && <p className="small">{n(b.unpriced)} numbers on networks we don’t send to yet are skipped.</p>}
         <p className="small">Messages are charged as they are accepted, and charges aren’t refunded. You can pause or stop it while it sends.</p>
       </FormDialog>}
@@ -259,6 +308,10 @@ function Sending({ c, canTopUp }: { c: Campaign; canTopUp: boolean }) {
           {platformPaused && <p className="notice small">We paused this campaign to check it. We’ll tell you what happens next; you can still stop it.</p>}
           {c.status === "done" && <p className="notice lime small">Every number on the list has been sent to. Delivery reports keep arriving for up to 2 days.</p>}
           {c.status === "stopped" && <p className="small muted">Stopped. Messages not yet sent were cancelled and not charged.</p>}
+          {c.repeatOf && <p className="small muted">Send {c.repeatNo} of a repeating campaign. <Link href={`/sms/campaigns/${c.repeatOf}`}>See the first send</Link></p>}
+          {c.repeatEvery && <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <p className="small" style={{ margin: 0 }}>{EVERY[c.repeatEvery]} · {n(c.repeatMade ?? 1)} of {n(c.repeatTotal ?? 0)} sends made{c.repeatNextAt ? ` · next made ${new Date(new Date(c.repeatNextAt).getTime() - 86_400_000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}, sends ${new Date(c.repeatNextAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}` : " · no more repeats"}</p>
+            {c.repeatNextAt && <button type="button" className="btn ghost sm" disabled={pending} onClick={() => fire(stopRepeats({ campaignId: c.id }))}>Stop repeats</button>}</div>}
         </div>
       </section>
       {stop && <FormDialog eyebrow="Stop campaign" title={`Stop ${c.name}?`} verb="Stop campaign" danger onClose={() => setStop(false)}

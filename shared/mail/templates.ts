@@ -27,6 +27,8 @@ export type TemplateData = {
   two_step_off: { url: string; stillRequired: boolean };
   security_alert: { severity: string; kind: "alert" | "incident"; title: string; business: string | null; url: string };
   billing_receipt: { business: string; amountCents: number; currency: string; number: string | null; paidAt: Date; url: string | null };
+  /** A scheduled SMS report is ready. Carries a link only, never figures, numbers or texts, so nothing sits in a mailbox. */
+  sms_report_ready: { business: string; every: "day" | "week" | "month"; format: "xlsx" | "csv" | "pdf"; url: string };
 };
 /** The name of a platform email template. */
 export type TemplateKey = keyof TemplateData;
@@ -141,6 +143,17 @@ export const TEMPLATES: { [K in TemplateKey]: (d: TemplateData[K]) => Rendered }
       rows: [["Amount", amount], ["Date", date], ...(d.number ? [["Invoice", line(d.number, 60)] as [string, string]] : [])],
       ...(d.url ? { button: { label: "View invoice", url: link(d.url) } } : {}),
       note: "Invoices are also in Billing in Prove and Launch.",
+    });
+  },
+  sms_report_ready: (d) => {
+    const business = line(d.business, 120);
+    const period = d.every === "day" ? "daily" : d.every === "week" ? "weekly" : "monthly";
+    const kind = d.format === "xlsx" ? "Excel" : d.format === "pdf" ? "PDF" : "CSV";
+    return build(`Your ${period} SMS report for ${business} is ready`, {
+      eyebrow: "SMS report", headline: "Your report is ready",
+      paras: [`Your ${period} SMS report for ${business} is ready to download as ${kind}.`, "Sign in to download it. The figures stay in Prove and Launch, not in this email."],
+      button: { label: "Download report", url: link(d.url) },
+      note: "You asked for this report on the Reports page in SMS. Stop it there at any time.",
     });
   },
 };

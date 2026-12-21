@@ -1,13 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
-import { audit } from "@/shared/security/audit";
-import { mediaBelongs } from "../media/store";
-import { mediaConf } from "../media/client";
-import { ok, refuse, tx, type Ctx, type Result } from "../tx";
-import { BRIEF_FIELDS, FIELD_LABELS, checkFieldValue, prefillFromBrief, type BriefField, type BriefValues, type Suggestion } from "./fields";
-
 /**
  * The smart brief: a business describes itself (typed, or spoken turns), gives its website, audience and files, and
  * gets suggestions for everything research needs, each labelled with where it came from. Owners, marketing leads and
@@ -17,6 +7,15 @@ import { BRIEF_FIELDS, FIELD_LABELS, checkFieldValue, prefillFromBrief, type Bri
  * The business's words are kept in its own rows (RLS) and never copied into the audit log or events: audit rows say
  * what happened and to which field, not what was written.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { assertWritable } from "@/modules/billing/standing";
+import { audit } from "@/shared/security/audit";
+import { mediaBelongs } from "../media/store";
+import { mediaConf } from "../media/client";
+import { ok, refuse, tx, type Ctx, type Result } from "../tx";
+import { BRIEF_FIELDS, FIELD_LABELS, checkFieldValue, prefillFromBrief, type BriefField, type BriefValues, type Suggestion } from "./fields";
 
 type Meta = { ip: string; userAgent: string };
 const writable = (c: Ctx) => assertWritable(c.q, c.tenantId, c.actor.role === "owner" ? "owner" : "team");

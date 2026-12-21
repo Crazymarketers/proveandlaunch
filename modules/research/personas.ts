@@ -1,13 +1,3 @@
-import { createHash } from "node:crypto";
-import type { AudienceFacts } from "@/modules/sales";
-import { keywords } from "./evidence";
-import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence, PersonaFields } from "./types";
-import type { UseCase } from "./use-case";
-import type { ReadPost, Voice } from "./discussions";
-import { PLACE_LABELS } from "@/modules/integrations";
-import type { GroupKind } from "./panel-plan";
-import { moodObjection, type LocalContext } from "./local";
-
 /**
  * The persona builder. Personas are evidence-backed: every need and objection comes from the audience a person defined,
  * the business's own sales history (anonymised counts), the gathered evidence, or what real customers said (Learning).
@@ -16,7 +6,17 @@ import { moodObjection, type LocalContext } from "./local";
  * PersonaWriter is a port: the demo writer below is deterministic (no network, no LLM, no cost) so the whole flow can be
  * built and tested; a live writer can replace it later behind the same shape.
  */
+import { createHash } from "node:crypto";
+import type { AudienceFacts } from "@/modules/sales";
+import { keywords } from "./evidence";
+import type { Audience, ExperimentInputs, Inputs, MarketInputs, PersonaEvidence, PersonaFields, PersonaProfile } from "./types";
+import type { UseCase } from "./use-case";
+import type { ReadPost, Voice } from "./discussions";
+import { PLACE_LABELS } from "@/modules/integrations";
+import type { GroupKind } from "./panel-plan";
+import { moodObjection, type LocalContext } from "./local";
 
+/** One piece of evidence a persona rests on, with its source. */
 export type StoredEvidence = { ref: string; source: string; kind: "web" | "document" | "dataset" | "business_data"; title: string; url: string | null; publishedAt: string | null; snippet: string };
 /** A real phrase from results, its category and share. */
 export type GroundingPhrase = { text: string; category: string; share: number };
@@ -54,6 +54,7 @@ export const MINDSETS = [
   { key: "price", label: "Price-conscious", habit: "Compares prices line by line and asks for a discount", objection: "Will push back on price and ask what’s cheaper" },
   { key: "status_quo", label: "Happy with today", habit: "Sticks with what works and avoids change", objection: "Doesn’t see why to change what already works" },
 ] as const;
+/** One persona mindset. */
 export type Mindset = (typeof MINDSETS)[number];
 const MINDSET_ORDER: Record<GroupKind, Mindset["key"][]> = {
   decides: ["pragmatist", "price", "sceptic", "early", "status_quo"],
@@ -175,7 +176,10 @@ export const demoWriter: PersonaWriter = {
     const outside = i.evidence.filter((e) => e.source !== "business_data");
     for (let k = 0; k < Math.min(2, outside.length); k++) evidence.push(ev(outside[(i.index * 2 + k) % outside.length], "Market context"));
 
+    const profile = profileFor(i, senior, manager);
+
     return {
+      profile,
       segment: cap(i.segment, 120),
       label: cap(`${typed ? i.segment : `${role}, ${location}`} · ${mind.label}`, 120),
       role,
@@ -188,6 +192,35 @@ export const demoWriter: PersonaWriter = {
     };
   },
 };
+
+/**
+ * A persona's profile (finding IND-014): their part in the decision, what sets them looking, how they judge options,
+ * what they use today and where they find out. Each field comes from the business's own use case or the group's part in
+ * the decision when there is one; otherwise it is a sensible default for the seniority and is listed in `assumed`, so
+ * the screen marks it as a guess and nobody reads it as a finding.
+ */
+export function profileFor(i: WriterInput, senior: boolean, manager: boolean): PersonaProfile {
+  const uc = i.useCase ?? null;
+  const assumed: PersonaProfile["assumed"] = [];
+  const kind = i.group?.kind;
+  const buyingRole: PersonaProfile["buyingRole"] = kind && kind !== "suggested" ? kind : senior ? "decides" : "uses";
+  if (!kind || kind === "suggested") assumed.push("buyingRole");
+  const fromUc = uc?.triggers[i.index % Math.max(1, uc.triggers.length)];
+  const trigger = cap(fromUc || (senior ? "A cost or a missed target they can’t ignore any more" : "A task that keeps going wrong at work"), 200);
+  if (!fromUc) assumed.push("trigger");
+  const criteria = [
+    uc?.priceLevel === "high" ? "Price against what it saves" : "Value for money",
+    senior ? "Proof from a business like theirs" : "Easy for the team to use",
+    uc?.switchRisk === "high" ? "How little it disrupts today’s work" : "How quickly it works",
+  ];
+  if (!uc) assumed.push("criteria");
+  const currentSolution = cap(uc?.replaces[0] || "Does it by hand or with general tools", 200);
+  if (!uc?.replaces[0]) assumed.push("currentSolution");
+  // Where people find out is never in the brief, so it is always marked as assumed until real data says otherwise.
+  const channels = senior ? ["Peers and industry groups", "Search"] : manager ? ["Reviews and comparison sites", "Short demos"] : ["Search", "Social media"];
+  assumed.push("channels");
+  return { buyingRole, trigger, criteria, currentSolution, channels, assumed };
+}
 
 let writer: PersonaWriter | null = null;
 /** The persona writer in use: a test override, else `normal` (the live writer, which falls back to the demo one). */

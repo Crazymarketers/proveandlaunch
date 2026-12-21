@@ -1,11 +1,10 @@
-import { z } from "zod";
-import type { BusinessResult, Lever, ResearchResult } from "./types";
-import { SENTIMENT_OF } from "./results-view";
-
 /**
  * Desired-outcome mode, the pure part: what a target is, how it is measured on a result, which changes to try next,
  * when to stop, and what worked. No database or engine here, so every rule is tested on its own.
  */
+import { z } from "zod";
+import type { BusinessResult, Lever, ResearchResult } from "./types";
+import { SENTIMENT_OF } from "./results-view";
 
 const CONTROL = /[\u0000-\u001F\u007F]/g;
 const label = (max: number) => z.string().transform((s) => s.replace(CONTROL, "").trim()).pipe(z.string().min(1, "Pick a value").max(max));

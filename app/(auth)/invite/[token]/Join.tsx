@@ -1,8 +1,8 @@
-"use client";
 /**
  * Page `/invite/[token]`, the form part. Someone invited to a business chooses their name and password here. The
  * invitation token is checked on the server (actions.ts); this only collects the fields and shows the errors.
  */
+"use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { AuthFrame } from "@/components/business/AuthFrame";

@@ -1,8 +1,8 @@
-"use client";
 /**
  * Console Voice network view: overview, trunks, rate decks, routes and prices, numbers and customers (each business's
  * limits). Every change goes through a server action that checks `platform.voice.manage` and writes the audit log.
  */
+"use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";

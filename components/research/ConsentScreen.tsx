@@ -1,3 +1,7 @@
+/**
+ * The first-run consent screen, shared by /app/research/consent (owners) and /marketing/consent (marketing roles).
+ * `actor` is null when the page's own server check found the person can't use research: the permission-denied state.
+ */
 import * as Disclaimer from "@/modules/disclaimer";
 import type { Actor } from "@/modules/identity/permissions";
 import { EmptyState } from "@/components/ui/States";
@@ -5,10 +9,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/Panel";
 import { ConsentStep } from "./ConsentStep";
 
-/**
- * The first-run consent screen, shared by /app/research/consent (owners) and /marketing/consent (marketing roles).
- * `actor` is null when the page's own server check found the person can't use research: the permission-denied state.
- */
+/** The consent screen, or the permission-denied state when `actor` is null. */
 export async function ConsentScreen({ actor, next, self }: { actor: Actor | null; next: string; self: string }) {
   if (!actor) return <EmptyState eyebrow="Research" title="Research isn’t part of your role" line="Ask the owner if you need something from research." />;
   const r = await Disclaimer.consentStatus(actor);

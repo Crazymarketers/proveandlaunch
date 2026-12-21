@@ -1,8 +1,7 @@
-"use client";
 /**
  * Marketing notifications control (client): marks your own updates as read.
  */
-
+"use client";
 import { useRun } from "@/components/console/useRun";
 import * as A from "./actions";
 

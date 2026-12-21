@@ -1,10 +1,10 @@
+/** Email sequences on fictional in-memory state. Ids are stable per email so tests and demos are repeatable. */
 import { createHash } from "node:crypto";
 import type { OutreachActivity, OutreachProvider, Sequence, SequenceStep } from "../ports";
 import { z } from "zod";
 import { hmacSha256Verify } from "@/shared/security/webhook-signature";
 import type { NormalizedWebhook, WebhookSpec } from "../catalog";
 
-/** Email sequences on fictional in-memory state. Ids are stable per email so tests and demos are repeatable. */
 type MockProspect = { sequences: Map<string, "active" | "paused" | "finished">; activity: OutreachActivity[] };
 const prospects = new Map<string, MockProspect>();
 const idFor = (email: string) => "mo-" + createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 16);

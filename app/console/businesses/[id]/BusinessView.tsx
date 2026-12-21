@@ -1,10 +1,9 @@
-"use client";
 /**
  * Console business detail view (client): profile, plan, people, usage, alerts and activity, with the admin actions
  * (suspend, reactivate, delete, restore, adjust credits, change plan, create logins). Each action is checked and
  * audited on the server.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -300,6 +299,8 @@ function CreditsDialog({ b, onClose, ask, run }: {
   const [why, setWhy] = useState("");
   const [e1, setE1] = useState("");
   const [e2, setE2] = useState("");
+  const [code, setCode] = useState("");
+  const [e3, setE3] = useState("");
   const first = useRef<HTMLSelectElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -322,10 +323,11 @@ function CreditsDialog({ b, onClose, ask, run }: {
   const submit = async () => {
     const a = !amount ? "Enter how many credits, like 5000." : neg && amount > b.balance ? `They have ${num(b.balance)} credits. Enter that or less.` : "";
     const c = why.trim() ? "" : "Add a reason for the audit log.";
-    setE1(a); setE2(c);
-    if (a || c) return;
-    const go = () => run(A.adjustCredits({ tenantId: b.id, kind, amount, reason: why.trim(), typed: b.name }), {
-      undo: (r) => A.reverseCredits({ tenantId: b.id, delta: Number(r.data?.delta ?? 0) }),
+    const d = /^\d{6}$/.test(code) ? "" : "Enter the 6-digit code your authenticator app shows now.";
+    setE1(a); setE2(c); setE3(d);
+    if (a || c || d) return;
+    const go = () => run(A.adjustCredits({ tenantId: b.id, kind, amount, reason: why.trim(), typed: b.name, code }), {
+      undo: (r) => A.reverseCredits({ tenantId: b.id, entryId: String(r.data?.entryId ?? "") }),
     });
     if (neg || amount > 10000) {
       onClose();
@@ -352,6 +354,11 @@ function CreditsDialog({ b, onClose, ask, run }: {
             <input id="cw" className="input" autoComplete="off" value={why} maxLength={500} aria-invalid={!!e2} aria-describedby={e2 ? "e2" : undefined}
               onChange={(e) => { setWhy(e.target.value); setE2(""); }} />
             {e2 && <p className="ferr" id="e2" role="alert">{e2}</p>}</div>
+          <div className="field"><label htmlFor="cc">Code from your authenticator app</label>
+            <input id="cc" className="input num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} aria-invalid={!!e3} aria-describedby={`cc-h${e3 ? " e3" : ""}`}
+              onChange={(e) => { setCode(e.target.value.replace(/[^0-9]/g, "")); setE3(""); }} />
+            <small className="muted" id="cc-h">Credits are money, so every change needs your code. Large amounts, and a second credit to the same business within a day, wait for another platform staff member on Wallet &amp; promos.</small>
+            {e3 && <p className="ferr" id="e3" role="alert">{e3}</p>}</div>
         </div>
         <div className="modal-f"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button type="button" className="btn lime" onClick={submit}>{neg ? "Remove credits" : "Add credits"}</button></div>
       </div>

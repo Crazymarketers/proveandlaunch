@@ -1,10 +1,10 @@
-import "server-only";
 /**
  * Console commands for our own voice network (super admin only, permission `platform.voice.manage`).
  *
  * Every command checks the permission on the server, runs in one platform transaction and writes its audit entry in
  * that transaction, so a change and its record can't be separated. Errors come back as plain sentences.
  */
+import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";

@@ -18,8 +18,8 @@
 -- costs, which businesses must never see. A business can read its own limits (to show "calls at once: 40") but never
 -- change them.
 --
--- Numbered 0092: 0088/0089 are the last on main; open PR 99 holds 0085–0086, PR 108 holds 0090, the SMS screens
--- thread 0091. Undo: drop schema voice cascade (nothing else references it yet).
+-- Numbered 0115, after the last migration on main (0114). It was written as 0092 and renumbered on 2026-12-21.
+-- Undo: drop schema voice cascade (nothing else references it yet).
 
 create schema if not exists voice;
 grant usage on schema voice to proveandlaunch_app;

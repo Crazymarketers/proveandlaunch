@@ -1,3 +1,9 @@
+/**
+ * The one AI model every research engine uses (ad, idea, reaction and market tests). The super admin enters the key,
+ * the address and the model names on the console card "Research AI model". The key lives in the vault like any
+ * provider key; the address and names live in integrations.research_model_settings. Engine services hold no key:
+ * the research adapters call researchModelCredentials() and send the result with each run (LLM_MODE=app).
+ */
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
@@ -7,13 +13,7 @@ import { workingCiphertext } from "./registry";
 import { ProviderError } from "./errors";
 import type { Http } from "./adapters/apollo";
 
-/**
- * The one AI model every research engine uses (ad, idea, reaction and market tests). The super admin enters the key,
- * the address and the model names on the console card "Research AI model". The key lives in the vault like any
- * provider key; the address and names live in integrations.research_model_settings. Engine services hold no key:
- * the research adapters call researchModelCredentials() and send the result with each run (LLM_MODE=app).
- */
-
+/** Vault key name for the research AI model. */
 export const RESEARCH_MODEL_KEY = "research_llm";
 /** Settings used until the super admin saves their own. */
 export const RESEARCH_MODEL_DEFAULTS = { baseUrl: "https://api.openai.com/v1", chatModel: "gpt-4o-mini", embeddingModel: "text-embedding-3-small" } as const;

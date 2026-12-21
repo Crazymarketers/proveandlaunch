@@ -6,6 +6,7 @@ import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
+import { smsSignin } from "../helpers/sms-signins";
 
 /*
  * Who may send what, from which sender name, on which route (owner, 13 Dec 2026, and the decision on finding S-067):
@@ -39,9 +40,11 @@ beforeAll(async () => {
   await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner", products: SMS };
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
-  login = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.15"] })).login.id;
+  login = await smsSignin(t, { userId: owner.userId });
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 50, 'test top-up', 'purchase', null)", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'BW', '*', '*', 1000000)", [t]);
+  // Botswana isn't open to every business (migration 0114), so the super admin opens it for this one.
+  await db("insert into messaging.business_countries(tenant_id, country, reason) values ($1, 'BW', 'test business sends to Botswana')", [t]);
   sender = ok(await M.requestSenderId(owner, meta, { sender: "BankBW", country: "BW", wantsTransactional: true })).id;
   plain = ok(await M.requestSenderId(owner, meta, { sender: "ShopBW", country: "BW" })).id;
 });

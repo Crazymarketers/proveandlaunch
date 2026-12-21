@@ -51,7 +51,7 @@ export default async function Floor({ searchParams }: { searchParams: Promise<{ 
         canCall: !!call?.canCall, callBlocked: call ? call.blocked : "We couldn’t check the phone right now.", recordCalls: !!call?.recordCalls, consentMessage: call?.consentMessage ?? "",
         brief: brief && { research: brief.research.map((p) => p.text), talking: brief.talkingPoints.map((p) => p.text), questions: brief.questions, next: brief.nextAction.text },
         objections: pb?.ok ? pb.data.flatMap((p) => p.objections).slice(0, 5).map((o) => ({ q: o.objection, a: o.answer })) : [],
-        timeline: det.activity.slice(0, 8).map((a) => ({ k: S.KIND_LABEL[a.kind as keyof typeof S.KIND_LABEL] ?? a.kind, t: a.notes || (a.outcome ? S.OUTCOME_LABEL[a.outcome] : "Logged"), s: a.by, w: ago(a.at), reply: !a.userId })),
+        timeline: det.activity.slice(0, 8).map((a) => ({ k: S.KIND_LABEL[a.kind as keyof typeof S.KIND_LABEL] ?? a.kind, t: a.notes || (a.callResult ? S.CALL_RESULT_LABEL[a.callResult] : a.outcome ? S.OUTCOME_LABEL[a.outcome] : "Logged"), s: a.by, w: ago(a.at), reply: !a.userId })),
       };
     }
   }

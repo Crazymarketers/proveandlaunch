@@ -1,10 +1,9 @@
-"use server";
 /**
  * Import page server action: paste people and they become leads owned by the importer (sales.workspace, checked here and
  * again in the sales module). Leads from an ad (owner only) are tied to that ad's experiment, looked up from the
  * business's own launches so a made-up experiment can't be attached.
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import * as Sales from "@/modules/sales";
 import * as Ads from "@/modules/ads";

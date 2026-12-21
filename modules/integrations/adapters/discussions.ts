@@ -1,8 +1,3 @@
-import "server-only";
-import { ProviderError } from "../errors";
-import { dayOf, plainPost, type DiscussionAsk, type DiscussionPost, type DiscussionProvider, type Metered, type Sync } from "../ports";
-import type { Http, HttpResponse } from "./apollo";
-
 /**
  * Public discussion adapters (2026-12-10), one per platform, each through the platform's official access only:
  *
@@ -22,6 +17,10 @@ import type { Http, HttpResponse } from "./apollo";
  * author is kept, and links are rebuilt from ids on the platform's own host. Platform names never leave this module;
  * posts carry a business-facing place instead.
  */
+import "server-only";
+import { ProviderError } from "../errors";
+import { dayOf, plainPost, type DiscussionAsk, type DiscussionPost, type DiscussionProvider, type Metered, type Sync } from "../ports";
+import type { Http, HttpResponse } from "./apollo";
 
 type Deps = { apiKey: () => Promise<string>; http?: Http };
 const UA = "ProveAndLaunchResearch/1.0 (+https://proveandlaunch.com)";

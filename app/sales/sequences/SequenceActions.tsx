@@ -1,10 +1,9 @@
-"use client";
 /**
  * Design: Follow-up sequences (3.14), header actions. "AI auto follow-up presets" opens the shared presets dialog;
  * "New sequence" (owner only, shown only when sequences can be made here) names a new paused sequence and opens it in
  * the editor.
  */
-
+"use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";

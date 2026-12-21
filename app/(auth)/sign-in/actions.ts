@@ -1,3 +1,7 @@
+/**
+ * Server actions for the business sign-in (`/sign-in` and `/sales-sign-in`). Thin wrappers over the shared steps
+ * in ../flow.ts, so the business and staff pages can never drift apart on how a password, code or reset is checked.
+ */
 "use server";
 import { after } from "next/server";
 import { codeStep, newPasswordStep, passwordStep, recoveryStep, type Step } from "../flow";

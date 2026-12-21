@@ -1,7 +1,3 @@
-import type { ResearchModel } from "@/modules/research/models";
-import { fillFromBrief, type BriefForm } from "./brief-fill";
-import type { Ad, Inputs } from "./ModelInputs";
-
 /**
  * "Start again with this brief" (pure, for the client): puts a saved experiment's brief, audience and inputs back on the
  * wizard's fields, so a draft that can't go ahead (a video ad on a site that can't look at files, a failed run) can be
@@ -9,6 +5,11 @@ import type { Ad, Inputs } from "./ModelInputs";
  * Video and sound ads come back as video scripts when files can't be looked at (their copy kept, the script to add);
  * uploaded images are kept by their id.
  */
+import type { ResearchModel } from "@/modules/research/models";
+import { fillFromBrief, type BriefForm } from "./brief-fill";
+import type { Ad, Inputs } from "./ModelInputs";
+
+/** A saved experiment's brief, audience and inputs, as the wizard needs them to start again. */
 export type Saved = { brief: string; audience: { description: string; industries?: string[]; companySizes?: string[]; locations?: string[]; jobTitles?: string[] }; inputs: unknown };
 
 const str = (x: unknown) => (typeof x === "string" ? x : "");

@@ -40,6 +40,9 @@ fun classKey(c: MessageClass): String = when (c) {
  * change made on the console (lock, new password, new addresses) is therefore seen within [ttl]. Unknown system ids
  * are not cached, so a new login works at once; the bind guard limits how often strangers can ask.
  */
+/** A person's SMS username as migration 0106 allows it (lower case; SMPP's 15 characters). */
+internal val USERNAME = Regex("^[a-z0-9][a-z0-9._-]{3,14}$")
+
 class PgAccountStore(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(30), private val maxQueued: Int = 10_000,
                      private val staleFor: Duration = Duration.ofMinutes(10)) : AccountStore {
     private data class Cached(val account: SmppAccount?, val at: Instant)
@@ -47,12 +50,13 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
     @Volatile private var ranges: Pair<List<IpAllowList>, Instant>? = null
 
     override fun findBySystemId(systemId: String): SmppAccount? {
-        // system_id is case-sensitive in SMPP; ours are lower-case, so anything else is simply unknown.
-        if (!systemId.matches(Regex("^[a-z0-9]{4,15}$"))) return null
+        // system_id is case-sensitive in SMPP; ours are lower-case, so anything else is simply unknown. A person's SMS
+        // username may also hold dots, dashes and underscores (migration 0106).
+        if (!systemId.matches(USERNAME)) return null
         val now = clock.instant()
         cache[systemId]?.takeIf { it.at.plus(ttl).isAfter(now) }?.let { return it.account }
         val account = db.use { c ->
-            c.prepareStatement("select login_id::text, tenant_id::text, password_hash, allowed_cidrs, tps, max_binds, classes, status, can_text, senders from messaging.gw_login(?)").use { ps ->
+            c.prepareStatement("select login_id::text, tenant_id::text, password_hash, allowed_cidrs, tps, max_binds, classes, status, can_text, senders, smpp_on, api_on, http_any from messaging.gw_login(?)").use { ps ->
                 ps.setString(1, systemId)
                 ps.executeQuery().use { rs ->
                     if (!rs.next()) null else {
@@ -71,7 +75,9 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
                             defaultClass = if (MessageClass.TRANSACTIONAL in classes) MessageClass.TRANSACTIONAL else classes.firstOrNull() ?: MessageClass.TRANSACTIONAL,
                             currency = UCR, maxQueued = maxQueued,
                             // A locked or disabled login, or a business with SMS off, gets the same answer as a wrong password.
+                            // (Over HTTP, a right password to a switched-off sign-in is told so: HttpApi.signIn.)
                             active = rs.getString("status") == "active" && rs.getBoolean("can_text"),
+                            smppOn = rs.getBoolean("smpp_on"), apiOn = rs.getBoolean("api_on"), anyAddress = rs.getBoolean("http_any"),
                         )
                     }
                 }
@@ -166,7 +172,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             "class" to classKey(draft.messageClass), "sender" to draft.source, "parts" to draft.message.parts,
             "encoding" to if (draft.message.alphabet == SmsAlphabet.UCS2) "ucs2" else "gsm7",
             "release_at" to draft.releaseAt.toString(), "expires_at" to draft.expiresAt.toString(),
-            "held" to draft.held, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
+            "held" to draft.held, "spam" to draft.stopped, "receipt" to draft.wantsReceipt, "customer_ref" to draft.customerRef, "report_url" to draft.reportUrl,
             "text_enc" to crypto.encrypt(account.tenantId, draft.ref, draft.message.text),
         ))
         // The door decides which credential the database checks: an SMPP login, an API key or a web campaign. Anything
@@ -177,19 +183,22 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
             call("select messaging.gw_accept('$door', ?::uuid, ?::jsonb)", account.id, "[$item]")
         }
         val r = if (first.code == "duplicate") call("select messaging.gw_accepted('$door', ?::uuid, ?)", account.id, draft.ref) else first
-        if (r.ok && r.test) return SaveResult.Saved(null, Money(r.price ?: draft.expectedCharge.amountMinor, UCR), test = true)
-        return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR)) else refusal(r.code)
+        if (r.ok && r.test) return SaveResult.Saved(null, Money(r.price ?: draft.expectedCharge.amountMinor, UCR), test = true, skipped = r.skipped)
+        return if (r.ok) SaveResult.Saved(r.id!!, Money(r.price!!, UCR), skipped = r.skipped) else refusal(r.code)
     }
 
-    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false)
+    /** [skipped]: "unreachable" or "blocked" when the database skipped the number (migration 0094), else null. */
+    private data class Answer(val ok: Boolean, val code: String?, val id: Long?, val price: Long?, val test: Boolean = false, val skipped: String? = null)
 
     private fun call(sql: String, cred: String, arg: String): Answer = db.use { c ->
-        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0, r->>'test' from ($sql) as x(r)").use { ps ->
+        c.prepareStatement("select r->>'ok', r->>'code', r->'ids'->>0, r->'prices'->>0, r->>'test', r->'skipped'->>0 from ($sql) as x(r)").use { ps ->
             ps.setString(1, cred)
             ps.setString(2, arg)
             ps.executeQuery().use { rs ->
                 rs.next()
-                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong(), rs.getString(5) == "true")
+                Answer(rs.getString(1) == "true", rs.getString(2), rs.getString(3)?.toLong(), rs.getString(4)?.toLong(), rs.getString(5) == "true",
+                    // Any word here keeps the message out of the queue; null means it goes out as usual.
+                    rs.getString(6))
             }
         }
     }
@@ -210,8 +219,14 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         "sender_not_transactional" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved for transactional messages")
         "sender_not_on_route" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not allowed for this destination")
         "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
+        // Migration 0114: a country the super admin hasn't opened for this business (SMS pumping guard). The HTTP API
+        // reads "country" in the reason as country_not_allowed.
+        "country_closed" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "we don't send to this country for your account yet")
         "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")
         "no_login" -> SaveResult.Refused(SmppStatus.ESME_RBINDFAIL, "login no longer active")
+        // Migration 0106: every sign-in belongs to a person, whose allowance and owner's rules apply to each batch.
+        "allowance_used" -> SaveResult.Refused(SmppStatus.VENDOR_ALLOWANCE_USED, "your SMS allowance doesn't cover this")
+        "not_allowed_by_owner" -> SaveResult.Refused(SmppStatus.VENDOR_NOT_ALLOWED_BY_OWNER, "your owner's rules don't allow this send")
         // The id was already used by another message (a 1 in 2^64 collision, or a campaign number's id that
         // belongs elsewhere): refused for this message only, never retried forever (finding S-073).
         "not_found" -> SaveResult.Refused(SmppStatus.ESME_RSUBMITFAIL, "message id already used")

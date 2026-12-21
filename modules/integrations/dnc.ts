@@ -1,3 +1,8 @@
+/**
+ * The National Do Not Call Registry (Rulebook 3). Staff download each area code's list from the FTC (telemarketers
+ * must refresh at least every 31 days) and import it here. Only privacy fingerprints are stored; a business can ask
+ * whether one number is listed, never read the list.
+ */
 import "server-only";
 import { TelephonyRefused } from "./numbers";
 import type { Queryable } from "@/shared/db/client";
@@ -5,12 +10,7 @@ import { audit } from "@/shared/security/audit";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
 import { hashSubject } from "@/modules/privacy";
 
-/**
- * The National Do Not Call Registry (Rulebook 3). Staff download each area code's list from the FTC (telemarketers
- * must refresh at least every 31 days) and import it here. Only privacy fingerprints are stored; a business can ask
- * whether one number is listed, never read the list.
- */
-
+/** Days before a Do Not Call list must be refreshed (telemarketers must refresh at least every 31 days). */
 export const REFRESH_DAYS = 31;
 /** Most numbers one do-not-call import may hold. */
 export const MAX_IMPORT = 250_000;

@@ -1,10 +1,3 @@
-import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { WebhookSpec } from "../catalog";
-import type { Http } from "./apollo";
-
 /**
  * Resend, for platform email only (docs read 2026-12-04 at resend.com/docs):
  *  - send → POST https://api.resend.com/emails, `Authorization: Bearer <key>`, body {from, to, subject, html, text,
@@ -20,7 +13,14 @@ import type { Http } from "./apollo";
  * Everything Resend sends back is untrusted: validated, trimmed and reduced to what the delivery log needs. Full
  * addresses never leave this file; only the recipient's domain does.
  */
+import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { WebhookSpec } from "../catalog";
+import type { Http } from "./apollo";
 
+/** Adapter key for platform email. */
 export const RESEND_KEY = "Resend";
 /** The platform email provider's API base URL. */
 export const RESEND_BASE = "https://api.resend.com";

@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import type { MailboxProvider, OutgoingEmail } from "../ports";
-
 /**
  * The demo mailbox: answers when no live mailbox adapter is switched on, so the app runs with no keys. Nothing is sent
  * and nothing leaves the server; tests can read what would have gone out and add a reply as if the prospect answered.
  */
+import { randomUUID } from "node:crypto";
+import type { MailboxProvider, OutgoingEmail } from "../ports";
+
 const sent: OutgoingEmail[] = [];
 const replies: { key: string; snippet: string; from: string; at: string }[] = [];
 

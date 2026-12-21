@@ -1,13 +1,14 @@
-"use client";
-import type { CSSProperties, ReactNode } from "react";
-import { useAuthBrand } from "./AuthBrand";
-import { BrandMark, PoweredBy } from "./BrandMark";
-
 /**
  * Design: the business auth layout (BizSignup, BizOnboard, BizSignin). Dark panel on the left, the form on the right.
  * On a business's own address (white-label) the left panel takes the business's colour, logo or app name, and the
  * small Powered by line if the platform shows it; the platform's wordmark doesn't appear.
  */
+"use client";
+import type { CSSProperties, ReactNode } from "react";
+import { useAuthBrand } from "./AuthBrand";
+import { BrandMark, PoweredBy } from "./BrandMark";
+
+/** The sign-in and sign-up frame: brand panel on the left, the form on the right, with a skip link to the form. */
 export function AuthFrame({ title, lede, skip = "Skip to the form", children }: { title: string; lede: string; skip?: string; children: ReactNode }) {
   const brand = useAuthBrand();
   return (

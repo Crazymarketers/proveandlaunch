@@ -1,8 +1,7 @@
-"use client";
 /**
  * Desired-outcome round approval (client): choose which proposed changes to try and accept the cost.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { approveRound, stopOutcome } from "../actions";

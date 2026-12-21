@@ -2,7 +2,7 @@
 // database (messaging.gw_config) and swapped whole when the super admin changes something.
 package com.proveandlaunch.smsgateway.partners
 
-/** A partner as the gateway uses it. The password is held only in [PartnerLink], never here. */
+/** A partner as the gateway uses it. The password is held only in its connection (PartnerLink, HttpPartnerLink), never here. */
 data class Partner(
     val id: String,
     val name: String,
@@ -24,6 +24,10 @@ data class Partner(
     val version: String = "",
     /** Demoted automatically, so it gets the recovery trickle; false when demoted by hand (finding S-105). */
     val trickle: Boolean = false,
+    /** smpp, or http for a partner that only offers an HTTP API (migration 0107). */
+    val kind: String = "smpp",
+    /** The HTTP partner's profile as JSON (HttpProfile); null for SMPP partners. */
+    val httpProfile: String? = null,
 )
 
 /** An ordered partner list for country + network + class ('*' = any), for everyone or one business. */

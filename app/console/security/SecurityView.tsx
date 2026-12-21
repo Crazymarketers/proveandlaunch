@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console security alerts list view (client).
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";

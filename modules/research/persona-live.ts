@@ -1,12 +1,3 @@
-import "server-only";
-import { researchModelCredentials } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import type { RunLlm } from "./contract";
-import { askJson, type Http } from "./llm-json";
-import { demoWriter, mindsetFor, type DraftPersona, type PersonaWriter, type WriterInput } from "./personas";
-import { KIND_LABELS } from "./panel-plan";
-import { PersonaFieldsSchema } from "./types";
-
 /**
  * The live persona writer (2026-12-11 follow-up). When the super admin has set up the research AI model, each group's
  * people are written by it in one call: realistic, critical, local people who behave the way people in that country and
@@ -17,6 +8,14 @@ import { PersonaFieldsSchema } from "./types";
  * The evidence list comes from the demo writer (the same sources), plus a line saying the person was written by AI.
  * No model, a failed call or an unusable answer → the demo writer, so building a focus group never stops on it.
  */
+import "server-only";
+import { researchModelCredentials } from "@/modules/integrations";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import type { RunLlm } from "./contract";
+import { askJson, type Http } from "./llm-json";
+import { demoWriter, mindsetFor, type DraftPersona, type PersonaWriter, type WriterInput } from "./personas";
+import { KIND_LABELS } from "./panel-plan";
+import { PersonaFieldsSchema } from "./types";
 
 /** Most people one call writes; the rest of a bigger group are written by the demo writer from the same inputs. */
 export const PER_CALL = 6;
@@ -26,6 +25,10 @@ const safe = (s: unknown, n: number) => typeof s === "string" ? cap(neutralize(c
 const list = (v: unknown, max: number) => (Array.isArray(v) ? v : []).map((x) => safe(x, 200)).filter(Boolean).slice(0, max);
 const fence = (s: string) => s.replace(/<\/?source\b[^>]*>/gi, " ");
 
+/**
+ * The fixed instructions for writing simulated customers. Business text is fenced and checked for injection before
+ * it joins them.
+ */
 export const SYSTEM_PROMPT = `You write realistic simulated customers for a market research focus group.
 Rules you always follow:
 - Be critical, not flattering. Real buyers are busy, doubtful and protective of their money and time. Write what they would actually do and say, including why they might say no.
@@ -94,7 +97,9 @@ export const liveWriter: PersonaWriter = {
           const p = personFrom(row, i.segment);
           if (!p) continue;
           const base = await demo(k); // same sources as the demo writer, so every person still lists its evidence
-          out.push({ ...p, evidence: [AI_NOTE, ...base.evidence].slice(0, 8) });
+          // The profile comes from the same rules as the demo writer (the business's use case, the group's part in
+          // the decision), so the "assumed" mark stays honest: the model is never asked to invent it.
+          out.push({ ...p, profile: base.profile, evidence: [AI_NOTE, ...base.evidence].slice(0, 8) });
         }
       } catch { /* the demo writer covers it below */ }
     }

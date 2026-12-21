@@ -1,8 +1,8 @@
-import "server-only";
 /**
  * Everything the console's Voice network page shows, read in one platform transaction. Kept in the module so the page
  * holds no SQL; business names come from identity's exported directory, not its tables.
  */
+import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity/directory";
 import { formatMoney } from "./money";

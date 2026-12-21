@@ -1,14 +1,15 @@
+/**
+ * "Book a meeting" on the lead page: the rep's free times from their own calendar, one tap to book with a video link,
+ * and the invitation goes to the contact. Upcoming meetings can be moved or cancelled here; changes made in the
+ * calendar app come back on their own (two-way sync). Uses the existing card, segmented control and chip styles.
+ */
 "use client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { bookMeeting, cancelMeeting, disconnectCalendar, freeTimes, moveMeeting } from "../../actions";
 
-/**
- * "Book a meeting" on the lead page: the rep's free times from their own calendar, one tap to book with a video link,
- * and the invitation goes to the contact. Upcoming meetings can be moved or cancelled here; changes made in the
- * calendar app come back on their own (two-way sync). Uses the existing card, segmented control and chip styles.
- */
+/** One meeting as the lead page shows it. */
 export type MeetingView = { id: string; title: string; when: string; startsAt: string; durationMin: number; joinUrl: string | null; status: "scheduled" | "cancelled"; response: string; mine: boolean; demo: boolean; upcoming: boolean };
 /** The rep's calendar connection as the meeting panel needs it: demo, not connected, or connected. */
 export type CalendarView =

@@ -26,7 +26,7 @@ routing from here; rating and balances in step 3; the call center app on top fro
 | `commands.ts` | Console commands: `platform.voice.manage`, one transaction, audit entry in the same transaction |
 | `console.ts` | Everything `/console/voice` shows |
 
-## Tables (migration 0092)
+## Tables (migration 0115)
 
 `trunks`, `rate_decks`, `rates`, `route_rules`, `price_lists`, `prices`, `fx_rates`, `numbers`, `limits`.
 Money columns are micro-units of the row's own currency.

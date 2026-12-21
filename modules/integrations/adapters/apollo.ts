@@ -1,9 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { SIZE_BANDS, type CompanyFilters, type CompanyHit, type ContactHit, type SizeBand } from "../contract";
-import { ProviderError } from "../errors";
-import { Unsupported, type DataProvider, type LiveEnriched, type Metered, type PhonePoll, type PhoneReveal, type Signal, type Sync } from "../ports";
-
 /**
  * Apollo.io behind the data contract (docs.apollo.io/reference, re-read 2026-12-03; field mapping in docs/apollo-field-mapping.md):
  *  - findCompanies  → POST /mixed_companies/search      (1 Apollo credit a page; results carry no head count, city or revenue)
@@ -18,7 +12,13 @@ import { Unsupported, type DataProvider, type LiveEnriched, type Metered, type P
  * which the job runtime honours for every later call. Everything Apollo returns is untrusted: it is validated, trimmed
  * and mapped into ProveAndLaunch's own model here.
  */
+import "server-only";
+import { z } from "zod";
+import { SIZE_BANDS, type CompanyFilters, type CompanyHit, type ContactHit, type SizeBand } from "../contract";
+import { ProviderError } from "../errors";
+import { Unsupported, type DataProvider, type LiveEnriched, type Metered, type PhonePoll, type PhoneReveal, type Signal, type Sync } from "../ports";
 
+/** Apollo's API address. */
 export const APOLLO_BASE = "https://api.apollo.io/api/v1";
 /** Source name stored with data that came from this provider. */
 export const APOLLO_SOURCE = "apollo";

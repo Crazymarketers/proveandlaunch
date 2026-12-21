@@ -26,6 +26,9 @@ Permissions: `sales.*`, `payments.invoice`, `texting.send` / `texting.manage`.
 
 ## Rules for Launch
 
+Industry rules (laws, carrier and regulator codes, standards, user complaints to design against), loaded with these
+guidelines and re-checked every 90 days by the `industry-research` skill: [`docs/industry/sales/RULES.md`](../../industry/sales/RULES.md), [`docs/industry/voice/RULES.md`](../../industry/voice/RULES.md).
+
 1. **A rep works their own leads.** Reps see only their leads, calls and texts (rep-level RLS); the owner and sales
    managers see the team. Marketing roles are blocked from sales data by a restrictive policy.
 2. **Contact rules come before every call, text or email:** the shared opt-out list, do-not-contact, the Do Not Call
@@ -103,4 +106,8 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-14 | Owner's monthly AI limit on Billing: AI drafts and call summaries stop for the month at the limit; no limit unless the owner sets one | The owner chose to control AI spend themselves (AI layer map R4, part 3) | 103 |
 | 2026-12-20 | The owner chooses each person's services (Sales, Calls, Texting, plus Research, Marketing, AI agents) on Team → person; switched-off services are refused on the server | The owner decides what each person can use, not only their role | 108 |
 | 2026-12-20 | The owner sees each person's work: Activity covers every role, filters to one person and downloads as CSV; Team → person counts their last 30 days; Conversations shows one rep's calls; own-line calls are now audited | The owner wanted to see everything their people do, for their own reports | 108 |
-| 2026-12-20 | Own voice network, step 1: super admin console for trunks to telcos and carriers, rate decks, routes, customer prices, numbers and each business's call limits | We are the voice provider, connecting straight to telcos instead of reselling (call center blueprint v2) | 110 |
+| 2026-12-21 | Texts get the same server checks as calls (Do Not Call, calling hours, opt-outs); Florida, Oklahoma, Maryland and Oregon close at 8pm with at most 3 calls or texts a day; plain-words opt-outs ("stop texting me") count as STOP; owner's Rules by region corrected for the UK, EU and Nigeria | Industry research (docs/industry/sales) found texts only checked in the panel and the stricter state laws unapplied | 116 |
+| 2026-12-21 | Call result codes on every call (spoke to them, voicemail, no answer, gatekeeper, wrong person, bad number, asked not to be called): "asked not to be called" opts the person out at once, a bad number is never dialled again here, and an attempt that reached nobody leaves the lead New; migration 0110 | Industry research (IND-008): sales teams measure connect rate by result code, and "do not call" must not depend on someone remembering to open the lead | 116 |
+| 2026-12-21 | Forecast category (commit, best case, pipeline, omitted) and expected close date on each open lead, totals on My day; "Waiting for a first reply" lists ad leads nobody has called, emailed or texted within 5 minutes; Conversations now count calls where you spoke to them; migration 0111 | Industry research (IND-009): sales teams forecast by category with a close date and answer inbound leads within minutes | 116 |
+| 2026-12-21 | Recording text consent now asks how they agreed (on a call, a text reply, email, a web form, in writing) and keeps their words, with who and when; clearing consent clears it all; migration 0112 | Industry research (IND-004): a business must be able to show how and when someone agreed to texts | 116 |
+| 2026-12-20 | Own voice network, step 1: super admin console for trunks to telcos and carriers, rate decks, routes, customer prices, numbers and each business's call limits; migration 0115 | We are the voice provider, connecting straight to telcos instead of reselling (call center blueprint v2) | 110 |

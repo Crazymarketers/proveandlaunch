@@ -1,3 +1,8 @@
+/**
+ * The AI simulation disclaimer, per person: everyone who can run research (research.workspace) accepts the current version
+ * before their first experiment in a business, and again whenever the version changes. The research module calls
+ * assertCurrentConsent inside its own transaction, so the rule holds on the server whatever the screens show.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Role } from "@/modules/identity/permissions";
@@ -7,11 +12,6 @@ import { audit } from "@/shared/security/audit";
 import { DISCLAIMER } from "./text";
 import { fingerprint } from "./fingerprint";
 
-/**
- * The AI simulation disclaimer, per person: everyone who can run research (research.workspace) accepts the current version
- * before their first experiment in a business, and again whenever the version changes. The research module calls
- * assertCurrentConsent inside its own transaction, so the rule holds on the server whatever the screens show.
- */
 export { DISCLAIMER } from "./text";
 /** What every disclaimer action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

@@ -1,6 +1,5 @@
-"use client";
 /** "After the meeting": how it went, what the buyer said and notes, saved to the lead (shared by 3.12 and 3.13). */
-
+"use client";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { logMeetingOutcome } from "../workspace-actions";

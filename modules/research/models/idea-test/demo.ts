@@ -1,13 +1,13 @@
-import { RECURRING, PRICING_MODELS, priceLabel, type PricingModel } from "./inputs";
-import { horizonSteps } from "./estimate";
-import type { IdeaTestBlockInput } from "./result";
-
 /**
  * Demo Idea test section for the mock engine: made-up but internally consistent numbers (shares add up, the recommended
  * price is a tested one, retention never rises), so the results screens can be built before Concordia runs. The mock
  * marks the whole result as demo data.
  */
+import { RECURRING, PRICING_MODELS, priceLabel, type PricingModel } from "./inputs";
+import { horizonSteps } from "./estimate";
+import type { IdeaTestBlockInput } from "./result";
 
+/** The Idea test's demo state. */
 export type IdeaDemoState = {
   mk: "b2b" | "b2c"; cur: string; pm: PricingModel; u?: string; pp: number; pts: number[]; h: 3 | 6 | 12;
   f: string[]; alt: string[];

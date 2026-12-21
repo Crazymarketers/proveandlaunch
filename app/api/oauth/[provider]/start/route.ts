@@ -1,13 +1,13 @@
+/**
+ * Starts connecting the signed-in person's own account (their phone system or calendar): remembers the attempt in an
+ * encrypted cookie and sends them to the provider's sign-in page. Anyone who sells may connect their own account.
+ */
 import { NextResponse } from "next/server";
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { OAUTH_COOKIE, STATE_TTL_MS, safeReturnTo, startConnect } from "@/modules/integrations";
 
-/**
- * Starts connecting the signed-in person's own account (their phone system or calendar): remembers the attempt in an
- * encrypted cookie and sends them to the provider's sign-in page. Anyone who sells may connect their own account.
- */
 export async function GET(req: Request, ctx: { params: Promise<{ provider: string }> }) {
   const { provider } = await ctx.params;
   const url = new URL(req.url);

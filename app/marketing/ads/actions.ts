@@ -1,9 +1,8 @@
-"use server";
 /**
  * Ads page server actions: launch an approved ad, stop it, and report its real results (typed or pasted).
  * Permissions are checked here for a clear message and again in the ads module (the module's check is the one that counts).
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import * as Ads from "@/modules/ads";
 import { can } from "@/modules/identity/permissions";

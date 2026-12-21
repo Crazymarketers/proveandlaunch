@@ -1,3 +1,7 @@
+/**
+ * The owner's Billing screen body (`/app/billing`). Data arrives shaped on the server; buttons call server
+ * actions that check `billing.manage` again.
+ */
 "use client";
 import type { Product } from "@/modules/identity/entitlements";
 import Link from "next/link";

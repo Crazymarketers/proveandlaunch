@@ -1,8 +1,7 @@
-"use client";
 /**
  * "Your phone line" card (client): connect your own RingCentral, choose the number that rings, disconnect.
  */
-
+"use client";
 import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { disconnectPhone, setRingFrom } from "../phone-actions";

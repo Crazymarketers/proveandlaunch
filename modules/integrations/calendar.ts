@@ -1,3 +1,8 @@
+/**
+ * Each person's own calendar (Google or Microsoft 365). Feature code calls these through the facade and never sees a token,
+ * an adapter or a provider id: it gets free times, a booking with its video link, and the events' current state.
+ * With no live calendar adapter switched on, the demo calendar answers so the app runs with no keys (marked demo).
+ */
 import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
@@ -12,12 +17,7 @@ import { asPlatform } from "./runtime";
 import { linkExternal } from "./webhooks";
 import { listUserConnections } from "./user-connections";
 
-/**
- * Each person's own calendar (Google or Microsoft 365). Feature code calls these through the facade and never sees a token,
- * an adapter or a provider id: it gets free times, a booking with its video link, and the events' current state.
- * With no live calendar adapter switched on, the demo calendar answers so the app runs with no keys (marked demo).
- */
-
+/** A calendar the person can connect, as the settings screen lists it. */
 export type CalendarChoice = { key: string; label: string };
 /** The signed-in person's calendar state: demo, connected, needs reconnect or not connected. */
 export type MyCalendar =

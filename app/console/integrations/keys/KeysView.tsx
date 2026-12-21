@@ -1,8 +1,8 @@
-"use client";
 /**
  * Page `/console/integrations/keys`, the view part. Permission checked on the server by the page:
  * `integrations.manage`. Keys are only ever shown masked; rotate and revoke run as audited server actions.
  */
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

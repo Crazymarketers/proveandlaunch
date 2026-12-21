@@ -41,6 +41,9 @@ switches to demo data.
 
 ## Rules for Prove
 
+Industry rules (laws, carrier and regulator codes, standards, user complaints to design against), loaded with these
+guidelines and re-checked every 90 days by the `industry-research` skill: [`docs/industry/research/RULES.md`](../../industry/research/RULES.md).
+
 1. **Results are simulated research, not facts.** Never present simulated intent as a conversion rate, never promise
    a commercial outcome, never invent a confidence percentage, respondent, source or sales figure. Confidence is
    never "high" for a pure simulation.
@@ -126,3 +129,6 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-12 | Learning counts every approve / edit / reject on AI work from sales, marketing and agents (`learning.ai_decisions`, migration 0083, `aiFeedback()`) | Nothing listened to AI decisions, so nobody could see which AI work people trust (AI layer map R6) | 98 |
 | 2026-12-14 | Research's AI model calls go through the AI gateway: retried when the provider is busy, stopped when it is paused or failing, logged per business and purpose | One way in for every model call (AI layer map R4, part 2) | 102 |
 | 2026-12-20 | The owner can switch Research and Marketing on or off for each person (Team → person → Services); refused on the server | The owner decides what each person can use, not only their role | 108 |
+| 2026-12-21 | Idea test headline uses what people said alone (before discussion); speaking order shuffled every round; results warn when one voice led or everyone answered alike; "How this was done" method statement on results and print; ads made from research can't quote simulated people or state their shares as fact | Industry research (docs/industry/research): groupthink, anchoring, black-box methods and fake testimonials are the field's main failures | 116 |
+| 2026-12-21 | The approver sees "How the discussion will run" (warm-up, alone first, rounds, challenge, interviews with their questions, wrap-up) before approving the focus group | Real research buyers sign off the moderator guide as well as the people (docs/industry/research) | 116 |
+| 2026-12-21 | Personas gain a profile: their part in the decision, what sets them looking, how they judge options, what they use today and where they find out, each marked "Assumed" when it was a guess; shown on Personas and passed to every engine; migration 0113 | Industry research (IND-014): research practice gives personas these fields and separates data from assumption | 119 |

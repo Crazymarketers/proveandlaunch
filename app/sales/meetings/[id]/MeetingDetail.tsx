@@ -1,6 +1,5 @@
-"use client";
 /** Design: Meetings → Meeting (3.13), client part: the brief, agenda, likely questions and "after the meeting". */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { MeetingSel } from "../detail";

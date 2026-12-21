@@ -9,6 +9,7 @@ import com.proveandlaunch.smsgateway.billing.Money
 import com.proveandlaunch.smsgateway.billing.PriceBook
 import com.proveandlaunch.smsgateway.policy.ContentFilter
 import com.proveandlaunch.smsgateway.policy.DndRegistry
+import com.proveandlaunch.smsgateway.policy.BlockedCountries
 import com.proveandlaunch.smsgateway.policy.PromoHours
 import com.proveandlaunch.smsgateway.policy.RuleLevel
 import com.proveandlaunch.smsgateway.queue.LaneQueue
@@ -51,8 +52,12 @@ data class SubmitRequest(
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
 sealed interface AcceptResult {
-    /** [test]: a test key's message, which passed every check but was neither saved, charged nor sent. */
-    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false) : AcceptResult
+    /**
+     * [test]: a test key's message, which passed every check but was neither saved, charged nor sent. [skipped]: why it
+     * will never be sent ("unreachable" or "blocked", migration 0094); its receipt says rejected.
+     */
+    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false,
+                        val skipped: String? = null) : AcceptResult
     data class Rejected(val status: Int, val reason: String) : AcceptResult
 }
 
@@ -72,6 +77,13 @@ class AcceptPipeline(
     private val defaultCountry: String = "234",
     /** Runs after the charge and before the message can be sent, so a delivery report can never race ahead of it. */
     private val onAccepted: (QueuedMessage) -> Unit = {},
+    /**
+     * Runs for a message the database skipped (a number that never receives texts): it is never queued, so this is
+     * where its customer is told, after the submit answer (the gateway delays the receipt so it never arrives first).
+     */
+    private val onSkipped: (QueuedMessage, String) -> Unit = { _, _ -> },
+    /** Countries the super admin doesn't send to (migration 0108): refused before anything is charged. */
+    private val blocked: BlockedCountries = BlockedCountries(),
 ) {
     /** The in-memory form used by development mode and tests: charges [ledger] and saves nothing. */
     constructor(
@@ -110,6 +122,7 @@ class AcceptPipeline(
         val msisdn = Msisdn.normalise(req.destination, defaultCountry) ?: return reject(SmppStatus.ESME_RINVDSTADR, "not a phone number")
         val country = Countries.of(msisdn) ?: return reject(SmppStatus.ESME_RINVDSTADR, "unknown country")
         if (account.countries != null && country.iso !in account.countries) return reject(SmppStatus.ESME_RINVDSTADR, "country not allowed for this login")
+        if (blocked.isBlocked(country.iso)) return reject(SmppStatus.ESME_RINVDSTADR, "we don't send to this country")
         val network = if (country.iso == "NG") NigeriaNetworks.of(msisdn) else null
         val price = prices.pricePerPart(account.tenantId, country.iso, network, cls, account.currency)
             ?: return reject(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
@@ -132,10 +145,13 @@ class AcceptPipeline(
         val releaseAt = if (cls == MessageClass.MARKETING) promoHours.releaseAt(wanted, country.iso) else wanted
         // The customer may ask for a shorter life, never a longer one than the class allows.
         val life = req.validity?.takeIf { !it.isNegative && !it.isZero && it < validity(cls) } ?: validity(cls)
-        val held = !req.reviewed && (content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD)
+        // A spam word (the super admin's list, migration 0093): accepted and charged, never sent. It wins over a hold,
+        // since there is nothing left to review, and a review of the campaign doesn't lift it.
+        val stopped = content.level == RuleLevel.SPAM || senderRule.level == RuleLevel.SPAM
+        val held = !stopped && !req.reviewed && (content.level == RuleLevel.HOLD || senderRule.level == RuleLevel.HOLD)
         val draft = Draft(id, cls, req.source.trim(), msisdn, country.iso, network, req.message,
             Money(Math.multiplyExact(price, req.message.parts.toLong()), account.currency), releaseAt, releaseAt.plus(life),
-            held = held, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)
+            held = held, stopped = stopped, wantsReceipt = req.wantsReceipt, customerRef = req.customerRef, reportUrl = req.reportUrl)
         val saved = try { store.save(account, draft) } catch (e: Exception) {
             // The database is down or slow: a temporary refusal the client retries, and nothing was charged.
             queue.unreserve(account.id)
@@ -149,11 +165,20 @@ class AcceptPipeline(
         if (saved.test) {
             // A test key: checked and priced, but nothing is kept or sent.
             queue.unreserve(account.id)
-            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true, skipped = saved.skipped)
         }
 
+        // A stopped message goes through the queue only so its delivery report follows the submit answer; it is due at
+        // once, whatever its send time, because it will never be sent.
         val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
-            now, releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt)
+            now, if (stopped) now else releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt, stopped = stopped)
+        if (saved.skipped != null) {
+            // Saved as rejected in the same transaction that charged it: nothing goes in the queue, and no gateway can
+            // claim it (gw_claim takes only queued or scheduled), so it never reaches a partner.
+            queue.unreserve(account.id)
+            onSkipped(queued, saved.skipped)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, skipped = saved.skipped)
+        }
         if (held && saved.dbId != null) {
             // Saved as held in the database: it stays there until the super admin releases it, and the gateway's sweep
             // then sends it. Nothing in memory, so a restart can't send it unreviewed (finding S-033).

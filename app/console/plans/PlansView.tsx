@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console plans and pricing view (client): plans, the unit price and operation prices, and publishing a new price
  * book version.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

@@ -1,17 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
-import { data as Data, researchModelCredentials, ProviderUnavailable, ProviderError } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import { audit } from "@/shared/security/audit";
-import { appUrl } from "@/shared/config";
-import type { RunLlm } from "../contract";
-import { askJson } from "../llm-json";
-import { ok, refuse, tx, type Ctx, type Result } from "../tx";
-import { checkSuggestions, FIELD_LABELS, type BriefField } from "./fields";
-import { NOT_A_BUSINESS_SITE, PageRefused, aboutLinks, dohResolver, fetchPage, readTarget, type Http, type Page, type Resolver, type Target } from "./web-page";
-
 /**
  * Fill a research brief from one box: the business types its website address or its name, and we research the web
  * and fill the whole brief (what it is about, audience, industries, company sizes, locations, job titles and the
@@ -30,6 +16,19 @@ import { NOT_A_BUSINESS_SITE, PageRefused, aboutLinks, dohResolver, fetchPage, r
  * The business's words, page text and AI answers stay in the brief row (RLS); audit rows hold counts only.
  * Suggestions cost the business nothing (decided 2026-12-05: absorbed for now); tokens are kept on the row.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { assertWritable } from "@/modules/billing/standing";
+import { data as Data, researchModelCredentials, ProviderUnavailable, ProviderError } from "@/modules/integrations";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import { audit } from "@/shared/security/audit";
+import { appUrl } from "@/shared/config";
+import type { RunLlm } from "../contract";
+import { askJson } from "../llm-json";
+import { ok, refuse, tx, type Ctx, type Result } from "../tx";
+import { checkSuggestions, FIELD_LABELS, type BriefField } from "./fields";
+import { NOT_A_BUSINESS_SITE, PageRefused, aboutLinks, dohResolver, fetchPage, readTarget, type Http, type Page, type Resolver, type Target } from "./web-page";
 
 type Meta = { ip: string; userAgent: string };
 /** What the autofill talks to (swapped in tests). */

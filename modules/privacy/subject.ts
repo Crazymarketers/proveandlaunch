@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 /**
  * How the privacy module recognises a person without keeping who they are: one-way fingerprints plus a masked label.
  *
@@ -14,6 +12,9 @@ import { createHash } from "node:crypto";
  * privacy.opted_out_subjects (0084_optout_full_numbers.sql) has the rule. 0016_privacy.sql computes the loose
  * fingerprints in SQL to erase people; keep the two in step.
  */
+import { createHash } from "node:crypto";
+
+/** What a fingerprint stands for. */
 export type Kind = "email" | "phone";
 
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;

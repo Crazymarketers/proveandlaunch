@@ -1,10 +1,3 @@
-"use client";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Field } from "@/components/ui/Field";
-import { useRun } from "@/components/console/useRun";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/mail-actions";
-
 /**
  * The signed-in person's own mailbox: connect Gmail or Outlook (sign in on their page), or any other provider with an
  * app password (Yahoo, iCloud, Zoho, AOL, Fastmail, GMX, or "Other" with the server names). Shown on the rep's Your
@@ -15,6 +8,14 @@ import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/ma
  * cleared after every attempt and never comes back from the server. Mailbox brands are the person's own account, so
  * they're named here; data providers never are.
  */
+"use client";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Field } from "@/components/ui/Field";
+import { useRun } from "@/components/console/useRun";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { connectMailbox, disconnectMailbox, sendTestEmail } from "@/app/sales/mail-actions";
+
+/** The personal mailbox card's state, shaped on the server. */
 export type MailboxView =
   | { state: "demo" }
   | { state: "not_connected"; choices: Choice[]; presets: Preset[]; company?: { label: string; reason: "not_active" | "off_domain" | "no_email" | "unverified" } }

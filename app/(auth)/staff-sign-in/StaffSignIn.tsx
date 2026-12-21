@@ -1,3 +1,7 @@
+/**
+ * The staff sign-in form (`/staff-sign-in`): password, then the two-step code or a recovery code. Client side
+ * only collects and shows; every step is checked by the shared sign-in flow on the server.
+ */
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";

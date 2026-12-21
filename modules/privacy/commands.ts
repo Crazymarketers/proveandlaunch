@@ -1,3 +1,8 @@
+/**
+ * Integration Rulebook 2: anyone who opts out is never contacted again by any business, and deletion requests are
+ * honoured across every business within 30 days. The super admin runs the shared list and the requests; an owner
+ * can pass a request on; the person can opt out (and ask for deletion) on the public page.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
@@ -13,12 +18,7 @@ import { publish } from "@/shared/events/outbox";
 import * as R from "./repo";
 import { hashIp, hashSubject, isEmail, isPhone, normalizeEmail, optOutArgs, subjects } from "./subject";
 
-/**
- * Integration Rulebook 2: anyone who opts out is never contacted again by any business, and deletion requests are
- * honoured across every business within 30 days. The super admin runs the shared list and the requests; an owner
- * can pass a request on; the person can opt out (and ask for deletion) on the public page.
- */
-
+/** Who made the request (client address and browser), copied onto every audit entry. */
 export type Meta = { ip: string; userAgent: string };
 /** What every privacy command returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

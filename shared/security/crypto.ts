@@ -5,7 +5,7 @@
  * opaque random tokens and their SHA-256 hashes (we store only the hash).
  */
 
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 
 function mfaKey(): Buffer {
   const k = process.env.MFA_ENCRYPTION_KEY;
@@ -134,3 +134,22 @@ export const decryptAdImage = (enc: Uint8Array, tenantId: string, assetId: strin
 export const encryptMediaPart = (bytes: Uint8Array, tenantId: string, assetId: string, n: number) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);
 /** Opens a part made by encryptMediaPart. Throws if it was changed or belongs to another file, part or business. */
 export const decryptMediaPart = (enc: Uint8Array, tenantId: string, assetId: string, n: number) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);
+/** ID-check papers a business sends (migration 0098): the business's own key, bound to the business and the paper's id. */
+export const encryptKycPaper = (bytes: Uint8Array, tenantId: string, docId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);
+/** Opens a paper made by encryptKycPaper. Throws if it was changed or belongs to another paper or business. */
+export const decryptKycPaper = (enc: Uint8Array, tenantId: string, docId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);
+/** A voice SMS recording a business uploads (migration 0101): the business's own key, bound to the business and clip. */
+export const encryptVoiceClip = (bytes: Uint8Array, tenantId: string, clipId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${clipId}:voice`);
+/** Opens a clip made by encryptVoiceClip. Throws if it was changed or belongs to another clip or business. */
+export const decryptVoiceClip = (enc: Uint8Array, tenantId: string, clipId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${clipId}:voice`);
+
+/**
+ * The token in one newsletter email's open, click and unsubscribe links (BetaSMS spec 5b): an HMAC of the recipient's
+ * row id under a key derived from the vault key, 43 base64url characters. The same row always gets the same token, so
+ * an email the provider took while our call timed out still carries a token we know (finding S-306); only its SHA-256
+ * is stored, and without the vault key nobody can make one for another row.
+ */
+export function newsletterToken(recipientId: string): string {
+  const key = Buffer.from(hkdfSync("sha256", vaultKey(), Buffer.alloc(0), "newsletter-links", 32));
+  return createHmac("sha256", key).update(`nl:${recipientId}`).digest("base64url");
+}

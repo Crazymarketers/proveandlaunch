@@ -1,9 +1,8 @@
-"use client";
 /**
  * Owner member page view (client): one person's role, services, access and accounts, with change role, choose services,
  * reset access, remove and restore. The server decides everything; this only shows it and sends the owner's choices.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

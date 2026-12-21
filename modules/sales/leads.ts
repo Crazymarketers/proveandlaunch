@@ -12,13 +12,27 @@ import { isOptedOut, recordOptOut } from "@/modules/privacy/optouts";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
 import { toE164 } from "./phone";
-import { OUTCOMES, STAGES, type LeadRow, type Outcome, type Stage } from "./repo";
+import { CALL_RESULTS, FORECASTS, OUTCOMES, STAGES, type CallResult, type Forecast, type LeadRow, type Outcome, type Stage } from "./repo";
 import { bookedSince, meetingsForLead, upcoming } from "./meetings";
 
-export { OUTCOMES, STAGES, type Outcome, type Stage };
+export { CALL_RESULTS, FORECASTS, OUTCOMES, STAGES, type CallResult, type Forecast, type Outcome, type Stage };
 
 /** Labels as drawn. Outcome tags are the four from the brief. */
 export const OUTCOME_LABEL: Record<Outcome, string> = { interested: "Interested", too_expensive: "Too expensive", not_now: "Not now", wrong_fit: "Wrong fit" };
+/** How each call result is shown, in the salesperson's words. */
+export const CALL_RESULT_LABEL: Record<CallResult, string> = {
+  reached: "Spoke to them", voicemail: "Left a voicemail", no_answer: "No answer", gatekeeper: "Got a gatekeeper",
+  wrong_person: "Wrong person", bad_number: "Bad number", do_not_call: "Asked not to be called",
+};
+/** Results where nobody useful was reached: an attempt, not a conversation, so the lead isn't "contacted" yet. */
+const NOT_REACHED: ReadonlySet<CallResult> = new Set(["voicemail", "no_answer", "gatekeeper", "wrong_person", "bad_number"]);
+/** How each forecast category is shown. */
+export const FORECAST_LABEL: Record<Forecast, string> = { pipeline: "Pipeline", best_case: "Best case", commit: "Commit", omitted: "Omitted" };
+/**
+ * Minutes an inbound lead may wait for a first call, email or text before the dashboard flags it. Five minutes is the
+ * figure sales teams work to (docs/industry/sales/RULES.md): the chance of reaching an inbound lead falls fast after it.
+ */
+export const SPEED_TO_LEAD_MINUTES = 5;
 /** How each pipeline stage is shown. */
 export const STAGE_LABEL: Record<Stage, string> = { new: "New", contacted: "Contacted", meeting: "Meeting booked", proposal: "Proposal sent", won: "Won", lost: "Lost" };
 /** How each activity kind is shown. */
@@ -56,6 +70,7 @@ const Activity = z.object({
   leadId: z.string(),
   kind: z.enum(["call", "email", "meeting", "text", "note"], { message: "Pick what you did." }),
   outcome: z.enum(OUTCOMES, { message: "Pick an outcome from the list." }).optional().nullable(),
+  callResult: z.enum(CALL_RESULTS, { message: "Pick a call result from the list." }).optional().nullable(),
   notes: z.string().max(2000, "Keep notes under 2,000 characters.").default(""),
   nextStep: z.string().trim().max(200, "Keep the next step under 200 characters.").optional(),
   nextAt: z.string().datetime({ offset: true, message: "Pick a date and time." }).optional().nullable(),
@@ -66,7 +81,15 @@ const forward = (from: Stage, to: Stage) => ORDER.indexOf(to) > ORDER.indexOf(fr
 
 /** Logs a call, email, meeting, text or note, with an optional outcome tag and next step. */
 export function logActivity(actor: Actor, meta: Meta, input: z.input<typeof Activity>): Promise<Result<undefined>> {
-  return run(actor, "sales.workspace", async (c) => { await writable(c); return ok(undefined, await applyActivity(c, input)); });
+  return run(actor, "sales.workspace", async (c) => {
+    await writable(c);
+    const message = await applyActivity(c, input);
+    // The result codes that change who may be called are acted on at once, in the same transaction as the call log,
+    // so "do not call" never depends on someone remembering to open the lead afterwards.
+    if (input.kind === "call" && input.callResult === "do_not_call") return ok(undefined, await optOutLead(c, meta, input.leadId));
+    if (input.kind === "call" && input.callResult === "bad_number") await badNumber(c, meta, input.leadId);
+    return ok(undefined, message);
+  });
 }
 
 /**
@@ -80,16 +103,21 @@ export function logActivityIn(c: Ctx, input: z.input<typeof Activity>): Promise<
 async function applyActivity(c: Ctx, input: z.input<typeof Activity>): Promise<string> {
   const a = Activity.parse(input);
   if (a.notes.length > 2000) refuse("Keep notes under 2,000 characters.", "notes");
+  if (a.callResult && a.kind !== "call") refuse("Only calls have a call result.", "callResult");
   const l = (await ownLead(c, a.leadId, { forWrite: true }))!;
   const outcome = a.outcome ?? null;
-  await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: a.kind, outcome, notes: a.notes.trim() });
-  const next: Stage | undefined = a.kind === "meeting" && forward(l.stage, "meeting") ? "meeting" : a.kind !== "note" && l.stage === "new" ? "contacted" : undefined;
+  const callResult = a.callResult ?? null;
+  await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: a.kind, outcome, notes: a.notes.trim(), callResult });
+  // A voicemail or a gatekeeper is an attempt, not contact: the lead stays New so the attempt count stays honest.
+  const attemptOnly = callResult !== null && NOT_REACHED.has(callResult);
+  const next: Stage | undefined = a.kind === "meeting" && forward(l.stage, "meeting") ? "meeting" : a.kind !== "note" && l.stage === "new" && !attemptOnly ? "contacted" : undefined;
   await R.updateLead(c.q, c.tenantId, l.id, { stage: next, lastOutcome: outcome ?? undefined, nextStep: a.nextStep, nextAt: a.nextAt === undefined ? undefined : a.nextAt ? new Date(a.nextAt) : null });
   if (next && next !== l.stage) await publish(c.q, { type: "lead.stage_changed", payload: { leadId: l.id, from: l.stage, to: next } });
-  if (a.kind === "call") await publish(c.q, { type: "call.logged", payload: { leadId: l.id, outcome: outcome ?? "none" } });
+  if (a.kind === "call") await publish(c.q, { type: "call.logged", payload: { leadId: l.id, outcome: outcome ?? "none", ...(callResult ? { result: callResult } : {}) } });
   if (a.kind === "meeting" && a.nextAt) await publish(c.q, { type: "meeting.booked", payload: { leadId: l.id, meetingId: `${l.id}:${a.nextAt}`, at: a.nextAt } });
   if (outcome) await publish(c.q, { type: "outcome.tagged", payload: { leadId: l.id, tag: outcome } });
-  return outcome ? `${KIND_LABEL[a.kind]} logged · ${OUTCOME_LABEL[outcome]}` : `${KIND_LABEL[a.kind]} logged`;
+  const tags = [callResult ? CALL_RESULT_LABEL[callResult] : null, outcome ? OUTCOME_LABEL[outcome] : null].filter(Boolean);
+  return [`${KIND_LABEL[a.kind]} logged`, ...tags].join(" · ");
 }
 
 const Move = z.object({
@@ -116,6 +144,32 @@ export function moveStage(actor: Actor, meta: Meta, input: z.input<typeof Move>)
     await log(c, meta, { action: "lead.stage_changed", targetType: "lead", targetId: l.id, label: `Moved ${l.name} to ${STAGE_LABEL[m.stage]}`,
       field: "Stage", before: STAGE_LABEL[l.stage], after: STAGE_LABEL[m.stage] });
     return ok(undefined, `${l.name} moved to ${STAGE_LABEL[m.stage]}`);
+  });
+}
+
+const ForecastIn = z.object({
+  leadId: z.string(),
+  forecast: z.enum(FORECASTS, { message: "Pick a forecast category." }).nullable(),
+  closeOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable().optional(),
+});
+
+/**
+ * Sets an open deal's forecast category and expected close date (finding IND-009). The salesperson who owns the lead
+ * (or the owner) decides it; it's noted on the timeline so a change of call is visible later.
+ */
+export function setForecast(actor: Actor, meta: Meta, input: z.input<typeof ForecastIn>): Promise<Result<undefined>> {
+  return run(actor, "sales.workspace", async (c) => {
+    await writable(c);
+    const f = ForecastIn.parse(input);
+    const l = (await ownLead(c, f.leadId, { forWrite: true }))!;
+    if (l.stage === "won" || l.stage === "lost") refuse("This deal is closed, so it’s no longer forecast.");
+    const closeOn = f.closeOn ?? null;
+    // Compared as YYYY-MM-DD strings in UTC: a day's grace either side of midnight is fine for a forecast date.
+    if (closeOn && (Number.isNaN(Date.parse(closeOn)) || closeOn < new Date(Date.now() - 86400000).toISOString().slice(0, 10))) refuse("Pick today or a later date.", "closeOn");
+    await R.updateLead(c.q, c.tenantId, l.id, { forecast: f.forecast, closeOn });
+    const label = [f.forecast ? `Forecast: ${FORECAST_LABEL[f.forecast]}` : "Forecast cleared", closeOn ? `closing ${closeOn}` : ""].filter(Boolean).join(", ");
+    await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: label });
+    return ok(undefined, label);
   });
 }
 
@@ -179,7 +233,13 @@ export function dashboard(actor: Actor) {
     const counts = await R.activityCounts(c.q, c.tenantId, who, monthStart);
     const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, counts.filter((x) => x.outcome === o).reduce((a, x) => a + x.n, 0)])) as Record<Outcome, number>;
     const kinds = (k: string) => counts.filter((x) => x.kind === k).reduce((a, x) => a + x.n, 0);
+    // Open deals by forecast category; a deal nobody has forecast yet counts as pipeline, as in most CRMs.
+    const sum = (ls: LeadRow[]) => ({ count: ls.length, valueCents: ls.reduce((a, l) => a + l.valueCents, 0) });
+    const forecast = Object.fromEntries(FORECASTS.map((k) => [k, sum(open.filter((l) => (l.forecast ?? "pipeline") === k))])) as Record<Forecast, { count: number; valueCents: number }>;
+    const slow = await R.untouchedInbound(c.q, c.tenantId, who, new Date(now.getTime() - SPEED_TO_LEAD_MINUTES * 60_000));
     return {
+      forecast,
+      slowToLead: slow.map((l) => ({ ...l, waitingMinutes: Math.floor((now.getTime() - l.createdAt.getTime()) / 60_000) })),
       open: open.length,
       byStage: STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], count: all.filter((l) => l.stage === s).length })),
       won: { count: wonThisMonth.length, valueCents: wonThisMonth.reduce((a, l) => a + l.valueCents, 0) },
@@ -226,14 +286,35 @@ export function markOptedOut(actor: Actor, meta: Meta, input: { leadId: string }
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     if (!l.email && !l.phone) refuse("Reveal their email or phone first, so there’s something to block.");
     if (await isOptedOut(c.q, { email: l.email, phone: l.phone })) return ok(undefined, `${l.name} is already on the opt-out list.`);
-    const added = await recordOptOut(c.q, { email: l.email, phone: l.phone, note: "Marked on a lead" });
-    if (l.email) await R.addSuppression(c.q, c.tenantId, l.email.toLowerCase(), "Opted out", c.userId);
-    const phone = toE164(l.phone);
-    if (phone) await R.addSuppression(c.q, c.tenantId, phone, "Opted out", c.userId);
-    await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: "Asked not to be contacted. Added to the opt-out list." });
-    if (l.stage !== "won") await R.updateLead(c.q, c.tenantId, l.id, { stage: "lost", lostReason: "Opted out", nextStep: "", nextAt: null });
-    await publish(c.q, { type: "privacy.opted_out", payload: { source: "business", added } });
-    await log(c, meta, { action: "lead.opted_out", targetType: "lead", targetId: l.id, label: `Marked ${l.name} as opted out` });
-    return ok(undefined, `${l.name} won’t be contacted again`);
+    return ok(undefined, await optOutLead(c, meta, l.id));
   });
+}
+
+/**
+ * Puts a lead on the shared opt-out list and this business's do-not-contact list, closes it as lost and audits it, in the
+ * caller's transaction. Shared by the "opted out" button and the "do not call" call result so both do exactly the same.
+ */
+async function optOutLead(c: Ctx, meta: Meta, leadId: string): Promise<string> {
+  const l = (await ownLead(c, leadId, { forWrite: true }))!;
+  const added = await recordOptOut(c.q, { email: l.email, phone: l.phone, note: "Marked on a lead" });
+  if (l.email) await R.addSuppression(c.q, c.tenantId, l.email.toLowerCase(), "Opted out", c.userId);
+  const phone = toE164(l.phone);
+  if (phone) await R.addSuppression(c.q, c.tenantId, phone, "Opted out", c.userId);
+  await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: "Asked not to be contacted. Added to the opt-out list." });
+  if (l.stage !== "won") await R.updateLead(c.q, c.tenantId, l.id, { stage: "lost", lostReason: "Opted out", nextStep: "", nextAt: null });
+  await publish(c.q, { type: "privacy.opted_out", payload: { source: "business", added } });
+  await log(c, meta, { action: "lead.opted_out", targetType: "lead", targetId: l.id, label: `Marked ${l.name} as opted out` });
+  return `${l.name} won’t be contacted again`;
+}
+
+/**
+ * A number that doesn't work (disconnected, fax, wrong line) goes on this business's do-not-contact list so nobody
+ * dials it again. Not the shared opt-out list: nobody asked to be left alone, and the person may be reachable another way.
+ */
+async function badNumber(c: Ctx, meta: Meta, leadId: string): Promise<void> {
+  const l = (await ownLead(c, leadId, { forWrite: true }))!;
+  const phone = toE164(l.phone);
+  if (!phone) return;
+  await R.addSuppression(c.q, c.tenantId, phone, "Bad number", c.userId);
+  await log(c, meta, { action: "lead.bad_number", targetType: "lead", targetId: l.id, label: `Marked ${l.name}’s number as bad` });
 }

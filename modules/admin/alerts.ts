@@ -1,3 +1,8 @@
+/**
+ * System alerts and incidents for the super admin, raised by other modules in their own platform transaction.
+ * Kept in one small file so a module that only needs to raise an alert depends on this, not on the whole console
+ * (see F-100: moving it to the ops module is planned).
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 

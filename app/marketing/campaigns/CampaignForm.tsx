@@ -1,8 +1,7 @@
-"use client";
 /**
  * Campaign draft form (client): title, audience and message, sent for approval. Nothing goes out until it's approved.
  */
-
+"use client";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";

@@ -1,3 +1,10 @@
+/**
+ * Provider webhooks. One endpoint per provider: /api/webhooks/<provider> for our own (platform) accounts and
+ * /api/webhooks/<provider>/<address> for an account a business connected. The signature is checked on the raw body
+ * before anything is parsed; each provider event is claimed once (a repeat gets 200 "duplicate"); events are matched to
+ * our records through external_refs inside the business's own context and published internally. Nothing from the
+ * body is echoed back or logged.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -18,14 +25,7 @@ import { countLentEmail } from "./outreach-usage";
 import { parseResend } from "./adapters/resend";
 import { cleanPartnerKey, KEY_TOO_LONG, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
-/**
- * Provider webhooks. One endpoint per provider: /api/webhooks/<provider> for our own (platform) accounts and
- * /api/webhooks/<provider>/<address> for an account a business connected. The signature is checked on the raw body
- * before anything is parsed; each provider event is claimed once (a repeat gets 200 "duplicate"); events are matched to
- * our records through external_refs inside the business's own context and published internally. Nothing from the
- * body is echoed back or logged.
- */
-
+/** Largest webhook body accepted (1 MB), checked before parsing. */
 export const MAX_BODY = 1_000_000;
 /** How the webhook route answers: status, what happened and any headers to send back. */
 export type WebhookResult = { status: 200 | 400 | 401 | 404 | 413; outcome?: "published" | "ignored" | "duplicate" | "processed" | "validated";

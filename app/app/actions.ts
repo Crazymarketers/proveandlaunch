@@ -1,3 +1,7 @@
+/**
+ * Server actions for the owner screens. Each one checks the permission on the server for the actor's own
+ * business before the command runs; the command checks again and audits in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as C from "@/modules/business/commands";
@@ -10,10 +14,6 @@ import { ZodError } from "zod";
 import { asActor } from "@/shared/security/guard";
 import * as Support from "@/modules/admin/support";
 
-/**
- * Server actions for the owner screens. Each one checks the permission on the server for the actor's own
- * business before the command runs; the command checks again and audits in the same transaction.
- */
 type Cmd<I> = (actor: Actor, meta: C.Meta, input: I) => Promise<C.Result>;
 async function action<I>(perm: Permission, cmd: Cmd<I>, input: I): Promise<C.Result> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
@@ -103,8 +103,10 @@ export async function setRecordingAnnouncement(i: { on: boolean }) {
   return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i?.on), i?.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");
 }
 
-// Company settings → Connections: the business's own email sequence account. The key goes straight to the server,
-// is checked with the service, stored encrypted for this business only, and is never sent back to the browser.
+/**
+ * Company settings → Connections: the business's own email sequence account. The key goes straight to the server,
+ * is checked with the service, stored encrypted for this business only, and is never sent back to the browser.
+ */
 export async function connectSequencer(i: { providerKey: string; apiKey: string }): Promise<C.Result> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
   if (!can(actor, "integrations.connect", { tenantId: actor.tenantId })) return { ok: false, error: "Only the owner can do this." };

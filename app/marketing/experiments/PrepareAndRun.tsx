@@ -1,9 +1,8 @@
-"use client";
 /**
  * Experiment preparation steps (client): build the focus group, wait while evidence and personas are prepared,
  * review, then accept the cost and run.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -131,6 +130,7 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
                 {canApprove && editing === p.id && <PersonaEditor experimentId={id} persona={p} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
               </div>
             </details>)} />
+          {group.guide?.length > 0 && <GuideBox steps={group.guide} />}
           {canApprove
             ? <div className="row"><span className="small muted">The group the engine receives is frozen when you approve it.</span><span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={approve}>{busy ? "Approving…" : "Approve focus group"}</button></div>
             : <div className="notice" role="note"><span className="grow">A marketing lead or the owner approves the focus group. It’s waiting for them in Experiments, and you can run it once it’s approved.</span></div>}
@@ -205,6 +205,21 @@ export function mindsetMix(people: Pick<Person, "label">[]): string {
   const counts = new Map<string, number>();
   for (const p of people) { const m = p.label.split(" · ")[1]; if (m) counts.set(m, (counts.get(m) ?? 0) + 1); }
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => `${n} ${m.toLowerCase()}`).join(" · ");
+}
+
+/** The discussion guide the approver signs off with the people, in the order the group runs. */
+function GuideBox({ steps }: { steps: FocusGroupView["guide"] }) {
+  return (
+    <section className="panel pad stack s8 small" aria-labelledby="guide-h">
+      <h3 className="h3" id="guide-h" style={{ margin: 0 }}>How the discussion will run</h3>
+      <ol className="stack s8" style={{ margin: 0, paddingLeft: 20 }}>
+        {steps.map((s) => (
+          <li key={s.step}><b>{s.step}.</b> {s.detail}
+            {s.questions && <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{s.questions.map((q) => <li key={q}>{q}</li>)}</ul>}
+          </li>))}
+      </ol>
+    </section>
+  );
 }
 
 function PlanBox({ p }: { p: NonNullable<FocusGroupView["plan"]> }) {

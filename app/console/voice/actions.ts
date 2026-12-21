@@ -1,8 +1,8 @@
-"use server";
 /**
  * Server actions for the console's Voice network page. Each checks `platform.voice.manage` on the server before the
  * command runs; the command checks again and writes its audit entry in the same transaction.
  */
+"use server";
 import { revalidatePath } from "next/cache";
 import { VoiceCommands as V } from "@/modules/voice";
 import { requireActor, requestMeta } from "@/shared/security/request-context";

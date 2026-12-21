@@ -1,3 +1,7 @@
+/**
+ * Page `/console/integrations/keys`. Design: flow-sa-12-keys. Keys are only ever shown masked; the full value lives in the vault.
+ * Permission checked on the server: `integrations.manage`.
+ */
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
@@ -7,7 +11,6 @@ import { KeysView, type KeysProps } from "./KeysView";
 
 export const metadata: Metadata = { title: "Keys & webhooks" };
 
-/** Design: flow-sa-12-keys. Keys are only ever shown masked; the full value lives in the vault. */
 export default async function Keys() {
   const actor = await requireActor("integrations.manage");
   const props = await withPlatform({ userId: actor.userId }, async (q): Promise<KeysProps> => {

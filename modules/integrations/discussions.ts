@@ -1,15 +1,14 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { listAdapters, resolve, servesTenant, getAdapter } from "./catalog";
-import { ProviderError, runProviderJob } from "./runtime";
-import type { DiscussionAsk, DiscussionPost } from "./ports";
-
 /**
  * Public discussion for research: every switched-on discussion adapter that may serve this business is asked each
  * question (official access only; see adapters/discussions.ts). Answers are merged, repeats dropped. A platform that
  * fails or refuses is skipped; the rest still answer. Calls go through the runtime (rate limits, retries, breaker, call
  * log and our cost); the business is not charged. Platform names never leave this module: posts carry a place.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { listAdapters, resolve, servesTenant, getAdapter } from "./catalog";
+import { ProviderError, runProviderJob } from "./runtime";
+import type { DiscussionAsk, DiscussionPost } from "./ports";
 
 /** What came back: the posts, and how many platforms were asked and failed. */
 export type DiscussionResult = { posts: DiscussionPost[]; platforms: number; failed: number };

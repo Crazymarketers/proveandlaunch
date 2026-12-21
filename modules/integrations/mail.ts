@@ -1,14 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import type { Mail } from "@/shared/mail/mailer";
-import { hashSubject } from "@/modules/privacy";
-import { raiseAlert } from "@/modules/admin/alerts";
-import { getAdapter, isSwitchedOn, resolveMail } from "./catalog";
-import { ProviderError } from "./errors";
-import { asPlatform, runProviderJob } from "./runtime";
-import { RESEND_KEY, type MailEvent, type MailEventType } from "./adapters/resend";
-import type { WebhookResult } from "./webhooks";
-
 /**
  * Platform email delivery (invites, sign-up codes, password resets and notices, security alerts, billing receipts).
  * Each send runs as a provider job (timeout, retries with backoff, rate limit, breaker, call log) with an idempotency
@@ -20,7 +9,18 @@ import type { WebhookResult } from "./webhooks";
  * Settings: MAIL_FROM ("ProveAndLaunch <no-reply@mail.example.com>", on the verified sending domain) and optional
  * MAIL_REPLY_TO.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import type { Mail } from "@/shared/mail/mailer";
+import { hashSubject } from "@/modules/privacy";
+import { raiseAlert } from "@/modules/admin/alerts";
+import { getAdapter, isSwitchedOn, resolveMail } from "./catalog";
+import { ProviderError } from "./errors";
+import { asPlatform, runProviderJob } from "./runtime";
+import { RESEND_KEY, type MailEvent, type MailEventType } from "./adapters/resend";
+import type { WebhookResult } from "./webhooks";
 
+/** The adapter that carries platform email. */
 export const MAIL_PROVIDER = RESEND_KEY;
 /** How long the platform email delivery log is kept. */
 export const MAIL_LOG_DAYS = 180;
@@ -77,6 +77,7 @@ const RANK: Record<string, number> = { sent: 1, failed: 1, delayed: 2, delivered
 export const TEMPLATE_LABEL: Record<string, string> = {
   signup_code: "A sign-up code", invite: "An invitation", password_reset: "A password reset", password_changed: "A password-changed notice", two_step_off: "A two-step-off notice",
   security_alert: "A security alert", billing_receipt: "A billing receipt",
+  sms_report_ready: "A scheduled SMS report link",
 };
 const WHAT: Partial<Record<MailEventType, string>> = { bounced: "bounced", complained: "was marked as spam", suppressed: "was blocked (address on the suppression list)", failed: "failed to send" };
 

@@ -14,6 +14,7 @@ class RulesLoadingTest {
         assertEquals(RuleLevel.BLOCK, ruleLevel(null))
         assertEquals(RuleLevel.HOLD, ruleLevel("hold"))
         assertEquals(RuleLevel.WARN, ruleLevel("warn"))
+        assertEquals(RuleLevel.SPAM, ruleLevel("spam"))
     }
 
     @Test fun `sender rules match the sender name, not the text, and can be swapped while running`() {

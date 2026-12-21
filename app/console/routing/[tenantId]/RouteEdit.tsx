@@ -1,4 +1,3 @@
-"use client";
 /**
  * Console route editor (client): choose a provider per capability, with the estimated cost and margin. One editor, two
  * levels (2026-12-08):
@@ -7,7 +6,7 @@
  *    business's own choice so it follows the platform default again.
  * The drafting flow (pick, see the impact, give a reason, save, 8-second undo) is the same for both.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

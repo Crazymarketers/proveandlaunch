@@ -334,14 +334,16 @@ export async function ComplianceTab({ actor, tab }: { actor: Actor; tab: string 
   }
   if (tab === "detection") return (
     <section className="panel"><div className="panel-h"><h2 className="h2">Unclear opt-outs</h2></div>
-      <Empty title="No unclear opt-outs to review."><span className="small" style={{ maxWidth: 480 }}>Clear opt-outs (“stop”, “unsubscribe”, “remove me”) stop every follow-up at once. Replies that might mean stop will wait here for a person once replies are read in from connected mailboxes.</span></Empty></section>
+      <Empty title="No unclear opt-outs to review."><span className="small" style={{ maxWidth: 480 }}>Clear opt-outs (“stop”, “unsubscribe”, “remove me”, “stop texting me”) stop every follow-up at once. Replies that might mean stop will wait here for a person once replies are read in from connected mailboxes.</span></Empty></section>
   );
   if (tab === "regions") return (
     <section className="panel"><div className="panel-h"><h2 className="h2">Rules by region</h2></div>
       <div className="tbl-wrap" style={{ border: 0 }} role="region" aria-label="Rules by region" tabIndex={0}><table className="tbl"><thead><tr><th>Region</th><th>Law</th><th>Email rule</th><th>Calling and texting rule</th></tr></thead><tbody>
-        <tr><td>United States</td><td>CAN-SPAM, TCPA</td><td className="small">Postal address and a working opt-out in every email</td><td className="small">Respect the do-not-call list; texts only with consent, first text says “Reply STOP to opt out”</td></tr>
+        <tr><td>United States</td><td>CAN-SPAM, TCPA</td><td className="small">Postal address and a working opt-out in every email</td><td className="small">Calls and texts 8am–9pm their time (8am–8pm and at most 3 a day in Florida, Oklahoma, Maryland and Oregon); the do-not-call list covers texts too; texts only with consent, each says “Reply STOP to opt out”</td></tr>
         <tr><td>Canada</td><td>CASL</td><td className="small">Consent or an existing business relationship</td><td className="small">National do-not-call list</td></tr>
-        <tr><td>UK and EU</td><td>GDPR, PECR</td><td className="small">Legitimate interest for business contacts, easy opt-out</td><td className="small">Check the national opt-out registers</td></tr>
+        <tr><td>United Kingdom</td><td>UK GDPR, PECR</td><td className="small">Companies: legitimate interest and an opt-out in every email. Sole traders and partnerships: consent first</td><td className="small">Screen against TPS and CTPS within 28 days before calling</td></tr>
+        <tr><td>European Union</td><td>GDPR, ePrivacy</td><td className="small">Varies by country: some allow legitimate interest for business contacts, Germany and others need consent first</td><td className="small">Check each country’s opt-out register</td></tr>
+        <tr><td>Nigeria</td><td>NDPA 2023, GAID 2025</td><td className="small">Consent first for direct marketing, and an opt-out in every message</td><td className="small">Respect the 2442 do-not-disturb list; texts 8am–8pm</td></tr>
       </tbody></table></div></section>
   );
   const rows = (await asOwner(actor, (q, t) => activity(q, t, { limit: 1000 }))).filter((r) => /opt|suppress|unsubscri|delet|do-not|consent/i.test(r.action)).slice(0, 100);

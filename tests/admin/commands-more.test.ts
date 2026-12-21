@@ -40,7 +40,7 @@ describe("only platform staff", () => {
       () => C.startDeletion(owner, meta, { tenantId: tenant, reason: "x", typed: tenantName }),
       () => C.restoreBusiness(owner, meta, { tenantId: tenant }),
       () => C.setSeats(owner, meta, { tenantId: tenant, seats: 5 }),
-      () => C.reverseCredits(owner, meta, { tenantId: tenant, delta: 5 }),
+      () => C.reverseCredits(owner, meta, { tenantId: tenant, entryId: "1" }),
       () => C.setSpendCap(owner, meta, { key: "saleshandy", dollars: 5 }),
       () => C.retryJobs(owner, meta, {}),
       () => C.resendDeliveries(owner, meta, {}),
@@ -83,9 +83,13 @@ describe("business commands", () => {
     expect(await lastAudit("seats.changed")).toMatchObject({ tenant_id: tenant, actor_user_id: admin.userId });
   });
 
-  it("undoes a credit change with an opposite ledger entry, audited", async () => {
+  it("undoes the person's own credit line once, by its id, audited (S-248)", async () => {
+    const line = await one<{ id: string }>("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 20, 'Credits added · test', 'purchase', $2) returning id::text", [tenant, admin.userId]);
     const before = (await one<{ b: number }>("select sum(delta)::int b from billing.credit_ledger where tenant_id = $1", [tenant])).b;
-    expect(await C.reverseCredits(admin, meta, { tenantId: tenant, delta: 20 })).toMatchObject({ ok: true });
+    const someoneElse = { userId: randomUUID(), tenantId: null, role: "super_admin" as const };
+    expect(await C.reverseCredits(someoneElse, meta, { tenantId: tenant, entryId: line.id })).toMatchObject({ ok: false });
+    expect(await C.reverseCredits(admin, meta, { tenantId: tenant, entryId: line.id })).toMatchObject({ ok: true });
+    expect(await C.reverseCredits(admin, meta, { tenantId: tenant, entryId: line.id })).toMatchObject({ ok: false });
     expect((await one<{ b: number }>("select sum(delta)::int b from billing.credit_ledger where tenant_id = $1", [tenant])).b).toBe(before - 20);
     expect(await lastAudit("action.undone")).toMatchObject({ tenant_id: tenant });
   });

@@ -1,11 +1,11 @@
+/** Shared HTTP plumbing for the calendar adapters: one place maps a provider's status codes to our failure kinds. */
 import "server-only";
 import { z } from "zod";
 import { ProviderError } from "../errors";
 import type { Http, HttpResponse } from "./apollo";
 import type { AttendeeResponse } from "../ports";
 
-/** Shared HTTP plumbing for the calendar adapters: one place maps a provider's status codes to our failure kinds. */
-
+/** The real fetch, typed for the calendar adapters; tests swap in their own. */
 export const defaultHttp: Http = (url, init) => fetch(url, init) as unknown as Promise<HttpResponse>;
 
 /**

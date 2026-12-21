@@ -1,26 +1,24 @@
-"use client";
 /**
- * Console SMPP & HTTP (client): SMPP logins we issue to businesses, every business's HTTP API keys, and where their
- * delivery reports go. A new SMPP password comes back once from the server and is shown once (ShownOnce); nothing
- * here can read a password, a key's secret or a webhook's full address. Locking a login, a new password and revoking
- * a key stop traffic at once, so each is confirmed first, and each is checked and audited on the server.
+ * Console SMPP & HTTP (client): every person's SMS sign-in (one per person, for the HTTP API and SMPP; the business
+ * owner sets the password, migration 0106), any old HTTP API key still on, and where delivery reports go. We can't
+ * make sign-ins or passwords here any more; we tune a sign-in's speed, connections and message types, and lock it.
+ * Nothing here can read a password, a key's secret or a webhook's full address. Locking and revoking stop traffic at
+ * once, so each is confirmed first, and each is checked and audited on the server.
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import { ShownOnce } from "@/components/sms/ShownOnce";
 import type { PlatformApiKey, PlatformWebhook, SmppLoginView } from "@/modules/messaging";
-import { changeApiKey, createSmppLogin, resetSmppPassword, updateSmppLogin } from "../actions";
+import { changeApiKey, updateSmppLogin } from "../actions";
 import { ago, CLASS_LABEL } from "../format";
 
 const CLASSES = ["otp", "transactional", "marketing"] as const;
 const LOGIN_STATUS: Record<string, [string, string]> = { active: ["Active", "ok"], locked: ["Locked", "warn"], disabled: ["Turned off", "warn"] };
 const day = (d: Date | null) => (d ? ago(d) : "never");
 const int = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
-const list = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
 type LoginForm = { loginId?: string; tenantId: string; label: string; cidrs: string; tps: string; maxBinds: string; classes: string[] };
 
@@ -33,40 +31,36 @@ export function ConnectionsView({ logins, keys, hooks, businesses, tenant, tabs 
   const name = new Map(businesses.map((b) => [b.id, b.name]));
   const biz = (id: string) => name.get(id) ?? "A business without SMS";
   const [form, setForm] = useState<LoginForm | null>(null);
-  const [confirm, setConfirm] = useState<{ l: SmppLoginView; what: "password" | "locked" | "disabled" | "active" } | null>(null);
+  const [confirm, setConfirm] = useState<{ l: SmppLoginView; what: "locked" | "disabled" | "active" } | null>(null);
   const [key, setKey] = useState<{ k: PlatformApiKey; what: "limits" | "revoke" } | null>(null);
-  const [shown, setShown] = useState<{ title: string; value: string; line: string } | null>(null);
-  const blank = (): LoginForm => ({ tenantId: tenant || businesses[0]?.id || "", label: "SMPP", cidrs: "", tps: "10", maxBinds: "2", classes: ["transactional", "marketing"] });
   const activeKeys = keys.filter((k) => k.status === "active");
   return (
     <>
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS gateway</span><h1 className="display d-m">SMPP &amp; HTTP</h1>
-        <p className="lede">How businesses connect to send: SMPP logins we issue, the API keys they make, and where their delivery reports go.</p></div>
-        <div className="ph-r"><button type="button" className="btn lime" onClick={() => setForm(blank())} disabled={!businesses.length}>Make SMPP login</button></div></div>
+        <p className="lede">How businesses connect to send: each person’s SMS sign-in for the API and SMPP (their owner sets the password), and where delivery reports go.</p></div></div>
       {tabs}
       <div className="field" style={{ maxWidth: 320 }}><label htmlFor="cn-b">Show</label>
         <select id="cn-b" className="select" value={tenant} onChange={(e) => router.push(e.target.value ? `/console/sms/connections?tenant=${e.target.value}` : "/console/sms/connections")}>
           <option value="">Every business</option>{businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
 
-      <section className="panel" aria-labelledby="cn-s"><div className="panel-h"><h2 className="h2" id="cn-s">SMPP logins</h2><span className="small muted">{logins.length} issued</span></div>
+      <section className="panel" aria-labelledby="cn-s"><div className="panel-h"><h2 className="h2" id="cn-s">SMS sign-ins</h2><span className="small muted">{logins.filter((l) => l.userId).length} people</span></div>
         {logins.length ? <div className="list">{logins.map((l) => {
           const [st, tone] = LOGIN_STATUS[l.status] ?? [l.status, "warn"];
           return (
-            <div className="li" key={l.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{biz(l.tenantId)} · {l.label}</b>
-              <small>System ID <span className="num">{l.systemId}</span> · {l.tps} a second · {l.maxBinds} {l.maxBinds === 1 ? "connection" : "connections"} · {l.classes.map((c) => CLASS_LABEL[c] ?? c).join(", ")}</small>
-              <small>Only from <span className="num">{l.allowedCidrs.join(", ")}</span> · last connected {day(l.lastBindAt)}</small></span>
+            <div className="li" key={l.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{biz(l.tenantId)} · {l.userId ? "Person’s sign-in" : "Old business login, stays off"}</b>
+              <small>Username <span className="num">{l.systemId}</span> · {l.tps} a second · {l.maxBinds} {l.maxBinds === 1 ? "connection" : "connections"} · {l.classes.map((c) => CLASS_LABEL[c] ?? c).join(", ")}</small>
+              <small>From {l.allowedCidrs.length ? <span className="num">{l.allowedCidrs.join(", ")}</span> : "nowhere yet"} · last connected {day(l.lastBindAt)}</small></span>
               <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <span className={"st " + tone}>{st}</span>
                 <button type="button" className="btn ghost sm" onClick={() => setForm({ loginId: l.id, tenantId: l.tenantId, label: l.label, cidrs: l.allowedCidrs.join(", "), tps: String(l.tps), maxBinds: String(l.maxBinds), classes: l.classes })} aria-label={`Change ${l.systemId}`}>Change</button>
-                <button type="button" className="btn ghost sm" onClick={() => setConfirm({ l, what: "password" })} aria-label={`Make a new password for ${l.systemId}`}>New password</button>
-                {l.status === "active" ? <button type="button" className="btn ghost sm" onClick={() => setConfirm({ l, what: "locked" })} aria-label={`Lock ${l.systemId}`}>Lock</button>
-                  : <button type="button" className="btn ghost sm" onClick={() => setConfirm({ l, what: "active" })} aria-label={`Unlock ${l.systemId}`}>Unlock</button>}
+                {/* A person's sign-in: Lock and Unlock change only the platform's own lock, never the owner's switch (S-341). */}
+                {l.userId && l.status !== "locked" ? <button type="button" className="btn ghost sm" onClick={() => setConfirm({ l, what: "locked" })} aria-label={`Lock ${l.systemId}`}>Lock</button>
+                  : l.userId ? <button type="button" className="btn ghost sm" onClick={() => setConfirm({ l, what: "active" })} aria-label={`Unlock ${l.systemId}`}>Unlock</button> : null}
               </span></div>);
-        })}</div> : <div className="empty"><b className="h2">No SMPP logins yet</b><span className="small">Make one for a business that sends from its own SMPP client. You’ll need the addresses it connects from.</span>
-          <button type="button" className="btn ghost" onClick={() => setForm(blank())} disabled={!businesses.length}>Make SMPP login</button></div>}
+        })}</div> : <div className="empty"><b className="h2">No SMS sign-ins yet</b><span className="small">A business owner sets each person’s SMS password on their SMS Developers page; it shows here once set.</span></div>}
       </section>
 
-      <section className="panel" aria-labelledby="cn-k"><div className="panel-h"><h2 className="h2" id="cn-k">HTTP API keys</h2><span className="small muted">{activeKeys.length} in use · businesses make their own</span></div>
+      <section className="panel" aria-labelledby="cn-k"><div className="panel-h"><h2 className="h2" id="cn-k">HTTP API keys</h2><span className="small muted">{activeKeys.length} still on · replaced by SMS sign-ins</span></div>
         {keys.length ? <div className="list">{keys.map((k) => (
           <div className="li" key={k.id} style={{ flexWrap: "wrap" }}><span className="grow"><b className="small">{biz(k.tenantId)} · {k.label}</b>
             <small><span className="num">{k.prefix}…</span> · {k.mode === "test" ? "Test" : "Live"} · {k.tps} a second · {k.classes.map((c) => CLASS_LABEL[c] ?? c).join(", ")}{k.allowedCidrs.length ? <> · only from <span className="num">{k.allowedCidrs.join(", ")}</span></> : " · any address"}</small>
@@ -75,7 +69,7 @@ export function ConnectionsView({ logins, keys, hooks, businesses, tenant, tabs 
               <button type="button" className="btn ghost sm" onClick={() => setKey({ k, what: "limits" })} aria-label={`Change the limits of ${k.prefix}`}>Change limits</button>
               <button type="button" className="btn ghost sm" onClick={() => setKey({ k, what: "revoke" })} aria-label={`Revoke ${k.prefix}`}>Revoke</button></span>
               : <span className="tag ghost">Revoked</span>}</div>))}</div>
-          : <div className="empty"><b className="h2">No API keys yet</b><span className="small">Businesses make keys on their SMS Developers page. Their speed and message types are set here.</span></div>}
+          : <div className="empty"><b className="h2">No API keys</b><span className="small">Businesses no longer make keys: each person signs in with their SMS username and password.</span></div>}
       </section>
 
       <section className="panel" aria-labelledby="cn-w"><div className="panel-h"><h2 className="h2" id="cn-w">Delivery report webhooks</h2><span className="small muted">address shown by host only</span></div>
@@ -86,33 +80,20 @@ export function ConnectionsView({ logins, keys, hooks, businesses, tenant, tabs 
           : <div className="empty"><b className="h2">No webhooks set</b><span className="small">A business sets its address on its SMS Developers page; reports for it are signed with its own secret.</span></div>}
       </section>
 
-      {form && <LoginDialog f={form} businesses={businesses} onClose={() => setForm(null)} submit={(i) => {
-        if (!form.loginId) return runForm(run, createSmppLogin(i), () => setForm(null));
-        return runForm(run, updateSmppLogin({ loginId: form.loginId, label: i.label, allowedCidrs: i.allowedCidrs, tps: i.tps, maxBinds: i.maxBinds, classes: i.classes }), () => setForm(null));
-      }} onMade={(pw, systemId) => setShown({ title: `Password for ${systemId}`, value: pw, line: "Give it to the business over a safe channel. We keep only a fingerprint, so it can’t be shown again." })} />}
+      {form && form.loginId && <LoginDialog f={form} businesses={businesses} onClose={() => setForm(null)} submit={(i) =>
+        runForm(run, updateSmppLogin({ loginId: form.loginId, label: i.label, tps: i.tps, maxBinds: i.maxBinds, classes: i.classes }), () => setForm(null))} />}
       {confirm && <FormDialog eyebrow={`${biz(confirm.l.tenantId)} · ${confirm.l.systemId}`} danger={confirm.what !== "active"}
-        title={confirm.what === "password" ? "Make a new password?" : confirm.what === "active" ? "Unlock this login?" : "Lock this login?"}
-        verb={confirm.what === "password" ? "Make new password" : confirm.what === "active" ? "Unlock login" : "Lock login"} onClose={() => setConfirm(null)}
-        onSubmit={async () => {
-          if (confirm.what === "password") {
-            let pw: string | null = null;
-            const err = await run(resetSmppPassword({ loginId: confirm.l.id }), { onOk: (r) => { pw = (r.data as { password?: string })?.password ?? null; } });
-            if (err) return { error: err };
-            const sid = confirm.l.systemId; setConfirm(null);
-            if (pw) setShown({ title: `New password for ${sid}`, value: pw, line: "The old password stopped working. Give this one to the business over a safe channel; it can’t be shown again." });
-            return;
-          }
-          return runForm(run, updateSmppLogin({ loginId: confirm.l.id, status: confirm.what }), () => setConfirm(null));
-        }}>
-        <p className="small">{confirm.what === "password" ? "The old password stops working at once; connections using it are refused at their next bind. The new one is shown once."
-          : confirm.what === "active" ? "The business can connect again from its allowed addresses." : "New connections are refused at once and open ones end at their next bind. Unlock it to let the business back in."}</p>
+        title={confirm.what === "active" ? "Unlock this sign-in?" : "Lock this sign-in?"}
+        verb={confirm.what === "active" ? "Unlock sign-in" : "Lock sign-in"} onClose={() => setConfirm(null)}
+        onSubmit={() => runForm(run, updateSmppLogin({ loginId: confirm.l.id, status: confirm.what }), () => setConfirm(null))}>
+        <p className="small">{confirm.what === "active" ? "The person can send again, if their owner hasn’t switched their sign-in off."
+          : "New connections and API requests are refused at once and open SMPP connections end at their next bind. Unlock it to let the person back in."}</p>
       </FormDialog>}
       {key && (key.what === "revoke" ? <ReasonDialog title={`Revoke ${key.k.prefix}…?`} eyebrow={biz(key.k.tenantId)} verb="Revoke key" danger
         body="Requests with this key are refused from now on. A revoked key can’t be turned back on; the business makes a new one."
         onClose={() => setKey(null)} submit={(reason) => runForm(run, changeApiKey({ action: "revoke", keyId: key.k.id, reason }), () => setKey(null))} />
         : <KeyLimits k={key.k} biz={biz(key.k.tenantId)} onClose={() => setKey(null)}
           submit={(i) => runForm(run, changeApiKey({ action: "limits", keyId: key.k.id, ...i }), () => setKey(null))} />)}
-      {shown && <ShownOnce {...shown} onClose={() => setShown(null)} />}
     </>
   );
 }
@@ -128,29 +109,18 @@ function Classes({ value, set }: { value: string[]; set: (v: string[]) => void }
   );
 }
 
-function LoginDialog({ f, businesses, onClose, submit, onMade }: { f: LoginForm; businesses: { id: string; name: string }[]; onClose: () => void;
-  submit: (i: { tenantId: string; label: string; allowedCidrs: string[]; tps: number; maxBinds: number; classes: string[] }) => Promise<FormError>;
-  onMade: (password: string, systemId: string) => void }) {
-  const { run } = useRun();
+function LoginDialog({ f, businesses, onClose, submit }: { f: LoginForm; businesses: { id: string; name: string }[]; onClose: () => void;
+  submit: (i: { tenantId: string; label: string; tps: number; maxBinds: number; classes: string[] }) => Promise<FormError> }) {
   const [v, setV] = useState(f);
   const go = async () => {
-    if (!v.tenantId) return { error: "Pick a business.", field: "tenantId" };
-    if (!v.label.trim()) return { error: "Give the login a name.", field: "label" };
-    if (!list(v.cidrs).length) return { error: "Add at least one address the business connects from.", field: "allowedCidrs" };
+    if (!v.label.trim()) return { error: "Give the sign-in a name.", field: "label" };
     if (!(int(v.tps) >= 1 && int(v.tps) <= 1000)) return { error: "Use 1 to 1,000 messages a second.", field: "tps" };
     if (!(int(v.maxBinds) >= 1 && int(v.maxBinds) <= 20)) return { error: "Use 1 to 20 connections.", field: "maxBinds" };
     if (!v.classes.length) return { error: "Allow at least one kind of message.", field: "classes" };
-    const input = { tenantId: v.tenantId, label: v.label.trim(), allowedCidrs: list(v.cidrs), tps: int(v.tps), maxBinds: int(v.maxBinds), classes: v.classes };
-    if (f.loginId) return submit(input);
-    // A new login: the password comes back once, so read it from the result rather than through submit.
-    let made: { password: string; systemId: string } | null = null;
-    const err = await run(createSmppLogin(input), { onOk: (r) => { const d = r.data as { password?: string; login?: { systemId: string } }; if (d?.password && d.login) made = { password: d.password, systemId: d.login.systemId }; } });
-    if (err) return { error: err };
-    onClose();
-    if (made) { const m = made as { password: string; systemId: string }; onMade(m.password, m.systemId); }
+    return submit({ tenantId: v.tenantId, label: v.label.trim(), tps: int(v.tps), maxBinds: int(v.maxBinds), classes: v.classes });
   };
   return (
-    <FormDialog eyebrow="SMPP logins" title={f.loginId ? "Change SMPP login" : "Make SMPP login"} verb={f.loginId ? "Save login" : "Make login"} onClose={onClose} onSubmit={go} wide>
+    <FormDialog eyebrow="SMS sign-ins" title="Change SMS sign-in" verb="Save sign-in" onClose={onClose} onSubmit={go} wide>
       <div style={FIELDS_GRID}>
         <div className="field"><label htmlFor="lg-b">Business</label><select id="lg-b" name="tenantId" className="select" value={v.tenantId} disabled={!!f.loginId} onChange={(e) => setV({ ...v, tenantId: e.target.value })}>
           {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
@@ -158,10 +128,9 @@ function LoginDialog({ f, businesses, onClose, submit, onMade }: { f: LoginForm;
         <div className="field"><label htmlFor="lg-t">Messages a second</label><input id="lg-t" name="tps" className="input num" inputMode="numeric" value={v.tps} onChange={(e) => setV({ ...v, tps: e.target.value })} /></div>
         <div className="field"><label htmlFor="lg-m">Connections at once</label><input id="lg-m" name="maxBinds" className="input num" inputMode="numeric" value={v.maxBinds} onChange={(e) => setV({ ...v, maxBinds: e.target.value })} /></div>
       </div>
-      <div className="field"><label htmlFor="lg-c">Addresses it connects from</label><input id="lg-c" name="allowedCidrs" className="input num" value={v.cidrs} onChange={(e) => setV({ ...v, cidrs: e.target.value })} />
-        <small className="muted">Separate with commas, like 203.0.113.7, 198.51.100.0/24. Connections from anywhere else are refused.</small></div>
+      {/* The addresses are the business owner's to set (S-341), so the console shows them without changing them. */}
+      <p className="small muted">May connect from {v.cidrs ? <span className="num">{v.cidrs}</span> : "nowhere yet"}. The business owner sets these addresses.</p>
       <Classes value={v.classes} set={(c) => setV({ ...v, classes: c })} />
-      {!f.loginId && <p className="small muted">The system ID and password are made for you. The password is shown once, next.</p>}
     </FormDialog>
   );
 }

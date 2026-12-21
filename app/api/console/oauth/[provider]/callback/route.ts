@@ -1,3 +1,8 @@
+/**
+ * A partner sends the super admin back here after "Sign in with <partner>" on Console → Integrations. The code is swapped
+ * server-side and the tokens are stored encrypted (modules/integrations/platform-oauth.ts). The browser only ever sees a
+ * redirect back to the partner's console page with ?signed_in=1 or ?sign_in_error=<reason>. Super admin only.
+ */
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authorize } from "@/shared/security/guard";
@@ -5,11 +10,6 @@ import { requestMeta, sessionToken } from "@/shared/security/request-context";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
 import { CONSOLE_OAUTH_COOKIE, finishPlatformSignIn } from "@/modules/integrations";
 
-/**
- * A partner sends the super admin back here after "Sign in with <partner>" on Console → Integrations. The code is swapped
- * server-side and the tokens are stored encrypted (modules/integrations/platform-oauth.ts). The browser only ever sees a
- * redirect back to the partner's console page with ?signed_in=1 or ?sign_in_error=<reason>. Super admin only.
- */
 export async function GET(req: Request, ctx: { params: Promise<{ provider: string }> }) {
   const { provider } = await ctx.params;
   const url = new URL(req.url);

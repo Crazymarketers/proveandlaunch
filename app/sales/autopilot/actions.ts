@@ -1,10 +1,9 @@
-"use server";
 /**
  * Server actions for Autopilot (`/sales/autopilot`) and the shared "AI auto follow-up" dialog.
  * Each one checks the sales workspace permission for the actor's own business; the module checks again
  * (owner-only settings, own drafts only, autonomy ceilings, send window, daily limits) and audits in the same transaction.
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import * as AP from "@/modules/ai/autopilot";
 import { can } from "@/modules/identity/permissions";

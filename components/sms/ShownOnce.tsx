@@ -1,10 +1,9 @@
-"use client";
 /**
  * A secret shown once (an API key, a webhook signing secret, an SMPP password) with a copy button. Shared by the
  * business's Developers page and the console's SMPP & HTTP tab, because both must say the same thing: we keep only a
  * fingerprint, so it can't be shown again.
  */
-
+"use client";
 import { useState } from "react";
 import { FormDialog } from "@/components/console/FormDialog";
 

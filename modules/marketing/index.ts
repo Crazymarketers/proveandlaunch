@@ -1,3 +1,8 @@
+/**
+ * The Marketing department: approvals for anything leaving marketing, the monthly research budget, notifications and
+ * summarised sales insight. Screens call the actor functions; other modules call the in-transaction ones
+ * (submitForApproval, isApproved, checkRunBudget, recordResearchSpend, onApproved, registerApprovalSource).
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, isMarketing, type Actor, type Permission } from "@/modules/identity/permissions";
@@ -12,11 +17,6 @@ import type { ApprovalKind, DeliveredEvent } from "@/shared/events/contracts";
 import { num } from "@/shared/format";
 import * as R from "./repo";
 
-/**
- * The Marketing department: approvals for anything leaving marketing, the monthly research budget, notifications and
- * summarised sales insight. Screens call the actor functions; other modules call the in-transaction ones
- * (submitForApproval, isApproved, checkRunBudget, recordResearchSpend, onApproved, registerApprovalSource).
- */
 export { KINDS, type ApprovalRow, type SourceRef, type Status } from "./repo";
 /** What can be submitted for approval, re-exported from the event contracts. */
 export type { ApprovalKind } from "@/shared/events/contracts";
@@ -30,6 +30,7 @@ const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, da
 export class UserError extends Error { constructor(msg: string, public field?: string) { super(msg); } }
 const refuse = (msg: string, field?: string): never => { throw new UserError(msg, field); };
 
+export { waiting, OVERDUE_HOURS, ESCALATE_HOURS, type Waiting } from "./waiting";
 /** How each approval kind is shown. */
 export const KIND_LABEL: Record<ApprovalKind, string> = {
   ad_copy: "Ad copy", buyer_profile: "Buyer profile for sales", campaign_draft: "Campaign draft", extra_paid_round: "Extra paid round", over_budget_run: "Run over budget",

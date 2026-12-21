@@ -1,9 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import { call, defaultHttp, emailOrNull, idTokenClaims, TokenAnswer } from "./calendar-http";
-import type { Http } from "./apollo";
-
 /**
  * The company's own email account, connected once by the business (owner + their IT admin), so every person's CRM email
  * goes out from their own address through the company's Google Workspace or Microsoft 365. What each provider documents
@@ -28,7 +22,13 @@ import type { Http } from "./apollo";
  *    Workspace admin (their own directory record, read with their own sign-in, says isAdmin or isDelegatedAdmin).
  *  - One organisation or domain belongs to one business only (unique index on integrations.company_mail).
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import { call, defaultHttp, emailOrNull, idTokenClaims, TokenAnswer } from "./calendar-http";
+import type { Http } from "./apollo";
 
+/** Adapter key for Google Workspace company mail. */
 export const GOOGLE_WORKSPACE_MAIL_KEY = "GoogleWorkspaceMail";
 /** Registry key for a Microsoft 365 company connection. */
 export const MICROSOFT_365_MAIL_KEY = "Microsoft365Mail";

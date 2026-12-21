@@ -1,9 +1,8 @@
-"use client";
 /**
  * Design: My profile (3.16), client part. Personal details, notifications and security for the signed-in person.
  * Every change is checked again on the server; the password fields are never kept after submitting.
  */
-
+"use client";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

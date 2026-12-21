@@ -1,3 +1,7 @@
+/**
+ * The SMS area's page guard, shared by every page under `/sms`, so the add-on check, the permission check and the
+ * choice of department space are made the same way on every SMS screen.
+ */
 import "server-only";
 import { forbidden } from "next/navigation";
 import { can, notEntitled, type Actor } from "@/modules/identity/permissions";

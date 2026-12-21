@@ -107,6 +107,7 @@ export function setSignalRelevant(actor: Actor, meta: Meta, input: { companyId: 
 
 // ---------- 2.17 Enrichment: fields, phones, duplicates, AI ----------
 
+/** Data quality numbers for the owner's Enrichment setup screen (fields, phones, duplicates). */
 export type DataQuality = {
   contacts: number; fields: { label: string; filled: number }[];
   phones: { found: number; none: number; pending: number; dnc: number };
@@ -179,6 +180,7 @@ export function emailHealth(actor: Actor): Promise<Result<EmailHealth>> {
 
 // ---------- 2.21 Reports ----------
 
+/** The sales funnel counts for the owner's reports. */
 export type Funnel = { signals: number; companies: number; revealed: number; leads: number; contacted: number; meetings: number; won: number; wonCents: number };
 /** One rep's speed to lead: median hours to first touch and how many new leads are still waiting. */
 export type SpeedRow = { name: string; leads: number; medianHours: number | null; waiting: number };
@@ -233,6 +235,7 @@ export function salesReports(actor: Actor): Promise<Result<Reports>> {
 
 // ---------- 2.20 Review queues ----------
 
+/** One review queue on the owner's review screen. */
 export type ReviewQueue = { key: string; label: string; count: number; href: string; items: { label: string; detail: string; href: string }[] };
 /** The queues a person decides on, each with its first items and where to act. Only queues the platform really fills. */
 export function reviewQueues(actor: Actor, extra: { drafts: { id: string; title: string; lead: string; leadId: string; kind: string }[] }): Promise<Result<ReviewQueue[]>> {

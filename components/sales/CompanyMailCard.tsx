@@ -1,10 +1,3 @@
-"use client";
-import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { useRun } from "@/components/console/useRun";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { checkCompanyMail, disconnectCompanyMail } from "@/app/app/sales/setup/actions";
-
 /**
  * The business's company email account on the owner's Email & deliverability page: connect the company's Google
  * Workspace or Microsoft 365 once, and everyone without a mailbox of their own sends from their own work address.
@@ -14,6 +7,14 @@ import { checkCompanyMail, disconnectCompanyMail } from "@/app/app/sales/setup/a
  * page's OwnerOnly). These are the business's own accounts, so their brands are named; data providers never are.
  * Nothing secret is shown: only the organisation or domain, and for Google the public client ID the admin pastes.
  */
+"use client";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { useRun } from "@/components/console/useRun";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { checkCompanyMail, disconnectCompanyMail } from "@/app/app/sales/setup/actions";
+
+/** The company email card's state, shaped on the server. */
 export type CompanyMailView =
   | { state: "off" }
   | { state: "not_connected"; choices: Choice[] }

@@ -1,10 +1,10 @@
-import type { CompanyFilters, CompanyHit, ContactHit, EnrichedContact, ProspectAdapter, SignalKind, SizeBand } from "../contract";
-import { ProviderUnavailable } from "../contract";
-
 /**
  * Fictional prospect data behind the same ProspectAdapter contract real data sources will implement.
  * Every company, person and address here is made up (".example" domains). Replaced by real adapters at go-live.
  */
+import type { CompanyFilters, CompanyHit, ContactHit, EnrichedContact, ProspectAdapter, SignalKind, SizeBand } from "../contract";
+import { ProviderUnavailable } from "../contract";
+
 type Co = [ref: string, name: string, industry: CompanyHit["industry"], city: string, staff: number, domain: string, founded: number, revenue: string, locations: string,
   signals: [SignalKind, string, string][]];
 type Person = [ref: string, coRef: string, name: string, title: string, local: string, phone: string | null, verified: boolean];

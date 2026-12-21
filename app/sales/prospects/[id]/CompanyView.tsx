@@ -1,9 +1,8 @@
-"use client";
 /**
  * Company view (client): facts, why now, and the people there with reveal (credits shown first), add to list and make
  * a lead.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

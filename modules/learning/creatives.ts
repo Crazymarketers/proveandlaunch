@@ -1,11 +1,10 @@
-import { SCORE_IMPRESSIONS, type AdStat } from "./aggregate";
-
 /**
  * Creative outcomes (multimodal step 7): each real ad result linked back to the creative the Ad test judged: its format,
  * whether it was a picture, video or sound file we looked at and listened to, its predicted rank and its audience and
  * expert scores. Pure. Ads count once they have SCORE_IMPRESSIONS impressions; a winner is named once two ads count.
  * This is the start of labelled data for later training, kept per business (never mixed across businesses).
  */
+import { SCORE_IMPRESSIONS, type AdStat } from "./aggregate";
 
 /** One judged creative, as the research module reports it (adCreatives). */
 export type Creative = { adId: string; label: string; format: string; hasFile: boolean; predictedRank: number; audienceScore: number; expertScore: number | null };

@@ -1,10 +1,9 @@
-"use client";
 /**
  * Owner activity page view (client): the business's own activity feed with search, one person at a time if the owner
  * wants, and a CSV download for their own reports. Data comes from the server page; choosing a person reloads it from
  * the server (?who=), and the download is built and audited on the server.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

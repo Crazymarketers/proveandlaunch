@@ -34,6 +34,10 @@ owner opened (support gate). Message text: only through an audited action.
 | `dnd_fingerprints` | Numbers learned as DND from partner refusals (fingerprints only) |
 | `partner_health` | Per partner, per network, per hour: sent, delivered, failed, report delay, score |
 
+Unreachable numbers (0094): `number_reach` (msisdn bigint key, failure days, first/last failure, last delivery,
+blocked), `reach_settings` (one row), `reach_businesses` (tenant_id, charge_skipped). `messages.waived_ucr` holds what
+a free skip would have cost.
+
 ## The gateway's database role
 
 The gateway connects as `proveandlaunch_smsgw`. It has **no grants on any table**. It can only execute a short list

@@ -1,11 +1,10 @@
-"use client";
 /**
  * A console form in a modal (client): title, fields passed as children, one verb-first button, and the server's error
  * shown in place so nothing typed is lost. Focus starts on the first field that can be used (or the heading), Tab stays
  * inside, Escape closes unless a save is running, and focus goes back to the button that opened it. When the error names
  * a field, that input is marked invalid and focused. Used by the SMS gateway screens, which each have several small forms.
  */
-
+"use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Two columns where the dialog is wide enough, one on a phone: for short fields side by side. */

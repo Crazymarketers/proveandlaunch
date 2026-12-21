@@ -1,7 +1,7 @@
+/** A demo calendar: free on the hour, 9am–5pm UTC on weekdays, minus anything booked here. Nothing leaves the server. */
 import { randomUUID } from "node:crypto";
 import type { CalendarEventInput, CalendarEventState, CalendarProvider } from "../ports";
 
-/** A demo calendar: free on the hour, 9am–5pm UTC on weekdays, minus anything booked here. Nothing leaves the server. */
 const events = new Map<string, CalendarEventInput & { cancelled?: boolean }>();
 const live = () => [...events.values()].filter((x) => !x.cancelled);
 

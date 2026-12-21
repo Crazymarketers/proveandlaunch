@@ -1,3 +1,10 @@
+/**
+ * Calls and texts from the sales app, the same whichever provider carries them. A rep calls or texts their own lead
+ * (the owner, anyone's). Before anything is dialled or sent: the lead's number must be revealed, the person must not be
+ * on the shared opt-out list or this business's do-not-contact list, and the integrations module checks the national
+ * Do Not Call registry, calling hours in the lead's time zone, credits and carrier registration. Results land on the
+ * lead's timeline through the consumer at the bottom.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
@@ -13,14 +20,6 @@ import * as R from "./repo";
 import { toE164 } from "./phone";
 
 export { toE164 };
-
-/**
- * Calls and texts from the sales app, the same whichever provider carries them. A rep calls or texts their own lead
- * (the owner, anyone's). Before anything is dialled or sent: the lead's number must be revealed, the person must not be
- * on the shared opt-out list or this business's do-not-contact list, and the integrations module checks the national
- * Do Not Call registry, calling hours in the lead's time zone, credits and carrier registration. Results land on the
- * lead's timeline through the consumer at the bottom.
- */
 
 /** This business's do-not-contact list holds phone numbers too (E.164). */
 async function phoneSuppressed(c: Ctx, phone: string): Promise<boolean> {
@@ -75,7 +74,9 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
     const status = await calling.textingStatus(c.q);
     const textBlocked = !hasService(actor.services, "sms") ? NO_SMS_FOR_YOU
       : !can(actor, "texting.send", { tenantId: actor.tenantId }) ? NO_SMS
-      : blocked && !/outside 8am/.test(blocked) ? blocked
+      // Texts count as calls (TCPA; FCC 23-107 puts them under the Do Not Call registry), so every call block, calling
+      // hours included, blocks a text too (docs/industry/sales/RULES.md).
+      : blocked ? blocked
       : status.registration !== "approved" ? "Texting starts once your business’s carrier registration is approved."
       : !status.numberReady ? "None of your business’s numbers is registered for texting yet." : null;
     const settings = await calling.settings(c.q);

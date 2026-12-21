@@ -1,14 +1,14 @@
+/**
+ * Click-to-call from the browser, the same on a lead and in the pipeline. The server checks the number and rings the
+ * rep's browser phone; this answers that ring (microphone permission is asked once), plays the other side, follows the
+ * call until it ends and offers Hang up. With no phone service switched on it plays a demo call through: nothing is dialled.
+ */
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 import { callStatus, hangUp, startCall } from "@/app/sales/actions";
 
-/**
- * Click-to-call from the browser, the same on a lead and in the pipeline. The server checks the number and rings the
- * rep's browser phone; this answers that ring (microphone permission is asked once), plays the other side, follows the
- * call until it ends and offers Hang up. With no phone service switched on it plays a demo call through: nothing is dialled.
- */
 type Live = { callId: string; demo: boolean; state: "starting" | "ringing" | "talking" | "ended"; startedAt: number | null; label: string };
 type Rtc = { disconnect(): void; on(ev: string, fn: (n: { type?: string; call?: RtcCall }) => void): void; connect(): Promise<void> | void };
 type RtcCall = { state: string; answer(p?: { remoteElement?: HTMLAudioElement }): Promise<void>; hangup(): Promise<void> };

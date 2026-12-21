@@ -1,8 +1,7 @@
-"use client";
 /**
  * Persona detail drawer (client): one persona's first reaction, final position and reasons.
  */
-
+"use client";
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Drawer } from "@/components/business/Drawer";

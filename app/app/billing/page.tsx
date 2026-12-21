@@ -1,3 +1,7 @@
+/**
+ * Page `/app/billing`. Design: flow-biz-08-billing. The owner's plan, credit balance, usage and invoices in one place.
+ * Permission checked on the server: `billing.manage`.
+ */
 import type { Metadata } from "next";
 import { billing } from "@/modules/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
@@ -9,7 +13,6 @@ import { PRODUCTS, PRODUCT_INFO } from "@/modules/identity/entitlements";
 
 export const metadata: Metadata = { title: "Billing" };
 
-/** Design: flow-biz-08-billing */
 export default async function Billing({ searchParams }: PageProps<"/app/billing">) {
   const actor = await ownerPage("billing.manage");
   if (!actor) return <OwnerOnly />;

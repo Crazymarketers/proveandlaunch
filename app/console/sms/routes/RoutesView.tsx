@@ -1,11 +1,10 @@
-"use client";
 /**
  * Console SMS routes and prices (client). A route is an ordered list of partners: the gateway tries the first and
  * fails over down the list. Each partner has its own markup on its buying price (owner, 13 Dec 2026), and the price
  * check shows, partner by partner, what we would keep if a message failed over to it, so a markup can be set before a
  * failover ever runs at a loss. Every value is checked again on the server.
  */
-
+"use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";

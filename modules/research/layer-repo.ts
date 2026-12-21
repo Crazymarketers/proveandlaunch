@@ -1,3 +1,7 @@
+/**
+ * SQL for the shared research layer's tables (research schema only). Every query names the tenant as well as relying on
+ * row-level security, so a missed context can't widen it.
+ */
 import type { Queryable } from "@/shared/db/client";
 import type { PanelPlan } from "./panel-plan";
 import type { LocalContext } from "./local";
@@ -6,14 +10,9 @@ import type { StoredEvidence } from "./personas";
 import type { Estimate } from "./repo";
 import type { UseCase } from "./use-case";
 import type { DiscussionSummary, ReadPost } from "./discussions";
-import type { Lever, Persona, PersonaEvidence, PersonaFields, PersonaRecord, ResearchResult, Status, Transcript } from "./types";
+import { PersonaProfileSchema, type Lever, type Persona, type PersonaEvidence, type PersonaFields, type PersonaProfile, type PersonaRecord, type ResearchResult, type Status, type Transcript } from "./types";
 import type { Forecast } from "./insights";
 import type { Comparison, Prediction } from "./validation";
-
-/**
- * SQL for the shared research layer's tables (research schema only). Every query names the tenant as well as relying on
- * row-level security, so a missed context can't widen it.
- */
 
 // ---------- Experiments: steps, estimate and credits ----------
 
@@ -78,16 +77,16 @@ export async function evidenceFor(q: Queryable, tenantId: string, experimentId: 
 // ---------- Personas ----------
 
 type PersonaDb = { id: string; segment: string; label: string; role: string; demographics: PersonaFields["demographics"]; income: string; needs: string[]; habits: string[];
-  objections: string[]; evidence: PersonaEvidence[]; origin: Persona["origin"]; status: Persona["status"]; grounding_version: number; created_at: Date; updated_at: Date };
+  objections: string[]; profile: Partial<PersonaProfile> | null; evidence: PersonaEvidence[]; origin: Persona["origin"]; status: Persona["status"]; grounding_version: number; created_at: Date; updated_at: Date };
 const toPersona = (r: PersonaDb): Persona => ({ id: r.id, segment: r.segment, label: r.label, role: r.role, demographics: r.demographics, income: r.income, needs: r.needs,
-  habits: r.habits, objections: r.objections, evidence: r.evidence, origin: r.origin, status: r.status, groundingVersion: r.grounding_version, createdAt: r.created_at, updatedAt: r.updated_at });
+  habits: r.habits, objections: r.objections, profile: PersonaProfileSchema.parse(r.profile ?? {}), evidence: r.evidence, origin: r.origin, status: r.status, groundingVersion: r.grounding_version, createdAt: r.created_at, updatedAt: r.updated_at });
 
 /** Stores a new persona and returns its id. */
 export async function insertPersona(q: Queryable, tenantId: string, p: PersonaFields & { evidence: PersonaEvidence[]; origin: Persona["origin"]; groundingVersion?: number; createdBy: string | null }): Promise<string> {
-  return (await q.query<{ id: string }>(`insert into research.personas(tenant_id, segment, label, role, demographics, income, needs, habits, objections, evidence, origin, grounding_version, created_by)
-    values ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12,$13) returning id`,
+  return (await q.query<{ id: string }>(`insert into research.personas(tenant_id, segment, label, role, demographics, income, needs, habits, objections, evidence, origin, grounding_version, created_by, profile)
+    values ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12,$13,$14::jsonb) returning id`,
   [tenantId, p.segment, p.label, p.role, JSON.stringify(p.demographics), p.income, JSON.stringify(p.needs), JSON.stringify(p.habits), JSON.stringify(p.objections),
-    JSON.stringify(p.evidence), p.origin, p.groundingVersion ?? 0, p.createdBy])).rows[0].id;
+    JSON.stringify(p.evidence), p.origin, p.groundingVersion ?? 0, p.createdBy, JSON.stringify(p.profile ?? {})])).rows[0].id;
 }
 /** Updates a persona's fields. */
 export async function updatePersona(q: Queryable, tenantId: string, id: string, p: Partial<PersonaFields> & { evidence?: PersonaEvidence[]; origin?: Persona["origin"]; groundingVersion?: number }): Promise<void> {
@@ -95,9 +94,9 @@ export async function updatePersona(q: Queryable, tenantId: string, id: string, 
   if (!cur) return;
   const n = { ...cur, ...p };
   await q.query(`update research.personas set label = $3, role = $4, demographics = $5::jsonb, income = $6, needs = $7::jsonb, habits = $8::jsonb, objections = $9::jsonb,
-    evidence = $10::jsonb, origin = $11, grounding_version = $12, updated_at = now() where tenant_id = $1 and id = $2`,
+    evidence = $10::jsonb, origin = $11, grounding_version = $12, profile = $13::jsonb, updated_at = now() where tenant_id = $1 and id = $2`,
   [tenantId, id, n.label, n.role, JSON.stringify(n.demographics), n.income, JSON.stringify(n.needs), JSON.stringify(n.habits), JSON.stringify(n.objections),
-    JSON.stringify(n.evidence), n.origin, n.groundingVersion]);
+    JSON.stringify(n.evidence), n.origin, n.groundingVersion, JSON.stringify(n.profile ?? {})]);
 }
 /** One persona, or null. */
 export async function getPersona(q: Queryable, tenantId: string, id: string): Promise<Persona | null> {
@@ -313,6 +312,7 @@ export async function purgeExpiredDiscussion(q: Queryable): Promise<number> {
 
 // ---------- Reruns with an improvement (reruns.ts) ----------
 
+/** One suggested rerun with its forecast. */
 export type RerunRow = {
   id: string; baseId: string; rank: number; lever: Lever | null; change: string; proposal: string | null; groupChoice: "same" | "new" | "saved"; groupFrom: string | null;
   forecast: Forecast; credits: number; status: "requested" | "started" | "declined"; experimentId: string | null; requestedBy: string; decidedBy: string | null; createdAt: Date;

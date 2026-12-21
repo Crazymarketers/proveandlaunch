@@ -30,6 +30,18 @@ class Demographics(BaseModel):
     industry: str = Field(default="", max_length=80)
 
 
+class Profile(BaseModel):
+    """How the persona buys (finding IND-014): their part in the decision, what sets them looking, how they judge options,
+    what they use today and where they find out. ``assumed`` names the fields that were guesses, so prompts can say so."""
+    model_config = _IGNORE
+    buying_role: str = Field(default="", max_length=20, alias="buyingRole")
+    trigger: str = Field(default="", max_length=200)
+    criteria: list[str] = Field(default_factory=list, max_length=5)
+    current_solution: str = Field(default="", max_length=200, alias="currentSolution")
+    channels: list[str] = Field(default_factory=list, max_length=5)
+    assumed: list[str] = Field(default_factory=list, max_length=5)
+
+
 class Persona(BaseModel):
     """One approved persona. ``key`` (P01, P02...) is the only id an engine ever sees or returns."""
     model_config = _IGNORE
@@ -43,6 +55,8 @@ class Persona(BaseModel):
     habits: list[str] = Field(default_factory=list, max_length=8)
     objections: list[str] = Field(default_factory=list, max_length=8)
     evidence_refs: list[str] = Field(default_factory=list, max_length=20, alias="evidenceRefs")
+    # Optional: focus groups approved before profiles existed arrive without one, and describe() reads the same as before.
+    profile: Profile | None = None
 
     def describe(self) -> str:
         """Plain words for a prompt. Still business-supplied text: callers fence it."""
@@ -60,6 +74,17 @@ class Persona(BaseModel):
             parts.append("habits: " + "; ".join(self.habits))
         if self.objections:
             parts.append("usual objections: " + "; ".join(self.objections))
+        pr = self.profile
+        if pr:
+            roles = {"decides": "decides on the purchase", "uses": "would use it", "influences": "influences the decision",
+                     "doubts": "is likely to say no"}
+            for text, field in ((roles.get(pr.buying_role, ""), "buyingRole"), (pr.trigger and f"starts looking when: {pr.trigger}", "trigger"),
+                                (pr.criteria and "judges options by: " + "; ".join(pr.criteria), "criteria"),
+                                (pr.current_solution and f"uses today: {pr.current_solution}", "currentSolution"),
+                                (pr.channels and "finds out through: " + "; ".join(pr.channels), "channels")):
+                if text:
+                    # A guessed detail is said to be a guess, so the simulated person holds it loosely.
+                    parts.append(f"{text} (assumed)" if field in pr.assumed else text)
         return ". ".join(parts)
 
 

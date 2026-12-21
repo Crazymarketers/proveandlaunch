@@ -73,7 +73,7 @@ export const productList = (p: Products): string => productsOn(p).map((k) => PRO
  */
 export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> = {
   "platform.console": null, "business.manage_all": null, "integrations.manage": null, "plans.manage": null, "audit.read_all": null,
-  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null, "platform.voice.manage": null,
+  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null, "platform.staff.manage": null, "platform.security": null, "platform.voice.manage": null,
   "business.read_own": null, "business.settings": null, "billing.manage": null, "team.manage": null, "audit.read_own": null,
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)
@@ -131,9 +131,15 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   // Every business: the dashboard, team, billing, settings and activity; the platform console; sign-in and its relatives.
   [/^\/app(\/|$)/, null],
   [/^\/console(\/|$)/, null],
-  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|stripe|webhooks)(\/|$)/, null],
+  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|payments|stripe|ussd|webhooks)(\/|$)/, null],
   [/^\/(sign-in|sign-up|sales-sign-in|staff-sign-in|invite|reset|setup|opt-out|terms)(\/|$)/, null],
+  // The public SMS API reference: no business data, open before an account exists, like every competitor's docs.
+  [/^\/developers\/sms-api$/, null],
+  // A newsletter's open, click and unsubscribe links and the unsubscribe page (BetaSMS spec 5b): the reader has no product.
+  [/^\/(api\/nl|unsubscribe)\//, null],
   [/^\/$/, null],
+  // The installable app's manifest and icons (BetaSMS spec phase 4b): no business data, every product.
+  [/^\/(manifest\.webmanifest|icons\/)/, null],
 ];
 
 /** The products a path needs (any one is enough), null for none, or "unknown" when no rule covers it. */

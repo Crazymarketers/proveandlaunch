@@ -1,8 +1,8 @@
-"use server";
 /**
  * Server actions for the platform staff sign-in page. They reuse the shared steps in ../flow.ts and add one rule:
  * only staff email addresses are accepted here.
  */
+"use server";
 import { codeStep, newPasswordStep, passwordStep, recoveryStep, type Step } from "../flow";
 
 /** The sign-in form's step, shared with the business page. */

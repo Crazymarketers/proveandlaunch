@@ -1,12 +1,11 @@
-import "server-only";
-import { engineUrlOk } from "../adapters/http";
-import type { EngineOptions } from "../contract";
-
 /**
  * The media service's HTTP client (engines/media), shared by file analysis (analysis.ts) and the smart brief
  * (brief/jobs.ts). Server only: RESEARCH_MEDIA_URL and ENGINE_SERVICE_TOKEN are read when used. Every /runs/{id} call
  * names the business (X-Tenant-Id); redirects are refused; 429 is Busy (try again later, not a failure) and 404 is Gone.
  */
+import "server-only";
+import { engineUrlOk } from "../adapters/http";
+import type { EngineOptions } from "../contract";
 
 const URL_ENV = "RESEARCH_MEDIA_URL";
 const TIMEOUT_MS = 30_000;

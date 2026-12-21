@@ -1,8 +1,7 @@
-"use client";
 /**
  * The marketing research budget panel (client): what's left this month, and the owner's control to set it.
  */
-
+"use client";
 import { useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import * as A from "./actions";

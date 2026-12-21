@@ -1,15 +1,14 @@
-import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
-import type { Queryable } from "@/shared/db/client";
-import * as Marketing from "@/modules/marketing";
-import { DEFAULT_MAX_ROUNDS } from "./outcome-target";
-
 /**
  * Where desired outcomes and persona chat meet other modules' rules. Run credits come from the shared research layer
  * (variantRunCredits / queueVariantRun in ./index), the budget gate from the Marketing department.
  *
  * Still a stand-in: the plan's limit on desired-outcome rounds (no plan setting exists yet, so every plan gets 3).
  */
+import "server-only";
+import type { Actor } from "@/modules/identity/permissions";
+import type { Queryable } from "@/shared/db/client";
+import * as Marketing from "@/modules/marketing";
+import { DEFAULT_MAX_ROUNDS } from "./outcome-target";
 
 /** Credits for one persona-chat question: one per persona asked. Held when asked, refunded if it can't be answered. */
 export function estimateChatCredits(personas: number): number {

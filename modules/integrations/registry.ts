@@ -1,13 +1,13 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * The integrations module's tables (providers, keys, calls, routing) as functions other modules may call,
  * inside the caller's transaction. Keys are only ever handled as prefix + last four; the secret stays in the vault.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
 
 // ---------- Usage ----------
 
+/** Credits charged and provider cost per business over a period, for the console's usage and margin views. */
 export async function usageByTenant(q: Queryable, from: Date, to: Date): Promise<Map<string, { credits: number; costCents: number }>> {
   const r = await q.query<{ tenant_id: string; credits: number; cents: string }>(
     "select tenant_id, coalesce(sum(credits),0)::int credits, coalesce(sum(cost_cents),0)::bigint cents from integrations.provider_calls where at >= $1 and at < $2 and tenant_id is not null group by tenant_id", [from, to]);
@@ -92,6 +92,7 @@ export async function setKeyRevokedAt(q: Queryable, keyId: string, at: Date | nu
 
 // ---------- Routing ----------
 
+/** Every business's routing choices (which provider serves which capability). */
 export async function routes(q: Queryable): Promise<Map<string, Record<string, string>>> {
   const r = await q.query<{ tenant_id: string; choices: Record<string, string> }>("select tenant_id, choices from integrations.routing");
   return new Map(r.rows.map((x) => [x.tenant_id, x.choices]));

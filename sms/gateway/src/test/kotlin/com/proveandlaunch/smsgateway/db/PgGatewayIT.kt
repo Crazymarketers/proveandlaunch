@@ -63,6 +63,7 @@ class PgGatewayIT {
     private lateinit var tenant: String
     private lateinit var systemId: String
     private lateinit var loginId: String
+    private lateinit var userId: String
 
     private fun <T> owner(sql: String, vararg args: Any?, read: (java.sql.ResultSet) -> T): T =
         DriverManager.getConnection(ownerUrl).use { c ->
@@ -83,8 +84,11 @@ class PgGatewayIT {
         tenant = one("insert into identity.tenants(name, slug, products) values (?, ?, '{\"prove\":true,\"launch\":true,\"run\":false,\"sms\":true}') returning id::text",
             "Gateway IT $suffix", "gateway-it-$suffix")!!
         systemId = "it$suffix"
-        loginId = one("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values (?::uuid, ?, ?, '{127.0.0.1/32}') returning id::text",
-            tenant, systemId, PasswordHasher.hash(password))!!
+        // Every sign-in belongs to a person (migration 0106): here the business's owner.
+        userId = one("insert into identity.users(tenant_id, email, name, role, password_hash, status) values (?::uuid, ?, 'IT owner', 'owner', 'x', 'active') returning id::text",
+            tenant, "it-$suffix@example.test")!!
+        loginId = one("insert into messaging.smpp_logins(tenant_id, user_id, system_id, password_hash, allowed_cidrs) values (?::uuid, ?::uuid, ?, ?, '{127.0.0.1/32}') returning id::text",
+            tenant, userId, systemId, PasswordHasher.hash(password))!!
         exec("with b as (insert into messaging.transactional_businesses(tenant_id) values (?::uuid) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values (?::uuid, 'ACME', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", tenant, tenant)
         // 2.5 credits a part, so two messages cost 5 credits and one leaves half a credit carried.
         exec("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values (?::uuid, 'NG', '*', '*', 2500000)", tenant)
@@ -103,10 +107,10 @@ class PgGatewayIT {
         connectAndBind("127.0.0.1", port, BindParameter(BindType.BIND_TRX, systemId, password, "", TypeOfNumber.UNKNOWN, NumberingPlanIndicator.UNKNOWN, null), 5000)
     }
 
-    private fun SMPPSession.send(sender: String = "ACME", to: String = "2348031234567"): String = submitShortMessage(
+    private fun SMPPSession.send(sender: String = "ACME", to: String = "2348031234567", receipt: Boolean = false): String = submitShortMessage(
         // TXN: transactional, so the test doesn't depend on promotional sending hours.
         "TXN", TypeOfNumber.ALPHANUMERIC, NumberingPlanIndicator.UNKNOWN, sender, TypeOfNumber.INTERNATIONAL, NumberingPlanIndicator.ISDN, to,
-        ESMClass(), 0, 1, null, null, RegisteredDelivery(SMSCDeliveryReceipt.DEFAULT), 0, GeneralDataCoding(), 0,
+        ESMClass(), 0, 1, null, null, RegisteredDelivery(if (receipt) SMSCDeliveryReceipt.SUCCESS_FAILURE else SMSCDeliveryReceipt.DEFAULT), 0, GeneralDataCoding(), 0,
         "Your order shipped".toByteArray()).messageId
 
     private fun balance() = one("select coalesce(sum(delta),0)::text from billing.credit_ledger where tenant_id = ?::uuid", tenant)!!.toInt()
@@ -190,6 +194,46 @@ class PgGatewayIT {
                     val broke = assertFailsWith<NegativeResponseException> { s.send() }
                     assertEquals(0x403, broke.commandStatus)
                     assertEquals(1, balance())
+                } finally { runCatching { s.unbindAndClose() } }
+            }
+            status.close()
+        }
+    }
+
+    @Test fun `a number on the unreachable list is accepted, never sent, free when waived, and its receipt says rejected (0094)`() {
+        seed(credits = 6)
+        val dead = 2348039990000L + SecureRandom().nextInt(9999)
+        exec("""insert into messaging.number_reach(msisdn, country, network, failure_days, first_failed_at, last_failed_at)
+            values (?, 'NG', 'mtn', 5, now() - interval '20 days', now() - interval '1 day') on conflict (msisdn) do nothing""", dead)
+        exec("insert into messaging.reach_businesses(tenant_id, charge_skipped) values (?::uuid, false)", tenant)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            gateway(db, audit, status).use { gw ->
+                val receipts = java.util.concurrent.LinkedBlockingQueue<org.jsmpp.bean.DeliverSm>()
+                val s = bind(gw.port)
+                s.messageReceiverListener = object : org.jsmpp.session.MessageReceiverListener {
+                    override fun onAcceptDeliverSm(deliverSm: org.jsmpp.bean.DeliverSm) { receipts.add(deliverSm) }
+                    override fun onAcceptAlertNotification(alertNotification: org.jsmpp.bean.AlertNotification) {}
+                    override fun onAcceptDataSm(dataSm: org.jsmpp.bean.DataSm, source: org.jsmpp.session.Session): org.jsmpp.session.DataSmResult? = null
+                }
+                try {
+                    val skipped = s.send(to = dead.toString(), receipt = true)
+                    // The client gets a message id as for any accepted message, and is charged nothing (waived).
+                    assertTrue(skipped.matches(Regex("[0-9a-f]{16}")))
+                    assertEquals(6, balance())
+                    assertEquals("rejected|skipped:unreachable|0", one("select status || '|' || error_code || '|' || price_ucr from messaging.messages where ref = ?", skipped))
+                    assertEquals("2500000", one("select waived_ucr::text from messaging.messages where ref = ?", skipped))
+                    // Never in the queue, so never handed to the (loopback) sender.
+                    assertEquals(0, gw.queue.size())
+                    val r = assertNotNull(receipts.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+                    val receipt = r.shortMessageAsDeliveryReceipt
+                    assertEquals(skipped, receipt.id)
+                    assertEquals(org.jsmpp.util.DeliveryReceiptState.REJECTD, receipt.finalStatus)
+                    // A live number still goes out and is charged.
+                    val live = s.send()
+                    waitFor("delivered") { one("select status from messaging.messages where ref = ?", live) == "delivered" }
+                    assertEquals(4, balance())
                 } finally { runCatching { s.unbindAndClose() } }
             }
             status.close()
@@ -391,6 +435,49 @@ class PgGatewayIT {
                 inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, "8$number", "08031234567", "hi"))
                 assertTrue(audit.events().any { it.contains("inbound.refused") })
                 assertEquals("none|true", one("select matched_by || '|' || (text_enc is null) from messaging.inbound_messages where to_number = ? order by id desc limit 1", "9$number"))
+                // HELP to a number in a country where we answer HELP and STOP (0109): an answer is due once, in the
+                // business's words, back on the same partner and from the same number.
+                exec("insert into messaging.country_replies(country, replies, shortcode, stop_help) values ('GH', true, true, true) on conflict (country) do update set replies = true, shortcode = true, stop_help = true")
+                exec("update messaging.reply_numbers set country = 'GH' where number = ?", number)
+                exec("insert into messaging.auto_replies(tenant_id, help_text, updated_by) values (?::uuid, 'Acme: call 0800 000 000.', ?::uuid) on conflict (tenant_id) do update set help_text = excluded.help_text", tenant, tenant)
+                val answer = inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "233241234567", "help"))
+                assertEquals(com.proveandlaunch.smsgateway.AutoReply(partnerId, number, 233241234567, "GH", "Acme: call 0800 000 000."), answer)
+                assertNull(inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "233241234567", "help")))
+                exec("update messaging.reply_numbers set country = 'NG' where number = ?", number)
+            }
+        }
+    }
+
+    @Test fun `a person signs in over HTTP with their SMS username and password, sends as themselves, and their allowance applies`() {
+        seed(credits = 20)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            val clock = Clock.systemUTC()
+            gateway(db, audit, status).use { gw ->
+                HttpApi(HttpApiConfig(host = "127.0.0.1", port = 0), PgApiKeyStore(db, clock), gw.pipeline, PgPriceBook(db, clock), InMemoryDnd(emptySet()),
+                    PgApiReads(db), PgIdempotency(db), audit, clock, signins = PgAccountStore(db, clock)).start().use { api ->
+                    val http = java.net.http.HttpClient.newBuilder().proxy(java.net.ProxySelector.of(null)).build()
+                    val auth = "Basic " + Base64.getEncoder().encodeToString("$systemId:$password".toByteArray())
+                    fun call(path: String, body: String): java.net.http.HttpResponse<String> = http.send(
+                        java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:${api.port}$path")).header("Authorization", auth)
+                            .header("Content-Type", "application/json").POST(java.net.http.HttpRequest.BodyPublishers.ofString(body)).build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString())
+                    val body = """{"from":"ACME","to":["2348031234567"],"text":"Your order shipped","class":"transactional"}"""
+
+                    val r = call("/v1/messages", body)
+                    assertEquals(202, r.statusCode(), r.body())
+                    assertEquals("$userId|$loginId|http", one("select sent_by::text || '|' || login_id::text || '|' || door from messaging.messages where tenant_id = ?::uuid", tenant))
+
+                    // The same person as a team member with no allowance: refused before anything is charged.
+                    exec("update identity.users set role = 'marketing_member' where id = ?::uuid", userId)
+                    val est = JsonReader(call("/v1/messages/estimate", body).body()).read() as Map<*, *>
+                    assertEquals(false, est["can_send"])
+                    val refused = call("/v1/messages", body)
+                    assertEquals(403, refused.statusCode(), refused.body())
+                    assertTrue(refused.body().contains("allowance_used"))
+                    assertEquals("1", one("select count(*)::text from messaging.messages where tenant_id = ?::uuid", tenant))
+                }
             }
         }
     }
@@ -476,7 +563,8 @@ class PgGatewayIT {
             cid, tenant, crypto.encrypt(tenant, "campaign:$cid", "Your order shipped"))
         exec("insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn) values (?::uuid, 1, ?::uuid, 2348031234567), (?::uuid, 2, ?::uuid, 2348031234568)",
             cid, tenant, cid, tenant)
-        exec("update messaging.campaigns set status = 'running', start_at = now(), recipients = 2 where id = ?::uuid", cid)
+        // Checked against the opt-out list just now (S-180): the gateway takes only numbers screened in the last 15 minutes.
+        exec("update messaging.campaigns set status = 'running', start_at = now(), recipients = 2, screened_seq = 2, screened_at = now() where id = ?::uuid", cid)
         withDb { db ->
             val audit = MemoryAuditSink()
             val status = StatusWriter(db, audit)
@@ -497,7 +585,7 @@ class PgGatewayIT {
                 // A gateway that stopped after accepting but before marking: the same numbers are taken again and
                 // come back as the first acceptance, with no new message and no second charge.
                 exec("update messaging.campaign_recipients set state = 0 where campaign_id = ?::uuid", cid)
-                exec("update messaging.campaigns set status = 'running', accepted = 0 where id = ?::uuid", cid)
+                exec("update messaging.campaigns set status = 'running', accepted = 0, screened_at = now() where id = ?::uuid", cid)
                 com.proveandlaunch.smsgateway.campaign.CampaignFeeder(PgCampaignStore(db), gw.pipeline, { t, r, e -> crypto.decrypt(t, r, e) },
                     audit, Clock.systemUTC(), everyMs = 0).use { f -> assertEquals(2, f.runOnce(), audit.events().toString()) }
                 assertEquals("2", one("select count(*)::text from messaging.messages where campaign_id = ?::uuid", cid))

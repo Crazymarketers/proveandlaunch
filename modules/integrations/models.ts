@@ -1,12 +1,12 @@
-import { z } from "zod";
-import { INDUSTRIES, SIGNALS, SIZE_BANDS, type CompanyHit, type ContactHit } from "./contract";
-
 /**
  * ProveAndLaunch's own Company and Contact models. Every provider record passes through here before it is stored or
  * returned: provider data is untrusted, so text is stripped of control characters and markup, lengths are capped, and
  * a record that doesn't fit the model is refused.
  */
+import { z } from "zod";
+import { INDUSTRIES, SIGNALS, SIZE_BANDS, type CompanyHit, type ContactHit } from "./contract";
 
+/** Where a record came from and when it was fetched and last verified. */
 export type Provenance = { source: string; retrievedAt: string; lastVerifiedAt: string | null };
 /** A company with where and when it came from. */
 export type Company = CompanyHit & Provenance;

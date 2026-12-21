@@ -1,7 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { getAccount, type BillingAccount } from "./accounts";
-
 /**
  * Whether a business may do new work, decided by its payments alone.
  *
@@ -13,6 +9,11 @@ import { getAccount, type BillingAccount } from "./accounts";
  *
  * Paying the overdue invoice (invoice.paid) clears it at once.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { getAccount, type BillingAccount } from "./accounts";
+
+/** Days a business keeps working after a failed payment before it becomes read-only. Shown to owners. */
 export const PAYMENT_GRACE_DAYS = 7;
 const DAY = 86_400_000;
 

@@ -1,11 +1,11 @@
-import { z } from "zod";
-
 /**
  * What a business sends in for an Idea test: the problem the idea solves, its proposed price and pricing model, the
  * alternatives buyers have today, and whether it sells to businesses or consumers. The idea itself is the experiment's
  * brief and the target customer is its audience, as for every research model.
  */
+import { z } from "zod";
 
+/** The pricing models an Idea test accepts. */
 export const PRICING_MODELS = ["subscription_monthly", "subscription_annual", "one_time", "usage_based", "per_seat", "freemium"] as const;
 /** How the idea is priced. */
 export type PricingModel = (typeof PRICING_MODELS)[number];

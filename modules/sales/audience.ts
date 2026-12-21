@@ -1,6 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * What research may learn from a business's own sales history, as anonymised counts only: never a name, email, phone,
  * company or lead id. Read inside the caller's business transaction (row-level security), for the research persona
@@ -9,6 +6,10 @@ import type { Queryable } from "@/shared/db/client";
  * Groups smaller than MIN_GROUP are left out, so a count can't point at one customer. Lost reasons are free text, so
  * they are cleaned of anything that looks like contact details and only kept when several deals share the same wording.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+
+/** Smallest count research may learn from, so no number points at one lead. */
 export const MIN_GROUP = 2;
 /** How far back audience facts look. */
 export const WINDOW_DAYS = 365;

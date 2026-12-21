@@ -1,3 +1,7 @@
+/**
+ * The Console → Integrations screen (super admin only, so it may name providers). Takes data already shaped and
+ * masked on the server; nothing here can read a key.
+ */
 "use client";
 import Link from "next/link";
 import { useState } from "react";

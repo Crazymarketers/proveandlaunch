@@ -1,3 +1,11 @@
+/**
+ * Support access, the business side: the owner sees ProveAndLaunch's requests to look inside their business and says
+ * yes or no. Exported for the owner screens, so no other module reads admin.support_access (CLAUDE.md rule 6).
+ *
+ * The database enforces the rest (migration 0053): only admin.decide_support_access() can change a request from a
+ * business, only for that business's owner, and platform staff can read a business's content only while a session the
+ * owner approved is open and inside its time limit.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -7,15 +15,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 
-/**
- * Support access, the business side: the owner sees ProveAndLaunch's requests to look inside their business and says
- * yes or no. Exported for the owner screens, so no other module reads admin.support_access (CLAUDE.md rule 6).
- *
- * The database enforces the rest (migration 0053): only admin.decide_support_access() can change a request from a
- * business, only for that business's owner, and platform staff can read a business's content only while a session the
- * owner approved is open and inside its time limit.
- */
-
+/** Who made the request (client address and browser), copied onto every audit entry. */
 export type Meta = { ip: string; userAgent: string };
 /** What a support access command returns: a message, or a plain error. */
 export type Result = { ok: true; message: string } | { ok: false; error: string };

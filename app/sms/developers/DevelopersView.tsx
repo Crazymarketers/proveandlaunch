@@ -1,56 +1,81 @@
-"use client";
 /**
- * Developers (client): API keys, the delivery report webhook and SMPP logins. A new key or secret is shown once in a
- * dialog with a copy button and never again (only its hash is kept), so the dialog says that plainly. Revoking a key
- * and rotating the secret stop the old one at once, so both are confirmed first.
+ * Developers (client): the person's own SMS sign-in for the HTTP API and SMPP, the owner's list of everyone's
+ * sign-ins, the delivery report webhook and any old API key still on. A new SMS password or signing secret is shown
+ * once in a dialog with a copy button and never again (only its hash is kept), so the dialog says that plainly.
+ * Resetting a password and switching a sign-in off stop the old one at once, so both are confirmed first.
  */
-
+"use client";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
-import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { ApiKeyView } from "@/modules/messaging";
+import { FormDialog, runForm } from "@/components/console/FormDialog";
+import type { ApiKeyView, SmsSignin } from "@/modules/messaging";
 import { ShownOnce } from "@/components/sms/ShownOnce";
-import { createApiKey, revokeApiKey, rotateWebhookSecret, setWebhook } from "../actions";
+import { revokeApiKey, rotateWebhookSecret, setSmsPassword, setSmsSigninState, setWebhook } from "../actions";
 
-type Login = { id: string; systemId: string; label: string; tps: number; status: string; lastBindAt: Date | null };
+type Person = SmsSignin & { roleName: string };
 const day = (d: Date | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Never");
 
-/** Renders the page. */
-export function DevelopersView({ keys, webhook, logins }: { keys: ApiKeyView[]; webhook: { url: string | null }; logins: Login[] }) {
-  const [make, setMake] = useState(false);
-  const [revoke, setRevoke] = useState<ApiKeyView | null>(null);
+/** Renders the page. `team` is null unless the person is the owner; `webhook` null unless they manage SMS. */
+export function DevelopersView({ mine, team, keys, webhook }: { mine: SmsSignin; team: Person[] | null; keys: ApiKeyView[]; webhook: { url: string | null } | null }) {
   const [shown, setShown] = useState<{ title: string; value: string; line: string } | null>(null);
+  const [reset, setReset] = useState<Person | null>(null);
+  const [change, setChange] = useState<Person | null>(null);
+  const [revoke, setRevoke] = useState<ApiKeyView | null>(null);
   const { run } = useRun();
-  const active = keys.filter((k) => k.status === "active");
+  const setPassword = async (p: Person) => {
+    let made: { username: string; password: string } | null = null;
+    const err = await run(setSmsPassword({ userId: p.userId }), { onOk: (r) => { made = r.data as { username: string; password: string }; } });
+    if (err) return { error: err };
+    setReset(null);
+    const m = made as { username: string; password: string } | null;
+    if (m) setShown({ title: `SMS password for ${p.name}`, value: m.password,
+      line: `Username ${m.username}. Give both to ${p.name} privately. We keep only a fingerprint, so the password can’t be shown again.` });
+  };
   return (
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Developers</h1>
-        <p className="lede">Send from your own systems over our HTTP API or SMPP. Keys and secrets are shown once; keep them on your server.</p></div>
-        <div className="ph-r"><button type="button" className="btn lime" onClick={() => setMake(true)}>Make an API key</button></div></div>
+        <p className="lede">Send from your own systems over our SMS API or SMPP, with your SMS username and password. {team ? "You set each person’s SMS password." : "Your business owner sets your SMS password."}</p></div></div>
 
-      <section className="panel" aria-labelledby="dv-k">
-        <div className="panel-h"><h2 className="h2" id="dv-k">API keys</h2><span className="small muted">{active.length} of 20 in use</span></div>
-        {keys.length ? <div className="list">{keys.map((k) => (
-          <div className="li" key={k.id}><span className="grow"><b className="small">{k.label}</b>
-            <small><span className="num">{k.prefix}…</span> · {k.mode === "test" ? "Test: sends nothing, costs nothing" : "Live"} · {k.tps} a second{k.allowedCidrs.length ? <> · only from <span className="num">{k.allowedCidrs.join(", ")}</span></> : null}</small>
-            <small>Made {day(k.createdAt)} · last used {day(k.lastUsedAt)}</small></span>
-            {k.status === "active" ? <button type="button" className="btn ghost sm" onClick={() => setRevoke(k)} aria-label={`Revoke ${k.label}`}>Revoke</button> : <span className="tag ghost">Revoked</span>}</div>))}
-        </div> : <div className="empty"><b className="h2">No API keys yet</b><span className="small">Make a test key first: it checks your code without sending or charging anything.</span>
-          <button type="button" className="btn ghost" onClick={() => setMake(true)}>Make an API key</button></div>}
-        <p className="small muted pad-s">Send the key as <span className="num">Authorization: Bearer &lt;key&gt;</span>, never in a web address. Add an <span className="num">Idempotency-Key</span> header so a retried request never sends twice.</p>
+      <section className="panel" aria-labelledby="dv-me">
+        <div className="panel-h"><h2 className="h2" id="dv-me">Your SMS sign-in</h2>
+          <span className={"tag " + (mine.on ? "ok" : "ghost")}>{mine.username ? (mine.on ? "On" : "Off") : "Not set"}</span></div>
+        {mine.username ? <div className="stack s16 pad">
+          <p className="small">Username <b className="num">{mine.username}</b> · last used {day(mine.lastUsedAt)}</p>
+          <p className="small muted">HTTP API: send <span className="num">Authorization: Basic</span> with your SMS username and password, never in a web address. Add an <span className="num">Idempotency-Key</span> header so a retried request never sends twice, and use <span className="num">POST /v1/messages/estimate</span> to check a send without sending or charging.</p>
+          <p className="small muted">SMPP: bind with your SMS username as system_id and your SMS password{mine.addresses.length ? <>, from <span className="num">{mine.addresses.join(", ")}</span></> : ", once your owner adds the addresses you connect from"}.
+            {mine.anyAddress ? " The HTTP API takes your sign-in from any address." : mine.addresses.length ? " The HTTP API takes it from the same addresses." : " The HTTP API needs a listed address too."}</p>
+          {mine.lockedByPlatform && <p className="small" role="status">Your SMS sign-in is locked by us for now. Contact support to have it checked.</p>}
+          <p className="small muted">Every message you send this way counts against your SMS allowance and follows your owner’s rules.</p>
+        </div> : <div className="empty"><b className="h2">No SMS password yet</b><span className="small">{team ? "Set your own below, in the team list." : "Ask your business owner to set one for you. It’s shown to them once."}</span></div>}
       </section>
 
-      <Webhook url={webhook.url} onSecret={(value, line) => setShown({ title: "Your signing secret", value, line })} />
+      {team && <section className="panel" aria-labelledby="dv-t">
+        <div className="panel-h"><h2 className="h2" id="dv-t">Team SMS sign-ins</h2><span className="small muted">{team.filter((p) => p.on).length} on</span></div>
+        <div className="list">{team.map((p) => (
+          <div className="li" key={p.userId}><span className="grow"><b className="small">{p.name}</b>
+            <small>{p.roleName}{p.username ? <> · <span className="num">{p.username}</span> · last used {day(p.lastUsedAt)}</> : " · no SMS password yet"}</small>
+            {p.username && <small>From {p.addresses.length ? <span className="num">{p.addresses.join(", ")}</span> : "no listed address"}{p.anyAddress ? " · HTTP API from any address" : ""}</small>}</span>
+            {p.username && <span className={"tag " + (p.lockedByPlatform ? "warn" : p.on ? "ok" : "ghost")}>{p.lockedByPlatform ? "Locked by us" : p.on ? "On" : "Off"}</span>}
+            {p.username && <button type="button" className="btn ghost sm" onClick={() => setChange(p)} aria-label={`Change ${p.name}’s SMS sign-in`}>Change</button>}
+            <button type="button" className="btn ghost sm" onClick={() => (p.username ? setReset(p) : void setPassword(p))} aria-label={`${p.username ? "Reset" : "Set"} ${p.name}’s SMS password`}>{p.username ? "Reset password" : "Set password"}</button></div>))}
+        </div>
+        <p className="small muted pad-s">Each person’s sends count against their allowance (Allowances). People without the SMS service on Team can’t have a sign-in.</p>
+      </section>}
 
-      <section className="panel" aria-labelledby="dv-s">
-        <div className="panel-h"><h2 className="h2" id="dv-s">SMPP logins</h2></div>
-        {logins.length ? <div className="list">{logins.map((l) => (
-          <div className="li" key={l.id}><span className="grow"><b className="num small">{l.systemId}</b><small>{l.label} · {l.tps} a second · last connected {day(l.lastBindAt)}</small></span>
-            <span className={"tag " + (l.status === "active" ? "ok" : "ghost")}>{l.status === "active" ? "Active" : "Off"}</span></div>))}
-        </div> : <div className="empty"><b className="h2">No SMPP logins</b><span className="small">For high volumes from your own SMPP client. Ask us through support; we set it up with the addresses you’ll connect from.</span></div>}
-      </section>
+      {webhook && <Webhook url={webhook.url} onSecret={(value, line) => setShown({ title: "Your signing secret", value, line })} />}
 
-      {make && <MakeKey onClose={() => setMake(false)} onMade={(key, label) => { setMake(false); setShown({ title: `Your key for ${label}`, value: key, line: "Copy it now and keep it on your server. We keep only a fingerprint, so it can’t be shown again." }); }} />}
+      {keys.length > 0 && <section className="panel" aria-labelledby="dv-k">
+        <div className="panel-h"><h2 className="h2" id="dv-k">Old API keys</h2></div>
+        <div className="list">{keys.map((k) => (
+          <div className="li" key={k.id}><span className="grow"><b className="small">{k.label}</b><small><span className="num">{k.prefix}…</span> · last used {day(k.lastUsedAt)}</small></span>
+            <button type="button" className="btn ghost sm" onClick={() => setRevoke(k)} aria-label={`Revoke ${k.label}`}>Revoke</button></div>))}</div>
+        <p className="small muted pad-s">API keys are being replaced by SMS sign-ins. Move your systems to an SMS username and password, then revoke these.</p>
+      </section>}
+
+      {reset && <FormDialog eyebrow="SMS sign-in" title={`Reset ${reset.name}’s SMS password?`} verb="Reset password" danger onClose={() => setReset(null)} onSubmit={() => setPassword(reset)}>
+        <p className="small">The old password stops working at once, so their systems can’t send until they have the new one.</p>
+      </FormDialog>}
+      {change && <SigninDialog p={change} onClose={() => setChange(null)} submit={(i) => runForm(run, setSmsSigninState(i), () => setChange(null))} />}
       {revoke && <FormDialog eyebrow="API keys" title={`Revoke ${revoke.label}?`} verb="Revoke key" danger onClose={() => setRevoke(null)}
         onSubmit={async () => { const err = await run(revokeApiKey({ keyId: revoke.id })); if (err) return { error: err }; setRevoke(null); }}>
         <p className="small">Requests with <span className="num">{revoke.prefix}…</span> are refused from now on. A revoked key can’t be turned back on.</p>
@@ -60,26 +85,19 @@ export function DevelopersView({ keys, webhook, logins }: { keys: ApiKeyView[]; 
   );
 }
 
-function MakeKey({ onClose, onMade }: { onClose: () => void; onMade: (key: string, label: string) => void }) {
-  const { run } = useRun();
-  const [f, setF] = useState({ label: "", mode: "test", cidrs: "" });
-  const go = async (): Promise<FormError> => {
-    if (!f.label.trim()) return { error: "Give the key a name, like the app that will use it.", field: "label" };
-    let key = "", field: string | undefined;
-    const allowedCidrs = f.cidrs.split(/[\s,]+/).filter(Boolean);
-    const err = await run(createApiKey({ label: f.label.trim(), mode: f.mode, allowedCidrs }), { onOk: (r) => { key = String((r.data as { key?: string })?.key ?? ""); }, onFail: (r) => { field = r.field; } });
-    if (err) return { error: err, field };
-    if (key) onMade(key, f.label.trim());
-  };
+function SigninDialog({ p, onClose, submit }: { p: Person; onClose: () => void; submit: (i: { userId: string; on: boolean; addresses: string[]; anyAddress: boolean }) => ReturnType<typeof runForm> }) {
+  const [on, setOn] = useState(p.on);
+  const [cidrs, setCidrs] = useState(p.addresses.join(", "));
+  const [any, setAny] = useState(p.anyAddress);
   return (
-    <FormDialog eyebrow="API keys" title="Make an API key" verb="Make key" onClose={onClose} onSubmit={go}>
-      <div style={FIELDS_GRID}>
-        <div className="field"><label htmlFor="mk-l">Name</label><input id="mk-l" name="label" className="input" maxLength={60} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /><small className="muted">Like the app that will use it.</small></div>
-        <div className="field"><label htmlFor="mk-m">Kind</label><select id="mk-m" name="mode" className="select" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}>
-          <option value="test">Test: sends nothing, costs nothing</option><option value="live">Live: sends and charges credits</option></select></div>
-      </div>
-      <div className="field"><label htmlFor="mk-c">Only from these addresses (optional)</label><input id="mk-c" name="allowedCidrs" className="input num" value={f.cidrs} onChange={(e) => setF({ ...f, cidrs: e.target.value })} placeholder="203.0.113.10, 198.51.100.0/24" />
-        <small className="muted">Your servers’ addresses, separated by commas. Leave empty to allow any address.</small></div>
+    <FormDialog eyebrow="SMS sign-in" title={p.name} verb="Save sign-in" danger={p.on && !on} onClose={onClose}
+      onSubmit={() => submit({ userId: p.userId, on, addresses: cidrs.split(/[\s,]+/).filter(Boolean), anyAddress: any })}>
+      <label className="check small" style={{ display: "flex" }}><input type="checkbox" name="on" checked={on} onChange={(e) => setOn(e.target.checked)} /> Sign-in on: {p.name} can send over the SMS API and SMPP</label>
+      {p.lockedByPlatform && <p className="small" role="status">We’ve locked this sign-in for now. Switching it on here doesn’t lift that; contact support.</p>}
+      <div className="field"><label htmlFor="si-c">May connect from</label>
+        <input id="si-c" name="addresses" className="input num" value={cidrs} onChange={(e) => setCidrs(e.target.value)} placeholder="203.0.113.10, 198.51.100.0/24" />
+        <small className="muted">Their servers’ addresses, separated by commas. SMPP and the HTTP API refuse every other address.</small></div>
+      <label className="check small" style={{ display: "flex" }}><input type="checkbox" name="anyAddress" checked={any} onChange={(e) => setAny(e.target.checked)} /> Let the HTTP API take this sign-in from any address (less safe: anyone who learns the password can send)</label>
     </FormDialog>
   );
 }

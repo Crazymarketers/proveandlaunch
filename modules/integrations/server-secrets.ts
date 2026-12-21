@@ -1,9 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import type { Http } from "./adapters/apollo";
-import { getCatalogHttp } from "./catalog";
-import { ProviderError } from "./errors";
-
 /**
  * Partners whose key is a server secret (a Cloudflare Worker secret) instead of a key in the vault: platform Stripe
  * and the sales assistant's AI model. The console shows their status, the masked key and a live check, and nothing
@@ -14,7 +8,13 @@ import { ProviderError } from "./errors";
  * The check here is a free read with the provider (Stripe: the balance; Anthropic: the model list). It only answers
  * "does this key work"; the real calls stay in each provider's one adapter (modules/billing/stripe.ts, modules/ai).
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import type { Http } from "./adapters/apollo";
+import { getCatalogHttp } from "./catalog";
+import { ProviderError } from "./errors";
 
+/** One partner whose key is a Worker secret, and how the console checks it. */
 export type ServerSecretDef = {
   /** integrations.providers.key */
   key: string;

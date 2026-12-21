@@ -1,8 +1,3 @@
-import { z } from "zod";
-import { REDACTED, cleanText, neutralize } from "@/shared/security/prompt-guard";
-import { AD_GOALS } from "../types";
-import { PANEL } from "../models/idea-test/inputs";
-
 /**
  * The smart brief's fields: what each one holds, its label, how a suggestion from the media service is checked, and
  * how the kept values fill each research model's form (prefillFromBrief). Pure: no database, no network.
@@ -11,6 +6,10 @@ import { PANEL } from "../models/idea-test/inputs";
  * against the field's schema, its text cleaned and instruction-like sentences replaced, and its sources limited to
  * the ones that exist (else "estimate"). A person's own edit is checked by the same schema.
  */
+import { z } from "zod";
+import { REDACTED, cleanText, neutralize } from "@/shared/security/prompt-guard";
+import { AD_GOALS } from "../types";
+import { PANEL } from "../models/idea-test/inputs";
 
 const safe = (max: number) => z.string().transform((s) => neutralize(cleanText(s, max)).text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\s+/g, " ").trim())
   .pipe(z.string().min(1).max(max));

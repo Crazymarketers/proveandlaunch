@@ -1,6 +1,3 @@
-import { Tag } from "@/components/ui/Tag";
-import { DISCLAIMER } from "@/modules/disclaimer/text";
-
 /**
  * The AI simulation disclaimer pieces every research surface uses. Wording comes from modules/disclaimer/text.ts only.
  * - SimulationNotice: short version, top of the results page and every export.
@@ -9,6 +6,10 @@ import { DISCLAIMER } from "@/modules/disclaimer/text";
  * - OutcomeCaveat: desired-outcome mode, next to the target.
  * Plain server-safe components: no state, so client components can use them too.
  */
+import { Tag } from "@/components/ui/Tag";
+import { DISCLAIMER } from "@/modules/disclaimer/text";
+
+/** The short disclaimer at the top of the results page and every export. */
 export function SimulationNotice() {
   return (
     <aside className="panel" role="note" aria-label="About these results" data-disclaimer-version={DISCLAIMER.version}>

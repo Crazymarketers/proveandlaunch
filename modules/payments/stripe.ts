@@ -1,11 +1,10 @@
-import "server-only";
-import Stripe from "stripe";
-
 /**
  * The one adapter for a business's OWN Stripe account (Stripe Connect). Every call is made with the platform's key
  * (STRIPE_SECRET_KEY, server only) on behalf of the connected account (the Stripe-Account header), so no business
  * key is ever collected or stored. Test mode only until go-live, like the platform's billing adapter.
  */
+import "server-only";
+import Stripe from "stripe";
 
 type Opts = { stripeAccount: string; idempotencyKey?: string };
 type Acct = { id: string; charges_enabled: boolean; details_submitted: boolean; livemode?: boolean;

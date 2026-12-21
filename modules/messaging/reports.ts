@@ -1,10 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { userNames, tenantNames } from "@/modules/identity/directory";
-import { decryptSmsText } from "./text";
-import { asBusiness, asPlatform } from "./access";
-
 /**
  * SMS delivery reports (owner, 20 Dec 2026: "the report should be very detailed: when it was sent, how it was sent,
  * when it was collected, when it was submitted, delivery status ... plus a graph that shows network percentage and
@@ -23,6 +16,13 @@ import { asBusiness, asPlatform } from "./access";
  * The super admin's version (platformReport) reads counts and a masked page of messages through definer functions,
  * never the text or the full number, so tracing a delivery problem needs no support session.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { userNames, tenantNames } from "@/modules/identity/directory";
+import { decryptSmsText } from "./text";
+import { SENSITIVE_HIDDEN } from "./sensitive";
+import { asBusiness, asPlatform } from "./access";
 
 /** Every message status, in the order a message moves through them. "failed" is shown as "Undelivered". */
 export const SMS_STATUSES = ["held", "scheduled", "queued", "submitting", "submitted", "delivered", "failed", "expired", "rejected", "unknown", "cancelled"] as const;
@@ -161,11 +161,26 @@ export function smsReport(actor: Actor, input: ReportFilter = {}): Promise<SmsRe
   });
 }
 
+/** Most pieces one report download can be split into (50,000 messages each, so 1,000,000 in all). */
+export const REPORT_MAX_PARTS = 20;
+/** The download formats: CSV and Excel hold every message of a piece; PDF is a printable summary (BetaSMS spec phase 4b). */
+export const REPORT_FORMATS = ["csv", "xlsx", "pdf"] as const;
+/** One download format. */
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+/** A report file ready to send: its bytes, content type, name, and how many pieces the whole report has. */
+export type ReportFile = { body: Uint8Array; type: string; name: string; parts: number; part: number };
+/** Messages listed at the end of a PDF summary (no texts: a PDF gets printed and passed around). */
+const PDF_ROWS = 300;
+const HEAD = ["Message id", "To", "Network", "Sender", "How it was sent", "Campaign", "Department", "Sent by", "Sent", "Collected", "Submitted", "Report", "Status", "Why", "Parts", "Cost (credits)", "Message"];
+
 /**
- * The same messages as a download (CSV), up to {@link REPORT_EXPORT_MAX} rows, newest first, with the text when it is
- * still kept (90 days). Writes sms.report_exported to the audit log: a download holds people's numbers.
+ * The report as a download, in pieces of {@link REPORT_EXPORT_MAX} messages newest first ("reports in pieces", spec
+ * phase 4b): CSV or Excel with the text when it is still kept (90 days) and not hidden (sensitive campaigns, 0099), or
+ * a PDF summary. Same rows the person sees on the Reports page, under the same row-level security. Returns null when
+ * the person has downloaded EXPORTS_PER_HOUR files this hour. Writes sms.report_exported to the audit log: a download
+ * holds people's numbers.
  */
-export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: string; userAgent: string }): Promise<string | null> {
+export function smsReportFile(actor: Actor, input: ReportFilter & { part?: string | number }, format: ReportFormat, meta: { ip: string; userAgent: string }): Promise<ReportFile | null> {
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     const { audit, countMine } = await import("@/shared/security/audit");
     // Each download reads and opens up to 50,000 texts, so a person gets EXPORTS_PER_HOUR an hour (ASVS L2 limits on
@@ -173,28 +188,80 @@ export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: stri
     // One person's downloads wait for each other, so a burst of parallel requests can't all see the old count (S-207).
     await q.query("select pg_advisory_xact_lock(hashtextextended('sms.report_export:' || app.current_user_id()::text, 0))");
     if (await countMine(q, "sms.report_exported", 60) >= EXPORTS_PER_HOUR) return null;
+    const { assertFeature } = await import("./features");
+    await assertFeature(q, tenantId, "exports");
     const p = Filter.safeParse(input);
     const f = p.success ? p.data : {};
     const w = window(f);
     const { sql, args } = where(f, w, tenantId);
-    const raw = (await q.query<RawRow & { text_enc: string | null }>(`select ${ROW_COLS}, t.text_enc
+    const total = Number((await q.query<{ n: string }>(`select count(*)::text n from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id where ${sql}`, args)).rows[0].n);
+    const parts = Math.max(1, Math.min(REPORT_MAX_PARTS, Math.ceil(total / REPORT_EXPORT_MAX)));
+    const part = Math.min(parts, Math.max(1, Math.floor(Number(input.part ?? 1)) || 1));
+    const limit = format === "pdf" ? PDF_ROWS : REPORT_EXPORT_MAX;
+    const offset = format === "pdf" ? 0 : (part - 1) * REPORT_EXPORT_MAX;
+    const raw = (await q.query<RawRow & { text_enc: string | null; hidden: boolean }>(`select ${ROW_COLS}, ${format === "pdf" ? "null::text" : "t.text_enc"} text_enc, ${SENSITIVE_HIDDEN} hidden
       from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id left join messaging.message_texts t on t.message_id = m.id
-      where ${sql} order by m.id desc limit ${REPORT_EXPORT_MAX}`, args)).rows;
+      where ${sql} order by m.id desc limit ${limit} offset ${offset}`, args)).rows;
     const names = await userNames(q, raw.map((r) => r.started_by));
     await audit(q, { action: "sms.report_exported", targetType: "sms_report", targetId: tenantId, ip: meta.ip.slice(0, 100), userAgent: meta.userAgent.slice(0, 400),
-      metadata: { rows: raw.length, from: w.fromDay, to: w.toDay, filters: { ...f, after: undefined } } });
-    const head = ["Message id", "To", "Network", "Sender", "How it was sent", "Campaign", "Department", "Sent by", "Sent", "Collected", "Submitted", "Report", "Status", "Why", "Parts", "Cost (credits)", "Message"];
+      metadata: { rows: raw.length, from: w.fromDay, to: w.toDay, format, part, parts, filters: { ...f, after: undefined } } });
     const iso = (d: Date | null) => (d ? new Date(d).toISOString() : "");
-    const lines = raw.map((r) => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = `sms-report-${w.fromDay}-to-${w.toDay}${parts > 1 ? `-part-${part}-of-${parts}` : ""}`;
+    const rows = raw.map((r) => {
       const x = toRow(r, names);
       let text = "";
+      // A sensitive campaign's text (0099) is left out for anyone but the owner and the person who made it.
+      if (r.hidden) text = "(sensitive: hidden)";
       // A campaign message's text is sealed per message; one that can't be opened is left blank rather than failing the download.
-      if (r.text_enc) { try { text = decryptSmsText(tenantId, r.ref, r.text_enc); } catch { text = ""; } }
+      else if (r.text_enc) { try { text = decryptSmsText(tenantId, r.ref, r.text_enc); } catch { text = ""; } }
       return [x.ref, x.to, x.network, x.sender, DOOR_WORDS[x.door], x.campaign ?? "", x.department ?? "", x.sentBy ?? "", iso(x.sentAt), iso(x.collectedAt),
         iso(x.submittedAt), iso(x.reportAt), STATUS_WORDS[x.status], x.errorMeaning ?? "", String(x.parts), (x.costUcr / 1_000_000).toString(), text];
     });
-    return [head, ...lines].map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    if (format === "csv") {
+      const body = new TextEncoder().encode([HEAD, ...rows].map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n");
+      return { body, type: "text/csv; charset=utf-8", name: `${name}.csv`, parts, part };
+    }
+    if (format === "xlsx") {
+      const { xlsx, XLSX_TYPE } = await import("@/shared/files/xlsx");
+      // Numbers stay text (a phone number must not become 2.348E+12); parts and cost are real numbers to add up.
+      const cells = rows.map((r) => r.map((v, i) => (i === 14 || i === 15 ? Number(v) : v)));
+      return { body: await xlsx("SMS report", HEAD, cells), type: XLSX_TYPE, name: `${name}.xlsx`, parts, part };
+    }
+    const { pdf, table, PDF_TYPE } = await import("@/shared/files/pdf");
+    const sum = (await q.query<{ status: SmsStatus; n: string; cost: string }>(`select m.status, count(*)::text n, coalesce(sum(m.price_ucr),0)::text cost
+      from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id where ${sql} group by 1`, args)).rows;
+    const nets = (await q.query<{ network: string; n: string; d: string }>(`select m.network, count(*)::text n, count(*) filter (where m.status = 'delivered')::text d
+      from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id where ${sql} group by 1 order by 2 desc`, args)).rows;
+    const days = (await q.query<{ day: string; n: string; d: string }>(`select to_char(m.accepted_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::text n,
+      count(*) filter (where m.status = 'delivered')::text d from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id where ${sql} group by 1 order by 1`, args)).rows;
+    const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "-");
+    const cost = sum.reduce((n, r) => n + Number(r.cost), 0) / 1_000_000;
+    const lines = [
+      { text: "SMS report", heading: true },
+      { text: `${w.fromDay} to ${w.toDay} (UTC) · ${total.toLocaleString("en-GB")} messages · ${cost.toLocaleString("en-GB")} credits · made ${stamp}` },
+      { text: "" }, { text: "By status", heading: true },
+      ...table(["Status", "Messages", "Share"], sum.sort((a, b) => SMS_STATUSES.indexOf(a.status) - SMS_STATUSES.indexOf(b.status)).map((r) => [STATUS_WORDS[r.status], Number(r.n).toLocaleString("en-GB"), pct(Number(r.n), total)])),
+      { text: "" }, { text: "By network", heading: true },
+      ...table(["Network", "Messages", "Delivered", "Delivery rate"], nets.map((r) => [r.network, Number(r.n).toLocaleString("en-GB"), Number(r.d).toLocaleString("en-GB"), pct(Number(r.d), Number(r.n))])),
+      { text: "" }, { text: "By day", heading: true },
+      ...table(["Day", "Messages", "Delivered", "Delivery rate"], days.map((r) => [r.day, Number(r.n).toLocaleString("en-GB"), Number(r.d).toLocaleString("en-GB"), pct(Number(r.d), Number(r.n))])),
+      { text: "" }, { text: `Latest ${Math.min(PDF_ROWS, raw.length).toLocaleString("en-GB")} messages (numbers masked; full numbers and texts are in the Excel and CSV downloads)`, heading: true },
+      ...table(["Message id", "To", "Network", "Sender", "Collected", "Status", "Why"], rows.map((r) => [r[0], maskNumber(r[1]), r[2], r[3], r[9].slice(0, 16).replace("T", " "), r[12], r[13]]), 30),
+    ];
+    return { body: pdf(lines, `SMS report ${w.fromDay} to ${w.toDay}`), type: PDF_TYPE, name: `${name}.pdf`, parts: 1, part: 1 };
   });
+}
+
+/** A number with its middle digits hidden, for the printable PDF (S-294): full numbers stay in CSV and Excel. */
+function maskNumber(n: string): string {
+  return n.length > 7 ? n.slice(0, 5) + "*".repeat(n.length - 8) + n.slice(-3) : n;
+}
+
+/** The report as CSV text, the first piece only (kept for callers that want a string). */
+export async function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: string; userAgent: string }): Promise<string | null> {
+  const f = await smsReportFile(actor, input, "csv", meta);
+  return f ? new TextDecoder().decode(f.body) : null;
 }
 
 /** A CSV cell, quoted, with spreadsheet formulas defused (a text starting with = + - @ would run in Excel). */

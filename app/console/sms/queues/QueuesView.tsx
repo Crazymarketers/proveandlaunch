@@ -1,11 +1,10 @@
-"use client";
 /**
  * Console queues and speed (client): the queue figures, campaigns sending or paused in every business with pause,
  * resume, stop and a speed ceiling, each business's campaign limits, and the gateway-wide rules. Every change needs a
  * reason (pause, stop, ceiling) or shows the old value next to the new one, and every one is checked and audited on
  * the server; hiding a button here is never the control.
  */
-
+"use client";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";

@@ -1,5 +1,3 @@
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * The owner's monthly AI cap (AI layer map R4, part 3; owner's choice 2026-12-14): the most credits the business's AI
  * drafts may use in one calendar month. No cap unless the owner sets one. AI work is already paid in credits, so the
@@ -8,6 +6,7 @@ import type { Queryable } from "@/shared/db/client";
  * It lives in billing because it is a spending rule on the one credit ledger (shared rules section 3); the ai module
  * asks it before charging, so no product keeps its own count.
  */
+import type { Queryable } from "@/shared/db/client";
 
 /**
  * The price-book ops the cap counts: drafts from the sales assistant and Autopilot, and call summaries. Research runs

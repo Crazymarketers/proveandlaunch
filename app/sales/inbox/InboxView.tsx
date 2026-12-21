@@ -1,9 +1,8 @@
-"use client";
 /**
  * Design: Inbox (3.7), client part. Replies by tab on the left, the conversation and reply box in the middle, and what
  * the sorting rules understood with suggested next steps on the right. Every send needs a person's click.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";

@@ -1,10 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { CompanyFilters, CompanyHit, Industry, SignalKind, SizeBand } from "../contract";
-import { ProviderError } from "../errors";
-import { Unsupported, type DataProvider, type Metered, type Signal, type Sync } from "../ports";
-import { bandFor, type Http, type HttpResponse } from "./apollo";
-
 /**
  * TheirStack behind the data contract: the buying-signals source (theirstack.com/en/docs/api-reference, read 2026-12-03).
  *  - findCompanies → POST /v1/companies/search   companies hiring for a role, using a technology, or with new job postings.
@@ -18,7 +11,14 @@ import { bandFor, type Http, type HttpResponse } from "./apollo";
  * Everything TheirStack returns is untrusted: it is validated, trimmed and mapped into ProveAndLaunch's own model here.
  * TheirStack's name never leaves the integrations module.
  */
+import "server-only";
+import { z } from "zod";
+import type { CompanyFilters, CompanyHit, Industry, SignalKind, SizeBand } from "../contract";
+import { ProviderError } from "../errors";
+import { Unsupported, type DataProvider, type Metered, type Signal, type Sync } from "../ports";
+import { bandFor, type Http, type HttpResponse } from "./apollo";
 
+/** TheirStack's API address. */
 export const THEIRSTACK_BASE = "https://api.theirstack.com";
 /** Source name stored with data that came from this provider. */
 export const THEIRSTACK_SOURCE = "theirstack";

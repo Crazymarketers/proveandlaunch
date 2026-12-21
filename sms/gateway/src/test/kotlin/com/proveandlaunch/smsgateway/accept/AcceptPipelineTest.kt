@@ -52,6 +52,25 @@ class AcceptPipelineTest {
         assertEquals(800, two.charged.amountMinor)
     }
 
+    @Test fun `a spam word is accepted and charged, saved as stopped and due at once, never held (migration 0093)`() {
+        val saved = mutableListOf<Draft>()
+        val q = LaneQueue()
+        val p = AcceptPipeline(prices, MessageStore { _, d -> saved += d; SaveResult.Saved(7, d.expectedCharge) }, dnd,
+            ContentFilter(listOf(ContentRule("free bet", RuleLevel.SPAM), ContentRule("promo", RuleLevel.HOLD))), q, clock)
+        // A marketing text outside promo hours would normally wait; a stopped one is due now because it never goes out.
+        clock.set(Instant.parse("2026-12-12T22:00:00Z"))
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("promo: free b.e.t inside"), true)))
+        assertEquals(400, r.charged.amountMinor)
+        assertTrue(saved.single().stopped)
+        assertEquals(false, saved.single().held) // spam wins over a hold: nothing is left to review
+        val m = q.poll(clock.instant())!!
+        assertTrue(m.stopped)
+        assertEquals(r.messageId, m.messageId)
+        // A reviewed campaign text still can't send a spam word.
+        assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("free bet"), true, reviewed = true)))
+        assertTrue(saved.last().stopped)
+    }
+
     @Test fun `client-split messages longer than the part limit are refused (S-016)`() {
         val part = SmsText.read(byteArrayOf(0x05, 0x00, 0x03, 0x07, 11, 1) + "hello".toByteArray(), 0, true)
         val r = pipeline.accept(account, SubmitRequest("ACME", "08031234567", "", part, true))
@@ -63,6 +82,15 @@ class AcceptPipelineTest {
         assertIs<AcceptResult.Accepted>(pipeline.accept(account, SubmitRequest("ACME", "08031234567", "", part(1, "Your loan "), true)))
         val r = pipeline.accept(account, SubmitRequest("ACME", "08031234567", "", part(2, "approved"), true))
         assertEquals(SmppStatus.VENDOR_BLOCKED_CONTENT, (r as AcceptResult.Rejected).status)
+    }
+
+    @Test fun `a blocked country is refused before anything is charged (migration 0108)`() {
+        val anywhere = TestAccounts.acme(countries = setOf("NG", "US"))
+        val r = assertIs<AcceptResult.Rejected>(pipeline.accept(anywhere, SubmitRequest(source = "ACME", destination = "+12025550123", serviceType = "",
+            message = SmsText.fromString("Hi"), wantsReceipt = false)))
+        assertEquals("we don't send to this country", r.reason)
+        assertEquals(10_000, ledger.balance("tenant-1", "NGN"))
+        assertEquals(0, queue.size())
     }
 
     @Test fun `message ids are unpredictable and unique`() {
@@ -140,5 +168,28 @@ class AcceptPipelineTest {
         pipeline.accept(acct, SubmitRequest("ACME", "08031234567", "OTP", SmsText.fromString("o"), true))
         val order = generateSequence { queue.poll(clock.instant()) }.map { it.messageClass }.toList()
         assertEquals(listOf(MessageClass.OTP, MessageClass.TRANSACTIONAL, MessageClass.MARKETING), order)
+    }
+
+    @Test fun `a number the database skipped is never queued, and its customer is told once (migration 0094)`() {
+        val told = mutableListOf<Pair<String, String>>()
+        // The database answers: saved and charged as usual (or free), but skipped because the number never receives texts.
+        val store = MessageStore { _, d -> SaveResult.Saved(42L, d.expectedCharge, skipped = "unreachable") }
+        val p = AcceptPipeline(prices, store, dnd, ContentFilter(emptyList()), queue, clock, onSkipped = { m, why -> told += m.messageId to why })
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("Hi"), true)))
+        assertEquals("unreachable", r.skipped)
+        assertEquals(0, queue.size())
+        assertEquals(listOf(r.messageId to "unreachable"), told)
+        // Its queue room was given back: the login can still fill its whole queue.
+        assertTrue(queue.tryReserve(account.id, 1))
+    }
+
+    @Test fun `a message the database did not skip goes in the queue as before`() {
+        val store = MessageStore { _, d -> SaveResult.Saved(43L, d.expectedCharge) }
+        var told = 0
+        val p = AcceptPipeline(prices, store, dnd, ContentFilter(emptyList()), queue, clock, onSkipped = { _, _ -> told++ })
+        val r = assertIs<AcceptResult.Accepted>(p.accept(account, SubmitRequest("ACME", "08031234567", "", SmsText.fromString("Hi"), true)))
+        assertNull(r.skipped)
+        assertEquals(1, queue.size())
+        assertEquals(0, told)
     }
 }
