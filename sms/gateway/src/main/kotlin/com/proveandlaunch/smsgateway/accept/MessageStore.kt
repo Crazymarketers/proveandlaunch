@@ -26,6 +26,11 @@ data class Draft(
     val expiresAt: Instant,
     /** Held by a content rule for the super admin's review: saved as held and never sent until released (S-033). */
     val held: Boolean = false,
+    /**
+     * Matched a spam word (migration 0093): charged like any other message, then finished at once as undelivered, so
+     * it is never sent. The database finishes it in the same transaction as the charge.
+     */
+    val stopped: Boolean = false,
     /** Whether the customer asked for a delivery report, kept with the message so a restart remembers it. */
     val wantsReceipt: Boolean = true,
     /** The customer's own reference (HTTP API), shown back to them with the message's status. */

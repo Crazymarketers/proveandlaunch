@@ -70,3 +70,7 @@ export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPass
 export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
 /** Revokes any business's API key, or sets its speed and message types. */
 export async function changeApiKey(i: unknown) { return act(M.changeApiKey, i); }
+/** Adds a spam, refused or held word to the super admin's list. */
+export async function addWordRule(i: unknown) { return act(M.addWordRule, i); }
+/** Takes a word off the list. */
+export async function removeWordRule(i: unknown) { return act(M.removeWordRule, i); }
