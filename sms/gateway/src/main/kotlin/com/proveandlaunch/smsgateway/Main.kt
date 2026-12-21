@@ -181,6 +181,14 @@ private fun runDb(env: Map<String, String>) {
         com.proveandlaunch.smsgateway.partners.Resender(com.proveandlaunch.smsgateway.db.PgResend(resendDb, crypto, audit), routing, status, audit,
             onTaken = { p, r -> gw.forgetInFlight(p, r) }).start()
     else null
+    // Test texts to our own handsets through each partner, every minute, on their own connection (IND-024 G9). The
+    // database decides whether any are due (off until the super admin turns them on); their reports are claimed before
+    // the gateway looks for a business message.
+    val probeDb = pool?.let { Db(url, user, password, 1) }
+    val prober = if (pool != null && probeDb != null)
+        com.proveandlaunch.smsgateway.partners.Prober(com.proveandlaunch.smsgateway.db.PgProbes(probeDb), { id -> pool.link(id) }, audit, clock)
+            .also { p -> gw.probeReports = p::claimReport; gw.probeUnmatched = p::unmatchedReport }.start()
+    else null
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
     val intake = if (pool != null && reportTokens != null) com.proveandlaunch.smsgateway.partners.PartnerReportIntake(pool, reportTokens,
         { r -> gw.receipt(r) }, audit) else null
@@ -199,7 +207,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, promoHours = promoHours, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { autoReplies?.close(); resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { prober?.close(); probeDb?.close(); autoReplies?.close(); resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**

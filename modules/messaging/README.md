@@ -48,6 +48,15 @@ Rules: `sms/guidelines/`.
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
+## Test handsets (migration 0119)
+
+`handsets.ts`: our own SIMs that receive test texts through each partner, to catch partners that report "delivered"
+for texts that never arrive (IND-024 G9). Tables `test_handsets`, `probe_settings`, `probes`, `handset_key_misses`, all
+platform-only. The gateway calls `gw_probes_due`, `gw_probe_sent`, `gw_probe_report`; the public endpoint
+`/api/sms/handsets` calls `probe_received` (by key hash); the jobs route calls `checkSmsProbes` (`judge_probes`, system
+only), which alerts on fakes and on many wrong keys. Audit: `sms.test_handset_added`, `sms.test_handset_changed`,
+`sms.probe_settings_set`. Tests: `tests/messaging/test-handsets.test.ts`, gateway `partners/ProberTest.kt`.
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,

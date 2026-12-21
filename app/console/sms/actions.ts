@@ -136,3 +136,10 @@ export async function addUssdCode(i: unknown) { return act(M.addUssdCode, i); }
 export async function assignUssdCode(i: unknown) { return act(M.assignUssdCode, i); }
 /** Removes a code nobody holds. */
 export async function removeUssdCode(i: unknown) { return act(M.removeUssdCode, i); }
+
+/** Adds one of our SIMs as a test handset; returns its key once (migration 0119, IND-024 G9). */
+export async function addTestHandset(i: unknown) { return act(M.addTestHandset, i); }
+/** Switches a test handset on or off, or gives it a new key (shown once). */
+export async function changeTestHandset(i: unknown) { return act(M.changeTestHandset, i); }
+/** Sets how often test texts go, the daily cap, the wait and the fake-report alert level. */
+export async function setProbeSettings(i: unknown) { return act(M.setProbeSettings, i); }

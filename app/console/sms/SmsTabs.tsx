@@ -21,6 +21,7 @@ const TABS = [
   ["email", "/console/sms/email", "Email newsletters"],
   ["bills", "/console/sms/bills", "Airtime & bills"],
   ["ussd", "/console/sms/ussd", "USSD"],
+  ["handsets", "/console/sms/handsets", "Test handsets"],
 ] as const;
 
 /** Which tab is open. */

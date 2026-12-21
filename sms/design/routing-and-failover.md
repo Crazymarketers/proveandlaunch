@@ -32,6 +32,21 @@ Each partner, per network, gets a score from the last few hours:
 
 The score and its parts are stored per hour so the console can show trends.
 
+### Test handsets, as built (migration 0119, 21 Dec 2026)
+
+- The super admin adds our own SIMs (Console → SMS gateway → Test handsets) with a country and network we route to.
+  Each gets a key, shown once, for a small forwarding app on the phone that posts every text it gets to
+  `POST /api/sms/handsets` (`x-handset-key`, body `{ "text", "from" }`). Only the key's hash is stored.
+- Off until switched on. Every few hours (1 to 168) the gateway's `Prober` takes the due test texts
+  (`gw_probes_due`: one per handset and active partner on a platform route to its network, within a daily cap) and
+  hands each to exactly that partner, never failing over. Wording and sender name vary, so partners can't single
+  ours out (S-379). A new handset gets one a day until one comes back through its app (S-382).
+- The partner's report is claimed by the gateway before it looks for a business message, also when it arrives before
+  the submit's answer or after a restart (S-380). Test texts never touch `messaging.messages`, a business or a charge.
+- The jobs route judges each: arrived (ok), reported delivered but never arrived (fake), arrived under another sender
+  (wrong_sender), not delivered (lost), arrived after being judged fake (late). Fakes and wrong senders for one
+  partner and network reaching the alert level in a day raise one high alert. Feeding the score into demotion is next.
+
 ## Failover
 
 | When | What happens |
