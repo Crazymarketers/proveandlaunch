@@ -1,4 +1,4 @@
--- 0116: where an ad runs and what kind of ad it is (finding IND-016, docs/industry/marketing/RULES.md).
+-- 0117: where an ad runs and what kind of ad it is (finding IND-016, docs/industry/marketing/RULES.md).
 --
 -- Why: a Nigerian ad must carry its ARCON vetting approval before it is exposed (ARCON Act 2022), and housing,
 -- employment, credit and political ads are special categories on the ad platforms (political ads are not run in the EU

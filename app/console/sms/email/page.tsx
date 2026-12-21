@@ -3,7 +3,7 @@
  *
  * Email newsletters (BetaSMS spec phase 5b, migration 0102): the price per email, the From addresses businesses asked
  * for (approve once the domain is set up with the email partner, or refuse with a note), and 30 days of newsletters
- * per business, and businesses paused for spam complaints (lift once talked through; migration 0117). Which partner sends is set on Console → Integrations like every other provider. Loading and error
+ * per business, and businesses paused for spam complaints (lift once talked through; migration 0118). Which partner sends is set on Console → Integrations like every other provider. Loading and error
  * states come from the SMS gateway layout's loading.tsx and the console's error boundary.
  */
 

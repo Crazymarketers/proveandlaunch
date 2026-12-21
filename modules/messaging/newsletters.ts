@@ -457,7 +457,7 @@ export async function newsletterEvent(token: string, kind: "open" | "click" | "u
 
 /** Where the mailbox providers draw their lines: warn under 0.1%, stop at 0.3% (Gmail and Yahoo bulk sender rules). */
 export const COMPLAINT_WARN = 0.001;
-/** The complaint rate at which newsletters stop. migration 0117 holds the same figure. */
+/** The complaint rate at which newsletters stop. migration 0118 holds the same figure. */
 export const COMPLAINT_STOP = 0.003;
 /** Fewer complaints than this never stop a business, so one unhappy person on a small list doesn't. */
 export const COMPLAINT_MIN = 3;

@@ -1,4 +1,4 @@
--- 0117: spam complaints stop a business's newsletters (finding IND-017, docs/industry/marketing/RULES.md, rule 4).
+-- 0118: spam complaints stop a business's newsletters (finding IND-017, docs/industry/marketing/RULES.md, rule 4).
 --
 -- Why: Gmail and Yahoo require bulk senders to keep spam complaints under 0.1% and never reach 0.3%; past that, mail
 -- from the whole sending domain goes to spam or is refused, which hurts every business on the same email partner. So a
