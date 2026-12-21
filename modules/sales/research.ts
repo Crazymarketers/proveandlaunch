@@ -260,7 +260,8 @@ function kindsOf(e: DeliveredEvent): { kind: SignalKind; outcome?: string | null
   const p = e.payload as Record<string, unknown>;
   switch (e.type) {
     case "lead.created": return [{ kind: "lead_added" }];
-    case "call.logged": return [{ kind: "call_made" }, ...(p.outcome && p.outcome !== "none" ? [{ kind: "call_connected" as const }] : [])];
+    // A result code says plainly whether anyone was reached; without one, an outcome tag means a conversation happened.
+    case "call.logged": return [{ kind: "call_made" }, ...(p.result === "reached" || (!p.result && p.outcome && p.outcome !== "none") ? [{ kind: "call_connected" as const }] : [])];
     case "call.completed": return [{ kind: "call_made" }, ...((p.durationSec as number) > 0 ? [{ kind: "call_connected" as const }] : [])];
     case "email.sent": return [{ kind: "email_sent" }];
     case "email.replied": return [{ kind: "email_replied" }];

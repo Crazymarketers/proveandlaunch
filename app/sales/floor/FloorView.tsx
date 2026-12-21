@@ -37,6 +37,8 @@ type Props = {
   afu: { presets: AfuPreset[]; maxTouches: number; canManage: boolean; running: number };
 };
 
+/** Call result codes, as in modules/sales CALL_RESULT_LABEL (a client file can't import the server-only module). */
+const RESULTS: [string, string][] = [["reached", "Spoke to them"], ["voicemail", "Left a voicemail"], ["no_answer", "No answer"], ["gatekeeper", "Got a gatekeeper"], ["wrong_person", "Wrong person"], ["bad_number", "Bad number"], ["do_not_call", "Asked not to be called"]];
 const OUTCOMES: [string, string][] = [["interested", "Interested"], ["too_expensive", "Too expensive"], ["not_now", "Not now"], ["wrong_fit", "Wrong fit"]];
 const DQ = ["Wrong fit", "No budget", "Already has a vendor", "Asked not to be contacted"];
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -58,7 +60,7 @@ export function FloorView(p: Props) {
   const [dlg, setDlg] = useState<"" | "afu" | "text" | "rem">("");
   const [note, setNote] = useState("");
   const [briefOn, setBriefOn] = useState(true);
-  const [dispo, setDispo] = useState<{ outcome: string | null; notes: string; follow: string } | null>(null);
+  const [dispo, setDispo] = useState<{ result: string | null; outcome: string | null; notes: string; follow: string } | null>(null);
   const s = p.sel;
   const go = (q: Record<string, string>) => {
     const u = new URLSearchParams({ tab: p.tab, ...(s ? { lead: s.id } : {}), ...q });
@@ -74,13 +76,13 @@ export function FloorView(p: Props) {
   function callNow() {
     if (!s || blocked()) return;
     if (!s.canCall) { toast(s.callBlocked ?? "You can’t call this person right now."); return; }
-    setDispo({ outcome: null, notes: "", follow: "" });
+    setDispo({ result: null, outcome: null, notes: "", follow: "" });
     call.start(s.id);
   }
   async function saveDispo(next: boolean) {
     if (!s || !dispo) return;
     const f = FOLLOW.find(([l]) => l === dispo.follow);
-    const err = await run(logCall({ leadId: s.id, outcome: (dispo.outcome as "interested") ?? null, notes: dispo.notes, nextStep: f ? "Follow up" : undefined, nextAt: f ? f[1]().toISOString() : undefined }));
+    const err = await run(logCall({ leadId: s.id, callResult: (dispo.result as "reached") ?? null, outcome: (dispo.outcome as "interested") ?? null, notes: dispo.notes, nextStep: f ? "Follow up" : undefined, nextAt: f ? f[1]().toISOString() : undefined }));
     if (err) { toast(err); return; }
     setDispo(null); call.close();
     if (next) { const i = p.queue.findIndex((q) => q.id === s.id); const n = p.queue[i + 1]; if (n) go({ lead: n.id }); }
@@ -146,6 +148,9 @@ export function FloorView(p: Props) {
               <div className="dispo">
                 <div className="panel-h"><div className="stack s4"><span className="eyebrow">After the call · {s.name}</span><b className="h2">How did it go?</b></div><span className="tag">{mm} · {live?.label ?? "Call ended"}</span></div>
                 <div className="pad stack">
+                  <div className="field"><span className="flabel">What happened · call result</span><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                    {RESULTS.map(([k, l]) => <button key={k} type="button" className={"chip" + (dispo.result === k ? " on" : "")} aria-pressed={dispo.result === k} onClick={() => setDispo({ ...dispo, result: dispo.result === k ? null : k })}>{l}</button>)}
+                  </div>{dispo.result === "do_not_call" && <span className="help">Saving adds them to the opt-out list and closes the lead. Nobody here will call or text them again.</span>}{dispo.result === "bad_number" && <span className="help">Saving stops anyone here dialling this number again.</span>}</div>
                   <div className="field"><span className="flabel">What the buyer said · outcome tag</span><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                     {OUTCOMES.map(([k, l]) => <button key={k} type="button" className={"chip" + (dispo.outcome === k ? " on" : "")} aria-pressed={dispo.outcome === k} onClick={() => setDispo({ ...dispo, outcome: dispo.outcome === k ? null : k })}>{l}</button>)}
                   </div><span className="help">You confirm the outcome. AI never marks a lead interested on its own.</span></div>

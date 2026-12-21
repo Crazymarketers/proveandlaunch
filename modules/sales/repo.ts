@@ -187,6 +187,13 @@ export type Stage = (typeof STAGES)[number];
 export const OUTCOMES = ["interested", "too_expensive", "not_now", "wrong_fit"] as const;
 /** An outcome tag. */
 export type Outcome = (typeof OUTCOMES)[number];
+/**
+ * What happened on a call, separate from what the buyer said (finding IND-008): the result codes sales teams use to
+ * measure connect rate and to stop dialling dead or unwanted numbers. Kept in step with migration 0110's check.
+ */
+export const CALL_RESULTS = ["reached", "voicemail", "no_answer", "gatekeeper", "wrong_person", "bad_number", "do_not_call"] as const;
+/** One call result code. */
+export type CallResult = (typeof CALL_RESULTS)[number];
 
 /** A lead with its contact and company. */
 export type LeadRow = { id: string; contactId: string; companyId: string; ownerId: string; name: string; title: string; company: string; city: string; email: string | null;
@@ -239,16 +246,16 @@ export async function reassignOpenLeads(q: Queryable, tenantId: string, from: st
 // ---------- Activity ----------
 
 /** One logged activity. */
-export type ActivityRow = { id: number; leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string; at: Date; lead?: string; company?: string };
-/** Logs an activity on a lead. */
-export async function addActivity(q: Queryable, tenantId: string, a: { leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string }) {
-  await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes) values ($1,$2,$3,$4,$5,$6)", [tenantId, a.leadId, a.userId, a.kind, a.outcome, a.notes]);
+export type ActivityRow = { id: number; leadId: string; userId: string | null; kind: string; outcome: Outcome | null; callResult?: CallResult | null; notes: string; at: Date; lead?: string; company?: string };
+/** Logs an activity on a lead. A call result is only ever set on a call (the database checks it too, migration 0110). */
+export async function addActivity(q: Queryable, tenantId: string, a: { leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string; callResult?: CallResult | null }) {
+  await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes, call_result) values ($1,$2,$3,$4,$5,$6,$7)", [tenantId, a.leadId, a.userId, a.kind, a.outcome, a.notes, a.callResult ?? null]);
 }
 /** A lead's activity, newest first. */
 export async function activityFor(q: Queryable, tenantId: string, leadId: string, limit = 100): Promise<ActivityRow[]> {
-  return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; notes: string; at: Date }>(
+  return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; call_result: CallResult | null; notes: string; at: Date }>(
     "select * from sales.activities where tenant_id = $1 and lead_id = $2 order by at desc, id desc limit $3", [tenantId, leadId, limit])).rows
-    .map((r) => ({ id: Number(r.id), leadId: r.lead_id, userId: r.user_id, kind: r.kind, outcome: r.outcome, notes: r.notes, at: r.at }));
+    .map((r) => ({ id: Number(r.id), leadId: r.lead_id, userId: r.user_id, kind: r.kind, outcome: r.outcome, callResult: r.call_result, notes: r.notes, at: r.at }));
 }
 /** Recent activity across leads (one rep's, or everyone's). */
 export async function recentActivity(q: Queryable, tenantId: string, userId: string | null, limit = 10): Promise<ActivityRow[]> {

@@ -80,8 +80,9 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
         insight, hot: ai?.hot ? ai.hot.reasons.join(" · ") : "", optedOut: d.optedOut }}
       assistant={d.optedOut ? null : assistant}
       meeting={{ calendar, meetings, blocked, connectError }}
-      history={d.activity.map((a) => ({ id: a.id, when: whenWithTime(a.at), text: [S.KIND_LABEL[a.kind] ?? a.kind, a.outcome ? S.OUTCOME_LABEL[a.outcome] : "", a.notes].filter(Boolean).join(" · "), by: a.by }))}
+      history={d.activity.map((a) => ({ id: a.id, when: whenWithTime(a.at), text: [S.KIND_LABEL[a.kind] ?? a.kind, a.callResult ? S.CALL_RESULT_LABEL[a.callResult] : "", a.outcome ? S.OUTCOME_LABEL[a.outcome] : "", a.notes].filter(Boolean).join(" · "), by: a.by }))}
       outcomes={S.OUTCOMES.map((o) => [o, S.OUTCOME_LABEL[o]])}
+      callResults={S.CALL_RESULTS.map((r) => [r, S.CALL_RESULT_LABEL[r]])}
       team={team}
       sequences={sequences}
       email={email}

@@ -35,9 +35,9 @@ export async function setReminder(i: { leadId: string; what: string; at: string;
 export async function addNote(i: { leadId: string; notes: string }) {
   return act(async (a, m) => (!i?.notes?.trim() ? { ok: false, error: "Write the note first.", field: "notes" } : S.logActivity(a, m, { leadId: i.leadId, kind: "note", notes: i.notes })));
 }
-/** Logs how a call went: the outcome tag, a summary and the next follow-up. */
-export async function logCall(i: { leadId: string; outcome?: S.Outcome | null; notes: string; nextStep?: string; nextAt?: string | null }) {
-  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "call", outcome: i.outcome ?? null, notes: i.notes, nextStep: i.nextStep, nextAt: i.nextAt }));
+/** Logs how a call went: what happened (the call result), the outcome tag, a summary and the next follow-up. */
+export async function logCall(i: { leadId: string; callResult?: S.CallResult | null; outcome?: S.Outcome | null; notes: string; nextStep?: string; nextAt?: string | null }) {
+  return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "call", callResult: i.callResult ?? null, outcome: i.outcome ?? null, notes: i.notes, nextStep: i.nextStep, nextAt: i.nextAt }));
 }
 /** Disqualifies a lead (moves it to Lost with the reason). */
 export async function disqualify(i: { leadId: string; reason: string }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: "lost", lostReason: i.reason })); }
