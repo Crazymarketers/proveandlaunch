@@ -71,7 +71,9 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   clock = { t: Date.now() };
-  base = mockEngine({ now: () => clock.t });
+  // Fixed seed: at random, now and then every persona said yes, the 100% target was met at once and no round was
+  // waiting, which failed the suite on main (21 Dec 2026).
+  base = mockEngine({ now: () => clock.t, seed: 7 });
   setEngineForTests(base);
   Research.setJobTimingForTests({ pollMs: 0, retryMs: 0 });
   await reset();

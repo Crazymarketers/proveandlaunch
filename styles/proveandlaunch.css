@@ -418,6 +418,7 @@ dl{margin:0}
   .search{order:5;flex-basis:100%;max-width:none}
   .top-r{margin-left:0}
   .content{padding:20px 16px 56px;gap:20px}
+  .content>.bleed{margin:-20px -16px 0}
   .band-copy{padding:24px}
   .kpi b{font-size:22px}
   .hbar{grid-template-columns:minmax(90px,120px) minmax(0,1fr) 48px}
@@ -520,6 +521,8 @@ dl{margin:0}
 .vstat.ok{color:var(--ok)} .vstat.bad{color:var(--alert)} .vstat.warn{color:#8A5A00} .vstat.unk{color:var(--muted)}
 
 /* ===== sales floor ===== */
+/* Floor and Inbox run edge to edge: the negative margin must match .content's padding, or phones scroll sideways (F-037). */
+.bleed{gap:0;margin:-24px -24px 0}
 .floor-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line);background:#fff}
 .floor-top .stat{display:flex;flex-direction:column;gap:2px;padding:0 14px;border-left:1px solid var(--line)}
 .floor-top .stat b{font-family:var(--mono);font-size:18px;line-height:1}

@@ -48,7 +48,8 @@ export function InboxView(p: Props) {
   const go = (q: Record<string, string>) => router.push(`${path}?${new URLSearchParams({ tab: p.tab, box: p.box, ...q })}`, { scroll: false });
 
   return (
-    <div className="stack" style={{ gap: 0, margin: "-24px -24px 0" }}>
+    <div className="stack bleed">
+      <h1 className="sr-only">Inbox</h1>
       <div className="floor-top">
         {p.boxes.length > 1
           ? <select className="sel-camp" aria-label="Mailbox" value={p.box} onChange={(e) => router.push(`${path}?${new URLSearchParams({ tab: p.tab, box: e.target.value })}`)}>{p.boxes.map((b) => <option key={b.k} value={b.k}>{b.l}</option>)}</select>

@@ -171,7 +171,7 @@ export function AutopilotView(p: Props) {
       {tab === "auto" && (
         <div className="stack">
           <div className="notice"><span>{owner ? "You set the company ceiling. Reps can choose less autonomy for themselves, never more. " : "Your settings apply to your leads only. Greyed options are above the company ceiling. "}{p.autoOff}</span></div>
-          <div className="tbl-wrap"><table className="tbl">
+          <div className="tbl-wrap" role="region" aria-label="What Autopilot may do" tabIndex={0}><table className="tbl">
             <thead><tr><th>Action</th><th>What Autopilot does</th><th>Autonomy</th><th>Company ceiling</th></tr></thead>
             <tbody>
               {p.actions.map((a) => {
@@ -247,7 +247,7 @@ export function AutopilotView(p: Props) {
 
       {tab === "cap" && (
         <div className="stack">
-          <div className="tbl-wrap"><table className="tbl">
+          <div className="tbl-wrap" role="region" aria-label="Team capacity" tabIndex={0}><table className="tbl">
             <thead><tr><th>Representative</th><th className="r">Calls connected / day</th><th className="r">Follow-ups / day</th><th className="r">Replies handled / day</th><th className="r">Hours saved / week</th><th className="r">Rep-equivalents</th><th>Bottleneck</th></tr></thead>
             <tbody>
               {p.capacity.map((c) => <tr key={c.id}><td className="nm">{c.name}</td><td className="r num">{c.calls}</td><td className="r num">{c.followUps}</td><td className="r num">{c.replies}</td><td className="r num">{c.hours}</td><td className="r"><b className="num">{c.equiv}</b></td><td className="small">{c.bottleneck}</td></tr>)}

@@ -5,6 +5,7 @@
  * again before anything goes. A draft left behind can be finished or stopped from Campaigns.
  */
 "use client";
+import { sendPlan } from "./plan";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -91,6 +92,7 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
 
   const left = allowance.leftUcr;
   const over = ready && (ready.totalUcr > ready.balanceUcr || (left !== null && ready.totalUcr > left));
+  const plan = ready ? sendPlan(ready.lines, left) : null;
   const invalid = (k: string) => (error?.field === k ? { "aria-invalid": true as const, "aria-describedby": "sd-err" } : {});
   return (
     <div className="split">
@@ -127,9 +129,9 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
             </tbody></table></div>
             <div className="kv"><span>Total</span><b className="num">{credits(ready.totalUcr)} credits{money(ready.totalUcr, creditValue) && <small className="muted"> ≈ {money(ready.totalUcr, creditValue)}</small>}</b></div>
             {(ready.optedOut > 0 || ready.invalid > 0) && <p className="small muted">{n(ready.optedOut)} opted out and {n(ready.invalid)} not valid were left out.</p>}
-            {ready.unpriced > 0 && <p className="notice small">{n(ready.unpriced)} numbers are on networks we don’t price yet. They won’t be sent.</p>}
+            {plan?.note && <p className="notice small">{plan.note}</p>}
             {over && <p className="notice alert small" role="alert">{ready.totalUcr > ready.balanceUcr ? (canTopUp ? "That’s more than your business has. Top up in Billing first." : "That’s more than your business has. Ask the owner to top up.") : "That’s more than your allowance has left. Remove some numbers, or ask the owner for more."}</p>}
-            <div><button type="button" className="btn lime" onClick={send} disabled={!!busy || !!over}>{busy === "Sending…" ? "Sending…" : `Send to ${n(ready.lines.reduce((a, l) => a + l.numbers, 0))} ${ready.lines.reduce((a, l) => a + l.numbers, 0) === 1 ? "number" : "numbers"}`}</button></div>
+            <div><button type="button" className="btn lime" onClick={send} disabled={!!busy || !!over || !plan?.canSend}>{busy === "Sending…" ? "Sending…" : `Send to ${n(plan?.going ?? 0)} ${plan?.going === 1 ? "number" : "numbers"}`}</button></div>
           </> : <div className="empty"><b className="h2">Check the cost first</b><span className="small">You’ll see the count and cost per network before anything is sent.</span></div>}
         </div>
       </section>

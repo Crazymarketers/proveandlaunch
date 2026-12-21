@@ -219,6 +219,15 @@ describe("department budget", () => {
     expect((await audits(t, "marketing.budget_set")).at(-1)?.metadata).toMatchObject({ after: "100 credits a month" });
     await expect(withTenant(ctx(lead), (q) => q.query("update marketing.budgets set monthly_credits = 5000 where tenant_id = $1", [t]))).rejects.toThrow();
   });
+  it("the owner can remove the limit and set it again (F-034: emptying the field used to crash)", async () => {
+    expect(ok(await M.setBudget(owner, meta, { monthlyCredits: null }))).toEqual({ monthlyCredits: null });
+    expect((await audits(t, "marketing.budget_set")).at(-1)?.metadata).toMatchObject({ before: "100 credits a month", after: "No limit" });
+    expect(ok(await M.budget(lead))).toMatchObject({ limit: null, left: null });
+    // Removing the limit gave nobody a right to delete the row, and a lead still can't change it in the database.
+    await expect(withTenant(ctx(owner), (q) => q.query("delete from marketing.budgets where tenant_id = $1", [t]))).rejects.toThrow(/permission denied/);
+    await expect(withTenant(ctx(lead), (q) => q.query("update marketing.budgets set monthly_credits = 5000 where tenant_id = $1", [t]))).rejects.toThrow();
+    ok(await M.setBudget(owner, meta, { monthlyCredits: 100 }));
+  });
   it("members see what's left", async () => {
     await withTenant(ctx(member), (q) => M.recordResearchSpend(q, member, { experimentId: randomUUID(), credits: 30 }));
     const b = ok(await M.budget(member));
