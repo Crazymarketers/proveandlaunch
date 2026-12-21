@@ -9,7 +9,6 @@
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
-import { hashPassword } from "@/modules/identity/passwords";
 import { getTenant, getUser } from "@/modules/identity/directory";
 import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -18,7 +17,7 @@ import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { featureRefusal } from "./features";
 import { asBusiness, asPlatform } from "./access";
-import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
+import { webhookSecret, webhookUrlProblem } from "./secrets";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
@@ -53,68 +52,23 @@ const RANGE_HELP = "Use an address like 203.0.113.7 or a range no wider than /8 
 
 /** An SMPP login as the console and the business see it. Never the password or its hash. */
 export type SmppLoginView = { id: string; tenantId: string; systemId: string; label: string; allowedCidrs: string[]; tps: number;
-  maxBinds: number; classes: string[]; status: string; createdAt: Date; lastBindAt: Date | null };
-const LOGIN_COLS = "id, tenant_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, created_at, last_bind_at";
+  maxBinds: number; classes: string[]; status: string; createdAt: Date; lastBindAt: Date | null;
+  /** The person this sign-in belongs to (0106); null for a business login from before, which stays off. */
+  userId: string | null };
+const LOGIN_COLS = "id, tenant_id, user_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, platform_locked, created_at, last_bind_at";
 const toLogin = (r: Record<string, unknown>): SmppLoginView => ({ id: r.id as string, tenantId: r.tenant_id as string, systemId: r.system_id as string,
   label: r.label as string, allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, maxBinds: r.max_binds as number,
-  classes: r.classes as string[], status: r.status as string, createdAt: r.created_at as Date, lastBindAt: (r.last_bind_at as Date) ?? null });
+  classes: r.classes as string[], status: (r.user_id && r.platform_locked ? "locked" : r.status) as string, createdAt: r.created_at as Date, lastBindAt: (r.last_bind_at as Date) ?? null,
+  userId: (r.user_id as string) ?? null });
 
-const CreateLogin = z.object({
-  tenantId: uuid,
-  label: z.string().trim().min(1).max(60).default("SMPP"),
-  allowedCidrs: z.array(z.string().max(60)).min(1, "Add at least one address the business connects from.").max(20),
-  tps: z.number().int().min(1).max(1000).default(10),
-  maxBinds: z.number().int().min(1).max(20).default(2),
-  classes: z.array(z.enum(CLASSES)).min(1).default(["transactional", "marketing"]),
-}).strict();
-
-/**
- * Makes an SMPP login for a business. The password is returned here once and never again (only its Argon2id hash is
- * kept). At least one allowed address is required: the gateway refuses binds from anywhere else.
- */
-export function createSmppLogin(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ login: SmppLoginView; password: string }>> {
-  return asPlatform(actor, async (q) => {
-    const p = CreateLogin.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
-    const r = ranges(p.data.allowedCidrs);
-    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
-    const password = newSmppPassword();
-    const hash = await hashPassword(password);
-    // A clash on the random system_id is very unlikely; try a few times rather than fail.
-    for (let i = 0; i < 5; i++) {
-      const systemId = newSystemId();
-      const row = (await q.query(`insert into messaging.smpp_logins(tenant_id, system_id, password_hash, label, allowed_cidrs, tps, max_binds, classes, created_by)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (system_id) do nothing returning ${LOGIN_COLS}`,
-        [p.data.tenantId, systemId, hash, p.data.label, r.cidrs, p.data.tps, p.data.maxBinds, p.data.classes, actor.userId])).rows[0];
-      if (!row) continue;
-      await audit(q, { tenantId: p.data.tenantId, action: "sms.smpp_login_created", targetType: "smpp_login", targetId: row.id, ...meta4(meta),
-        metadata: { systemId, allowedCidrs: r.cidrs, tps: p.data.tps, classes: p.data.classes } });
-      return done("SMPP login made. Copy the password now: it won't be shown again.", { login: toLogin(row), password });
-    }
-    return fail("We couldn't make a login just now. Try again.");
-  });
-}
-
-/** Replaces a login's password (the old one stops working at once). Returns the new one, once. */
-export function resetSmppPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ password: string }>> {
-  return asPlatform(actor, async (q) => {
-    const p = z.object({ loginId: uuid }).strict().safeParse(input);
-    if (!p.success) return fail("That login wasn't found.");
-    const password = newSmppPassword();
-    const row = (await q.query<{ tenant_id: string; system_id: string }>(
-      "update messaging.smpp_logins set password_hash = $2, password_changed_at = now() where id = $1 returning tenant_id, system_id",
-      [p.data.loginId, await hashPassword(password)])).rows[0];
-    if (!row) return fail("That login wasn't found.");
-    await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_password_reset", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
-      metadata: { systemId: row.system_id } });
-    return done("New password made. Copy it now: it won't be shown again. Connections using the old one stop at their next bind.", { password });
-  });
-}
+// Business SMPP logins are no longer made or given new passwords here (owner, 21 Dec 2026, migration 0106): each
+// person signs in with their own SMS username and the SMS password their owner sets (signins.ts). The console still
+// tunes a person's sign-in limits below.
 
 const UpdateLogin = z.object({
   loginId: uuid,
   label: z.string().trim().min(1).max(60).optional(),
-  allowedCidrs: z.array(z.string().max(60)).min(1, "Keep at least one address.").max(20).optional(),
+  allowedCidrs: z.array(z.string().max(60)).max(20).optional(),
   tps: z.number().int().min(1).max(1000).optional(),
   maxBinds: z.number().int().min(1).max(20).optional(),
   classes: z.array(z.enum(CLASSES)).min(1).optional(),
@@ -134,13 +88,23 @@ export function updateSmppLogin(actor: Actor, meta: Meta, input: unknown): Promi
     }
     const before = (await q.query(`select ${LOGIN_COLS} from messaging.smpp_logins where id = $1 for update`, [p.data.loginId])).rows[0];
     if (!before) return fail("That login wasn't found.");
+    // A business login from before 0106 stays off: every send now belongs to a person (S-221).
+    if (!before.user_id && p.data.status && p.data.status !== "disabled") return fail("This is an old business login. It stays off: each person now signs in with their own SMS password.", "status");
+    // A person's sign-in: its on/off switch and its addresses are the owner's (set_sms_signin_state). The console only
+    // locks or unlocks it, in a flag of its own, so neither side can undo the other's decision (S-341).
+    if (before.user_id && cidrs) return fail("The business owner sets which addresses a person's SMS sign-in may be used from.", "allowedCidrs");
+    const person = Boolean(before.user_id);
+    const lock = person && p.data.status ? p.data.status !== "active" : null;
     const row = (await q.query(`update messaging.smpp_logins set label = coalesce($2, label), allowed_cidrs = coalesce($3, allowed_cidrs),
-        tps = coalesce($4, tps), max_binds = coalesce($5, max_binds), classes = coalesce($6, classes), status = coalesce($7, status)
+        tps = coalesce($4, tps), max_binds = coalesce($5, max_binds), classes = coalesce($6, classes), status = coalesce($7, status),
+        platform_locked = coalesce($8, platform_locked)
       where id = $1 returning ${LOGIN_COLS}`,
-      [p.data.loginId, p.data.label ?? null, cidrs, p.data.tps ?? null, p.data.maxBinds ?? null, p.data.classes ?? null, p.data.status ?? null])).rows[0];
+      [p.data.loginId, p.data.label ?? null, cidrs, p.data.tps ?? null, p.data.maxBinds ?? null, p.data.classes ?? null,
+       person ? null : p.data.status ?? null, lock])).rows[0];
     const changed = Object.keys(p.data).filter((k) => k !== "loginId");
     await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_login_changed", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
-      metadata: { changed, statusBefore: before.status, statusAfter: row.status } });
+      metadata: { changed, statusBefore: toLogin(before).status, statusAfter: toLogin(row).status,
+        ...(cidrs ? { addressesBefore: before.allowed_cidrs, addressesAfter: row.allowed_cidrs } : {}) } });
     return done("Login saved. Open connections pick up the change at their next bind.", { login: toLogin(row) });
   });
 }
@@ -163,36 +127,8 @@ const KEY_COLS = "id, prefix, mode, label, allowed_cidrs, tps, status, created_a
 const toKey = (r: Record<string, unknown>): ApiKeyView => ({ id: r.id as string, prefix: r.prefix as string, mode: r.mode as string, label: r.label as string,
   allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, status: r.status as string, createdAt: r.created_at as Date, lastUsedAt: (r.last_used_at as Date) ?? null });
 
-const CreateKey = z.object({
-  label: z.string().trim().min(1, "Give the key a name, like the app that will use it.").max(60),
-  mode: z.enum(["live", "test"]).default("live"),
-  allowedCidrs: z.array(z.string().max(60)).max(20).default([]),
-}).strict();
-
-/** Makes an HTTP API key for the business. The key is returned once; only the hash of its secret is kept. */
-export function createApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ apiKey: ApiKeyView; key: string }>> {
-  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
-    const p = CreateKey.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
-    const off = await featureRefusal(q, tenantId, "api");
-    if (off) return fail(off);
-    const r = ranges(p.data.allowedCidrs);
-    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
-    const count = (await q.query<{ n: number }>("select count(*)::int n from messaging.api_keys where status = 'active'")).rows[0].n;
-    if (count >= 20) return fail("You have 20 keys in use. Revoke one you no longer need, then make a new one.");
-    for (let i = 0; i < 5; i++) {
-      const k = newApiKey(p.data.mode);
-      const row = (await q.query(`insert into messaging.api_keys(tenant_id, prefix, secret_hash, mode, label, allowed_cidrs, created_by)
-        values ($1,$2,$3,$4,$5,$6,$7) on conflict (prefix) do nothing returning ${KEY_COLS}`,
-        [tenantId, k.prefix, k.secretHash, p.data.mode, p.data.label, r.cidrs, actor.userId])).rows[0];
-      if (!row) continue;
-      await audit(q, { action: "sms.api_key_created", targetType: "api_key", targetId: row.id, ...meta4(meta),
-        metadata: { prefix: k.prefix, mode: p.data.mode, label: p.data.label } });
-      return done("Key made. Copy it now: it won't be shown again.", { apiKey: toKey(row), key: k.key });
-    }
-    return fail("We couldn't make a key just now. Try again.");
-  });
-}
+// Businesses can't make API keys any more (owner, 21 Dec 2026, migration 0106): there is one platform API and each
+// person signs in to it with their SMS username and password (signins.ts). Old keys are listed and can be revoked.
 
 /** Revokes a key at once. A revoked key can't be turned back on; make a new one instead. */
 export function revokeApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
@@ -2111,4 +2047,5 @@ export * from "./voice";
 export * from "./newsletters";
 export * from "./bills";
 export * from "./ussd";
+export * from "./signins";
 export { NEWSLETTER_MAX_LINKS, newsletterLinks, renderNewsletter, type NewsletterParts } from "./newsletter-render";

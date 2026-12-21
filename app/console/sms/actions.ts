@@ -64,10 +64,6 @@ export async function setResendSettings(i: unknown) { return act(M.setResendSett
 export async function setFailureAlertSettings(i: unknown) { return act(M.setFailureAlertSettings, i); }
 /** Sets the quality bar that moves a weak partner to the back of its routes. */
 export async function setDemotionSettings(i: unknown) { return act(M.setDemotionSettings, i); }
-/** Makes an SMPP login for a business; its password comes back once. */
-export async function createSmppLogin(i: unknown) { return act(M.createSmppLogin, i); }
-/** Replaces an SMPP login's password; the new one comes back once. */
-export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPassword, i); }
 /** Changes an SMPP login's addresses, speed, connections, message types or status. */
 export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
 /** Revokes any business's API key, or sets its speed and message types. */

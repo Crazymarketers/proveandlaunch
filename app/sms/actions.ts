@@ -43,9 +43,11 @@ export async function replyOption(i: { country: string; sender: string }): Promi
 }
 /** Asks for a sender name. */
 export async function requestSenderId(i: unknown) { return act("sms.manage", (a, m) => M.requestSenderId(a, m, i)); }
-/** Makes an API key (shown once). */
-export async function createApiKey(i: unknown) { return act("sms.manage", (a, m) => M.createApiKey(a, m, i)); }
-/** Revokes an API key for good. */
+/** Sets or resets one person's SMS password for the SMS API and SMPP (owner only; shown once). */
+export async function setSmsPassword(i: unknown) { return act("sms.allocate", (a, m) => M.setSmsPassword(a, m, i)); }
+/** Switches a person's SMS sign-in on or off and sets the addresses it may be used from, and whether HTTP takes any address (owner only). */
+export async function setSmsSigninState(i: unknown) { return act("sms.allocate", (a, m) => M.setSmsSigninState(a, m, i)); }
+/** Revokes an old API key for good (keys from before 0106 are all revoked already). */
 export async function revokeApiKey(i: unknown) { return act("sms.manage", (a, m) => M.revokeApiKey(a, m, i)); }
 /** Sets or clears the delivery report webhook (a new secret is shown once). */
 export async function setWebhook(i: unknown) { return act("sms.manage", (a, m) => M.setWebhook(a, m, i)); }

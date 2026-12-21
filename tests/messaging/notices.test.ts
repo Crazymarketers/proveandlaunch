@@ -43,7 +43,7 @@ beforeAll(async () => {
   await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'NoticeNG', 'NG', 'approved')", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 2000000)", [t]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 1000, 'test top-up', 'purchase', null)", [t]);
-  key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
+  key = (await asOwner<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
     [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
 });
 afterAll(async () => {

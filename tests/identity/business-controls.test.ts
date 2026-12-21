@@ -11,6 +11,7 @@ import { hashToken } from "@/shared/security/crypto";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { asOwner, makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 import { codeFor } from "../helpers/authenticator";
+import { smsSignin } from "../helpers/sms-signins";
 
 /*
  * BetaSMS spec, phase 3b (migration 0098): sign-out time, platform staff roles, ID checks (KYC levels) and SMS feature
@@ -243,7 +244,6 @@ describe("SMS feature switches", () => {
   });
 
   it("each switched-off feature is refused where it starts", async () => {
-    expect((await M.createApiKey(owner, meta, { label: "k", mode: "live" })).ok).toBe(false);
     expect((await M.createContactGroup(owner, meta, { name: "g", consentSource: "signed up at our shop" })).ok).toBe(false);
     expect((await M.setWebhook(owner, meta, { url: "https://example.com/hook" })).ok).toBe(false);
     ok(await M.setWebhook(owner, meta, { url: null }));
@@ -260,16 +260,16 @@ describe("SMS feature switches", () => {
     ok(await M.setBusinessFeatures(admin, meta, { tenantId: other, off: [], note: "" }));
   });
 
-  it("the gateway refuses a switched-off API key at once", async () => {
+  it("the gateway refuses the HTTP API at once when it is switched off", async () => {
     await asOwner("delete from messaging.business_features where tenant_id = $1", [t]);
-    const key = ok(await M.createApiKey(owner, meta, { label: "gw", mode: "live" }));
+    const login = await smsSignin(t, { userId: owner.userId });
+    const [{ system_id }] = await asOwner<{ system_id: string }>("select system_id from messaging.smpp_logins where id = $1", [login]);
     ok(await M.setBusinessFeatures(admin, meta, { tenantId: t, off: ["api"], note: "Paused" }));
-    const row = (await asOwner<{ status: string }>("select status from messaging.gw_api_key($1)", [key.apiKey.prefix]))[0];
-    expect(row.status).toBe("disabled");
-    const r = (await asOwner<{ r: { ok: boolean; code: string } }>("select messaging.gw_accept('http', $1, '[]'::jsonb) r", [key.apiKey.id]))[0].r;
+    expect((await asOwner<{ api_on: boolean }>("select api_on from messaging.gw_login($1)", [system_id]))[0].api_on).toBe(false);
+    const r = (await asOwner<{ r: { ok: boolean; code: string } }>("select messaging.gw_accept('http', $1, '[]'::jsonb) r", [login]))[0].r;
     expect(r).toEqual({ ok: false, code: "not_allowed" });
     ok(await M.setBusinessFeatures(admin, meta, { tenantId: t, off: [], note: "" }));
-    expect((await asOwner<{ status: string }>("select status from messaging.gw_api_key($1)", [key.apiKey.prefix]))[0].status).toBe("active");
+    expect((await asOwner<{ api_on: boolean }>("select api_on from messaging.gw_login($1)", [system_id]))[0].api_on).toBe(true);
   });
 });
 

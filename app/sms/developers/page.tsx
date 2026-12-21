@@ -1,14 +1,17 @@
 /**
- * Page `/sms/developers`. Permission checked on the server: `sms.manage` (others see the permission-denied
- * state; the tab is hidden from them too, but hiding is never the control).
+ * Page `/sms/developers`. Permission checked on the server: `sms.send` (anyone who sends SMS; others see the
+ * permission-denied state). The team's sign-ins need `sms.allocate` (the owner), old API keys and the webhook need
+ * `sms.manage`; each list is read only when the person has that permission.
  *
- * Design mk-10 (developers): HTTP API keys (made and shown once, revoked for good), the delivery report webhook and its
- * signing secret (shown once), and the business's SMPP logins, which we issue (read-only here). No secret is ever read
- * back from the database: only key prefixes and the webhook address are shown.
+ * One platform SMS API (owner, 21 Dec 2026, migration 0106): nobody makes API keys. Each person signs in to the HTTP
+ * API and SMPP with their own SMS username and the SMS password the owner sets for them (shown once). The page shows
+ * the person's own sign-in, the owner's list to set, reset or switch off everyone's, the delivery report webhook and
+ * any old keys (all revoked by 0106). No password, key or secret is ever read back from the database.
  */
 
 import type { Metadata } from "next";
-import { getWebhook, listApiKeys, listSmppLogins } from "@/modules/messaging";
+import { getWebhook, listApiKeys, mySmsSignin, smsSignins } from "@/modules/messaging";
+import { roleLabel } from "@/modules/identity/permissions";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { DevelopersView } from "./DevelopersView";
@@ -18,8 +21,9 @@ export const metadata: Metadata = { title: "SMS developers" };
 export default async function SmsDevelopers() {
   const g = await smsPage();
   if (!g) return <NoSms />;
-  if (!g.manage) return <NoSms managers />;
-  const [keys, webhook, logins] = [await listApiKeys(g.actor), await getWebhook(g.actor), await listSmppLogins(g.actor)];
-  return <DevelopersView keys={keys} webhook={{ url: webhook.url }} logins={logins.map((l) => ({ id: l.id, systemId: l.systemId, label: l.label, tps: l.tps, status: l.status, lastBindAt: l.lastBindAt }))}
-    />;
+  const mine = await mySmsSignin(g.actor);
+  const team = g.allocate ? (await smsSignins(g.actor)).map((s) => ({ ...s, roleName: roleLabel(s.role as never) })) : null;
+  const keys = g.manage ? (await listApiKeys(g.actor)).filter((k) => k.status === "active") : [];
+  const webhook = g.manage ? await getWebhook(g.actor) : null;
+  return <DevelopersView mine={mine} team={team} keys={keys} webhook={webhook ? { url: webhook.url } : null} />;
 }

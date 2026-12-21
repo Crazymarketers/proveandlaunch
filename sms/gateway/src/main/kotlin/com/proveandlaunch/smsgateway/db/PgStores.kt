@@ -40,6 +40,9 @@ fun classKey(c: MessageClass): String = when (c) {
  * change made on the console (lock, new password, new addresses) is therefore seen within [ttl]. Unknown system ids
  * are not cached, so a new login works at once; the bind guard limits how often strangers can ask.
  */
+/** A person's SMS username as migration 0106 allows it (lower case; SMPP's 15 characters). */
+internal val USERNAME = Regex("^[a-z0-9][a-z0-9._-]{3,14}$")
+
 class PgAccountStore(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(30), private val maxQueued: Int = 10_000,
                      private val staleFor: Duration = Duration.ofMinutes(10)) : AccountStore {
     private data class Cached(val account: SmppAccount?, val at: Instant)
@@ -47,12 +50,13 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
     @Volatile private var ranges: Pair<List<IpAllowList>, Instant>? = null
 
     override fun findBySystemId(systemId: String): SmppAccount? {
-        // system_id is case-sensitive in SMPP; ours are lower-case, so anything else is simply unknown.
-        if (!systemId.matches(Regex("^[a-z0-9]{4,15}$"))) return null
+        // system_id is case-sensitive in SMPP; ours are lower-case, so anything else is simply unknown. A person's SMS
+        // username may also hold dots, dashes and underscores (migration 0106).
+        if (!systemId.matches(USERNAME)) return null
         val now = clock.instant()
         cache[systemId]?.takeIf { it.at.plus(ttl).isAfter(now) }?.let { return it.account }
         val account = db.use { c ->
-            c.prepareStatement("select login_id::text, tenant_id::text, password_hash, allowed_cidrs, tps, max_binds, classes, status, can_text, senders from messaging.gw_login(?)").use { ps ->
+            c.prepareStatement("select login_id::text, tenant_id::text, password_hash, allowed_cidrs, tps, max_binds, classes, status, can_text, senders, smpp_on, api_on, http_any from messaging.gw_login(?)").use { ps ->
                 ps.setString(1, systemId)
                 ps.executeQuery().use { rs ->
                     if (!rs.next()) null else {
@@ -71,7 +75,9 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
                             defaultClass = if (MessageClass.TRANSACTIONAL in classes) MessageClass.TRANSACTIONAL else classes.firstOrNull() ?: MessageClass.TRANSACTIONAL,
                             currency = UCR, maxQueued = maxQueued,
                             // A locked or disabled login, or a business with SMS off, gets the same answer as a wrong password.
+                            // (Over HTTP, a right password to a switched-off sign-in is told so: HttpApi.signIn.)
                             active = rs.getString("status") == "active" && rs.getBoolean("can_text"),
+                            smppOn = rs.getBoolean("smpp_on"), apiOn = rs.getBoolean("api_on"), anyAddress = rs.getBoolean("http_any"),
                         )
                     }
                 }
@@ -215,6 +221,9 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
         "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")
         "no_login" -> SaveResult.Refused(SmppStatus.ESME_RBINDFAIL, "login no longer active")
+        // Migration 0106: every sign-in belongs to a person, whose allowance and owner's rules apply to each batch.
+        "allowance_used" -> SaveResult.Refused(SmppStatus.VENDOR_ALLOWANCE_USED, "your SMS allowance doesn't cover this")
+        "not_allowed_by_owner" -> SaveResult.Refused(SmppStatus.VENDOR_NOT_ALLOWED_BY_OWNER, "your owner's rules don't allow this send")
         // The id was already used by another message (a 1 in 2^64 collision, or a campaign number's id that
         // belongs elsewhere): refused for this message only, never retried forever (finding S-073).
         "not_found" -> SaveResult.Refused(SmppStatus.ESME_RSUBMITFAIL, "message id already used")

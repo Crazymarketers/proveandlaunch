@@ -33,3 +33,10 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// The SMS API's numbered answer codes (sms/api/codes.json, owner's decision 21 Dec 2026) go into the gateway as
+// api-codes.json, so every error body carries the same number the public reference lists. Skipped when the file
+// isn't in this checkout; the gateway then answers with the word only.
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("../api/codes.json")) { rename { "api-codes.json" } }
+}

@@ -73,12 +73,14 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
   },
   {
     id: "estimate", method: "POST", path: "/v1/messages/estimate", title: "Check the cost first",
-    about: "The same body as a send, and the way to test: it runs every check a send does (sign-in, sender name, allowance, your owner's rules, price) and answers the parts, the numbers and cost per network, and how many numbers would be skipped. Nothing is sent or charged.",
+    about: "The same body as a send, and the way to test: it runs every check a send does (sign-in, sender name, allowance, your owner's rules, price) and answers the parts, the numbers and cost per network, and how many numbers would be skipped. can_send says whether you could send it now (null if we couldn't check); refusal says why not, with the same code and number as a send. Nothing is sent or charged.",
     fields: [],
     curl: (b) => `curl ${b}/v1/messages/estimate \\\n  ${AUTH} \\\n  -H "Content-Type: application/json" \\\n  -d '{"from":"MyShop","to":["2348031234567","2348051234567"],"text":"Sale ends today","class":"marketing"}'`,
     answerStatus: 200,
     answer: `{
   "parts": 1,
+  "can_send": false,
+  "refusal": { "code": "allowance_used", "number": 1007, "message": "Your SMS allowance doesn't cover this send. Ask your owner to raise it, or wait for it to renew." },
   "networks": [
     { "country": "NG", "network": "mtn", "numbers": 1, "cost": "4.000000" },
     { "country": "NG", "network": "glo", "numbers": 1, "cost": "4.000000" }
