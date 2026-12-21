@@ -48,6 +48,39 @@ Rules: `sms/guidelines/`.
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
+## Test handsets (migration 0119)
+
+`handsets.ts`: our own SIMs that receive test texts through each partner, to catch partners that report "delivered"
+for texts that never arrive (IND-024 G9). Tables `test_handsets`, `probe_settings`, `probes`, `handset_key_misses`, all
+platform-only. The gateway calls `gw_probes_due`, `gw_probe_sent`, `gw_probe_report`; the public endpoint
+`/api/sms/handsets` calls `probe_received` (by key hash); the jobs route calls `checkSmsProbes` (`judge_probes`, system
+only), which alerts on fakes and on many wrong keys. Audit: `sms.test_handset_added`, `sms.test_handset_changed`,
+`sms.probe_settings_set`. Tests: `tests/messaging/test-handsets.test.ts`, gateway `partners/ProberTest.kt`.
+
+## Number lookups (migration 0120)
+
+`lookups.ts`: which network numbers waiting in campaigns are on today (HLR / MNP, IND-024 G10), through the
+`number_lookup` port in `modules/integrations`. Tables `lookup_settings`, `number_networks`, platform-only.
+`checkNumberLookups` (jobs route) uses `lookup_candidates` (system only); the gateway reads `gw_ported_numbers`.
+Audit: `sms.lookup_settings_set`. Tests: `tests/messaging/number-lookups.test.ts`, gateway `RoutingTest` (moved number).
+
+## Reseller prices (migration 0121)
+
+`reseller-prices.ts`: a reseller's markup per country and network on what it pays, for all its customers or one
+(IND-024 G13). Table `reseller_prices` (reseller's owner writes, only its own customers, at most 200 lines;
+`guard_reseller_price` binds `updated_by` and writes the customer's audit entry); `reseller_earnings` (one insert-only
+row per saved batch, from the `messages_reseller_earnings` trigger; all levels together never exceed what customers
+paid, S-396) and `reseller_paid`. `price_for` now goes through `price_at` (own price, then reseller + markup, then
+plan, cost-plus, list; at most three hops). `payResellerEarnings` (jobs route) pays whole credits as soon as they are earned (no holding period, owner 21 Dec) as
+ledger kind `earning`. Gateway: `gw_reseller_prices` feeds `PriceTable`. Billing side: `billing.reseller_of`,
+`my_customer`, `reseller_pairs`, `reseller_set_contact`, `guard_reseller_tree` (no loops, three hops at most).
+
+0122 kept consent: `messaging.consent_records` (owner-only read, written only by the `contacts_keep_consent` trigger when
+a number is deleted; kept 4 years). `contactConsent` also searches it. `checkConsentRecords` (jobs route) sends the
+six-month `consent_storage` notice through `consent_storage_due` and purges past four years (`purge_consent_records`).
+Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
+`reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
@@ -90,6 +123,8 @@ or at 0 with the waived price in `messages.waived_ucr`. A business is only told 
 numbers too; test keys never check; one-time codes are skipped only for numbers blocked by hand. A spam text (0093) is never skipped. `roll_number_reach` (system
 context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
 (`reach_settings.counted_codes`) and expired texts only when switched on.
+
+Sender status per network (0116, `sender-networks.ts`): `sender_networks` (sender_id, network, status submitted/approved/refused, a note the business reads; platform writes, the business reads its own; a trigger keeps the business equal to the sender name's) and `sender_ids.loa_signed_on`, `registry` (mef, comreg), `registry_ref`. Information only: the country approval still lets a name send. Consent per number (0116): `contacts.consent_at`, `consent_how`, `consent_words`, set on every upload and copied by splits; `contactConsent` looks one number up (audited without it). Events: audit `sms.sender_network_set`, `sms.sender_registry_set`, `sms.consent_looked_up`.
 
 Address book (0095): `contact_groups` and `contacts` (tenant_id, forced RLS, support gate, department scope like campaigns; the group's department and maker come from the session). Campaigns gained `repeat_every`, `repeat_total`, `repeat_made`, `repeat_next_at`, `repeat_of`, `repeat_no`: `releaseRepeats` (jobs route) makes each copy a day ahead as the person who started the series, and ends it if the first send was paused, stopped or held, or the person lost `sms.send`. `my_warn_words()` returns only the super admin's warn words; `my_credit_value()` the value of a credit.
 

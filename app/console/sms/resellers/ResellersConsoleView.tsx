@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import type { ResellersConsole } from "@/modules/billing/resellers";
+import type { ResellerEarningsRow } from "@/modules/messaging";
 import { addResellerCustomer, removeResellerCustomer, saveReseller, saveResellerFees } from "../../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");
@@ -16,7 +17,8 @@ const day = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 type Row = ResellersConsole["resellers"][number];
 
 /** Renders the page. */
-export function ResellersConsoleView({ r, tabs }: { r: ResellersConsole; tabs: ReactNode }) {
+export function ResellersConsoleView({ r, earnings = [], tabs }: { r: ResellersConsole; earnings?: ResellerEarningsRow[]; tabs: ReactNode }) {
+  const earned = new Map(earnings.map((e) => [e.tenantId, e]));
   const { run } = useRun();
   const [editing, setEditing] = useState<Row | "new" | null>(null);
   const [adding, setAdding] = useState<Row | null>(null);
@@ -41,7 +43,8 @@ export function ResellersConsoleView({ r, tabs }: { r: ResellersConsole; tabs: R
           const mine = r.customers.filter((c) => c.resellerTenantId === x.tenantId);
           return <div className="li" key={x.tenantId} style={{ flexWrap: "wrap" }}><span className="grow">
             <b className="small">{x.name} {x.level === "super_reseller" ? <span className="st ok">Super reseller</span> : null} {!x.active ? <span className="st off">Off</span> : null}</b>
-            <small>Code <span className="num">{x.code}</span> · {n(x.customers)} of {n(x.maxCustomers)} customers · customers may owe up to {n(x.maxOwedCredits)} credits · {x.customersTopUp ? "customers may top up themselves" : "customers buy from it only"}</small>
+            <small>Code <span className="num">{x.code}</span> · {n(x.customers)} of {n(x.maxCustomers)} customers · customers may owe up to {n(x.maxOwedCredits)} credits · {x.customersTopUp ? "customers may top up themselves" : "customers buy from it only"}
+              {earned.get(x.tenantId) ? ` · ${n(earned.get(x.tenantId)!.lines)} customer price lines · earned ${n(Math.floor(earned.get(x.tenantId)!.earned30d))} credits in 30 days` : ""}</small>
             {mine.length ? <small>{mine.slice(0, 8).map((c) => <span key={c.tenantId}>{c.name}{c.owed ? ` (owes ${n(c.owed)})` : ""} <button type="button" className="btn ghost sm" onClick={() => setRemoving(c)} aria-label={`Remove ${c.name} from ${x.name}`}>Remove</button> </span>)}{mine.length > 8 ? ` and ${n(mine.length - 8)} more` : ""}</small> : null}
           </span>
             <button type="button" className="btn ghost sm" onClick={() => setAdding(x)}>Add a customer</button>

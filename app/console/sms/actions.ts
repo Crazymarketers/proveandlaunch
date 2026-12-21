@@ -47,6 +47,10 @@ export async function setAutoReplySettings(i: unknown) { return act(M.setAutoRep
 export async function setTrafficGuard(i: unknown) { return act(M.setTrafficGuard, i); }
 /** Opens or closes a country for one business (migration 0114). */
 export async function setBusinessCountry(i: unknown) { return act(M.setBusinessCountry, i); }
+/** Records one network's answer about a sender name (migration 0116, IND-024 G11). */
+export async function setSenderNetwork(i: unknown) { return act(M.setSenderNetwork, i); }
+/** Saves a sender name's letter of authorisation date and registry reference (migration 0116). */
+export async function setSenderRegistry(i: unknown) { return act(M.setSenderRegistry, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 
@@ -134,3 +138,12 @@ export async function addUssdCode(i: unknown) { return act(M.addUssdCode, i); }
 export async function assignUssdCode(i: unknown) { return act(M.assignUssdCode, i); }
 /** Removes a code nobody holds. */
 export async function removeUssdCode(i: unknown) { return act(M.removeUssdCode, i); }
+
+/** Adds one of our SIMs as a test handset; returns its key once (migration 0119, IND-024 G9). */
+export async function addTestHandset(i: unknown) { return act(M.addTestHandset, i); }
+/** Switches a test handset on or off, or gives it a new key (shown once). */
+export async function changeTestHandset(i: unknown) { return act(M.changeTestHandset, i); }
+/** Sets how often test texts go, the daily cap, the wait and the fake-report alert level. */
+export async function setProbeSettings(i: unknown) { return act(M.setProbeSettings, i); }
+/** Switches number lookups on or off and sets their countries, daily cap and how long answers are kept. */
+export async function setLookupSettings(i: unknown) { return act(M.setLookupSettings, i); }

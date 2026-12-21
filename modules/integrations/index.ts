@@ -372,3 +372,5 @@ export { BILLS_DEMO, BillRefused, BillsUnavailable, billsOn, pickBillProvider, b
 export type { BillKind, BillPurchase, BillState } from "./ports/bills";
 export { USSD_DEMO, ussdPartner } from "./ussd";
 export type { UssdRequest, UssdProvider } from "./ports/ussd";
+export { LOOKUP_BATCH, lookupNumbers } from "./number-lookup";
+export type { NumberLookupResult } from "./ports/number-lookup";

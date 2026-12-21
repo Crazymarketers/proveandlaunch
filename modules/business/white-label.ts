@@ -50,6 +50,16 @@ const toBrand = (r: Pick<Row, "app_name" | "logo_mime" | "logo" | "brand_colour"
   poweredBy, branded: !!r?.app_name,
 });
 
+/**
+ * The look of the reseller this business buys SMS from (migration 0121), for its SMS area when it hasn't branded its
+ * own app: only an active reseller's app name, logo, colours and Powered by line, never its domain. Null otherwise.
+ */
+export async function resellerBrand(q: Queryable): Promise<AppBrand | null> {
+  const r = (await q.query<Pick<Row, "app_name" | "logo_mime" | "logo" | "brand_colour" | "accent_colour"> & { powered_by: boolean }>(
+    "select * from business.my_reseller_brand()")).rows[0];
+  return r ? toBrand(r, r.powered_by) : null;
+}
+
 /** The platform's own look (no business, or a business that hasn't branded its app). */
 export const PLATFORM_BRAND: AppBrand = toBrand(undefined, true);
 

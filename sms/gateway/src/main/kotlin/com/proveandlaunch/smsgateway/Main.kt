@@ -136,7 +136,11 @@ private fun runDb(env: Map<String, String>) {
         onInbound = { m -> inbound!!.save(m)?.let { r -> autoReplies?.send(r) } },
         reportUrl = { id -> reportTokens?.url(publicUrl, id) },
     ).also { it.reload(); poolRef.set(it) }
-    val routing = pool?.let { RoutingSender(it, audit) }
+    // Moved numbers (number lookups, migration 0120), loaded now and every 15 minutes below.
+    val ported = com.proveandlaunch.smsgateway.policy.PortedNumbers()
+    if (pool != null) try { loadPortedNumbers(db, ported, audit); audit.record("ported.loaded", mapOf("numbers" to ported.size())) }
+        catch (e: Exception) { audit.record("ported.load_failed", mapOf("error" to e.javaClass.simpleName)) }
+    val routing = pool?.let { RoutingSender(it, audit, ported = ported) }
     val sender: MessageSender = routing ?: run {
         audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
         LoopbackSender(ReportState.UNKNOWN)
@@ -147,8 +151,11 @@ private fun runDb(env: Map<String, String>) {
     gwRef = gw
     // The super admin's rules are reloaded every minute, like prices (finding S-040); a failed reload keeps the last.
     Thread.ofPlatform().daemon(true).name("smsgw-rules").start {
+        var tick = 0
         while (true) {
             try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@start }
+            // The moved-numbers list can be large, so every 15 minutes rather than every minute.
+            if (pool != null && ++tick % 15 == 0) try { loadPortedNumbers(db, ported, audit) } catch (e: Exception) { audit.record("ported.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
             try { filter.replace(loadContentRules(db)) } catch (e: Exception) { audit.record("rules.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
             try { loadCountryRules(db, promoHours, blocked, audit) } catch (e: Exception) { audit.record("countries.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
             // Partners and routes on the same timer: new partners bind, paused ones unbind.
@@ -181,6 +188,14 @@ private fun runDb(env: Map<String, String>) {
         com.proveandlaunch.smsgateway.partners.Resender(com.proveandlaunch.smsgateway.db.PgResend(resendDb, crypto, audit), routing, status, audit,
             onTaken = { p, r -> gw.forgetInFlight(p, r) }).start()
     else null
+    // Test texts to our own handsets through each partner, every minute, on their own connection (IND-024 G9). The
+    // database decides whether any are due (off until the super admin turns them on); their reports are claimed before
+    // the gateway looks for a business message.
+    val probeDb = pool?.let { Db(url, user, password, 1) }
+    val prober = if (pool != null && probeDb != null)
+        com.proveandlaunch.smsgateway.partners.Prober(com.proveandlaunch.smsgateway.db.PgProbes(probeDb), { id -> pool.link(id) }, audit, clock)
+            .also { p -> gw.probeReports = p::claimReport; gw.probeUnmatched = p::unmatchedReport }.start()
+    else null
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
     val intake = if (pool != null && reportTokens != null) com.proveandlaunch.smsgateway.partners.PartnerReportIntake(pool, reportTokens,
         { r -> gw.receipt(r) }, audit) else null
@@ -199,7 +214,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, promoHours = promoHours, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { autoReplies?.close(); resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { prober?.close(); probeDb?.close(); autoReplies?.close(); resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**
@@ -307,4 +322,26 @@ internal fun loadCountryRules(db: Db, hours: com.proveandlaunch.smsgateway.polic
 /** A rule's action as a level; anything unknown is the strictest. */
 internal fun ruleLevel(action: String?): RuleLevel = when (action) {
     "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; "spam" -> RuleLevel.SPAM; else -> RuleLevel.BLOCK
+}
+
+/** Loads the numbers that moved network from messaging.gw_ported_numbers(); a failed load keeps the last list. */
+internal fun loadPortedNumbers(db: Db, into: com.proveandlaunch.smsgateway.policy.PortedNumbers, audit: com.proveandlaunch.smsgateway.ops.AuditSink? = null) = db.use { c ->
+    // Streamed in pieces (the driver only does that outside autocommit), one shared string per network name (S-391).
+    val was = c.autoCommit
+    c.autoCommit = false
+    try {
+        c.prepareStatement("select msisdn, network from messaging.gw_ported_numbers()").use { ps ->
+            ps.queryTimeout = 60
+            ps.fetchSize = 10_000
+            ps.executeQuery().use { rs ->
+                val names = HashMap<String, String>()
+                val m = HashMap<Long, String>()
+                while (rs.next()) { val n = rs.getString(2); m[rs.getLong(1)] = names.getOrPut(n) { n } }
+                into.replace(m)
+                // gw_ported_numbers stops at 2,000,000: reaching it means some moved numbers go by prefix.
+                if (m.size >= 2_000_000) audit?.record("ported.limit_reached", mapOf("numbers" to m.size))
+            }
+        }
+        c.commit()
+    } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = was }
 }

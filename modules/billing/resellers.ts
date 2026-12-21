@@ -27,15 +27,21 @@ export type MyReseller = {
   buysFrom: string | null; owedCredits: number; owedLimit: number;
   /** Whether this business may use the platform's top-up page (a reseller's customer usually buys from its reseller). */
   mayTopUp: boolean;
+  /** How customers reach this reseller (its own, set by its owner; migration 0121). */
+  supportEmail: string | null; supportPhone: string | null;
+  /** How this business reaches the reseller it buys from. */
+  buysFromEmail: string | null; buysFromPhone: string | null;
 };
 
 /** Reads the caller's own reseller standing (works in any business session). */
 export async function myReseller(q: Queryable): Promise<MyReseller> {
   const r = (await q.query("select * from billing.my_reseller()")).rows[0];
-  if (!r) return { isReseller: false, level: null, code: null, active: false, maxCustomers: 0, maxOwedCredits: 0, customersTopUp: false, customers: 0, buysFrom: null, owedCredits: 0, owedLimit: 0, mayTopUp: true };
+  if (!r) return { isReseller: false, level: null, code: null, active: false, maxCustomers: 0, maxOwedCredits: 0, customersTopUp: false, customers: 0, buysFrom: null, owedCredits: 0, owedLimit: 0, mayTopUp: true,
+    supportEmail: null, supportPhone: null, buysFromEmail: null, buysFromPhone: null };
   return {
     isReseller: r.is_reseller, level: r.level, code: r.code, active: !!r.active, maxCustomers: r.max_customers ?? 0, maxOwedCredits: r.max_owed_credits ?? 0,
     customersTopUp: !!r.customers_top_up, customers: r.customers ?? 0, buysFrom: r.buys_from, owedCredits: r.owed_credits ?? 0, owedLimit: r.owed_limit ?? 0, mayTopUp: !!r.may_top_up,
+    supportEmail: r.support_email, supportPhone: r.support_phone, buysFromEmail: r.buys_from_email, buysFromPhone: r.buys_from_phone,
   };
 }
 
@@ -125,6 +131,14 @@ export async function setOwedLimit(q: Queryable, customerTenantId: string, limit
 /** The reseller's switch for whether its customers may also use the platform's top-up page. Returns the old value. */
 export async function allowCustomerTopUp(q: Queryable, on: boolean): Promise<boolean> {
   return (await q.query<{ w: boolean }>("select billing.reseller_allow_top_up($1) w", [on])).rows[0].w;
+}
+
+/**
+ * The reseller's owner sets how its customers reach it (email, phone; empty clears). The database checks the owner and
+ * that the business is an active reseller, and audits it. Throws when it isn't allowed.
+ */
+export async function setContact(q: Queryable, email: string | null, phone: string | null): Promise<void> {
+  await q.query("select billing.reseller_set_contact($1, $2)", [email, phone]);
 }
 
 /** Whether a reseller sign-up code works (active reseller with room). Safe before the business exists. */

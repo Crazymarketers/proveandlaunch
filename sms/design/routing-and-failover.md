@@ -32,6 +32,21 @@ Each partner, per network, gets a score from the last few hours:
 
 The score and its parts are stored per hour so the console can show trends.
 
+### Test handsets, as built (migration 0119, 21 Dec 2026)
+
+- The super admin adds our own SIMs (Console → SMS gateway → Test handsets) with a country and network we route to.
+  Each gets a key, shown once, for a small forwarding app on the phone that posts every text it gets to
+  `POST /api/sms/handsets` (`x-handset-key`, body `{ "text", "from" }`). Only the key's hash is stored.
+- Off until switched on. Every few hours (1 to 168) the gateway's `Prober` takes the due test texts
+  (`gw_probes_due`: one per handset and active partner on a platform route to its network, within a daily cap) and
+  hands each to exactly that partner, never failing over. Wording and sender name vary, so partners can't single
+  ours out (S-382). A new handset gets one a day until one comes back through its app (S-385).
+- The partner's report is claimed by the gateway before it looks for a business message, also when it arrives before
+  the submit's answer or after a restart (S-383). Test texts never touch `messaging.messages`, a business or a charge.
+- The jobs route judges each: arrived (ok), reported delivered but never arrived (fake), arrived under another sender
+  (wrong_sender), not delivered (lost), arrived after being judged fake (late). Fakes and wrong senders for one
+  partner and network reaching the alert level in a day raise one high alert. Feeding the score into demotion is next.
+
 ## Failover
 
 | When | What happens |
@@ -98,8 +113,14 @@ first tool for "why did this go that way?".
 ## Number portability
 
 Phase 1 uses prefix tables (a ported number may be routed by its old network; partners usually still deliver it).
-Later: a number-lookup (HLR) partner behind the same port, with results cached for 30 days, used for routes where the
-price difference between networks is worth it.
+
+As built (migration 0120, 21 Dec 2026): a `number_lookup` port (any number of partners, a demo outside production).
+When the super admin turns lookups on (Console → SMS gateway → Number lookups), the jobs route looks up the numbers
+waiting in running or paused campaigns in the chosen countries (Nigeria for now), one run at a time, within a daily cap
+counted before each call, and keeps each answer up to 30 days. The gateway reloads the moved numbers every 15 minutes
+and routes one by its real network only when that network has partners for the message, none dearer than the prefix
+route's, and no route there lists sender names (S-388); otherwise by prefix. The business always pays the prefix
+route's price, as shown before sending.
 
 ## Who may send what, from which name (owner, 13 Dec 2026)
 
