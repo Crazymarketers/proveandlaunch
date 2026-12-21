@@ -51,7 +51,7 @@ import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence 
 import { liveWriter } from "./persona-live";
 import { planPanel, KIND_LABELS, type PanelPlan } from "./panel-plan";
 import { localPulse, LOCAL_THEME_LABELS, type LocalContext } from "./local";
-import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
+import { discussionGuide, groupsFor, panelProblem, profileFor, protocolFor, stepFor, type GuideStep, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
 import { checkTranscript, traceClaims } from "./protocol";
 import { compare as compareFindings, predictionOf } from "./validation";
@@ -440,6 +440,8 @@ export type FocusGroupView = {
   plan: PlanView | null;
   /** This month's local news in the business's country (local.ts). Null when none was read. */
   local: LocalView | null;
+  /** The moderator guide the approver signs off with the people (profiles.ts discussionGuide). */
+  guide: GuideStep[];
 };
 /** The planned mix as the screens show it: each group's part in the decision and why it's in the room. */
 export type PlanView = { note: string | null; basisLabel: string; groups: { name: string; kind: string; kindLabel: string; why: string; count: number; suggested: boolean }[] };
@@ -511,6 +513,7 @@ async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSe
     discussion: viewDiscussion(heard),
     plan: viewPlan(plan),
     local: viewLocal(local),
+    guide: discussionGuide(panelView(e.inputs), personas.length),
   };
 }
 
