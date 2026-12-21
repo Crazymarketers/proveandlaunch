@@ -2119,6 +2119,7 @@ export * from "./words";
 export * from "./contacts";
 export * from "./wallet";
 export * from "./resellers";
+export * from "./reseller-prices";
 export * from "./notices";
 export * from "./features";
 export * from "./support";

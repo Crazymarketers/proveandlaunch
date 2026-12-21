@@ -22,6 +22,12 @@ owner confirmed this on 21 Dec 2026 (finding S-261): businesses that sign up thr
 "straight away", with no wait for the super admin's approval. Resellers pay a monthly fee by SMS traffic in bands the super admin
 sets (spec rule XIV).
 
+Since migration 0121 (21 Dec 2026, IND-024 G13) a reseller also sets its customers' price: a markup per country and
+network on what it pays itself, for all its customers or one. The customer pays that, and the reseller earns the
+difference, paid into its wallet once a day. Each level of a super reseller's tree earns its own part; all levels
+together never earn more than the customer paid. The super admin's own price for a business still wins. Trees are at
+most three levels deep and never loop. A reseller's support contact and branded look are shown to its customers.
+
 ## Why
 
 The spec makes resellers central, and today's platform runs on them (27 resellers on one server). Keeping customers

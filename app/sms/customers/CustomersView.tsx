@@ -1,6 +1,7 @@
 /**
  * A reseller's Customers page (client). Shows the sign-up link, each customer's credits, use and what they owe, and
- * the dialogs to move units, take them back, record a payment and set what a customer may owe. Amounts typed here are
+ * the dialogs to move units, take them back, record a payment and set what a customer may owe; and (0121) the price
+ * each customer pays per country and network, what the reseller earned from it, and how customers reach it. Amounts typed here are
  * only a request: the server checks the customer is this reseller's, the balance, the limits and the authenticator
  * code, and the database moves both ledger lines together.
  */
@@ -8,18 +9,19 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { ResellerPage } from "@/modules/messaging";
-import { moveCredits, setCustomerLimit, setCustomersTopUp, settleOwed } from "../actions";
+import type { ResellerPage, ResellerPricing } from "@/modules/messaging";
+import { moveCredits, removeResellerPrice, saveResellerPrice, setCustomerLimit, setCustomersTopUp, setResellerContact, settleOwed } from "../actions";
 import { n } from "../format";
 
 type Customer = ResellerPage["customers"][number];
-type Dialog = { kind: "give" | "take_back" | "paid" | "limit"; c: Customer } | null;
+type Dialog = { kind: "give" | "take_back" | "paid" | "limit"; c: Customer } | { kind: "price"; line: ResellerPricing["lines"][number] | null } | { kind: "contact" } | null;
+type CustomerDialog = Extract<NonNullable<Dialog>, { c: Customer }>;
 const KIND: Record<string, string> = { give: "Moved to", on_credit: "Moved on credit to", take_back: "Taken back from", paid: "Payment recorded from" };
 const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const whole = (v: string) => v.replace(/[^0-9]/g, "");
 
 /** Renders the page. */
-export function CustomersView({ p, space }: { p: ResellerPage; space: string }) {
+export function CustomersView({ p, pricing, space }: { p: ResellerPage; pricing: ResellerPricing; space: string }) {
   const { run, fire } = useRun();
   const [open, setOpen] = useState<Dialog>(null);
   const [copied, setCopied] = useState(false);
@@ -75,12 +77,44 @@ export function CustomersView({ p, space }: { p: ResellerPage; space: string }) 
           : <div className="pad small muted">Credits you move, take back or are paid for show here.</div>}
       </section>
 
+      <section className="panel" aria-labelledby="pr-h">
+        <div className="panel-h"><h2 className="h2" id="pr-h">Customer prices</h2>
+          <button type="button" className="btn ghost sm" disabled={!p.me.active} onClick={() => setOpen({ kind: "price", line: null })}>Add price</button></div>
+        <div className="pad small">You earn the difference between what a customer pays and what you pay, paid into your wallet each morning.
+          Earned this month: <b className="num">{credits(pricing.earnings.thisMonth)}</b> credits · today: <span className="num">{credits(pricing.earnings.today)}</span> · waiting to be paid: <span className="num">{credits(pricing.earnings.waiting)}</span></div>
+        {pricing.lines.length ? <div className="tbl-wrap" role="region" aria-label="Customer prices" tabIndex={0}><table className="tbl"><thead><tr>
+          <th>For</th><th>Where</th><th className="r">Your markup</th><th className="r wide-only">You pay</th><th className="r">They pay</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+          {pricing.lines.map((l) => <tr key={l.id}>
+            <td className="small"><b>{l.customer}</b></td>
+            <td className="small">{l.country} · {l.network === "*" ? "all networks" : l.network.toUpperCase()}</td>
+            <td className="r num">{markup(l.markupPct, l.markupCredits)}</td>
+            <td className="r num wide-only">{l.yourPrice === null ? "No price" : credits(l.yourPrice)}</td>
+            <td className="r num">{l.customerPays === null ? "—" : credits(l.customerPays)}</td>
+            <td className="acts"><span className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" className="btn ghost sm" disabled={!p.me.active} onClick={() => setOpen({ kind: "price", line: l })}>Change</button>
+              <button type="button" className="btn ghost sm" onClick={() => fire(removeResellerPrice({ id: l.id }))}>Remove</button></span></td></tr>)}
+        </tbody></table></div>
+          : <div className="pad small muted">No prices yet: your customers pay what you pay. Add a markup for all customers or for one.</div>}
+        <div className="pad small muted">A markup applies to every kind of text; the prices shown are for one marketing text part. A line for one customer beats the line for all customers.</div>
+      </section>
+
+      <section className="panel" aria-labelledby="ct-h">
+        <div className="panel-h"><h2 className="h2" id="ct-h">How customers reach you</h2>
+          <button type="button" className="btn ghost sm" onClick={() => setOpen({ kind: "contact" })}>Change contact</button></div>
+        <div className="pad small">{pricing.contact.email || pricing.contact.phone
+          ? <>Customers see <b>{[pricing.contact.email, pricing.contact.phone].filter(Boolean).join(" · ")}</b> on their Wallet and Support pages.</>
+          : "Add an email or phone so customers know how to buy credits from you and ask for help."}
+          {" "}Your app name and logo from Company settings → Branding also show in your customers’ SMS area.</div>
+      </section>
+
       {p.link && <p className="small muted">Your sign-up link: <span className="num">{p.link}</span></p>}
 
       {open && (open.kind === "give" || open.kind === "take_back") && <Move d={open} me={p.me} balance={p.balance} onClose={() => setOpen(null)}
         submit={(v) => runForm(run, moveCredits(v), () => setOpen(null))} />}
       {open?.kind === "paid" && <Paid c={open.c} onClose={() => setOpen(null)} submit={(v) => runForm(run, settleOwed(v), () => setOpen(null))} />}
       {open?.kind === "limit" && <Limit c={open.c} ceiling={p.me.maxOwedCredits} onClose={() => setOpen(null)} submit={(v) => runForm(run, setCustomerLimit(v), () => setOpen(null))} />}
+      {open?.kind === "price" && <Price line={open.line} pricing={pricing} onClose={() => setOpen(null)} submit={(v) => runForm(run, saveResellerPrice(v), () => setOpen(null))} />}
+      {open?.kind === "contact" && <Contact now={pricing.contact} onClose={() => setOpen(null)} submit={(v) => runForm(run, setResellerContact(v), () => setOpen(null))} />}
     </div>
   );
 }
@@ -92,7 +126,7 @@ async function runForm(run: ReturnType<typeof useRun>["run"], p: Promise<{ ok: t
   return error ? { error, field } : undefined;
 }
 
-function Move({ d, me, balance, onClose, submit }: { d: NonNullable<Dialog>; me: ResellerPage["me"]; balance: number; onClose: () => void; submit: (v: unknown) => Promise<FormError> }) {
+function Move({ d, me, balance, onClose, submit }: { d: CustomerDialog; me: ResellerPage["me"]; balance: number; onClose: () => void; submit: (v: unknown) => Promise<FormError> }) {
   const give = d.kind === "give";
   const [credits, setCredits] = useState("");
   const [onCredit, setOnCredit] = useState(false);
@@ -135,6 +169,47 @@ function Limit({ c, ceiling, onClose, submit }: { c: Customer; ceiling: number; 
       onSubmit={() => submit({ customerTenantId: c.tenantId, limit: Number(limit || 0) })}>
       <p className="small">The most this customer may owe you for credits given on credit. Up to {n(ceiling)}; 0 means they always pay first.</p>
       <div className="field"><label htmlFor="lm-l">May owe up to (credits)</label><input id="lm-l" name="limit" className="input num" inputMode="numeric" autoFocus value={limit} onChange={(e) => setLimit(whole(e.target.value))} /></div>
+    </FormDialog>
+  );
+}
+
+const credits = (v: number) => v.toLocaleString("en-GB", { maximumFractionDigits: 4 });
+const markup = (pct: number, cr: number) => [pct ? `+${pct}%` : "", cr ? `+${credits(cr)} cr` : ""].filter(Boolean).join(" ");
+const decimal = (v: string) => v.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+
+function Price({ line, pricing, onClose, submit }: { line: ResellerPricing["lines"][number] | null; pricing: ResellerPricing; onClose: () => void; submit: (v: unknown) => Promise<FormError> }) {
+  const [customer, setCustomer] = useState(line?.customerTenantId ?? "");
+  const [country, setCountry] = useState(line?.country ?? "NG");
+  const [network, setNetwork] = useState(line?.network ?? "*");
+  const [pct, setPct] = useState(line ? String(line.markupPct) : "");
+  const [cr, setCr] = useState(line ? String(line.markupCredits) : "");
+  const nets = pricing.networks[country] ?? [];
+  return (
+    <FormDialog eyebrow="Customer prices" title={line ? "Change price" : "Add price"} verb="Save price" onClose={onClose}
+      onSubmit={() => submit({ customerTenantId: customer || null, country: country.trim().toUpperCase(), network, markupPct: Number(pct || 0), markupCredits: Number(cr || 0) })}>
+      <p className="small">Your customer pays what you pay for a text part, plus this. You keep the difference.</p>
+      <div className="field"><label htmlFor="pr-c">For</label>
+        <select id="pr-c" name="customerTenantId" className="input" value={customer} disabled={!!line} onChange={(e) => setCustomer(e.target.value)}>
+          <option value="">All customers</option>{pricing.customers.map((c) => <option key={c.tenantId} value={c.tenantId}>{c.name}</option>)}</select></div>
+      <div className="field"><label htmlFor="pr-k">Country (2 letters)</label>
+        <input id="pr-k" name="country" className="input num" maxLength={2} disabled={!!line} value={country} onChange={(e) => { setCountry(e.target.value.toUpperCase().replace(/[^A-Z]/g, "")); setNetwork("*"); }} /></div>
+      <div className="field"><label htmlFor="pr-n">Network</label>
+        <select id="pr-n" name="network" className="input" value={network} disabled={!!line} onChange={(e) => setNetwork(e.target.value)}>
+          <option value="*">All networks</option>{nets.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}</select></div>
+      <div className="field"><label htmlFor="pr-p">Markup (%)</label><input id="pr-p" name="markupPct" className="input num" inputMode="decimal" placeholder="20" autoFocus value={pct} onChange={(e) => setPct(decimal(e.target.value))} /></div>
+      <div className="field"><label htmlFor="pr-a">Plus credits per part</label><input id="pr-a" name="markupCredits" className="input num" inputMode="decimal" placeholder="0.5" value={cr} onChange={(e) => setCr(decimal(e.target.value))} /></div>
+    </FormDialog>
+  );
+}
+
+function Contact({ now, onClose, submit }: { now: ResellerPricing["contact"]; onClose: () => void; submit: (v: unknown) => Promise<FormError> }) {
+  const [email, setEmail] = useState(now.email ?? "");
+  const [phone, setPhone] = useState(now.phone ?? "");
+  return (
+    <FormDialog eyebrow="Customers" title="How customers reach you" verb="Save contact" onClose={onClose} onSubmit={() => submit({ email: email.trim(), phone: phone.trim() })}>
+      <p className="small">Shown to your customers so they can buy credits from you and ask for help. Leave a box empty to hide it.</p>
+      <div className="field"><label htmlFor="ct-e">Email</label><input id="ct-e" name="email" type="email" className="input" maxLength={200} autoFocus placeholder="help@yourcompany.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+      <div className="field"><label htmlFor="ct-p">Phone</label><input id="ct-p" name="phone" type="tel" className="input" maxLength={21} placeholder="+234 803 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
     </FormDialog>
   );
 }

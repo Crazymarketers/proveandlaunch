@@ -64,6 +64,19 @@ only), which alerts on fakes and on many wrong keys. Audit: `sms.test_handset_ad
 `checkNumberLookups` (jobs route) uses `lookup_candidates` (system only); the gateway reads `gw_ported_numbers`.
 Audit: `sms.lookup_settings_set`. Tests: `tests/messaging/number-lookups.test.ts`, gateway `RoutingTest` (moved number).
 
+## Reseller prices (migration 0121)
+
+`reseller-prices.ts`: a reseller's markup per country and network on what it pays, for all its customers or one
+(IND-024 G13). Table `reseller_prices` (reseller's owner writes, only its own customers, at most 200 lines;
+`guard_reseller_price` binds `updated_by` and writes the customer's audit entry); `reseller_earnings` (one insert-only
+row per saved batch, from the `messages_reseller_earnings` trigger; all levels together never exceed what customers
+paid, S-396) and `reseller_paid`. `price_for` now goes through `price_at` (own price, then reseller + markup, then
+plan, cost-plus, list; at most three hops). `payResellerEarnings` (jobs route) pays whole credits from earlier days as
+ledger kind `earning`. Gateway: `gw_reseller_prices` feeds `PriceTable`. Billing side: `billing.reseller_of`,
+`my_customer`, `reseller_pairs`, `reseller_set_contact`, `guard_reseller_tree` (no loops, three hops at most).
+Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
+`reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,

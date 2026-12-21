@@ -93,6 +93,12 @@ export async function settleOwed(i: unknown) { return act("billing.manage", (a, 
 export async function setCustomerLimit(i: unknown) { return act("billing.manage", (a, m) => M.setCustomerLimit(a, m, i)); }
 /** Whether a reseller's customers may also top up on the platform's page. See M.setCustomersTopUp. */
 export async function setCustomersTopUp(i: unknown) { return act("billing.manage", (a, m) => M.setCustomersTopUp(a, m, i)); }
+/** Adds or changes a customer price line (reseller owner, migration 0121). See M.saveResellerPrice. */
+export async function saveResellerPrice(i: unknown) { return act("billing.manage", (a, m) => M.saveResellerPrice(a, m, i)); }
+/** Removes a customer price line. See M.removeResellerPrice. */
+export async function removeResellerPrice(i: unknown) { return act("billing.manage", (a, m) => M.removeResellerPrice(a, m, i)); }
+/** Sets how a reseller's customers reach it. See M.setResellerContact. */
+export async function setResellerContact(i: unknown) { return act("billing.manage", (a) => M.setResellerContact(a, i)); }
 
 // ---------- Account: sign-out time and ID checks (BetaSMS spec phase 3b, migration 0098) ----------
 
