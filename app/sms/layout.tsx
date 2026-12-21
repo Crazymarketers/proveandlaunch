@@ -77,7 +77,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     ...(actor.role === "owner" && !off.includes("bills") ? [{ key: "bills", label: "Airtime & bills", href: "/sms/bills", icon: ICONS.bills }] : []),
     // USSD menus (phase 5d, 0104): the owner and marketing leads, like keys and webhooks.
     ...(g.manage && !off.includes("ussd") ? [{ key: "ussd", label: "USSD menus", href: "/sms/ussd", icon: ICONS.ussd }] : []),
-    ...(g.manage ? [{ key: "developers", label: "Developers", href: "/sms/developers", icon: ICONS.developers }] : []),
+    { key: "developers", label: "Developers", href: "/sms/developers", icon: ICONS.developers },
     // Sign-out time and ID checks (BetaSMS spec phase 3b): business settings, so the owner only.
     ...(actor.role === "owner" ? [{ key: "account", label: "Account", href: "/sms/account", icon: ICONS.account }] : []),
   ];

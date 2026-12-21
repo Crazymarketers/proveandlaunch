@@ -24,8 +24,8 @@ const ref = () => (++refSeq).toString(16).padStart(16, "0").replace(/^0/, "d");
 
 /** Puts a sent message on a campaign straight in the table (as the gateway would), so reports have something to read. */
 async function message(tenant: string, campaign: string | null, status: string, network = "safaricom", door = "web") {
-  const login = door === "smpp" ? (await asOwner<{ id: string }>(`insert into messaging.smpp_logins(tenant_id, system_id, password_hash, label, allowed_cidrs)
-    values ($1, $2, '$argon2id$x', 'x', '{203.0.113.0/24}') returning id::text`, [tenant, "s" + Math.random().toString(36).slice(2, 9)]))[0].id : null;
+  const login = door === "smpp" ? (await asOwner<{ id: string }>(`insert into messaging.smpp_logins(tenant_id, system_id, password_hash, label, allowed_cidrs, status)
+    values ($1, $2, '$argon2id$x', 'x', '{203.0.113.0/24}', 'disabled') returning id::text`, [tenant, "s" + Math.random().toString(36).slice(2, 9)]))[0].id : null;
   await asOwner(`insert into messaging.messages(tenant_id, ref, door, login_id, campaign_id, sender, msisdn, country, network, class, parts, encoding,
       status, price_ucr, expires_at, submitted_at, done_at)
     values ($1, $2, $3, $4, $5, 'ShopKE', 254712345678, 'KE', $6, 'marketing', 1, 'gsm7', $7, 2000000, now() + interval '1 day', now(), now())`,

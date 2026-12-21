@@ -48,7 +48,7 @@ Rules: `sms/guidelines/`.
 
 ## Tables
 
-Business (tenant_id, forced RLS): `smpp_logins`, `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
+Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
 90 days), `charge_carry`, `webhook_settings` (the business's webhook address and secret version; the secret itself is
 derived from `SMS_WEBHOOK_KEY`, never stored), `webhook_deliveries` (read-only for the business; written by the gateway;
 `http_idempotency` is platform-only), `campaigns` (encrypted text, speed, counts) and `campaign_recipients` (one row per

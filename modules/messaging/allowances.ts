@@ -4,7 +4,8 @@
  * sends from the business balance without one. Allowances are set only by the owner and never by the person
  * themselves (rule 3); the database holds the same rule (messaging.sms_allowances policies, migration 0091).
  *
- * Spent is what the person's campaigns were really charged in the period; held back is what their running campaigns
+ * Spent is what the person's campaigns, and their own sends through the SMS API or SMPP (migration 0106), were really
+ * charged in the period; held back is what their running campaigns
  * are still expected to cost. Send checks both before a campaign starts (startCampaign), so a staff member can't
  * start more than they have left. The business balance is still the real limit: an allowance never adds credits.
  */
@@ -40,8 +41,12 @@ function periodStart(a: Row): Date {
  */
 export async function spentAndHeld(q: Queryable, tenantId: string, userId: string, from: Date): Promise<{ spent: number; held: number }> {
   const r = (await q.query<{ spent: string; held: string }>(`
-    select coalesce((select sum(m.price_ucr) from messaging.messages m join messaging.campaigns c on c.id = m.campaign_id
-                     where c.tenant_id = $1 and c.started_by = $2 and m.accepted_at >= $3), 0)::text spent,
+    select (coalesce((select sum(m.price_ucr) from messaging.messages m join messaging.campaigns c on c.id = m.campaign_id
+                     where c.tenant_id = $1 and c.started_by = $2 and m.accepted_at >= $3), 0)
+            -- Plus what the person sent themselves over the API or SMPP with their SMS sign-in (0106). The gateway's
+            -- messaging.allowance_refusal adds up the same two sums.
+            + coalesce((select sum(m.price_ucr) from messaging.messages m
+                     where m.tenant_id = $1 and m.sent_by = $2 and m.accepted_at >= $3), 0))::text spent,
            coalesce((select sum(c.allowance_ucr * greatest(c.recipients - c.accepted - c.refused, 0) / greatest(c.recipients, 1))
                      from messaging.campaigns c
                      where c.tenant_id = $1 and c.started_by = $2 and c.status in ('running','paused') and c.allowance_ucr is not null), 0)::bigint::text held`,

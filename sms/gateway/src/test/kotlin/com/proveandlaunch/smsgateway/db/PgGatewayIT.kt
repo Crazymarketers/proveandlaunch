@@ -63,6 +63,7 @@ class PgGatewayIT {
     private lateinit var tenant: String
     private lateinit var systemId: String
     private lateinit var loginId: String
+    private lateinit var userId: String
 
     private fun <T> owner(sql: String, vararg args: Any?, read: (java.sql.ResultSet) -> T): T =
         DriverManager.getConnection(ownerUrl).use { c ->
@@ -83,8 +84,11 @@ class PgGatewayIT {
         tenant = one("insert into identity.tenants(name, slug, products) values (?, ?, '{\"prove\":true,\"launch\":true,\"run\":false,\"sms\":true}') returning id::text",
             "Gateway IT $suffix", "gateway-it-$suffix")!!
         systemId = "it$suffix"
-        loginId = one("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values (?::uuid, ?, ?, '{127.0.0.1/32}') returning id::text",
-            tenant, systemId, PasswordHasher.hash(password))!!
+        // Every sign-in belongs to a person (migration 0106): here the business's owner.
+        userId = one("insert into identity.users(tenant_id, email, name, role, password_hash, status) values (?::uuid, ?, 'IT owner', 'owner', 'x', 'active') returning id::text",
+            tenant, "it-$suffix@example.test")!!
+        loginId = one("insert into messaging.smpp_logins(tenant_id, user_id, system_id, password_hash, allowed_cidrs) values (?::uuid, ?::uuid, ?, ?, '{127.0.0.1/32}') returning id::text",
+            tenant, userId, systemId, PasswordHasher.hash(password))!!
         exec("with b as (insert into messaging.transactional_businesses(tenant_id) values (?::uuid) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values (?::uuid, 'ACME', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", tenant, tenant)
         // 2.5 credits a part, so two messages cost 5 credits and one leaves half a credit carried.
         exec("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values (?::uuid, 'NG', '*', '*', 2500000)", tenant)
@@ -431,6 +435,40 @@ class PgGatewayIT {
                 inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, "8$number", "08031234567", "hi"))
                 assertTrue(audit.events().any { it.contains("inbound.refused") })
                 assertEquals("none|true", one("select matched_by || '|' || (text_enc is null) from messaging.inbound_messages where to_number = ? order by id desc limit 1", "9$number"))
+            }
+        }
+    }
+
+    @Test fun `a person signs in over HTTP with their SMS username and password, sends as themselves, and their allowance applies`() {
+        seed(credits = 20)
+        withDb { db ->
+            val audit = MemoryAuditSink()
+            val status = StatusWriter(db, audit)
+            val clock = Clock.systemUTC()
+            gateway(db, audit, status).use { gw ->
+                HttpApi(HttpApiConfig(host = "127.0.0.1", port = 0), PgApiKeyStore(db, clock), gw.pipeline, PgPriceBook(db, clock), InMemoryDnd(emptySet()),
+                    PgApiReads(db), PgIdempotency(db), audit, clock, signins = PgAccountStore(db, clock)).start().use { api ->
+                    val http = java.net.http.HttpClient.newBuilder().proxy(java.net.ProxySelector.of(null)).build()
+                    val auth = "Basic " + Base64.getEncoder().encodeToString("$systemId:$password".toByteArray())
+                    fun call(path: String, body: String): java.net.http.HttpResponse<String> = http.send(
+                        java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:${api.port}$path")).header("Authorization", auth)
+                            .header("Content-Type", "application/json").POST(java.net.http.HttpRequest.BodyPublishers.ofString(body)).build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString())
+                    val body = """{"from":"ACME","to":["2348031234567"],"text":"Your order shipped","class":"transactional"}"""
+
+                    val r = call("/v1/messages", body)
+                    assertEquals(202, r.statusCode(), r.body())
+                    assertEquals("$userId|$loginId|http", one("select sent_by::text || '|' || login_id::text || '|' || door from messaging.messages where tenant_id = ?::uuid", tenant))
+
+                    // The same person as a team member with no allowance: refused before anything is charged.
+                    exec("update identity.users set role = 'marketing_member' where id = ?::uuid", userId)
+                    val est = JsonReader(call("/v1/messages/estimate", body).body()).read() as Map<*, *>
+                    assertEquals(false, est["can_send"])
+                    val refused = call("/v1/messages", body)
+                    assertEquals(403, refused.statusCode(), refused.body())
+                    assertTrue(refused.body().contains("allowance_used"))
+                    assertEquals("1", one("select count(*)::text from messaging.messages where tenant_id = ?::uuid", tenant))
+                }
             }
         }
     }

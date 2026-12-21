@@ -28,4 +28,10 @@ object SmppStatus {
 
     /** Not enough credit in the login's billing currency. */
     const val VENDOR_NO_CREDIT = 0x403
+
+    /** The person's SMS allowance from their owner doesn't cover the message (migration 0106, finding S-221). */
+    const val VENDOR_ALLOWANCE_USED = 0x404
+
+    /** The owner's rules don't let this person send now (SMS service taken away, or the person no longer active). */
+    const val VENDOR_NOT_ALLOWED_BY_OWNER = 0x405
 }

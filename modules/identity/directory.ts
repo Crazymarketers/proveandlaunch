@@ -307,3 +307,12 @@ export async function settleProductRequests(q: Queryable, tenantId: string, prod
   await q.query("update identity.product_requests set status = 'approved', decided_by = $3, decided_at = now() where tenant_id = $1 and product = $2 and status = 'pending'",
     [tenantId, product, decidedBy]);
 }
+
+/**
+ * What a person's SMS username is made from (migration 0106): their platform username if they have one, else the part
+ * of their email before the @. Null when the person isn't in this business. Only these two fields leave identity.
+ */
+export async function smsNameSource(q: Queryable, tenantId: string, userId: string): Promise<{ username: string | null; email: string } | null> {
+  return (await q.query<{ username: string | null; email: string }>(
+    "select username, email from identity.users where id = $1 and tenant_id = $2", [userId, tenantId])).rows[0] ?? null;
+}
