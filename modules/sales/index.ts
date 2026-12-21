@@ -25,7 +25,7 @@ export { cleanPhrase } from "./phrases";
 export { importLeads, parsePeople, splitRow, MAX_IMPORT_ROWS, type ImportSummary, type ImportPerson } from "./import";
 export { emailPanel, myMailboxStatus, sendLeadEmail, sendTestEmail, connectMailbox, disconnectMailbox, teamMailboxes, companyMailStatus, checkCompanyMail, disconnectCompanyMail, withFooter, DAILY_LIMITS, DEFAULT_DAILY_LIMIT, type EmailPanel } from "./email";
 export { invoicePanel, sendInvoice, voidInvoice, applyPaymentEvent, PAYMENT_CONSUMER, type InvoicePanel } from "./invoices";
-export { workLeads, teamSellers, recordSmsConsent, hasSmsConsent, sendConsentedText, getSetupData, touchesByUser, type WorkLead } from "./workspace";
+export { workLeads, teamSellers, recordSmsConsent, hasSmsConsent, CONSENT_HOW, CONSENT_HOW_LABEL, sendConsentedText, getSetupData, touchesByUser, type WorkLead } from "./workspace";
 export { floor, priority, FLOOR_TABS, type FloorLead, type FloorSignal, type FloorTab } from "./floor";
 export { inbox, inboxThread, markReplyDone, classifyReply, tabsFor, INBOX_TABS, REPLY_KIND, type InboxItem, type InboxTab, type ReplyKind, type ThreadMessage } from "./inbox";
 export { conversations, conversation, phoneSystem, clock, type CallRowView } from "./conversations";

@@ -23,8 +23,8 @@ async function act(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>): Pro
   return { ok: true, message: r.message, data: r.data && typeof r.data === "object" ? (r.data as Record<string, unknown>) : {} };
 }
 
-/** Records (or clears) that a lead agreed to texts. */
-export async function recordSmsConsent(i: { leadId: string; consent: boolean }) { return act((a, m) => S.recordSmsConsent(a, m, i)); }
+/** Records (or clears) that a lead agreed to texts: how they agreed and, if given, their words. */
+export async function recordSmsConsent(i: Parameters<typeof S.recordSmsConsent>[2]) { return act((a, m) => S.recordSmsConsent(a, m, i)); }
 /** Sends a text, only to someone who agreed to texts; the opt-out line is added to every text. */
 export async function sendConsentedText(i: { leadId: string; body: string }) { return act((a, m) => S.sendConsentedText(a, m, i)); }
 /** Sets a reminder: the lead's next step and when, shown in Follow-ups, with a note on the timeline. */
