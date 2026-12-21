@@ -179,6 +179,10 @@ export async function twoTenants() {
     // An airtime purchase (migration 0103), on one shared demo product.
     const [bp] = await asOwner<{ id: string }>("insert into messaging.bill_products(kind, biller, name, min_minor, max_minor) values ('airtime', 'mtn', 'Fixture airtime', 5000, 100000) returning id::text");
     await asOwner("insert into messaging.bill_orders(tenant_id, product_id, kind, biller, account, amount_minor, fee_minor, credits, status, created_by) values ($1, $2, 'airtime', 'mtn', '08030000001', 10000, 0, 20, 'done', $3)", [t, bp.id, own.id]);
+    // A USSD menu, one dial and one answer (migration 0104).
+    const [um] = await asOwner<{ id: string }>("insert into messaging.ussd_menus(tenant_id, name, source, created_by, updated_by) values ($1, 'Fixture menu', '[start]\nHello', $2, $2) returning id::text", [t, own.id]);
+    const [us] = await asOwner<{ id: string }>("insert into messaging.ussd_sessions(tenant_id, menu_id, code, provider, provider_session, msisdn, price_ucr) values ($1, $2, '*1*1#', 'demo', $3, 2348030000001, 1000000) returning id::text", [t, um.id, "fx-" + t]);
+    await asOwner("insert into messaging.ussd_answers(session_id, tenant_id, screen, answer) values ($1, $2, 'start', 'Fixture answer')", [us.id, t]);
   }
   return { a, b, ownerA, ownerB };
 }

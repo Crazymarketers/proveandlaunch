@@ -15,6 +15,7 @@ gets our own data back: never a provider name, key or token.
 | `voice_broadcast` | place a recorded or read-out call, read how it went | demo only so far (`voice-broadcast.ts` facade; the outcome of a demo call comes from the number's last digit). A real adapter must treat read-out text as plain text, never markup (S-302) |
 | `bulk_email` | send one newsletter email with one-click unsubscribe | demo only so far (`bulk-email.ts` facade; addresses with "+fail" are refused). A real adapter must encode the subject and From name, never pass them raw into headers (S-309) |
 | `bills` | check a meter or smartcard, buy airtime/data/electricity/TV, check an order | demo only so far (`bills.ts` facade; account endings 0000 refused, 1111 pending, 2222 unclear, 9999 unknown). No failover: an order is pinned to one provider and bought in one call. A real adapter must answer a repeated ref with the existing order, not a refusal (S-317) |
+| `ussd` | read a partner's request for one step of a dial (after checking it came from that partner), write our answer in its format | demo only so far (`ussd.ts`: `ussdPartner` finds the switched-on adapter named in `/api/ussd/<partner>`; the demo answers only outside production and needs `USSD_WEBHOOK_KEY` in `x-ussd-key`). The partner calls us, so there is no outgoing call or failover. A real adapter must check a signature with a timestamp, or an IP allowlist plus key (S-330) |
 
 Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
 

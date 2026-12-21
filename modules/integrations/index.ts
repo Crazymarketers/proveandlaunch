@@ -369,3 +369,5 @@ export { EmailRefused, EmailUnavailable, emailOn, sendBulkEmail } from "./bulk-e
 export type { BulkEmail } from "./ports/bulk-email";
 export { BILLS_DEMO, BillRefused, BillsUnavailable, billsOn, pickBillProvider, buyBill, checkBill, verifyBillAccount, type BuyOutcome } from "./bills";
 export type { BillKind, BillPurchase, BillState } from "./ports/bills";
+export { USSD_DEMO, ussdPartner } from "./ussd";
+export type { UssdRequest, UssdProvider } from "./ports/ussd";

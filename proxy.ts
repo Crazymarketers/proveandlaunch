@@ -11,7 +11,10 @@ const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sales-sign-in
   // The installable app's manifest and icons (phase 4b): browsers fetch them without the session cookie.
   /^\/manifest\.webmanifest$/, /^\/icons\/[a-z0-9-]+\.png$/,
   // A newsletter's open pixel, tracked links, one-click unsubscribe and unsubscribe page (phase 5b): read in mail apps.
-  /^\/api\/nl\/(o|u)\/[A-Za-z0-9_-]{43}$/, /^\/api\/nl\/c\/[A-Za-z0-9_-]{43}\/[0-9]{1,2}$/, /^\/unsubscribe\/[A-Za-z0-9_-]{43}$/];
+  /^\/api\/nl\/(o|u)\/[A-Za-z0-9_-]{43}$/, /^\/api\/nl\/c\/[A-Za-z0-9_-]{43}\/[0-9]{1,2}$/, /^\/unsubscribe\/[A-Za-z0-9_-]{43}$/,
+  // Partners calling us with no session: wallet top-up webhooks (phase 2, S-331: they were sent to sign-in) and every
+  // step of a USSD dial (phase 5d). Each route checks the partner's signature or key itself.
+  /^\/api\/payments\/(paystack|flutterwave)$/, /^\/api\/ussd\/[A-Za-z0-9_-]{1,60}$/];
 
 /**
  * Fast first pass only: sends people with no session cookie to sign-in and sets security headers.

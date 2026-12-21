@@ -17,7 +17,7 @@ import { asBusiness, asPlatform } from "./access";
 import type { Meta, Result } from "./index";
 
 /** Features the super admin can switch off. Same list as the check on messaging.business_features.off. */
-export const SMS_FEATURES = ["web", "api", "smpp", "address_book", "repeats", "scheduling", "webhooks", "exports", "top_up", "voice", "email", "bills"] as const;
+export const SMS_FEATURES = ["web", "api", "smpp", "address_book", "repeats", "scheduling", "webhooks", "exports", "top_up", "voice", "email", "bills", "ussd"] as const;
 /** One feature. */
 export type SmsFeature = (typeof SMS_FEATURES)[number];
 /** What each feature is, in the console's words. */
@@ -34,6 +34,7 @@ export const FEATURE_LABELS: Record<SmsFeature, string> = {
   voice: "Voice SMS (calls stop at once)",
   email: "Email newsletters (sending stops at once)",
   bills: "Airtime and bills (purchases stop at once)",
+  ussd: "USSD menus (dials stop at once)",
 };
 /** What the business is told when it reaches a switched-off feature. Never blames them; says what to do. */
 const REFUSAL: Record<SmsFeature, string> = {
@@ -49,6 +50,7 @@ const REFUSAL: Record<SmsFeature, string> = {
   voice: "Voice SMS is switched off for your business. Contact us to turn it back on.",
   email: "Email newsletters are switched off for your business. Contact us to turn them back on.",
   bills: "Airtime and bills are switched off for your business. Contact us to turn them back on.",
+  ussd: "USSD menus are switched off for your business. Contact us to turn them back on.",
 };
 
 /** Thrown by a download when its feature is off; the route answers 403 with the message. */

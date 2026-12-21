@@ -115,3 +115,14 @@ export async function setBillBusiness(i: unknown) { return act(M.setBillBusiness
 export async function setBillSettings(i: unknown) { return act(M.setBillSettings, i); }
 /** Decides an unclear airtime or bills order: delivered, or refunded (with the person's code). */
 export async function resolveBillOrder(i: unknown) { return act(M.resolveBillOrder, i); }
+
+// ---------- USSD menus (BetaSMS spec phase 5d, migration 0104) ----------
+
+/** Sets the price per USSD session. */
+export async function setUssdPrice(i: unknown) { return act(M.setUssdPrice, i); }
+/** Adds a USSD code we hold with the networks. */
+export async function addUssdCode(i: unknown) { return act(M.addUssdCode, i); }
+/** Gives a code to a business's menu, or takes it back (dials stop at once). */
+export async function assignUssdCode(i: unknown) { return act(M.assignUssdCode, i); }
+/** Removes a code nobody holds. */
+export async function removeUssdCode(i: unknown) { return act(M.removeUssdCode, i); }

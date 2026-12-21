@@ -179,3 +179,10 @@ export async function stopNewsletter(i: unknown) { return act("sms.send", (a, m)
 export async function checkBillAccount(i: unknown) { return act("sms.manage", (a, m) => M.checkBillAccount(a, m, i), false); }
 /** Pays for airtime, a bundle, electricity or a TV plan in credits (SMS managers; a code above the threshold). */
 export async function orderBill(i: unknown) { return act("sms.manage", (a, m) => M.orderBill(a, m, i)); }
+
+// ---------- USSD menus (BetaSMS spec phase 5d, migration 0104) ----------
+
+/** Saves a USSD menu (SMS managers). */
+export async function saveUssdMenu(i: unknown) { return act("sms.manage", (a, m) => M.saveUssdMenu(a, m, i)); }
+/** Asks for a code, or switches a menu on or off (SMS managers). */
+export async function setUssdMenuState(i: unknown) { return act("sms.manage", (a, m) => M.setUssdMenuState(a, m, i)); }

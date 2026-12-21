@@ -12,6 +12,7 @@ import type { DiscussionProvider } from "./discussions";
 import type { VoiceBroadcastProvider } from "./voice-broadcast";
 import type { BulkEmailProvider } from "./bulk-email";
 import type { BillsProvider } from "./bills";
+import type { UssdProvider } from "./ussd";
 import type { Port } from "./common";
 
 export * from "./common";
@@ -25,9 +26,10 @@ export * from "./discussions";
 export * from "./voice-broadcast";
 export * from "./bulk-email";
 export * from "./bills";
+export * from "./ussd";
 
 /** The contract type for a port. */
-export type PortImpl<P extends Port> = { data: DataProvider; outreach: OutreachProvider; calling: FullCallingProvider; calendar: CalendarProvider; mailbox: MailboxProvider; credentials: CredentialsProvider; discussions: DiscussionProvider; voice_broadcast: VoiceBroadcastProvider; bulk_email: BulkEmailProvider; bills: BillsProvider }[P];
+export type PortImpl<P extends Port> = { data: DataProvider; outreach: OutreachProvider; calling: FullCallingProvider; calendar: CalendarProvider; mailbox: MailboxProvider; credentials: CredentialsProvider; discussions: DiscussionProvider; voice_broadcast: VoiceBroadcastProvider; bulk_email: BulkEmailProvider; bills: BillsProvider; ussd: UssdProvider }[P];
 /** The operations a port offers. */
 export type OpsOf<P extends Port> = Exclude<keyof PortImpl<P>, "sync"> & string;
 
@@ -43,4 +45,6 @@ export const OPERATIONS: { [P in Port]: OpsOf<P>[] } = {
   voice_broadcast: ["placeCall", "callStatus"],
   bulk_email: ["sendEmail"],
   bills: ["verifyAccount", "buy", "checkOrder"],
+  // The partner calls us, so these are reading its request and writing our answer, not calls out.
+  ussd: ["parseRequest", "formatReply"],
 };

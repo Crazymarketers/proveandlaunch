@@ -35,6 +35,10 @@ const OPERATIONAL = new Set([
   "messaging.email_senders",
   // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
   "messaging.bill_businesses",
+  // The USSD codes we hold and who each is given to (0104): a platform list, no business content (menus carry the gate).
+  "messaging.ussd_codes",
+  // Sub-credit USSD charges carried to the next session (0104): a figure only, platform-only.
+  "messaging.ussd_carry",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

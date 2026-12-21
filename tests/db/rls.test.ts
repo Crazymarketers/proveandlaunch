@@ -109,6 +109,10 @@ const TENANT_TABLES = [
   // Airtime and bills purchases (migration 0103).
   "messaging.bill_orders",
   "messaging.report_schedules",
+  // USSD menus, dials and what callers typed (migration 0104).
+  "messaging.ussd_menus",
+  "messaging.ussd_sessions",
+  "messaging.ussd_answers",
 ];
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
@@ -124,6 +128,11 @@ const PLATFORM_ONLY = [
   "messaging.bill_settings",
   // Businesses the super admin let buy airtime and bills (migration 0103, S-314).
   "messaging.bill_businesses",
+  // USSD price and the codes we hold (migration 0104): businesses read theirs through my_ussd_price() and my_ussd_codes().
+  "messaging.ussd_settings",
+  "messaging.ussd_codes",
+  // What a business owes below a whole credit for USSD sessions (migration 0104, S-326).
+  "messaging.ussd_carry",
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
@@ -415,7 +424,9 @@ describe("database roles and RLS coverage", () => {
             -- The price per email (migration 0102): one platform row (listed in PLATFORM_ONLY).
             'messaging.email_settings',
             -- Airtime and bills products and limits (migration 0103): platform rows (listed in PLATFORM_ONLY).
-            'messaging.bill_products','messaging.bill_settings')
+            'messaging.bill_products','messaging.bill_settings',
+            -- The USSD price per session (migration 0104): one platform row (listed in PLATFORM_ONLY).
+            'messaging.ussd_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {
