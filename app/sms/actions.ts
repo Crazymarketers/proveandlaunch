@@ -62,6 +62,8 @@ export async function setAllowance(i: unknown) { return act("sms.allocate", (a, 
 export async function createContactGroup(i: unknown) { return act("sms.send", (a, m) => M.createContactGroup(a, m, i)); }
 /** Saves up to 50,000 numbers to a group (consent confirmed). */
 export async function addGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.addGroupNumbers(a, m, i)); }
+/** Shows when and how one number agreed to texts, across the caller's groups (migration 0116, IND-024 G12). */
+export async function contactConsent(i: unknown) { return act("sms.send", (a, m) => M.contactConsent(a, m, i), false); }
 /** Removes chosen numbers from a group. */
 export async function removeGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.removeGroupNumbers(a, m, i)); }
 /** Makes one group per network from a group (free). */
@@ -91,6 +93,12 @@ export async function settleOwed(i: unknown) { return act("billing.manage", (a, 
 export async function setCustomerLimit(i: unknown) { return act("billing.manage", (a, m) => M.setCustomerLimit(a, m, i)); }
 /** Whether a reseller's customers may also top up on the platform's page. See M.setCustomersTopUp. */
 export async function setCustomersTopUp(i: unknown) { return act("billing.manage", (a, m) => M.setCustomersTopUp(a, m, i)); }
+/** Adds or changes a customer price line (reseller owner, migration 0121). See M.saveResellerPrice. */
+export async function saveResellerPrice(i: unknown) { return act("billing.manage", (a, m) => M.saveResellerPrice(a, m, i)); }
+/** Removes a customer price line. See M.removeResellerPrice. */
+export async function removeResellerPrice(i: unknown) { return act("billing.manage", (a, m) => M.removeResellerPrice(a, m, i)); }
+/** Sets how a reseller's customers reach it. See M.setResellerContact. */
+export async function setResellerContact(i: unknown) { return act("billing.manage", (a) => M.setResellerContact(a, i)); }
 
 // ---------- Account: sign-out time and ID checks (BetaSMS spec phase 3b, migration 0098) ----------
 

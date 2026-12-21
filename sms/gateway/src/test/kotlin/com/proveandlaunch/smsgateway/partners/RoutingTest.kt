@@ -274,6 +274,40 @@ class RoutingTest {
         return RoutingSender(pool, audit, roundPauseMs = 50)
     }
 
+    private var gloCost = 1_500L
+
+    @Test fun `a number that moved network goes down its real network's route, others by prefix (IND-024 G10)`() {
+        gloCost = 1_500L
+        val mtn = FakeSmsc().closeLater()
+        val glo = FakeSmsc().closeLater()
+        val audit = MemoryAuditSink()
+        val parts = listOf(partner("m", mtn), partner("g", glo))
+        val source = object : PartnerSource {
+            override fun load() = Triple(parts, listOf(Route(null, "NG", "mtn", "*", listOf("m")), Route(null, "NG", "glo", "*", listOf("g"))),
+                listOf(PartnerPrice("m", "NG", "mtn", "*", 2_000), PartnerPrice("g", "NG", "glo", "*", gloCost)))
+            override fun password(partnerId: String) = "partnrpw"
+        }
+        val pool = PartnerPool(source, {}, audit, Clock.systemUTC(), allowPrivate = true).closeLater()
+        pool.reload()
+        val until = System.nanoTime() + 5_000_000_000
+        while (parts.any { pool.link(it.id)?.isUp() != true } && System.nanoTime() < until) Thread.sleep(20)
+        val ported = com.proveandlaunch.smsgateway.policy.PortedNumbers()
+        val sender = RoutingSender(pool, audit, roundPauseMs = 50, ported = ported)
+        assertEquals("m", sender.send(dueMessage(1)).partnerId)
+        ported.replace(mapOf(2348031234567L to "glo"))
+        val out = sender.send(dueMessage(2))
+        assertEquals("g", out.partnerId)
+        assertEquals(1_500L, out.cost)
+        assertEquals(1, mtn.submits.size); assertEquals(1, glo.submits.size)
+        // Dearer on the real network than the price was charged for (S-388): it stays on the prefix's route.
+        gloCost = 3_000L
+        pool.reload()
+        assertEquals("m", sender.send(dueMessage(3)).partnerId)
+        // A network with no route of its own keeps the prefix too.
+        ported.replace(mapOf(2348031234567L to "airtel"))
+        assertEquals("m", sender.send(dueMessage(4)).partnerId)
+    }
+
     private fun dueMessage(id: Long) = com.proveandlaunch.smsgateway.queue.QueuedMessage("ref$id", "acct", "tenant-1", MessageClass.TRANSACTIONAL,
         "BankNG", 2348031234567, "NG", Network.MTN, com.proveandlaunch.smsgateway.text.SmsText.fromString("Your balance is low"),
         com.proveandlaunch.smsgateway.billing.Money(0, "UCR"), java.time.Instant.now(), java.time.Instant.now(), wantsReceipt = false, dbId = id)

@@ -19,6 +19,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { resultForTenant, simulatedClaimsIn, SIMULATED_CLAIM_MESSAGE } from "@/modules/research";
+import { EU_COUNTRIES } from "@/shared/compliance/regions";
 
 /** What every command returns: data and a message, or a reason a person can act on (with the field it's about). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
@@ -32,6 +33,27 @@ export type Channel = (typeof CHANNELS)[number];
 /** How screens name each channel. */
 export const CHANNEL_LABEL: Record<Channel, string> = { meta: "Facebook and Instagram", google: "Google", linkedin: "LinkedIn", tiktok: "TikTok", other: "Somewhere else" };
 const MEDIUM: Record<Channel, string> = { meta: "paid_social", google: "cpc", linkedin: "paid_social", tiktok: "paid_social", other: "paid" };
+/**
+ * What kind of ad it is. Housing, employment and credit/financial ads are "special ad categories" on Meta (and limited
+ * on Google and LinkedIn): the platform blocks targeting by age, gender, postcode and lookalikes, and the ad must be
+ * declared or it is taken down. Political and social-issue ads need the advertiser's authorisation and a "paid for by"
+ * label, and are not run in the EU at all (finding IND-016, docs/industry/marketing/RULES.md).
+ */
+export const CATEGORIES = ["none", "housing", "employment", "financial", "politics"] as const;
+/** One ad category. */
+export type Category = (typeof CATEGORIES)[number];
+/** How screens name each category. */
+export const CATEGORY_LABEL: Record<Category, string> = { none: "None of these", housing: "Housing", employment: "Jobs", financial: "Credit, loans or other financial products", politics: "Politics, elections or social issues" };
+/** What each category means for the ad, shown under the choice so the person declares it on the ad platform too. */
+export const CATEGORY_NOTE: Record<Category, string> = {
+  none: "",
+  housing: "Declare it as a housing ad on the ad platform. You can’t target by age, gender, postcode or lookalike audiences.",
+  employment: "Declare it as an employment ad on the ad platform. You can’t target by age, gender, postcode or lookalike audiences.",
+  financial: "Declare it as a financial products ad on the ad platform. You can’t target by age, gender, postcode or lookalike audiences.",
+  politics: "Get authorised for political ads on the ad platform first and add a “paid for by” label. These ads can’t run in the EU.",
+};
+/** The most countries one launch may list. */
+export const MAX_COUNTRIES = 20;
 /** The most rows one paste may carry (three months of daily rows). */
 export const MAX_PASTE_ROWS = 92;
 const NOT_FOUND = "That ad launch doesn’t exist.";
@@ -121,10 +143,15 @@ const LaunchInput = z.object({
   landingUrl: z.string().trim().max(500, "Keep the web address under 500 characters."),
   dailyBudget: z.union([z.string(), z.number()]).optional().nullable(),
   startedOn: z.string().trim(),
+  countries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use two-letter country codes, like NG or GB."), { message: "Choose the countries the ad is shown in." })
+    .min(1, "Choose the countries the ad is shown in.").max(MAX_COUNTRIES, `List up to ${MAX_COUNTRIES} countries.`),
+  category: z.enum(CATEGORIES, { message: "Choose what kind of ad it is." }),
+  arconRef: z.string().trim().max(60, "Keep the approval number under 60 characters.").optional().nullable(),
 }).strict();
 
-/** What a launch form sends. The channel is any text here: it is checked against CHANNELS on the server. */
-export type LaunchFields = { draftId: string; channel: string; landingUrl: string; dailyBudget?: string | number | null; startedOn: string };
+/** What a launch form sends. Channel and category are any text here: they are checked on the server. */
+export type LaunchFields = { draftId: string; channel: string; landingUrl: string; dailyBudget?: string | number | null; startedOn: string;
+  countries: string[]; category: string; arconRef?: string | null };
 
 /**
  * Records that an approved ad went live on one channel, and returns the tracked link to use in it. The ad itself is
@@ -137,6 +164,12 @@ export function launchDraft(actor: Actor, meta: Meta, input: LaunchFields): Prom
     if (!isSafeLandingUrl(i.landingUrl)) refuse("Enter the public web address of your landing page, like https://yourbusiness.com/offer.", "landingUrl");
     if (!isDate(i.startedOn)) refuse("Enter the day the ad started.", "startedOn");
     if (i.startedOn > today()) refuse("The start day can’t be in the future. Record the ad once it’s live.", "startedOn");
+    const countries = [...new Set(i.countries)];
+    const arconRef = i.arconRef?.trim() || null;
+    // Nigeria: every ad must be vetted by ARCON's Advertising Standards Panel before it is exposed (ARCON Act 2022).
+    if (countries.includes("NG") && !arconRef) refuse("Ads shown in Nigeria need ARCON vetting approval before they run. Enter the approval number.", "arconRef");
+    if (i.category === "politics" && countries.some((cc) => EU_COUNTRIES.has(cc)))
+      refuse("The big ad platforms no longer run political or social-issue ads in the EU. Remove the EU countries.", "countries");
     const budget = i.dailyBudget === undefined || i.dailyBudget === null || String(i.dailyBudget).trim() === "" ? null : parseMoney(i.dailyBudget);
     if (budget === null && i.dailyBudget !== undefined && i.dailyBudget !== null && String(i.dailyBudget).trim() !== "") refuse("Enter the daily budget as an amount, like 40 or 40.00.", "dailyBudget");
     await assertWritable(c.q, c.tenantId, c.role === "owner" ? "owner" : "team");
@@ -151,10 +184,11 @@ export function launchDraft(actor: Actor, meta: Meta, input: LaunchFields): Prom
     const taken = await c.q.query("select 1 from ads.launches where tenant_id = $1 and draft_id = $2 and channel = $3", [c.tenantId, d.id, i.channel]);
     if (taken.rowCount) refuse(`This ad is already recorded as running on ${CHANNEL_LABEL[i.channel]}.`, "channel");
     const link = trackedUrl(i.landingUrl, i.channel, d.headline, d.id);
-    const launchId = (await c.q.query<{ id: string }>(`insert into ads.launches(tenant_id, draft_id, channel, landing_url, tracked_url, daily_budget_cents, started_on, created_by)
-      values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [c.tenantId, d.id, i.channel, i.landingUrl, link, budget, i.startedOn, c.userId])).rows[0].id;
+    const launchId = (await c.q.query<{ id: string }>(`insert into ads.launches(tenant_id, draft_id, channel, landing_url, tracked_url, daily_budget_cents, started_on, created_by,
+      countries, category, arcon_ref) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      [c.tenantId, d.id, i.channel, i.landingUrl, link, budget, i.startedOn, c.userId, countries, i.category, arconRef])).rows[0].id;
     await audit(c.q, { action: "ad.launched", targetType: "ad_launch", targetId: launchId, ip: meta.ip, userAgent: meta.userAgent,
-      metadata: { draftId: d.id, channel: i.channel, dailyBudgetCents: budget, startedOn: i.startedOn } });
+      metadata: { draftId: d.id, channel: i.channel, dailyBudgetCents: budget, startedOn: i.startedOn, countries, category: i.category, arconRef } });
     await publish(c.q, { type: "ad.launched", payload: { launchId, draftId: d.id, experimentId: d.experiment_id, channel: i.channel } });
     return ok({ launchId, trackedUrl: link }, `Recorded as live on ${CHANNEL_LABEL[i.channel]}. Use the tracked link in your ad.`);
   });

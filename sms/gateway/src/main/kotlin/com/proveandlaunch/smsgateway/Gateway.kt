@@ -38,7 +38,19 @@ class Gateway private constructor(
     val pipeline: AcceptPipeline,
 ) : AutoCloseable {
     /** A partner's delivery report. Called by partner links on their own threads; returns at once. */
-    fun receipt(r: PartnerReceipt) = intake.accept(r)
+    fun receipt(r: PartnerReceipt) {
+        // A report for one of our own test texts (partners/Prober.kt) is never a business's message: it stops here.
+        if (probeReports?.invoke(r) == true) return
+        intake.accept(r)
+    }
+
+    /** Set once at start-up when test texts are on (Main): claims the reports for test texts still in memory. */
+    @Volatile var probeReports: ((PartnerReceipt) -> Boolean)? = null
+
+    /** Set with [probeReports]: a report no business message matched goes here, in case it is a test text's (S-383). */
+    var probeUnmatched: ((PartnerReceipt) -> Unit)?
+        get() = intake.unmatched
+        set(v) { intake.unmatched = v }
 
     /**
      * Forgets the in-memory link from a partner's reference to its message, for a message taken for its re-send: that
@@ -283,6 +295,8 @@ internal class ReceiptIntake(
     private val audit: AuditSink,
     private val maxPending: Int = 20_000,
 ) : AutoCloseable {
+    /** Where a report no business message matched goes next (Gateway.probeUnmatched); null when test texts are off. */
+    @Volatile var unmatched: ((PartnerReceipt) -> Unit)? = null
     private val timer = java.util.concurrent.ScheduledThreadPoolExecutor(2, Thread.ofPlatform().name("smsgw-receipts-", 0).daemon(true).factory())
     private val pending = java.util.concurrent.atomic.AtomicInteger()
 
@@ -314,7 +328,11 @@ internal class ReceiptIntake(
         val m = try { durable?.report(r) } catch (e: Exception) {
             audit.record("receipt.failed", mapOf("partner" to r.partnerId, "error" to e.javaClass.simpleName)); return
         }
-        if (m == null) { audit.record("receipt.unmatched", mapOf("partner" to r.partnerId)); return }
+        if (m == null) {
+            audit.record("receipt.unmatched", mapOf("partner" to r.partnerId))
+            try { unmatched?.invoke(r) } catch (e: Exception) { audit.record("receipt.unmatched_failed", mapOf("error" to e.javaClass.simpleName)) }
+            return
+        }
         if (m.door == "smpp" && m.wantsReceipt) {
             reports.track(m.ref, m.accountId, m.source, m.destination, m.acceptedAt, m.parts)
             // What the database settled on, not what this report said.

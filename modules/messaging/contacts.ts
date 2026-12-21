@@ -18,6 +18,7 @@ import { audit } from "@/shared/security/audit";
 import { asBusiness } from "./access";
 import { featureRefusal } from "./features";
 import { normaliseMsisdn, numberPlace } from "./numbers";
+import { addNotice } from "./notices";
 import type { WarnWord } from "./word-match";
 import type { Meta, Result } from "./index";
 
@@ -103,12 +104,28 @@ async function makeGroup(q: Queryable, tenantId: string, meta: Meta, name: strin
   return done("Group saved. Add numbers next.", { id });
 }
 
+/**
+ * How a person can have agreed to texts (IND-024 G12; US TCPA, UK PECR and NDPA all ask a business to show it). The
+ * database checks the same list (migration 0116).
+ */
+export const CONSENT_HOW = ["web_form", "in_store", "text_reply", "call", "in_writing", "other"] as const;
+/** One of [CONSENT_HOW]. */
+export type ConsentHow = (typeof CONSENT_HOW)[number];
+
+const DAY_MS = 86_400_000;
+
 const AddNumbers = z.object({
   groupId: uuid,
   numbers: z.array(z.string().max(40)).min(1).max(GROUP_UPLOAD_CHUNK),
   /** Optional first names by the number as uploaded, for greetings later. */
   names: z.record(z.string().max(40), z.string().max(60)).optional(),
   consent: z.boolean().optional(),
+  /** How these people agreed (IND-024 G12): kept on every number, so proof of consent is per person, not per list. */
+  consentHow: z.enum(CONSENT_HOW).optional(),
+  /** The wording they agreed to, for example the sign-up form's tick-box text. */
+  consentWords: z.string().trim().max(500).optional(),
+  /** When they agreed, if not today (YYYY-MM-DD). Never in the future, and at most 10 years back. */
+  consentOn: z.string().date().optional(),
 }).strict();
 
 /**
@@ -122,6 +139,14 @@ export function addGroupNumbers(actor: Actor, meta: Meta, input: unknown): Promi
     const p = AddNumbers.safeParse(input);
     if (!p.success) return fail(`Send 1 to ${GROUP_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
     if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
+    if (!p.data.consentHow) return fail("Say how these people agreed to get texts from you.", "consentHow");
+    let consentAt: Date | null = null;
+    if (p.data.consentOn) {
+      consentAt = new Date(`${p.data.consentOn}T12:00:00Z`);
+      const age = Date.now() - consentAt.getTime();
+      // Noon UTC, so "today" is never in the future anywhere; 10 years is longer than any rule asks for.
+      if (Number.isNaN(age) || age < -DAY_MS || age > 3653 * DAY_MS) return fail("Give the date they agreed: today or earlier, within the last 10 years.", "consentOn");
+    }
     const off = await featureRefusal(q, tenantId, "address_book");
     if (off) return fail(off);
     // The row lock keeps two uploads to the same group from both passing the size check.
@@ -147,14 +172,18 @@ export function addGroupNumbers(actor: Actor, meta: Meta, input: unknown): Promi
       if (g.size + fresh > GROUP_MAX_NUMBERS) return fail(`A group can hold up to ${GROUP_MAX_NUMBERS.toLocaleString("en")} numbers. Make another group for the rest.`, "numbers");
     }
     // One statement for the whole piece; numbers already in the group are left as they were.
-    const added = (await q.query(`insert into messaging.contacts(group_id, tenant_id, msisdn, network, name)
-      select $1, $2, m::bigint, n, nm from unnest($3::text[], $4::text[], $5::text[]) u(m, n, nm)
-      on conflict (group_id, msisdn) do nothing`, [p.data.groupId, tenantId, msisdns, networks, names])).rowCount ?? 0;
+    // Every number keeps its own consent record (when, how, wording), so proof survives the number moving between
+    // groups or the group's description being changed.
+    const added = (await q.query(`insert into messaging.contacts(group_id, tenant_id, msisdn, network, name, consent_at, consent_how, consent_words)
+      select $1, $2, m::bigint, n, nm, coalesce($6::timestamptz, now()), $7, $8 from unnest($3::text[], $4::text[], $5::text[]) u(m, n, nm)
+      on conflict (group_id, msisdn) do nothing`,
+      [p.data.groupId, tenantId, msisdns, networks, names, consentAt, p.data.consentHow, p.data.consentWords || null])).rowCount ?? 0;
     repeated += msisdns.length - added;
     const total = g.size + added;
     await q.query("update messaging.contact_groups set size = $2, updated_at = now() where id = $1", [p.data.groupId, total]);
     await audit(q, { action: "sms.contacts_added", targetType: "sms_contact_group", targetId: p.data.groupId, ...meta4(meta),
-      metadata: { added, invalid, repeated, total, consentConfirmed: true } });
+      metadata: { added, invalid, repeated, total, consentConfirmed: true, consentHow: p.data.consentHow, consentOn: p.data.consentOn ?? null,
+        consentWordsLength: p.data.consentWords?.length ?? 0 } });
     return done(`${added.toLocaleString("en")} numbers saved.`, { added, invalid, repeated, total });
   });
 }
@@ -199,14 +228,56 @@ export function splitContactGroup(actor: Actor, meta: Meta, input: unknown): Pro
       const name = `${g.name.slice(0, 68)} · ${NETWORK_NAMES[r.network] ?? r.network}`;
       const made = await makeGroup(q, tenantId, meta, name, g.consent_source);
       if (!made.ok) return made;
-      await q.query(`insert into messaging.contacts(group_id, tenant_id, msisdn, network, name)
-        select $1, tenant_id, msisdn, network, name from messaging.contacts where group_id = $2 and network = $3`, [made.data.id, p.data.groupId, r.network]);
+      await q.query(`insert into messaging.contacts(group_id, tenant_id, msisdn, network, name, consent_at, consent_how, consent_words)
+        select $1, tenant_id, msisdn, network, name, consent_at, consent_how, consent_words from messaging.contacts where group_id = $2 and network = $3`, [made.data.id, p.data.groupId, r.network]);
       await q.query("update messaging.contact_groups set size = $2 where id = $1", [made.data.id, r.n]);
       out.push({ id: made.data.id, network: r.network, size: r.n });
     }
     await audit(q, { action: "sms.contacts_split", targetType: "sms_contact_group", targetId: p.data.groupId, ...meta4(meta),
       metadata: { groups: out.map((x) => x.id), networks: out.map((x) => x.network) } });
     return done(`Split into ${out.length} groups, one per network.`, { groups: out });
+  });
+}
+
+/** Consent lookups one person may make a minute and a day (S-377). */
+export const CONSENT_LOOKUPS_PER_MINUTE = 30;
+/** See [CONSENT_LOOKUPS_PER_MINUTE]. */
+export const CONSENT_LOOKUPS_PER_DAY = 500;
+
+/** One number's consent record in one group, as the business shows it when someone asks "why did you text me?". */
+/** One record of consent. `deletedAt`: the number was deleted then and this is the proof kept for 4 years (0122). */
+export type ConsentProof = { groupName: string; groupSource: string; at: Date | null; how: ConsentHow | null; words: string | null; deletedAt?: Date | null };
+
+/**
+ * Finds the proof of consent for one number across the groups the caller may see (IND-024 G12): when and how the person
+ * agreed and the wording, per group. Numbers saved before per-number records (migration 0116) show only the group's
+ * source. At most 50 groups; the lookup is audited without the number (personal data stays out of the audit log).
+ */
+export function contactConsent(actor: Actor, meta: Meta, input: unknown): Promise<Result<ConsentProof[]>> {
+  return asBusiness(actor, "sms.send", async (q, tenantId) => {
+    // Each lookup says whether a number is on the business's lists, so a person gets a few a minute and a day's worth,
+    // counted in the audit log and taken one at a time (S-377, the report download pattern).
+    await q.query("select pg_advisory_xact_lock(hashtextextended('sms.consent_lookup:' || app.current_user_id()::text, 0))");
+    const { countMine } = await import("@/shared/security/audit");
+    if (await countMine(q, "sms.consent_looked_up", 1) >= CONSENT_LOOKUPS_PER_MINUTE || await countMine(q, "sms.consent_looked_up", 1440) >= CONSENT_LOOKUPS_PER_DAY)
+      return fail("You've looked up a lot of numbers. Try again in a minute; the daily limit is 500.");
+    const p = z.object({ number: z.string().max(40) }).strict().safeParse(input);
+    const n = p.success ? normaliseMsisdn(p.data.number) : null;
+    if (!n) return fail("Enter a full phone number, for example 0803 123 4567.", "number");
+    const rows = (await q.query<{ name: string; consent_source: string; consent_at: Date | null; consent_how: ConsentHow | null; consent_words: string | null }>(`
+      select g.name, g.consent_source, c.consent_at, c.consent_how, c.consent_words
+      from messaging.contacts c join messaging.contact_groups g on g.id = c.group_id
+      where c.tenant_id = $2 and c.msisdn = $1::bigint and g.deleted_at is null order by c.consent_at desc nulls last, g.name limit 50`, [n, tenantId])).rows;
+    // Proof kept after the number was deleted (0122, owner 21 Dec 2026: kept 4 years). Row-level security shows it to
+    // the owner only, since the group it belonged to is gone.
+    const kept = (await q.query<{ group_name: string; consent_source: string | null; consent_at: Date | null; consent_how: ConsentHow | null; consent_words: string | null; deleted_at: Date }>(`
+      select group_name, consent_source, consent_at, consent_how, consent_words, deleted_at from messaging.consent_records
+      where tenant_id = $2 and msisdn = $1::bigint order by deleted_at desc limit 50`, [n, tenantId])).rows;
+    const found = rows.length + kept.length;
+    await audit(q, { action: "sms.consent_looked_up", targetType: "sms_contact", targetId: null, ...meta4(meta), metadata: { found } });
+    return done(found ? "Here is what you recorded." : "That number isn't in any of your groups.",
+      [...rows.map((r) => ({ groupName: r.name, groupSource: r.consent_source, at: r.consent_at, how: r.consent_how, words: r.consent_words, deletedAt: null })),
+       ...kept.map((r) => ({ groupName: r.group_name, groupSource: r.consent_source ?? "", at: r.consent_at, how: r.consent_how, words: r.consent_words, deletedAt: r.deleted_at }))]);
   });
 }
 
@@ -245,6 +316,30 @@ export function restoreContactGroup(actor: Actor, meta: Meta, input: unknown): P
     if (!r.rowCount) return fail("That group can't be brought back. Groups are kept for 30 days after they are deleted.");
     await audit(q, { action: "sms.contacts_group_restored", targetType: "sms_contact_group", targetId: p.data.groupId, ...meta4(meta) });
     return done("Group brought back.", undefined);
+  });
+}
+
+/** How long after a deletion the business is told that storing kept proof is charged (owner, 21 Dec 2026). */
+export const CONSENT_FREE_MONTHS = 6;
+
+/**
+ * Tells each business whose deleted numbers' consent proof has been kept six months that storing it is charged from
+ * now on (owner, 21 Dec 2026), once per batch of records, and removes proof past its four years. Scheduled work.
+ * No price exists yet, so nothing is charged here: the notice says the price is shown before any charge.
+ */
+export async function checkConsentRecords(): Promise<{ notified: number; purged: number }> {
+  return withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    const due = (await q.query<{ tenant_id: string; records: string }>("select * from messaging.consent_storage_due(100)")).rows;
+    const month = new Date().toISOString().slice(0, 7);
+    for (const d of due) {
+      const n = Number(d.records);
+      await addNotice(q, { tenantId: d.tenant_id, audience: "owner", kind: "consent_storage", link: "/sms/contacts", dedupe: `consent_storage:${month}`,
+        text: `We have kept proof of consent for ${n.toLocaleString("en-GB")} deleted number${n === 1 ? "" : "s"} for ${CONSENT_FREE_MONTHS} months. `
+          + "From now on, storing it will be charged. We'll show you the price before anything is charged." });
+    }
+    const purged = (await q.query<{ n: number }>("select messaging.purge_consent_records() n")).rows[0].n;
+    if (due.length || purged) await audit(q, { action: "sms.consent_records_checked", targetType: "sms_contact", metadata: { by: "scheduled_job", notified: due.length, purged } });
+    return { notified: due.length, purged };
   });
 }
 

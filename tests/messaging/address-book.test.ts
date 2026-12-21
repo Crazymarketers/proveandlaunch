@@ -56,7 +56,7 @@ describe("address book: isolation and permissions first", () => {
   let mine: string, salesGroup: string;
   beforeAll(async () => {
     mine = ok(await M.createContactGroup(member, meta, { name: "Lagos customers", consentSource: "Signed up at our shop" })).id;
-    ok(await M.addGroupNumbers(member, meta, { groupId: mine, numbers: ["08031234567", "08021234567"], consent: true }));
+    ok(await M.addGroupNumbers(member, meta, { groupId: mine, numbers: ["08031234567", "08021234567"], consent: true, consentHow: "web_form" }));
     salesGroup = ok(await M.createContactGroup(sales, meta, { name: "Sales leads", consentSource: "Asked for a call back" })).id;
   });
 
@@ -80,9 +80,9 @@ describe("address book: isolation and permissions first", () => {
   });
 
   it("never lets another business or another department add to a group", async () => {
-    expect((await M.addGroupNumbers(otherOwner, meta, { groupId: mine, numbers: ["08031111111"], consent: true })).ok).toBe(false);
-    expect((await M.addGroupNumbers(sales, meta, { groupId: mine, numbers: ["08031111111"], consent: true })).ok).toBe(false);
-    expect((await M.addGroupNumbers(member, meta, { groupId: salesGroup, numbers: ["08031111111"], consent: true })).ok).toBe(false);
+    expect((await M.addGroupNumbers(otherOwner, meta, { groupId: mine, numbers: ["08031111111"], consent: true, consentHow: "web_form" })).ok).toBe(false);
+    expect((await M.addGroupNumbers(sales, meta, { groupId: mine, numbers: ["08031111111"], consent: true, consentHow: "web_form" })).ok).toBe(false);
+    expect((await M.addGroupNumbers(member, meta, { groupId: salesGroup, numbers: ["08031111111"], consent: true, consentHow: "web_form" })).ok).toBe(false);
     const n = await asOwner<{ n: number }>("select count(*)::int n from messaging.contacts where group_id = $1", [mine]);
     expect(n[0].n).toBe(2);
     // Straight into the table, as the other business: refused by row-level security.
@@ -111,9 +111,9 @@ describe("address book: saving, splitting, sending", () => {
   });
 
   it("cleans, counts repeats and invalid entries, and records each number's network", async () => {
-    const r = ok(await M.addGroupNumbers(owner, meta, { groupId: g, numbers: ["08031234567", "+2348031234567", "07051234567", "0802 123 4567", "bad"], consent: true, names: { "08031234567": "Ada" } }));
+    const r = ok(await M.addGroupNumbers(owner, meta, { groupId: g, numbers: ["08031234567", "+2348031234567", "07051234567", "0802 123 4567", "bad"], consent: true, consentHow: "web_form", names: { "08031234567": "Ada" } }));
     expect(r).toMatchObject({ added: 3, invalid: 1, repeated: 1, total: 3 });
-    const again = ok(await M.addGroupNumbers(owner, meta, { groupId: g, numbers: ["08031234567", "08091234567"], consent: true }));
+    const again = ok(await M.addGroupNumbers(owner, meta, { groupId: g, numbers: ["08031234567", "08091234567"], consent: true, consentHow: "web_form" }));
     expect(again).toMatchObject({ added: 1, repeated: 1, total: 4 });
     const list = await M.listContactGroups(owner);
     const mineG = list.find((x) => x.id === g)!;
@@ -147,14 +147,14 @@ describe("address book: saving, splitting, sending", () => {
     expect(n[0].n).toBe(2);
     // A group the person can't see adds nothing.
     const s = ok(await M.createContactGroup(sales, meta, { name: "Sales only", consentSource: "Asked for a call" })).id;
-    ok(await M.addGroupNumbers(sales, meta, { groupId: s, numbers: ["08161234567"], consent: true }));
+    ok(await M.addGroupNumbers(sales, meta, { groupId: s, numbers: ["08161234567"], consent: true, consentHow: "web_form" }));
     const c2 = ok(await M.createCampaign(member, meta, { name: "Member", sender: "BookNG", class: "marketing", text: "Hi" })).campaign.id;
     expect((await M.addGroupsToCampaign(member, meta, { campaignId: c2, groupIds: [s], consent: true })).ok).toBe(false);
   });
 
   it("deletes a group softly, brings it back, and purges it 30 days after deletion", async () => {
     const d = ok(await M.createContactGroup(owner, meta, { name: "Old list", consentSource: "Event sign-up sheet" })).id;
-    ok(await M.addGroupNumbers(owner, meta, { groupId: d, numbers: ["08031234567"], consent: true }));
+    ok(await M.addGroupNumbers(owner, meta, { groupId: d, numbers: ["08031234567"], consent: true, consentHow: "web_form" }));
     ok(await M.deleteContactGroup(owner, meta, { groupId: d }));
     expect((await M.listContactGroups(owner)).some((x) => x.id === d)).toBe(false);
     expect((await M.listDeletedContactGroups(owner)).some((x) => x.id === d)).toBe(true);

@@ -1,0 +1,53 @@
+# Voice network (services/voice): the config agent's tests, the live-call rig (Kamailio + rtpengine + SIPp on
+# loopback, no carriers and no money), and the production images with a config check inside them.
+name: Voice network
+
+on:
+  pull_request:
+    paths: ["services/voice/**", ".github/workflows/voice.yml"]
+  push:
+    branches: [main]
+    paths: ["services/voice/**", ".github/workflows/voice.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-and-rig:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/voice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -r agent/requirements.txt -r agent/requirements-test.txt
+      - name: Config agent tests
+        run: cd agent && python -I -m pytest -q
+      # The same packages the images pin (kamailio/Dockerfile, rtpengine/Dockerfile).
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends kamailio sip-tester rtpengine-daemon
+      # The package starts its own services; the rig runs its own copies, so stop these to keep ports free.
+      - run: sudo systemctl stop rtpengine-daemon kamailio || true
+      - name: Live-call rig
+        run: python -I -m pytest rig -q
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/voice
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f kamailio/Dockerfile -t voice-edge:ci .
+      - run: docker build -f rtpengine/Dockerfile -t voice-media:ci .
+      - name: Kamailio accepts the config inside the image
+        run: docker run --rm --network none -e SIP_LISTEN=udp:127.0.0.1:5060 -e SIP_ADVERTISE=127.0.0.1:5060 -e EMERG_COUNTRY=NG voice-edge:ci kamailio -c -A WITH_RTPENGINE -f /etc/kamailio/kamailio.cfg
+      - name: The agent runs inside the image
+        run: docker run --rm --network none voice-edge:ci python3 -I -c "import sys; sys.path.insert(0, '/opt/agent'); import agent"

@@ -16,7 +16,9 @@ import com.proveandlaunch.smsgateway.queue.QueuedMessage
  * A partner that took the submit but never answered ends it as unknown: it may have gone, so it is never tried
  * elsewhere (that could send it twice). Every failover is logged with the partner ids, never the number or text.
  */
-class RoutingSender(private val pool: PartnerPool, private val audit: AuditSink, private val roundPauseMs: Long = 1_000) : MessageSender {
+class RoutingSender(private val pool: PartnerPool, private val audit: AuditSink, private val roundPauseMs: Long = 1_000,
+                    /** Numbers that moved network (IND-024 G10): routed, and costed, by the network they are on now. */
+                    private val ported: com.proveandlaunch.smsgateway.policy.PortedNumbers = com.proveandlaunch.smsgateway.policy.PortedNumbers()) : MessageSender {
 
     /** Whether any partner for this message is up. If not, the gateway waits rather than claiming and failing it. */
     override fun ready(msg: QueuedMessage): Boolean = candidates(msg).any { pool.link(it.id)?.isUp() == true }
@@ -40,7 +42,7 @@ class RoutingSender(private val pool: PartnerPool, private val audit: AuditSink,
                 when (val a = link.submit(msg)) {
                     is Attempt.Sent -> {
                         // Our cost is for the parts the partner actually took (finding S-046).
-                        val cost = pool.table().cost(p.id, msg.countryIso, networkKey(msg.network), classKey(msg.messageClass))
+                        val cost = pool.table().cost(p.id, msg.countryIso, routeNetwork(msg), classKey(msg.messageClass))
                             ?.let { Math.multiplyExact(it, a.partsSent.toLong()) }
                         if (a.partsSent < a.partsTotal) {
                             // Part of the text went: the message failed, and the partner and cost are still recorded.
@@ -63,7 +65,27 @@ class RoutingSender(private val pool: PartnerPool, private val audit: AuditSink,
     }
 
     private fun candidates(msg: QueuedMessage) =
-        pool.table().candidates(msg.tenantId, msg.countryIso, networkKey(msg.network), classKey(msg.messageClass))
+        pool.table().candidates(msg.tenantId, msg.countryIso, routeNetwork(msg), classKey(msg.messageClass))
+
+    /**
+     * The network a message is routed on: where the number is now if it moved, else its prefix's network. The real
+     * network is used only when it has partners for the message and the dearest of them costs no more than the dearest
+     * on the prefix's route, in the same currency (S-388): the business was charged the prefix route's price, so a move
+     * must never make a text cost us more than that charge was built on. Otherwise it keeps going by prefix.
+     */
+    private fun routeNetwork(msg: QueuedMessage): String {
+        val prefix = networkKey(msg.network)
+        val real = ported.networkOf(msg.destination) ?: return prefix
+        val t = pool.table(); val cls = classKey(msg.messageClass)
+        val there = t.candidates(msg.tenantId, msg.countryIso, real, cls)
+        if (there.isEmpty()) return prefix
+        val here = t.candidates(msg.tenantId, msg.countryIso, prefix, cls)
+        fun dearest(ps: List<Partner>, n: String) = ps.map { (it.currency) to t.cost(it.id, msg.countryIso, n, cls) }
+        val a = dearest(there, real); val b = dearest(here, prefix)
+        val currencies = (a + b).map { it.first }.toSet()
+        if (currencies.size != 1 || (a + b).any { it.second == null }) return prefix
+        return if (a.maxOf { it.second!! } <= (b.maxOfOrNull { it.second!! } ?: Long.MIN_VALUE)) real else prefix
+    }
 
     companion object {
         /** Our own error codes in reports (the partner's codes are below 0x400). */

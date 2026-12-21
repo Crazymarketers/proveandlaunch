@@ -153,7 +153,8 @@ Permissions, all checked on the server: `calls.answer`, `calls.make`, `calls.sup
 | Step | What | Where |
 | --- | --- | --- |
 | 1 | Voice network data and console: trunks, rate deck upload (CSV from carriers), routes per prefix with least cost and fail-over, sell price lists, numbers inventory, customer limits; tests first | App |
-| 2 | The network itself: Kamailio + rtpengine + FreeSWITCH (+ jambonz if chosen) as containers, config built from step 1's tables, a local test rig with SIPp so calls are tested without real money; deploy scripts for two PoPs | `services/voice` |
+| 2 | The network itself: Kamailio + rtpengine as containers, config built from step 1's tables (pulled by a config agent, never a database login), a local test rig with SIPp so calls are tested without real money; deploy scripts for two PoPs. Built 2026-12-21. FreeSWITCH comes inside jambonz, so both arrive with step 4, where the Voice API needs them | `services/voice` |
+| 4 note | jambonz (with its FreeSWITCH media servers) is installed behind the edge in step 4: it is "our app side" to the edge (address group 1 out, dispatcher set 900 in) | `services/voice` |
 | 3 | Rating and balance: CGRateS fed by our rate decks and price lists; call records rated into the credit ledger; spend caps | Network + app |
 | 4 | Customer access: Voice API (webhooks, JSON steps), SIP trunks for customers, browser phone, Developers page | App + network |
 | 5 | Call center core: queues, skills, agent states, live room per business | App |
@@ -164,6 +165,9 @@ Permissions, all checked on the server: `calls.answer`, `calls.make`, `calls.sup
 | Later | Predictive dialer, resellers and sub-accounts, STIR/SHAKEN signing, more PoPs and countries | |
 
 Steps 1 to 3 can be built and tested fully with test trunks before any contract is signed.
+
+Countries (owner, 21 Dec 2026): Nigeria, the US and the UK only for now. Every other destination is refused at the edge
+(`modules/voice/countries.ts`) until it is added on purpose.
 
 ## 12. What only you can do (in parallel with the build)
 

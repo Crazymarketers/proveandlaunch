@@ -35,7 +35,8 @@ export function WalletView({ w, back, space, paged }: { w: SmsWallet; back: { ok
 
       {w.reseller && <div className="notice" role="status"><b>You buy credits from {w.reseller.name}.</b>
         {w.reseller.owed ? <> You owe them {n(w.reseller.owed)} credits for credits given on credit.</> : null}
-        {!w.reseller.mayTopUp ? <> Ask them to move credits to you.</> : null}</div>}
+        {!w.reseller.mayTopUp ? <> Ask them to move credits to you.</> : null}
+        {w.reseller.email || w.reseller.phone ? <> Reach them at <span className="num">{[w.reseller.email, w.reseller.phone].filter(Boolean).join(" · ")}</span>.</> : null}</div>}
 
       {w.owner && w.reseller && !w.reseller.mayTopUp ? null : w.owner ? <TopUp o={w.owner} cv={w.creditValue} /> : <section className="panel empty"><h2 className="h2">Only your owner can top up</h2>
         <span className="small">Ask them to add credits. You can keep sending while there are credits left.</span></section>}

@@ -131,7 +131,9 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   // Every business: the dashboard, team, billing, settings and activity; the platform console; sign-in and its relatives.
   [/^\/app(\/|$)/, null],
   [/^\/console(\/|$)/, null],
-  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|payments|stripe|ussd|webhooks)(\/|$)/, null],
+  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|payments|stripe|ussd|voice|webhooks)(\/|$)/, null],
+  // Our own test handsets' forwarding app (migration 0119): no business, it proves itself with the handset's key.
+  [/^\/api\/sms\/handsets$/, null],
   [/^\/(sign-in|sign-up|sales-sign-in|staff-sign-in|invite|reset|setup|opt-out|terms)(\/|$)/, null],
   // The public SMS API reference: no business data, open before an account exists, like every competitor's docs.
   [/^\/developers\/sms-api$/, null],

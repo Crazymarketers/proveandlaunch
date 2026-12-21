@@ -16,7 +16,7 @@ import { NEWSLETTER_STATE, SENDER_STATE, rate } from "./words";
 const n = (x: number) => x.toLocaleString("en-GB");
 
 /** Renders the page body. */
-export function EmailView({ newsletters, senders, priceUcr, manage }: { newsletters: Newsletter[]; senders: EmailSender[]; priceUcr: number | null; manage: boolean }) {
+export function EmailView({ newsletters, senders, priceUcr, manage, paused = false }: { newsletters: Newsletter[]; senders: EmailSender[]; priceUcr: number | null; manage: boolean; paused?: boolean }) {
   const { run } = useRun();
   const router = useRouter();
   const [dialog, setDialog] = useState<"write" | "sender" | null>(null);
@@ -27,6 +27,8 @@ export function EmailView({ newsletters, senders, priceUcr, manage }: { newslett
         <p className="lede">Email the people who signed up to hear from you, and see who opened it and clicked.</p></div>
         <div className="ph-r">{approved.length ? <button type="button" className="btn lime" onClick={() => setDialog("write")}>Write a newsletter</button>
           : manage ? <button type="button" className="btn lime" onClick={() => setDialog("sender")}>Add a From address</button> : null}</div></div>
+      {/* Spam complaints reached 0.3% (finding IND-017): nothing goes out until we lift the pause. */}
+      {paused && <div className="notice alert" role="status"><b>Your newsletters are paused.</b> Too many people marked them as spam, so none go out for now. Contact support: we lift the pause once the list is cleaned.</div>}
 
       <section className="panel" aria-labelledby="nl-h"><div className="panel-h"><h2 className="h2" id="nl-h">Newsletters</h2></div>
         {newsletters.length ? <div className="list">{newsletters.map((x) => { const [w, tone] = NEWSLETTER_STATE[x.status]; const c = x.counts; return (

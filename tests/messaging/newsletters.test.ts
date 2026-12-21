@@ -46,7 +46,7 @@ describe("email senders: who may", () => {
   it("won't make a newsletter from an address that isn't approved", async () => {
     const r = await M.createNewsletter(member, meta, { name: "x", senderId: sender, subject: "Hi", body: "Hello", emails: [addr()], consent: true });
     expect(r.ok).toBe(false);
-    ok(await M.decideEmailSender(admin, meta, { id: sender, approve: true }));
+    ok(await M.decideEmailSender(admin, meta, { id: sender, approve: true }, async (d) => ({ domain: d, spf: "v=spf1 -all", dmarc: "v=DMARC1; p=none", mx: [], error: null })));
   });
 });
 

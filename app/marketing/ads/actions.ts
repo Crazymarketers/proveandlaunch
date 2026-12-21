@@ -23,7 +23,7 @@ const done = (r: { ok: true; message: string } | { ok: false; error: string; fie
 };
 
 /** Records that an approved ad is live on a channel and returns its tracked link (ads.launch: owner or marketing lead). */
-export async function launchAd(input: { draftId: string; channel: string; landingUrl: string; dailyBudget: string; startedOn: string }): Promise<AdsOut> {
+export async function launchAd(input: Ads.LaunchFields): Promise<AdsOut> {
   const { actor, allowed } = await me("ads.launch");
   if (!allowed) return { ok: false, error: "Only a marketing lead or the owner can record a launch." };
   const r = await Ads.launchDraft(actor, await requestMeta(), input);

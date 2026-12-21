@@ -42,8 +42,8 @@ async function creditValue(q: Queryable): Promise<{ currency: string; minorPerCr
 export type SmsWallet = {
   balance: number; creditValue: { currency: string; minorPerCredit: number } | null;
   history: W.WalletLine[]; more: boolean;
-  /** Who this business buys credits from when it is a reseller's customer (phase 3), what it owes them, and whether it may still use the top-up page. */
-  reseller: null | { name: string; owed: number; mayTopUp: boolean };
+  /** Who this business buys credits from when it is a reseller's customer (phase 3), what it owes them, whether it may still use the top-up page, and how to reach them (0121). */
+  reseller: null | { name: string; owed: number; mayTopUp: boolean; email: string | null; phone: string | null };
   owner: null | {
     rules: W.WalletRules; gateways: { key: GatewayKey; label: string }[]; topups: W.TopupRow[];
     referral: { code: string; link: string; joined: number; rewarded: number; credits: number; held: number };
@@ -59,7 +59,7 @@ export function smsWallet(actor: Actor, before?: string | null): Promise<SmsWall
     // Staff see usage only as their own campaigns' costs elsewhere; the whole wallet history is the owner's.
     const lines = isOwner ? await W.walletHistory(q, tenantId, { before: before ?? null, limit: HISTORY_PAGE + 1 }) : [];
     const rs = await myReseller(q);
-    const reseller = rs.buysFrom ? { name: rs.buysFrom, owed: rs.owedCredits, mayTopUp: rs.mayTopUp } : null;
+    const reseller = rs.buysFrom ? { name: rs.buysFrom, owed: rs.owedCredits, mayTopUp: rs.mayTopUp, email: rs.buysFromEmail, phone: rs.buysFromPhone } : null;
     if (!isOwner) return { balance, creditValue: cv, history: [], more: false, reseller, owner: null };
     const connected = new Set(connectedGateways());
     return {

@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { myEmailPrice, myEmailSenders, myNewsletters } from "@/modules/messaging";
+import { myEmailPaused, myEmailPrice, myEmailSenders, myNewsletters } from "@/modules/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { EmailView } from "./EmailView";
@@ -18,6 +18,6 @@ export const metadata: Metadata = { title: "Email newsletters" };
 export default async function SmsEmail() {
   const g = await smsPage();
   if (!g) return <NoSms />;
-  const [newsletters, senders, price] = [await myNewsletters(g.actor), await myEmailSenders(g.actor), await myEmailPrice(g.actor)];
-  return <EmailView newsletters={newsletters} senders={senders} priceUcr={price} manage={g.manage} />;
+  const [newsletters, senders, price, paused] = [await myNewsletters(g.actor), await myEmailSenders(g.actor), await myEmailPrice(g.actor), await myEmailPaused(g.actor)];
+  return <EmailView newsletters={newsletters} senders={senders} priceUcr={price} manage={g.manage} paused={paused} />;
 }

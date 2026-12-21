@@ -91,3 +91,18 @@ What we must do:
   commercial license, for authorised users only, and it has no license file of its own. We copy only
   `packages/agentsociety2`, which carries its own Apache 2.0 LICENSE and never imports the old `agentsociety` package.
   `check_licenses.py` fails if a `commercial` folder appears under `engines/agentsociety`.
+
+## Voice network (services/voice)
+
+Run as separate programs beside our code (their own containers), unmodified, so their licences don't reach our code.
+Versions are the Ubuntu 24.04 packages the rig tests and the images pin.
+
+| Program | Licence | Upstream | Pinned at | How it's included | Files we changed |
+|---|---|---|---|---|---|
+| Kamailio (SIP edge) | GPL-2.0 | https://github.com/kamailio/kamailio | Ubuntu package `kamailio=5.7.4-1build7` | apt in `services/voice/kamailio/Dockerfile`; our config file only | none |
+| rtpengine (media relay) | GPL-3.0 | https://github.com/sipwise/rtpengine | Ubuntu package `rtpengine-daemon=11.5.1.18-1ubuntu1.2` | apt in `services/voice/rtpengine/Dockerfile` | none |
+| SIPp (test rig only, never deployed) | GPL-2.0 (with OpenSSL exception) | https://github.com/SIPp/sipp | Ubuntu package `sip-tester` | apt in CI | none |
+| cryptography (config agent, AES-GCM) | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography | `python3-cryptography=41.0.7-4ubuntu0.4` in the image; `50.0.1` in CI | apt / pip | none |
+
+Before the first live trunk both move to supported upstream releases (Kamailio 6.x, rtpengine LTS): see S-408 in
+`docs/findings.md`. jambonz (MIT, the programmable voice layer) arrives with step 4.
