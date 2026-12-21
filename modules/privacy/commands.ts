@@ -5,11 +5,11 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { tenantNames } from "@/modules/identity/directory";
+import { assertCan, type Actor, type Permission } from "@/modules/identity";
+import { tenantNames } from "@/modules/identity";
 // Sales, integrations and agents plug their part of a deletion in here; privacy imports none of them (finding F-100).
 import { countEverywhere, eraseEverywhere } from "./erasers";
-import { raiseAlert } from "@/modules/admin/alerts";
+import { raiseAlert } from "@/modules/admin";
 import { SYSTEM_USER_ID, withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";

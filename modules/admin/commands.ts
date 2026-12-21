@@ -8,35 +8,35 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, mayCheck, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
-import { AccountExists } from "@/modules/identity/errors";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, mayCheck, type Actor, type Permission, type BusinessRole } from "@/modules/identity";
+import { AccountExists } from "@/modules/identity";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { decryptVault, encryptVault, hashToken, newToken } from "@/shared/security/crypto";
 import { hasLiveAdapter, isAssistantPartner, syncProvider, takesAppSecret, takesConsoleKey } from "@/modules/integrations/live";
-import { revokeAllSessions } from "@/modules/identity/sessions";
+import { revokeAllSessions } from "@/modules/identity";
 import { CAPABILITIES, FOLLOW_DEFAULT, LABELS, PLATFORM_CAPABILITIES, effectiveRoute, isValidChoice, platformDefault, presetOverrides, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { num } from "@/shared/format";
 import { auditQuery, priceBook } from "./console";
 import { describeLoss, losses } from "./pricing-math";
-import * as Dir from "@/modules/identity/directory";
-import { PRODUCTS, PRODUCT_INFO, hasAnyProduct, productList, smsHome, type Product, type Products } from "@/modules/identity/entitlements";
-import { checkRunIntake } from "@/modules/identity/run-intake";
-import * as Brand from "@/modules/business/white-label";
-import * as Logins from "@/modules/identity/staff-logins";
-import { staffDomain } from "@/modules/identity/first-admin";
-import * as Ledger from "@/modules/billing/ledger";
-import * as Wallet from "@/modules/billing/wallet";
-import * as Resellers from "@/modules/billing/resellers";
-import { confirmMyCode } from "@/modules/identity/two-step";
-import { kycMayResell } from "@/modules/identity/kyc";
+import * as Dir from "@/modules/identity";
+import { PRODUCTS, PRODUCT_INFO, hasAnyProduct, productList, smsHome, type Product, type Products } from "@/modules/identity";
+import { checkRunIntake } from "@/modules/identity";
+import * as Brand from "@/modules/business";
+import * as Logins from "@/modules/identity";
+import { staffDomain } from "@/modules/identity";
+import * as Ledger from "@/modules/billing";
+import * as Wallet from "@/modules/billing";
+import * as Resellers from "@/modules/billing";
+import { confirmMyCode } from "@/modules/identity/accounts";
+import { kycMayResell } from "@/modules/identity";
 import * as Reg from "@/modules/integrations/registry";
 import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSecret, listResearchModels, recordKeyCheck, recordServerSecretCheck, serverSecretStatus, type KeyCheck } from "@/modules/integrations/live";
 import type { AuditFilter } from "./audit-filter";
-import { ResearchSettingsSchema, researchSettings } from "./research-settings";
+import { ResearchSettingsSchema, writeResearchSettings } from "./research-settings";
 
 /**
  * Who made the request (client address and browser), copied onto every audit entry so each console change can be
@@ -1297,19 +1297,6 @@ export function setResearchSettings(actor: Actor, meta: Meta, input: Partial<z.i
     await writeResearchSettings(q, actor, meta, input);
     return ok("Research settings saved");
   });
-}
-
-/**
- * The same change inside a caller's platform transaction (the research console saves a plan's focus group size and
- * rounds here together with its other research limits). The caller has already checked a platform permission.
- */
-export async function writeResearchSettings(q: Queryable, actor: Actor, meta: Meta, input: Partial<z.input<typeof ResearchSettingsSchema>>) {
-  const cur = await researchSettings(q);
-  const next = ResearchSettingsSchema.parse({ ...cur, ...input });
-  await q.query(`insert into admin.platform_settings(key, value, updated_by) values ('research', $1, $2)
-    on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = excluded.updated_by`, [next, actor.userId]);
-  await log(q, meta, { action: "research.settings_changed", reason: "Research settings", field: "Research settings",
-    before: JSON.stringify(cur).slice(0, 400), after: JSON.stringify(next).slice(0, 400) });
 }
 
 // ---------- Support access ----------

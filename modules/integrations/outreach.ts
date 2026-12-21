@@ -10,7 +10,7 @@ import type { Queryable } from "@/shared/db/client";
 import { withSystem, withTenant, type TenantContext } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { hashSubject, isEmail, isOptedOut, optedOutAmong } from "@/modules/privacy";
 import { getAdapter, isSwitchedOn, listAdapters, resolve, unbound } from "./catalog";
 import { invoke, routeFor } from "./call";

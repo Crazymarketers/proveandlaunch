@@ -7,7 +7,7 @@
  * job's raw error text (that can name a provider): only that a try didn't work and when the next one is.
  */
 import "server-only";
-import { can, type Actor } from "@/modules/identity/permissions";
+import { can, type Actor } from "@/modules/identity";
 import { mediaConf } from "./media/client";
 import { ok, refuse, tx, type Result } from "./tx";
 import * as R from "./repo";

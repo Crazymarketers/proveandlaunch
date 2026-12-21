@@ -8,9 +8,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { getRunIntake } from "@/modules/identity/directory";
-import { resultsFor } from "@/modules/identity/run-intake";
+import { assertCan, type Actor } from "@/modules/identity";
+import { getRunIntake } from "@/modules/identity";
+import { resultsFor } from "@/modules/identity";
 import { hashSubject } from "@/modules/privacy";
 import { assistantServiceToken } from "@/modules/integrations";
 import { currentMasker, maskForOutsideModel } from "./masking";

@@ -13,7 +13,7 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import type { Mail } from "@/shared/mail/mailer";
 import { hashSubject } from "@/modules/privacy";
-import { raiseAlert } from "@/modules/admin/alerts";
+import { raiseAlert } from "@/modules/admin";
 import { getAdapter, isSwitchedOn, resolveMail } from "./catalog";
 import { ProviderError } from "./errors";
 import { asPlatform, runProviderJob } from "./runtime";

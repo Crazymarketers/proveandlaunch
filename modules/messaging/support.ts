@@ -18,9 +18,9 @@
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { getTenant, getUser, userEmails, userNames } from "@/modules/identity/directory";
-import { hasProduct } from "@/modules/identity/entitlements";
+import { can, type Actor } from "@/modules/identity";
+import { getTenant, getUser, userEmails, userNames } from "@/modules/identity";
+import { hasProduct } from "@/modules/identity";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { sendReportReady } from "./report-mail";
 import { audit, countMine } from "@/shared/security/audit";
@@ -165,7 +165,7 @@ export function consoleTickets(actor: Actor, input: { status?: string } = {}): P
 }
 
 async function tenantNameMap(q: Queryable, ids: string[]): Promise<Map<string, string>> {
-  const { tenantNames } = await import("@/modules/identity/directory");
+  const { tenantNames } = await import("@/modules/identity");
   return tenantNames(q, ids);
 }
 

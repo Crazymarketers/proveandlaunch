@@ -14,18 +14,18 @@
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { optedOutPeople } from "@/modules/privacy";
 import { placeVoiceCall, voiceCallStatus, voiceOn, VoiceUnavailable, type VoiceAudio } from "@/modules/integrations";
 import { decryptVoiceClip, encryptVoiceClip, recordingsKeyReady } from "@/shared/security/crypto";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import { audit, countMine } from "@/shared/security/audit";
-import { balance } from "@/modules/billing/ledger";
+import { balance } from "@/modules/billing";
 import { asBusiness, asPlatform } from "./access";
 import { allowanceRefusal } from "./allowances";
 import { normaliseMsisdn } from "./numbers";
 import { featureRefusal } from "./features";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import type { Meta, Result } from "./index";
 
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });

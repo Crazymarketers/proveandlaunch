@@ -6,9 +6,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
-import * as Ledger from "@/modules/billing/ledger";
+import type { Actor } from "@/modules/identity";
+import { assertWritable } from "@/modules/billing";
+import * as Ledger from "@/modules/billing";
 import { assertCurrentConsent } from "@/modules/disclaimer";
 import { withSystem } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";

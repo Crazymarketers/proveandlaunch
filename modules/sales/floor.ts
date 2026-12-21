@@ -5,7 +5,7 @@
  */
 
 import "server-only";
-import { isSeller, type Actor } from "@/modules/identity/permissions";
+import { isSeller, type Actor } from "@/modules/identity";
 import { ok, run, type Result } from "./common";
 import { teamSellers, workLeads, type WorkLead } from "./workspace";
 

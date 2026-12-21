@@ -6,7 +6,7 @@
  */
 
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { calling } from "@/modules/integrations";
 import { Id, ok, run, type Ctx, type Result } from "./common";
 import * as R from "./repo";

@@ -5,8 +5,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
+import { can, type Actor } from "@/modules/identity";
+import { assertWritable } from "@/modules/billing";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { assertStorageReady, ok, refuse, tx, type Ctx, type Result } from "../tx";

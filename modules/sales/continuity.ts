@@ -5,8 +5,8 @@
 
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity/permissions";
-import { listPeople, userNames } from "@/modules/identity/directory";
+import { sellsHere, type Actor } from "@/modules/identity";
+import { listPeople, userNames } from "@/modules/identity";
 import { publish } from "@/shared/events/outbox";
 import { Id, log, ok, refuse, run, type Meta, type Result } from "./common";
 import * as R from "./repo";

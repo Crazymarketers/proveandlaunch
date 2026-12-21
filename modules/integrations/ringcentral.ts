@@ -13,7 +13,7 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { hashSubject, isOptedOut } from "@/modules/privacy";
 import { getAdapter, isSwitchedOn, rcDeps } from "./catalog";
 import { RC_KEY, parseRcEvent, ringcentralCalling, ringcentralSubscriptions, type RcCallEvent } from "./adapters/ringcentral";

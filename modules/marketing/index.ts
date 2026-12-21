@@ -5,8 +5,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, can, isMarketing, type Actor, type Permission } from "@/modules/identity/permissions";
-import * as Dir from "@/modules/identity/directory";
+import { assertCan, can, isMarketing, type Actor, type Permission } from "@/modules/identity";
+import * as Dir from "@/modules/identity";
 import { outcomeSummary, OUTCOME_LABEL, OUTCOMES } from "@/modules/sales";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";

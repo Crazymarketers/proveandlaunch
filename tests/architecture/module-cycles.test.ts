@@ -15,17 +15,13 @@ import { dirname, join } from "node:path";
 const REPO = join(__dirname, "../..");
 
 /**
- * Imports that still close a loop across modules, each "from -> to". Platform mail sits in shared/mail but sends
- * through integrations, and the integrations catalog uses shared/mail. Owed by step 4 (front doors) of the fix plan in
- * docs/reviews/2026-12-20-docs-and-independence-review.md. Privacy and the phone-system lead lookup were fixed in step 3.
+ * Imports that still close a loop across modules, each "from -> to". Empty since step 4 of the fix plan in
+ * docs/reviews/2026-12-20-docs-and-independence-review.md; keep it that way.
  */
-const KNOWN_CROSSING: string[] = [
-  "modules/integrations/catalog.ts -> shared/mail/mailer.ts",
-  "shared/mail/mailer.ts -> modules/integrations/index.ts",
-];
+const KNOWN_CROSSING: string[] = [];
 
 /** Leaf files other modules may import: they import nothing from any other module, so they can't close a loop. */
-const LEAVES = ["modules/admin/price-book.ts", "modules/admin/alerts.ts", "modules/admin/audit-labels.ts"];
+const LEAVES = ["modules/admin/price-book.ts", "modules/admin/alerts.ts", "modules/admin/audit-labels.ts", "shared/mail/flag.ts", "modules/identity/email-format.ts"];
 
 function graph(): Map<string, string[]> {
   const files = execFileSync("git", ["ls-files", "modules", "shared"], { cwd: REPO, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));

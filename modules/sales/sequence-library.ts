@@ -10,7 +10,7 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { outreach, ProviderError, ProviderUnavailable, OutreachRefused, STEP_LIMITS, type OutreachStatus, type SequenceStep, type StepEditing } from "@/modules/integrations";
 import { log, ok, read, run, writable, type Ctx, type Meta, type Result } from "./common";
 import { guarded, STATUS_LABEL } from "./sequences";

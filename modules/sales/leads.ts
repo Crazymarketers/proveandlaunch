@@ -5,10 +5,10 @@
 
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity/permissions";
-import { listPeople, userNames } from "@/modules/identity/directory";
+import { sellsHere, type Actor } from "@/modules/identity";
+import { listPeople, userNames } from "@/modules/identity";
 import { publish } from "@/shared/events/outbox";
-import { isOptedOut, recordOptOut } from "@/modules/privacy/optouts";
+import { isOptedOut, recordOptOut } from "@/modules/privacy";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
 import { toE164 } from "./phone";

@@ -15,7 +15,7 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { myMailbox, type MailMessage } from "@/modules/integrations";
 import { log, ok, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
 import * as R from "./repo";

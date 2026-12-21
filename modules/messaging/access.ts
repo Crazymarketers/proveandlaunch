@@ -3,7 +3,7 @@
  * so every read and write checks its permission on the server the same way before it touches the database.
  */
 import "server-only";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, type Actor, type Permission } from "@/modules/identity";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 

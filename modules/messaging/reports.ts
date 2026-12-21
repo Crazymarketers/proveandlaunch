@@ -18,8 +18,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { userNames, tenantNames } from "@/modules/identity/directory";
+import type { Actor } from "@/modules/identity";
+import { userNames, tenantNames } from "@/modules/identity";
 import { decryptSmsText } from "./text";
 import { SENSITIVE_HIDDEN } from "./sensitive";
 import { asBusiness, asPlatform } from "./access";

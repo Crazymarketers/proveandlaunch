@@ -14,8 +14,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
+import { can, type Actor } from "@/modules/identity";
+import { assertWritable } from "@/modules/billing";
 import { assertCurrentConsent } from "@/modules/disclaimer";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";

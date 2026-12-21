@@ -5,6 +5,8 @@ change plan and start Stripe checkouts. Commands check permission on the server 
 
 ## Public surface
 
+Other modules import business from `index.ts` (white label, settings, sign-up options). The owner screens' commands, overview and sign-up are for pages only, because they read admin, billing, identity and sales. Checked by `tests/architecture/module-front-doors.test.ts`.
+
 | File | Purpose |
 | --- | --- |
 | `commands.ts` | Owner commands: invite / create login / remove / restore members, change roles, choose each person's services, reset access, settings, MFA rule, data and activity export, closing request, plan change, checkout and billing portal |

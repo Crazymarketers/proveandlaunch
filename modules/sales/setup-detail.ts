@@ -9,10 +9,10 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { getAccount } from "@/modules/billing/accounts";
-import { getTenant } from "@/modules/identity/directory";
-import { usageByOp } from "@/modules/billing/ledger";
+import type { Actor } from "@/modules/identity";
+import { getAccount } from "@/modules/billing";
+import { getTenant } from "@/modules/identity";
+import { usageByOp } from "@/modules/billing";
 import { outreach } from "@/modules/integrations";
 import { log, ok, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
 import * as R from "./repo";

@@ -6,7 +6,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { publish } from "@/shared/events/outbox";
 import { registerConsumer } from "@/shared/events/consume";

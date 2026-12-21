@@ -9,8 +9,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
+import type { Actor } from "@/modules/identity";
+import { assertWritable } from "@/modules/billing";
 import { audit } from "@/shared/security/audit";
 import { mediaBelongs } from "../media/store";
 import { mediaConf } from "../media/client";

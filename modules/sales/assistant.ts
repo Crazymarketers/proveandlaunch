@@ -5,7 +5,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { UserError } from "./common";
-import { isOptedOut } from "@/modules/privacy/optouts";
+import { isOptedOut } from "@/modules/privacy";
 import { ownLead } from "./leads";
 import * as R from "./repo";
 import type { ActivityRow, CompanyRow, LeadRow, Signal } from "./repo";

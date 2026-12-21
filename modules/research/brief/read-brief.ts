@@ -17,8 +17,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { assertWritable } from "@/modules/billing/standing";
+import type { Actor } from "@/modules/identity";
+import { assertWritable } from "@/modules/billing";
 import { researchModelCredentials } from "@/modules/integrations";
 import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import { audit } from "@/shared/security/audit";

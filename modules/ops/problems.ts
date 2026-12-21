@@ -9,7 +9,7 @@
 import "server-only";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
-import { raiseAlert } from "@/modules/admin/alerts";
+import { raiseAlert } from "@/modules/admin";
 import { cleanArea, cleanMessage, cleanStack, cleanType, fingerprint, sortProblem, type Sort, type Source } from "./clean";
 
 /** What callers hand over: where it was caught and the error itself. Everything is cleaned before it is stored. */

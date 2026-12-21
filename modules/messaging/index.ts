@@ -8,8 +8,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { getTenant, getUser } from "@/modules/identity/directory";
+import { can, type Actor } from "@/modules/identity";
+import { getTenant, getUser } from "@/modules/identity";
 import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -22,7 +22,7 @@ import { asBusiness, asPlatform } from "./access";
 import { webhookSecret, webhookUrlProblem } from "./secrets";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
-import { raiseAlert } from "@/modules/admin/alerts";
+import { raiseAlert } from "@/modules/admin";
 import { alertBigCampaign, noteBigCampaign } from "./notices";
 import { SENSITIVE_HIDDEN, sensitiveRefusal } from "./sensitive";
 import { allowanceRefusal, resumeRefusal } from "./allowances";

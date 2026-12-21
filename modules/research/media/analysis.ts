@@ -14,7 +14,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
 import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";

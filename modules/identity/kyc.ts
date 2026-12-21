@@ -20,7 +20,7 @@ import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { decryptKycPaper, encryptKycPaper, recordingsKeyReady } from "@/shared/security/crypto";
 import { assertCan, mayCheck, type Actor } from "./permissions";
-import { confirmMyCode } from "./two-step";
+import { confirmMyCode } from "./code-check";
 import type { Meta, Result } from "./controls";
 
 const fail = (error: string, field?: string): Result<never> => ({ ok: false, error, ...(field ? { field } : {}) });

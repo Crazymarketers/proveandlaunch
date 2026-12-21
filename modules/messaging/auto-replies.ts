@@ -13,7 +13,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { audit } from "@/shared/security/audit";
 import { asBusiness, asPlatform } from "./access";
 import { smsParts } from "./parts";

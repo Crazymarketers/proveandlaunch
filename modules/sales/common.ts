@@ -6,12 +6,12 @@
 
 import "server-only";
 import { z } from "zod";
-import { assertCan, can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, can, type Actor, type Permission } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { ProviderUnavailable } from "@/modules/integrations/prospects";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 
 /** The caller's IP and user agent, for the audit log. */
 export type Meta = { ip: string; userAgent: string };

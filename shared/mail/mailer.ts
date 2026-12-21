@@ -15,8 +15,8 @@ import { isTemplate, render, type Rendered, type TemplateData, type TemplateKey 
 
 export { type TemplateKey, type TemplateData } from "./templates";
 
-/** The env flag that switches the platform email provider on. Matches the adapter's flag in the integrations catalog. */
-export const MAIL_FLAG = "RESEND_ADAPTER";
+import { MAIL_FLAG } from "./flag";
+export { MAIL_FLAG };
 
 /** A request to send one platform email: the recipient, a template key and that template's values. */
 export type MailRequest = { [K in TemplateKey]: {

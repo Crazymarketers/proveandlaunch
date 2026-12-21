@@ -3,18 +3,18 @@
  * accounts) come from the sales module in Phase 3; until then those parts show their empty states.
  */
 import "server-only";
-import { aiCapStatus } from "@/modules/billing/ai-cap";
+import { aiCapStatus } from "@/modules/billing";
 import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
-import * as Dir from "@/modules/identity/directory";
-import { loginNames } from "@/modules/identity/staff-logins";
-import { BUSINESS_ROLES, roleLabel } from "@/modules/identity/permissions";
-import * as Ledger from "@/modules/billing/ledger";
-import * as Billing from "@/modules/billing/accounts";
-import { stripeConnected } from "@/modules/billing/stripe";
-import { standing } from "@/modules/billing/standing";
-import { priceBook, type PriceBook } from "@/modules/admin/price-book";
-import { actionLabel } from "@/modules/admin/audit-labels";
+import * as Dir from "@/modules/identity";
+import { loginNames } from "@/modules/identity";
+import { BUSINESS_ROLES, roleLabel } from "@/modules/identity";
+import * as Ledger from "@/modules/billing";
+import * as Billing from "@/modules/billing";
+import { stripeConnected } from "@/modules/billing";
+import { standing } from "@/modules/billing";
+import { priceBook, type PriceBook } from "@/modules/admin";
+import { actionLabel } from "@/modules/admin";
 import { getBranding } from "./settings";
 import { CREDIT_PACKS } from "./options";
 

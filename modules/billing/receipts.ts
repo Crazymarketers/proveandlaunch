@@ -8,7 +8,7 @@ import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 import { mailConfigured, sendMail } from "@/shared/mail/mailer";
-import { getTenant, listOwners, userEmails } from "@/modules/identity/directory";
+import { getTenant, listOwners, userEmails } from "@/modules/identity";
 
 /** Outbox consumer name for sending receipts, so each paid invoice's receipt is handled once. */
 export const RECEIPTS_CONSUMER = "billing.receipts";

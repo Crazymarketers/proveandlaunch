@@ -12,7 +12,7 @@ import "server-only";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { mailConfigured, sendMail } from "@/shared/mail/mailer";
 import { appUrl } from "@/shared/config";
-import { tenantNames } from "@/modules/identity/directory";
+import { tenantNames } from "@/modules/identity";
 
 type Http = (url: string, init: RequestInit) => Promise<Response>;
 let http: Http = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(5000) });

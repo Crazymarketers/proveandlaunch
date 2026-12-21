@@ -7,7 +7,7 @@
  */
 import "server-only";
 import { partnerReportUrlFromEnv, type HttpProfile } from "./http-partners";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { asPlatform } from "./access";
 
 /** Delivery for one network over the last 24 hours, from the hourly partner roll-up. */

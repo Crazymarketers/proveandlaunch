@@ -10,7 +10,7 @@
 import "server-only";
 import { registerEvidenceSource, type EvidenceDraft } from "../evidence";
 import { mediaIdsOf } from "../types";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import type { Result } from "../tx";
 import { evidenceForEngine, mediaEvidenceFor, type CreativeEvidence } from "./analysis";
 import { engineMediaFacts } from "./facts";

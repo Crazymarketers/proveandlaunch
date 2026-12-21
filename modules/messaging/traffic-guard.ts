@@ -13,9 +13,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { getTenant, listTenants, tenantNames } from "@/modules/identity/directory";
-import { raiseAlert } from "@/modules/admin/alerts";
+import type { Actor } from "@/modules/identity";
+import { getTenant, listTenants, tenantNames } from "@/modules/identity";
+import { raiseAlert } from "@/modules/admin";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { asPlatform } from "./access";

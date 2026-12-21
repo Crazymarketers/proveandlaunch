@@ -4,12 +4,12 @@
  * to their own leads, respects opt-outs, and puts the invoice on the lead's timeline. A paid invoice wins the deal.
  */
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 import { registerConsumer } from "@/shared/events/consume";
 import { publish } from "@/shared/events/outbox";
-import { isOptedOut } from "@/modules/privacy/optouts";
+import { isOptedOut } from "@/modules/privacy";
 import * as P from "@/modules/payments";
 import { log, ok, refuse, run, writable, type Meta, type Result } from "./common";
 import { ownLead } from "./leads";

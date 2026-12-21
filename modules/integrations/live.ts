@@ -22,7 +22,7 @@ import { saveRecordingJob } from "./telephony";
 import { chargeDueNumbers, settleOrders } from "./numbers";
 import { chargeDueRegistrations, checkRegistrations } from "./texting";
 import { dncStatus } from "./dnc";
-import { openSystemIncident } from "@/modules/admin/alerts";
+import { openSystemIncident } from "@/modules/admin";
 
 /** Real (non-demo) adapters with a feature flag, from the registry. The mock adapter is never "live". */
 const realAdapters = () => listAdapters().filter((d) => d.key !== "mock" && d.flag !== null);

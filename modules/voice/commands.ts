@@ -7,8 +7,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import * as Dir from "@/modules/identity/directory";
+import { assertCan, type Actor } from "@/modules/identity";
+import * as Dir from "@/modules/identity";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";

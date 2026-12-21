@@ -12,9 +12,9 @@ import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { audit } from "@/shared/security/audit";
-import * as R from "@/modules/billing/resellers";
+import * as R from "@/modules/billing";
 import { asBusiness, asPlatform } from "./access";
 import type { Meta, Result } from "./index";
 

@@ -7,7 +7,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
 import { decryptConnection, encryptConnection } from "@/shared/security/crypto";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { ProviderError } from "./errors";
 import { isSwitchedOn } from "./catalog";
 import { saveUserConnection, userAdapter, type UserConnectionSummary } from "./user-connections";

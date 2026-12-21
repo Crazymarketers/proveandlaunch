@@ -5,7 +5,7 @@
 
 import { randomInt } from "node:crypto";
 import type { Queryable } from "@/shared/db/client";
-import { okEmail } from "./signup";
+import { okEmail } from "./email-format";
 import { hashPassword, validateNewPassword } from "./passwords";
 import type { Role } from "./permissions";
 import { AccountExists, isAccountClash } from "./errors";

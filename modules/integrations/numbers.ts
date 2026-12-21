@@ -9,12 +9,12 @@ import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import * as Ledger from "@/modules/billing/ledger";
+import { assertCan, type Actor } from "@/modules/identity";
+import * as Ledger from "@/modules/billing";
 import { invoke } from "./call";
 import { asPlatform } from "./runtime";
 // The price book leaf imports no other module, so a static import can't close a loop (it used to come from the console).
-import { priceBook } from "@/modules/admin/price-book";
+import { priceBook } from "@/modules/admin";
 
 /** A telephony action that was refused for a reason the person can fix. The message is safe to show. */
 export class TelephonyRefused extends Error { constructor(msg: string) { super(msg); this.name = "TelephonyRefused"; } }

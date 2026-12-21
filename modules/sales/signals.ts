@@ -7,8 +7,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity/permissions";
-import { getTenant, getUser } from "@/modules/identity/directory";
+import { sellsHere, type Actor } from "@/modules/identity";
+import { getTenant, getUser } from "@/modules/identity";
 import * as Data from "@/modules/integrations/prospects";
 import type { CompanyFilters } from "@/modules/integrations/prospects";
 import { publish } from "@/shared/events/outbox";

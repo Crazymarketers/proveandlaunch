@@ -15,11 +15,11 @@ import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withAnonymous, withPlatform, withSystem } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
-import { openSystemIncident } from "@/modules/admin/alerts";
+import { openSystemIncident } from "@/modules/admin";
 import * as Ledger from "./ledger";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { tenantNames, userNames } from "@/modules/identity/directory";
-import { kycLimit } from "@/modules/identity/kyc";
+import { assertCan, type Actor } from "@/modules/identity";
+import { tenantNames, userNames } from "@/modules/identity";
+import { kycLimit } from "@/modules/identity";
 import { GATEWAY_LABEL, GatewayUnavailable, connectedGateways, topupGateway, type GatewayKey, type Verified } from "./gateways";
 
 

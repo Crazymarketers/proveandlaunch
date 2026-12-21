@@ -16,7 +16,7 @@ import { withSystem } from "@/shared/db/tenant";
 import { publish } from "@/shared/events/outbox";
 import { attemptCapFor, callingWindow, windowLabel, zoneLabel } from "@/shared/compliance/calling-hours";
 import { decryptForTenant, decryptRecording, encryptForTenant, encryptRecording } from "@/shared/security/crypto";
-import * as Ledger from "@/modules/billing/ledger";
+import * as Ledger from "@/modules/billing";
 import { hashSubject, isOptedOut, maskPhone } from "@/modules/privacy";
 import { invoke } from "./call";
 import type { NormalizedWebhook } from "./catalog";

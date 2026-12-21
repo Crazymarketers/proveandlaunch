@@ -9,19 +9,19 @@
  */
 import "server-only";
 import { z } from "zod";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { userEmail } from "@/modules/identity/directory";
+import { can, type Actor } from "@/modules/identity";
+import { userEmail } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { appUrl } from "@/shared/config";
 import { audit } from "@/shared/security/audit";
 import { checkLock, recordAttempt } from "@/shared/security/rate-limit";
-import * as Ledger from "@/modules/billing/ledger";
-import * as W from "@/modules/billing/wallet";
-import { myReseller } from "@/modules/billing/resellers";
-import { GATEWAYS, GATEWAY_LABEL, GatewayUnavailable, connectedGateways, type GatewayKey } from "@/modules/billing/gateways";
+import * as Ledger from "@/modules/billing";
+import * as W from "@/modules/billing";
+import { myReseller } from "@/modules/billing";
+import { GATEWAYS, GATEWAY_LABEL, GatewayUnavailable, connectedGateways, type GatewayKey } from "@/modules/billing";
 import { asBusiness } from "./access";
 import { assertFeature, featureRefusal } from "./features";
-import { kycLimit } from "@/modules/identity/kyc";
+import { kycLimit } from "@/modules/identity";
 import type { Meta, Result } from "./index";
 
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });
