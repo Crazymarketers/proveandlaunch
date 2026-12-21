@@ -18,6 +18,7 @@ import { blueskyAdapter, hackerNewsAdapter, redditAdapter, xAdapter, youTubeAdap
 import { mockData } from "./adapters/mock-data";
 import { mockOutreach, mockWebhook } from "./adapters/mock-outreach";
 import { mockCalling } from "./adapters/mock-calling";
+import { mockVoiceBroadcast } from "./adapters/mock-voice-broadcast";
 import { mockCalendar } from "./adapters/mock-calendar";
 import { mockMailbox } from "./adapters/mock-mailbox";
 import { checkSamKey, leieAdapter, mockCredentials, nppesAdapter, samAdapter } from "./adapters/credential-sources";
@@ -256,7 +257,7 @@ const mockDiscussions: PortImpl<"discussions"> = {
   async searchPosts() { return { value: [], units: 0 }; },
   async sync() { return { balance: null, balanceLabel: "Demo: no posts", rateLimitPct: null }; },
 };
-const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox, credentials: mockCredentials, discussions: mockDiscussions };
+const MOCKS: { [P in Port]: PortImpl<P> } = { data: mockData, outreach: mockOutreach, calling: mockCalling, calendar: mockCalendar, mailbox: mockMailbox, credentials: mockCredentials, discussions: mockDiscussions, voice_broadcast: mockVoiceBroadcast };
 /** The demo implementation of a port. */
 export const mockFor = <P extends Port>(port: P): PortImpl<P> => MOCKS[port];
 

@@ -168,6 +168,10 @@ export async function twoTenants() {
     const [tk] = await asOwner<{ id: string }>("insert into messaging.support_tickets(tenant_id, opened_by, topic, subject) values ($1, $2, 'other', 'Fixture question') returning id::text", [t, own.id]);
     await asOwner("insert into messaging.support_messages(ticket_id, tenant_id, from_platform, author_id, body) values ($1, $2, false, $3, 'Fixture message')", [tk.id, t, own.id]);
     await asOwner("insert into messaging.report_schedules(tenant_id, user_id, every, hour, format, next_at) values ($1, $2, 'day', 17, 'xlsx', now() + interval '1 day')", [t, own.id]);
+    // A saved voice message, a draft voice send to one number (migration 0101).
+    const [vc] = await asOwner<{ id: string }>("insert into messaging.voice_clips(tenant_id, name, kind, tts_text, seconds, created_by) values ($1, 'Fixture voice', 'tts', 'Hello from the fixture.', 3, $2) returning id::text", [t, own.id]);
+    const [vs] = await asOwner<{ id: string }>("insert into messaging.voice_campaigns(tenant_id, name, clip_id, recipients, created_by) values ($1, 'Fixture send', $2, 1, $3) returning id::text", [t, vc.id, own.id]);
+    await asOwner("insert into messaging.voice_calls(campaign_id, tenant_id, msisdn) values ($1, $2, 2348030000001)", [vs.id, t]);
   }
   return { a, b, ownerA, ownerB };
 }

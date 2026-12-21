@@ -37,6 +37,7 @@ const ICONS = {
   customers: "M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6M2 20a6 6 0 0112 0M14 14.5a6 6 0 018 5.5",
   notices: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
   support: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 014.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01",
+  voice: "M6 3h3l1.5 4.5-2 1.5a11 11 0 006.5 6.5l1.5-2L21 15v3a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
   account: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4",
 };
 
@@ -52,6 +53,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
   const items = [
     { key: "send", label: "Send SMS", href: "/sms/send", icon: ICONS.send },
     { key: "campaigns", label: "Campaigns", href: "/sms/campaigns", icon: ICONS.campaigns },
+    // Voice SMS (phase 5a, 0101): a recorded or read-out message phoned to a list.
+    { key: "voice", label: "Voice SMS", href: "/sms/voice", icon: ICONS.voice },
     // The super admin can switch the address book off for a business (migration 0098); the server refuses it anyway.
     ...(off.includes("address_book") ? [] : [{ key: "contacts", label: "Address book", href: "/sms/contacts", icon: ICONS.contacts }]),
     { key: "reports", label: "Reports", href: "/sms/reports", icon: ICONS.reports },

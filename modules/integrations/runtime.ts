@@ -101,7 +101,7 @@ async function admit(key: string, ctx: CallCtx, operation: string, payload: unkn
 }
 
 /** What the super admin's incident names as affected, from the contracts the provider serves (never a business's words). */
-const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions" };
+const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions", voice_broadcast: "Voice SMS" };
 /** The product areas (in plain words) that a provider's outage affects, for the alert the super admin reads. */
 export const affectedBy = (key: string): string[] => {
   const def = getAdapter(key);

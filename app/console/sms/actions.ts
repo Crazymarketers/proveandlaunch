@@ -99,3 +99,7 @@ export async function endBanner(i: unknown) { return act(M.endBanner, i); }
 export async function setNoticeSettings(i: unknown) { return act(M.setNoticeSettings, i); }
 /** Answers a business's support conversation (and closes it when asked); the opener gets a notice (0100). */
 export async function answerSupport(i: unknown) { return act(M.answerTicket, i); }
+/** Sets the voice SMS price per 30 seconds for a calling code (migration 0101). */
+export async function saveVoicePrice(i: unknown) { return act(M.saveVoicePrice, i); }
+/** Removes a voice SMS price. */
+export async function deleteVoicePrice(i: unknown) { return act(M.deleteVoicePrice, i); }

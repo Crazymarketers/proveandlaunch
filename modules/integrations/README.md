@@ -12,6 +12,7 @@ gets our own data back: never a provider name, key or token.
 | `calling` | calls, numbers, texts, recordings, 10DLC registration | Telnyx (platform account), RingCentral (rep's own line), demo |
 | `calendar` | free/busy, book, move, cancel, watch | Google, Microsoft 365 (each person's own calendar), demo |
 | `credentials` | provider registry lookup, exclusion list check | NPI registry, OIG exclusion list, SAM.gov exclusions (free government data; `credentials.ts` asks every list), demo |
+| `voice_broadcast` | place a recorded or read-out call, read how it went | demo only so far (`voice-broadcast.ts` facade; the outcome of a demo call comes from the number's last digit). A real adapter must treat read-out text as plain text, never markup (S-302) |
 
 Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
 

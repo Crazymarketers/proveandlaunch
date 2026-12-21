@@ -138,3 +138,7 @@ export const decryptMediaPart = (enc: Uint8Array, tenantId: string, assetId: str
 export const encryptKycPaper = (bytes: Uint8Array, tenantId: string, docId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);
 /** Opens a paper made by encryptKycPaper. Throws if it was changed or belongs to another paper or business. */
 export const decryptKycPaper = (enc: Uint8Array, tenantId: string, docId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);
+/** A voice SMS recording a business uploads (migration 0101): the business's own key, bound to the business and clip. */
+export const encryptVoiceClip = (bytes: Uint8Array, tenantId: string, clipId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${clipId}:voice`);
+/** Opens a clip made by encryptVoiceClip. Throws if it was changed or belongs to another clip or business. */
+export const decryptVoiceClip = (enc: Uint8Array, tenantId: string, clipId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${clipId}:voice`);

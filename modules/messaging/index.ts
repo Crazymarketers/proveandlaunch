@@ -2107,3 +2107,4 @@ export * from "./resellers";
 export * from "./notices";
 export * from "./features";
 export * from "./support";
+export * from "./voice";

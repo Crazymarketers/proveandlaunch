@@ -131,3 +131,31 @@ export async function closeSupport(i: unknown) { return act("sms.send", (a, m) =
 export async function saveReportSchedule(i: unknown) { return act("sms.send", (a, m) => M.saveSchedule(a, m, i)); }
 /** Stops a scheduled report. */
 export async function deleteReportSchedule(i: unknown) { return act("sms.send", (a, m) => M.deleteSchedule(a, m, i)); }
+
+// ---------- Voice SMS (BetaSMS spec phase 5a, migration 0101) ----------
+
+/** Saves a message a voice reads out. */
+export async function saveVoiceText(i: unknown) { return act("sms.send", (a, m) => M.saveVoiceText(a, m, i)); }
+/**
+ * Saves an uploaded recording. A FormData action so the file arrives as bytes; what it is and how long it plays are
+ * read again on the server from the bytes themselves, never from its name or the browser's type.
+ */
+export async function uploadVoiceFile(fd: FormData) {
+  // Who is asking is checked first (act), before the form is read.
+  return act("sms.send", async (a, m) => {
+    const f = fd?.get?.("file");
+    if (!(f instanceof File)) return { ok: false as const, error: "Choose a recording.", field: "file" };
+    if (f.size > M.VOICE_MAX_BYTES) return { ok: false as const, error: "That file is over 1 MB. Save it as an MP3 at a lower quality, or shorten it.", field: "file" };
+    return M.uploadVoiceFile(a, m, { name: fd.get("name"), bytes: new Uint8Array(await f.arrayBuffer()) });
+  });
+}
+/** Deletes a saved voice message. */
+export async function deleteVoiceClip(i: unknown) { return act("sms.send", (a, m) => M.deleteVoiceClip(a, m, i)); }
+/** Makes a draft voice send with its numbers (consent confirmed; opted-out people left out). */
+export async function createVoiceSend(i: unknown) { return act("sms.send", (a, m) => M.createVoiceSend(a, m, i)); }
+/** Charges and starts a draft voice send. */
+export async function startVoiceSend(i: unknown) { return act("sms.send", (a, m) => M.startVoiceSend(a, m, i)); }
+/** Stops a draft or running voice send. */
+export async function stopVoiceSend(i: unknown) { return act("sms.send", (a, m) => M.stopVoiceSend(a, m, i)); }
+/** A new draft to the numbers that didn't answer, were busy or failed. */
+export async function resendVoice(i: unknown) { return act("sms.send", (a, m) => M.resendVoice(a, m, i)); }

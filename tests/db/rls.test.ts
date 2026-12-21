@@ -98,6 +98,10 @@ const TENANT_TABLES = [
   // Support conversations and each person's scheduled reports (migration 0100).
   "messaging.support_tickets",
   "messaging.support_messages",
+  // Voice SMS (migration 0101): saved voice messages, sends and their calls.
+  "messaging.voice_clips",
+  "messaging.voice_campaigns",
+  "messaging.voice_calls",
   "messaging.report_schedules",
 ];
 const PLATFORM_ONLY = [
@@ -105,6 +109,8 @@ const PLATFORM_ONLY = [
   "billing.wallet_settings",
   // Reseller fee bands (migration 0097).
   "billing.reseller_fee_tiers",
+  // Voice SMS prices by calling code (migration 0101): the business reads them through my_voice_prices().
+  "messaging.voice_prices",
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
@@ -390,7 +396,9 @@ describe("database roles and RLS coverage", () => {
             'billing.reseller_fee_tiers',
             -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every
             -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
-            'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings')
+            'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings',
+            -- Voice SMS prices by calling code (migration 0101): platform rows (listed in PLATFORM_ONLY).
+            'messaging.voice_prices')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

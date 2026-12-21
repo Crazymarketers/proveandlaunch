@@ -9,6 +9,7 @@ import type { CalendarProvider } from "./calendar";
 import type { MailboxProvider } from "./mailbox";
 import type { CredentialsProvider } from "./credentials";
 import type { DiscussionProvider } from "./discussions";
+import type { VoiceBroadcastProvider } from "./voice-broadcast";
 import type { Port } from "./common";
 
 export * from "./common";
@@ -19,9 +20,10 @@ export * from "./calendar";
 export * from "./mailbox";
 export * from "./credentials";
 export * from "./discussions";
+export * from "./voice-broadcast";
 
 /** The contract type for a port. */
-export type PortImpl<P extends Port> = { data: DataProvider; outreach: OutreachProvider; calling: FullCallingProvider; calendar: CalendarProvider; mailbox: MailboxProvider; credentials: CredentialsProvider; discussions: DiscussionProvider }[P];
+export type PortImpl<P extends Port> = { data: DataProvider; outreach: OutreachProvider; calling: FullCallingProvider; calendar: CalendarProvider; mailbox: MailboxProvider; credentials: CredentialsProvider; discussions: DiscussionProvider; voice_broadcast: VoiceBroadcastProvider }[P];
 /** The operations a port offers. */
 export type OpsOf<P extends Port> = Exclude<keyof PortImpl<P>, "sync"> & string;
 
@@ -34,4 +36,5 @@ export const OPERATIONS: { [P in Port]: OpsOf<P>[] } = {
   mailbox: ["send", "listReplies", "verify"],
   credentials: ["lookupProvider", "checkExclusion"],
   discussions: ["searchPosts"],
+  voice_broadcast: ["placeCall", "callStatus"],
 };
