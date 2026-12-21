@@ -176,6 +176,9 @@ export async function twoTenants() {
     const [es] = await asOwner<{ id: string }>("insert into messaging.email_senders(tenant_id, from_name, from_email, postal_address, requested_by) values ($1, 'Fixture', 'news@fixture.example', '1 Fixture Road, Lagos', $2) returning id::text", [t, own.id]);
     const [nl] = await asOwner<{ id: string }>("insert into messaging.newsletters(tenant_id, name, sender_id, subject, body, recipients, created_by) values ($1, 'Fixture newsletter', $2, 'Hello', 'Hello there.', 1, $3) returning id::text", [t, es.id, own.id]);
     await asOwner("insert into messaging.newsletter_recipients(newsletter_id, tenant_id, email) values ($1, $2, 'reader@fixture.example')", [nl.id, t]);
+    // An airtime purchase (migration 0103), on one shared demo product.
+    const [bp] = await asOwner<{ id: string }>("insert into messaging.bill_products(kind, biller, name, min_minor, max_minor) values ('airtime', 'mtn', 'Fixture airtime', 5000, 100000) returning id::text");
+    await asOwner("insert into messaging.bill_orders(tenant_id, product_id, kind, biller, account, amount_minor, fee_minor, credits, status, created_by) values ($1, $2, 'airtime', 'mtn', '08030000001', 10000, 0, 20, 'done', $3)", [t, bp.id, own.id]);
   }
   return { a, b, ownerA, ownerB };
 }

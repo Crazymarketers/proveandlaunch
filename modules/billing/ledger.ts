@@ -120,6 +120,7 @@ export const USAGE_KINDS: Record<string, { label: string; unit: string; units: s
   sms_gateway: { label: "SMS messages", unit: "text part", units: "text parts" },
   sms_voice: { label: "Voice SMS", unit: "call", units: "calls" },
   sms_email: { label: "Email newsletters", unit: "email", units: "emails" },
+  sms_bills: { label: "Airtime and bills", unit: "purchase", units: "purchases" },
   number: { label: "Phone numbers", unit: "number month", units: "number months" },
   ai: { label: "AI summaries and drafts", unit: "request", units: "requests" },
   ai_summary: { label: "AI call summaries", unit: "call", units: "calls" },

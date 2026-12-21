@@ -172,3 +172,10 @@ export async function copyNewsletter(i: unknown) { return act("sms.send", (a, m)
 export async function startNewsletter(i: unknown) { return act("sms.send", (a, m) => M.startNewsletter(a, m, i)); }
 /** Stops a draft or a newsletter that is sending. */
 export async function stopNewsletter(i: unknown) { return act("sms.send", (a, m) => M.stopNewsletter(a, m, i)); }
+
+// ---------- Airtime and bills (BetaSMS spec phase 5c, migration 0103) ----------
+
+/** The customer's name for a meter or smartcard number (SMS managers). */
+export async function checkBillAccount(i: unknown) { return act("sms.manage", (a, m) => M.checkBillAccount(a, m, i), false); }
+/** Pays for airtime, a bundle, electricity or a TV plan in credits (SMS managers; a code above the threshold). */
+export async function orderBill(i: unknown) { return act("sms.manage", (a, m) => M.orderBill(a, m, i)); }

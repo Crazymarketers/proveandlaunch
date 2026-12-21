@@ -367,3 +367,5 @@ export { placeVoiceCall, voiceCallStatus, voiceOn, VoiceUnavailable } from "./vo
 export type { VoiceAudio, VoiceCallAsk, VoiceOutcome } from "./ports/voice-broadcast";
 export { EmailRefused, EmailUnavailable, emailOn, sendBulkEmail } from "./bulk-email";
 export type { BulkEmail } from "./ports/bulk-email";
+export { BILLS_DEMO, BillRefused, BillsUnavailable, billsOn, pickBillProvider, buyBill, checkBill, verifyBillAccount, type BuyOutcome } from "./bills";
+export type { BillKind, BillPurchase, BillState } from "./ports/bills";

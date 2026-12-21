@@ -39,6 +39,7 @@ const ICONS = {
   support: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 014.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01",
   voice: "M6 3h3l1.5 4.5-2 1.5a11 11 0 006.5 6.5l1.5-2L21 15v3a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
   email: "M3 6h18v12H3zM3 7l9 6 9-6",
+  bills: "M7 2h10v20H7zM10 18h4M4 8h3M4 12h3",
   account: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4",
 };
 
@@ -71,6 +72,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     // Resellers (BetaSMS spec phase 3): only the owner of a business the super admin made a reseller sees Customers.
     ...(reseller ? [{ key: "customers", label: "Customers", href: "/sms/customers", icon: ICONS.customers }] : []),
     ...(g.allocate ? [{ key: "allowances", label: "Allowances", href: "/sms/allowances", icon: ICONS.allowances }] : []),
+    // Airtime and bills (phase 5c, 0103): spends the business's money outside SMS, so the owner only (S-315).
+    ...(actor.role === "owner" && !off.includes("bills") ? [{ key: "bills", label: "Airtime & bills", href: "/sms/bills", icon: ICONS.bills }] : []),
     ...(g.manage ? [{ key: "developers", label: "Developers", href: "/sms/developers", icon: ICONS.developers }] : []),
     // Sign-out time and ID checks (BetaSMS spec phase 3b): business settings, so the owner only.
     ...(actor.role === "owner" ? [{ key: "account", label: "Account", href: "/sms/account", icon: ICONS.account }] : []),

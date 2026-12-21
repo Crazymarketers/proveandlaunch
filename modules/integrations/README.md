@@ -14,6 +14,7 @@ gets our own data back: never a provider name, key or token.
 | `credentials` | provider registry lookup, exclusion list check | NPI registry, OIG exclusion list, SAM.gov exclusions (free government data; `credentials.ts` asks every list), demo |
 | `voice_broadcast` | place a recorded or read-out call, read how it went | demo only so far (`voice-broadcast.ts` facade; the outcome of a demo call comes from the number's last digit). A real adapter must treat read-out text as plain text, never markup (S-302) |
 | `bulk_email` | send one newsletter email with one-click unsubscribe | demo only so far (`bulk-email.ts` facade; addresses with "+fail" are refused). A real adapter must encode the subject and From name, never pass them raw into headers (S-309) |
+| `bills` | check a meter or smartcard, buy airtime/data/electricity/TV, check an order | demo only so far (`bills.ts` facade; account endings 0000 refused, 1111 pending, 2222 unclear, 9999 unknown). No failover: an order is pinned to one provider and bought in one call. A real adapter must answer a repeated ref with the existing order, not a refusal (S-317) |
 
 Platform email (Resend) sits behind `mail.ts` and is never used for outreach.
 

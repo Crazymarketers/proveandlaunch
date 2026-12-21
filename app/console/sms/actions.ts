@@ -107,3 +107,11 @@ export async function deleteVoicePrice(i: unknown) { return act(M.deleteVoicePri
 export async function setEmailPrice(i: unknown) { return act(M.setEmailPrice, i); }
 /** Approves or refuses a business's From address. */
 export async function decideEmailSender(i: unknown) { return act(M.decideEmailSender, i); }
+/** Adds or changes an airtime or bills product (migration 0103). */
+export async function saveBillProduct(i: unknown) { return act(M.saveBillProduct, i); }
+/** Lets a business buy airtime and bills, or stops it (off unless switched on). */
+export async function setBillBusiness(i: unknown) { return act(M.setBillBusiness, i); }
+/** Sets the daily bills limit, the code threshold and settling days (with the person's code). */
+export async function setBillSettings(i: unknown) { return act(M.setBillSettings, i); }
+/** Decides an unclear airtime or bills order: delivered, or refunded (with the person's code). */
+export async function resolveBillOrder(i: unknown) { return act(M.resolveBillOrder, i); }

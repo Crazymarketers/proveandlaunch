@@ -33,6 +33,8 @@ const OPERATIONAL = new Set([
   "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
   // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
   "messaging.email_senders",
+  // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
+  "messaging.bill_businesses",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

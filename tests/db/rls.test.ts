@@ -106,6 +106,8 @@ const TENANT_TABLES = [
   "messaging.email_senders",
   "messaging.newsletters",
   "messaging.newsletter_recipients",
+  // Airtime and bills purchases (migration 0103).
+  "messaging.bill_orders",
   "messaging.report_schedules",
 ];
 const PLATFORM_ONLY = [
@@ -117,6 +119,11 @@ const PLATFORM_ONLY = [
   "messaging.voice_prices",
   // The price per email (migration 0102): the business reads it through my_email_price().
   "messaging.email_settings",
+  // Airtime and bills products and limits (migration 0103): businesses read them through my_bill_products() and my_bill_limits().
+  "messaging.bill_products",
+  "messaging.bill_settings",
+  // Businesses the super admin let buy airtime and bills (migration 0103, S-314).
+  "messaging.bill_businesses",
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
@@ -406,7 +413,9 @@ describe("database roles and RLS coverage", () => {
             -- Voice SMS prices by calling code (migration 0101): platform rows (listed in PLATFORM_ONLY).
             'messaging.voice_prices',
             -- The price per email (migration 0102): one platform row (listed in PLATFORM_ONLY).
-            'messaging.email_settings')
+            'messaging.email_settings',
+            -- Airtime and bills products and limits (migration 0103): platform rows (listed in PLATFORM_ONLY).
+            'messaging.bill_products','messaging.bill_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {
