@@ -63,7 +63,7 @@ import { experimentsThisMonth, modelPaused, monthStart, planLimitsFor, type Plan
 import { modelByKey, modelName, RESEARCH_MODELS } from "./models";
 import { MODEL_TYPES, STAGES, STATUSES } from "./types";
 import {
-  CreateExperimentSchema, MODEL_LABELS, mediaIdsOf, panelView, PersonaFieldsSchema, PersonaProfileSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
+  CreateExperimentSchema, MODEL_LABELS, mediaIdsOf, panelView, PERSONA_PROFILE_FIELDS, PersonaFieldsSchema, PersonaProfileSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
 } from "./types";
 
@@ -541,6 +541,12 @@ export function updatePersona(actor: Actor, meta: Meta, personaId: string, patch
     const p = PersonaPatchSchema.parse(patch);
     const cur = (await L.getPersona(c.q, c.tenantId, personaId)) ?? refuse(NO_PERSONA);
     if (cur.status !== "active") refuse(NO_PERSONA);
+    // A profile detail the person changes is theirs now, not a guess; and they can't mark something as a guess that wasn't.
+    if (p.profile) {
+      const before = cur.profile, after = p.profile;
+      const changed = (k: (typeof PERSONA_PROFILE_FIELDS)[number]) => JSON.stringify(before[k]) !== JSON.stringify(after[k]);
+      p.profile = { ...after, assumed: before.assumed.filter((k) => after.assumed.includes(k) && !changed(k)) };
+    }
     await L.updatePersona(c.q, c.tenantId, personaId, { ...p, origin: cur.origin === "added" ? "added" : "edited" });
     for (const g of await L.groupsWithPersona(c.q, c.tenantId, personaId)) await L.unapprove(c.q, c.tenantId, g);
     await audit(c.q, { action: "research.persona_edited", targetType: "research_persona", targetId: personaId, ip: meta.ip, userAgent: meta.userAgent, metadata: { fields: Object.keys(p) } });
@@ -562,6 +568,12 @@ export function editFocusGroupPersona(actor: Actor, meta: Meta, experimentId: st
     if (!g.members.some((m) => m.personaId === personaId)) refuse("That persona isn’t in this focus group.");
     const cur = (await L.getPersona(c.q, c.tenantId, personaId)) ?? refuse(NO_PERSONA);
     if (cur.status !== "active") refuse(NO_PERSONA);
+    // A profile detail the person changes is theirs now, not a guess; and they can't mark something as a guess that wasn't.
+    if (p.profile) {
+      const before = cur.profile, after = p.profile;
+      const changed = (k: (typeof PERSONA_PROFILE_FIELDS)[number]) => JSON.stringify(before[k]) !== JSON.stringify(after[k]);
+      p.profile = { ...after, assumed: before.assumed.filter((k) => after.assumed.includes(k) && !changed(k)) };
+    }
     await L.updatePersona(c.q, c.tenantId, personaId, { ...p, origin: cur.origin === "added" ? "added" : "edited" });
     // Any other group waiting for approval that includes this person goes back for approval too.
     for (const other of await L.groupsWithPersona(c.q, c.tenantId, personaId)) await L.unapprove(c.q, c.tenantId, other);
