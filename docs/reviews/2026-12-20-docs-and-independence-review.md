@@ -169,3 +169,17 @@ Each step is its own pull request with tests first, so any one can be undone alo
 - Pages still import modules' inner files (I3). They are the top layer, so this doesn't tie modules together; it is
   left as is.
 
+## What step 5 changed
+
+- **`modules/admin/commands.ts` (1,454 lines) is now 13 files** in `modules/admin/commands/`, one per feature, plus
+  `common.ts` for what every command shares (`run`, `log`, plain refusals, input checks). `commands.ts` re-exports
+  them, so console pages are unchanged. The largest file is now 308 lines (partner keys).
+- **`modules/research/index.ts` (1,480 lines) is now 10 files** in `modules/research/experiment/`, one per stage of an
+  experiment, plus `common.ts`. `index.ts` stays the front door and exports exactly the same names as before, listed
+  by name so internal helpers don't leak out. The largest file is now 449 lines (background jobs).
+- Both splits were checked by comparing every exported name before and after with the TypeScript compiler: identical.
+  No code inside a function changed. Helpers that two files now share gained a doc comment; one comment that had drifted
+  onto the wrong line (`TOKEN_OP`) was corrected.
+- The front-door test's owed list names the new admin files instead of `commands.ts` (the same deep imports into
+  integrations, now spread over three files).
+

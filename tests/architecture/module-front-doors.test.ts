@@ -27,9 +27,12 @@ const EXTRA_DOORS = [
  */
 const OWED: string[] = [
   // Console and sales reaching behind the integrations front door (provider status, routing, prospect search types).
-  "modules/admin/commands.ts -> @/modules/integrations/live",
-  "modules/admin/commands.ts -> @/modules/integrations/registry",
-  "modules/admin/commands.ts -> @/modules/integrations/routing",
+  "modules/admin/commands/owners.ts -> @/modules/integrations/registry",
+  "modules/admin/commands/owners.ts -> @/modules/integrations/routing",
+  "modules/admin/commands/partners.ts -> @/modules/integrations/live",
+  "modules/admin/commands/partners.ts -> @/modules/integrations/registry",
+  "modules/admin/commands/routing.ts -> @/modules/integrations/registry",
+  "modules/admin/commands/routing.ts -> @/modules/integrations/routing",
   "modules/admin/console.ts -> @/modules/integrations/contract",
   "modules/admin/console.ts -> @/modules/integrations/live",
   "modules/admin/console.ts -> @/modules/integrations/registry",

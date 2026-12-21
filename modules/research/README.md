@@ -5,6 +5,13 @@ ran it. The engines themselves run as separate services (see `engines/README.md`
 
 ## The flow (same for every model)
 
+`index.ts` is the module's front door. The experiment flow itself lives in `experiment/`, one file per stage:
+`lifecycle.ts` (create, edit, list, cancel), `workspace.ts` (what the screens read), `focus-group.ts` (evidence and
+personas), `cost.ts` (the estimate and held credits), `running.ts`, `variants.ts` (desired-outcome runs), `after-run.ts`,
+`handoff.ts` (to sales and learning), `feedback.ts` (what real customers said) and `jobs.ts` (background work), with
+shared limits and helpers in `common.ts`. Split 2026-12-21 (finding F-102); `index.ts` exports exactly what it did
+before.
+
 `createExperiment` (draft) → `prepare` (evidence gathered, personas drafted, focus group proposed) → a person edits and
 approves the focus group → `estimateCost` → run with the accepted estimate (credits held) → the engine runs the protocol
 → the result is validated (schema, protocol, citations), stored, saved as a prediction, compared with other models in

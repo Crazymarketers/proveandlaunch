@@ -12,7 +12,7 @@ Other modules import admin from `index.ts`: price book, alerts, audit labels and
 | `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Re-exports `priceBook()` and `actionLabel()` for console pages only. |
 | `price-book.ts` | `priceBook()`: the live unit price, plans and priced operations. Every paid feature in other modules reads prices from here. Imports no other module, so it can't tie admin into a loop (`tests/architecture/module-cycles.test.ts`). |
 | `audit-labels.ts` | Readable names for audit action keys, shared by the console audit log and the owner's activity feed. No imports. |
-| `commands.ts` | Every console command: permission check, one platform transaction, audit entry |
+| `commands.ts` | Every console command: permission check, one platform transaction, audit entry. The commands live in `commands/`, one file per feature (businesses, credits, resellers, owners, logins, pricing, partners, queues, routing, research, support access, security, audit export) with shared helpers in `commands/common.ts`; `commands.ts` re-exports them so pages keep one import path. |
 | `audit-filter.ts` | Audit log filters: reading and writing them in the page address; `console.ts` `auditQuery`/`auditPage` apply them in the database (10 entries a page) for the screen and the CSV export |
 | `research-settings.ts` | Platform-wide research settings (prepare fee, focus group caps per plan) |
 | `notify.ts` | Sends new alerts and incidents to Slack and/or email once, without personal detail |
