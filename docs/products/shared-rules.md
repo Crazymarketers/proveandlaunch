@@ -115,6 +115,9 @@ The standards every change is built to. Detail and reference repositories are in
 - **Small, reviewable pull requests**, one goal each, on a `claude/…` branch. Nothing is pushed straight to `main`.
 - **Twelve-Factor**: configuration from environment variables, no state on the web server, logs as events, the same
   build for every environment.
+- **Build to the industry's standard.** Before designing or building in an industry area (SMS, voice, sales,
+  marketing, research, agents, the platform hierarchy), read `docs/industry/<area>/RULES.md`. If it is missing or its
+  "Checked on" date is over 90 days old, run the `industry-research` skill first (`.claude/skills/industry-research/`).
 - **One way to do each thing.** Use the existing helper (`withTenant`, `assertCan`, `audit`, the ledger, the ports in
   `modules/integrations`) rather than writing a second one.
 - **Migrations** are numbered after the last one on `main`, can be undone, run inside a transaction, and are applied to

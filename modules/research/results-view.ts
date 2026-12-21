@@ -93,3 +93,27 @@ export function filterHref(base: string, f: Filters, change: Partial<Record<keyo
   const s = qs.toString();
   return s ? `${base}?${s}` : base;
 }
+
+const SOURCE_WORDS: Record<BusinessResult["evidence"][number]["kind"], [string, string]> = {
+  web: ["web page", "web pages"], document: ["document", "documents"], dataset: ["dataset", "datasets"], business_data: ["record of your own", "records of your own"], simulation: ["", ""],
+};
+/**
+ * How the research was done, in plain words, for the results page and every export. Research codes (ICC/ESOMAR Art. 4)
+ * ask that a buyer can see the method, and "black box" is the top complaint about AI research
+ * (docs/industry/research/RULES.md). Never names an engine or model: businesses don't see provider names.
+ */
+export function methodStatement(r: BusinessResult): string[] {
+  const m = r.runMetadata;
+  const lines = ["Simulated research: these are AI-simulated people, not real customers."];
+  lines.push(`${m.personaCount} simulated people took part, with ${m.rounds} round${m.rounds === 1 ? "" : "s"} of discussion.`);
+  lines.push(r.ideaTest
+    ? "Each person answered on their own first, and the headline uses those answers. Then the group talked it over and a critic challenged the leading view; how much that moved people is shown separately."
+    : "Each person reacted on their own first, then the group talked it over and a critic challenged the leading view.");
+  const counts = new Map<string, number>();
+  for (const e of r.evidence) if (e.kind !== "simulation") counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  const parts = [...counts].map(([k, n]) => `${n} ${SOURCE_WORDS[k as keyof typeof SOURCE_WORDS][n === 1 ? 0 : 1]}`);
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  lines.push(total ? `The people were built from ${parts.join(", ")} (${total} source${total === 1 ? "" : "s"}, listed under Evidence).` : "No outside sources were found, so the people were built from your brief and audience only.");
+  lines.push("No accuracy figure is claimed: compare with what really happens in Learning before relying on it.");
+  return lines;
+}

@@ -99,6 +99,9 @@ describe("launching", () => {
     expect(u.searchParams.get("utm_medium")).toBe("cpc");
     expect(u.searchParams.get("utm_campaign")).toBe("never-miss-a-call-again");
     expect(u.searchParams.get("utm_content")).toBe(draftId.slice(0, 8));
+    expect(u.searchParams.get("utm_id")).toBe(draftId);
+    // Google Analytics files "facebook", not "meta", under Paid Social (docs/industry/marketing/RULES.md).
+    expect(new URL(Ads.trackedUrl("https://clinicbot.example.com/", "meta", "Hi", draftId)).searchParams.get("utm_source")).toBe("facebook");
   });
 
   it("refuses unsafe or unclear landing pages and dates", async () => {

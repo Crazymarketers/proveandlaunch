@@ -13,20 +13,38 @@ import { publish } from "@/shared/events/outbox";
 import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
 import * as Ledger from "@/modules/billing/ledger";
-import { hashSubject, isOptedOut, maskPhone, recordOptOut } from "@/modules/privacy";
+import { hashSubject, maskPhone, recordOptOut } from "@/modules/privacy";
 import { invoke } from "./call";
-import { listAdapters, resolve, type NormalizedWebhook } from "./catalog";
+import { getAdapter, isSwitchedOn, listAdapters, resolve, type NormalizedWebhook } from "./catalog";
 import { activeNumber, assignToCampaign, messagingProfileFor, priceOf, TelephonyRefused } from "./numbers";
 import { asPlatform } from "./runtime";
 import { RecipientBlocked } from "./adapters/telnyx";
+import { callBlock } from "./telephony";
+
+/** Real texts go out (Telnyx switched on), so the Do Not Call copy must be fresh; demo texts don't need it. */
+const liveTexting = () => { const d = getAdapter("Telnyx"); return !!d && isSwitchedOn(d); };
 
 /** Added to every business text (Rulebook 3). */
 export const OPT_OUT_LINE = "Reply STOP to opt out.";
 const STOP = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt[\s-]?out)\s*[.!]?\s*$/i;
 const START = /^\s*(start|unstop|yes)\s*[.!]?\s*$/i;
 const HELP = /^\s*(help|info)\s*[.!?]?\s*$/i;
-/** Whether a text is a STOP, START or HELP keyword. */
-export const keywordOf = (text: string): "stop" | "start" | "help" | null => (STOP.test(text) ? "stop" : START.test(text) ? "start" : HELP.test(text) ? "help" : null);
+/**
+ * Opt-outs in plain words. Since 11 April 2025 the FCC lets a person revoke consent "by any reasonable means", not only
+ * with a keyword (docs/industry/sales/RULES.md), so a reply like "please stop texting me" is an opt-out too. The phrases
+ * are deliberately specific (an unclear reply such as "not now" is not treated as one).
+ */
+const PLAIN_STOP = new RegExp([
+  String.raw`\b(stop|quit|cease|no more)\s+(texting|messaging|contacting|calling|sending|texts|messages|calls)\b`,
+  String.raw`\b(don'?t|do not|never|dont|pls don'?t|please don'?t)\s+(text|message|contact|call|sms|msg|email)\s+(me|us|this number)\b`,
+  String.raw`\b(remove|delete)\s+(me|my number|this number)\b`,
+  String.raw`\btake\s+(me|my number|this number)\s+off\b`,
+  String.raw`\bunsubscribe\s+(me|this number)\b`,
+  String.raw`\b(leave me alone|lose my number|opt me out)\b`,
+].join("|"), "i");
+/** Whether a text is a STOP, START or HELP keyword. A plain-words opt-out counts as STOP. */
+export const keywordOf = (text: string): "stop" | "start" | "help" | null =>
+  (STOP.test(text) || PLAIN_STOP.test(text) ? "stop" : START.test(text) ? "start" : HELP.test(text) ? "help" : null);
 
 /** Carrier segments: 160 GSM characters (153 when split), or 70 (67) when the text needs Unicode. */
 export function segmentsOf(body: string): number {
@@ -47,13 +65,19 @@ export async function textingStatus(q: Queryable): Promise<TextingStatus> {
   return { registration: reg?.status ?? "none", numberReady: n > 0, note: reg?.note ?? null };
 }
 
-/** A text to a lead. The sales module has already checked the lead is the rep's and not on its do-not-contact list. */
+/**
+ * A text to a lead. The sales module has already checked the lead is the rep's and not on its do-not-contact list; the
+ * same checks as a call run here too.
+ */
 export async function sendBusinessText(q: Queryable, p: { leadId: string; userId: string; to: string; body: string }): Promise<{ textId: string; segments: number; credits: number }> {
   const tenantId = (await q.query<{ t: string }>("select app.current_tenant() t")).rows[0].t;
   if (!/^\+1[2-9]\d{9}$/.test(p.to)) throw new TelephonyRefused("Only US numbers can be texted from here.");
   const body = withOptOutLine(p.body.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")).slice(0, 1200);
   if (body.length < OPT_OUT_LINE.length + 3) throw new TelephonyRefused("Write a message first.");
-  if (await isOptedOut(q, { phone: p.to })) throw new TelephonyRefused("This person asked not to be contacted.");
+  // Texts are calls under the TCPA: the opt-out list, the national Do Not Call registry (FCC 23-107), the calling window
+  // and the stricter states' 3-a-day limit all apply on the server, not only in the panel (docs/industry/sales/RULES.md).
+  const block = await callBlock(q, p.to, { live: liveTexting() });
+  if (block) throw new TelephonyRefused(block.message.replace(/be called from here/, "be texted from here"));
   const status = await textingStatus(q);
   if (status.registration !== "approved") throw new TelephonyRefused("Texting starts once your business’s carrier registration is approved. Your owner can check it in Company settings.");
   const number = (await q.query<{ id: string; e164: string }>("select id, e164 from integrations.phone_numbers where status = 'active' and texting = 'approved' order by created_at limit 1")).rows[0];

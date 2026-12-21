@@ -18,6 +18,7 @@ import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
+import { resultForTenant, simulatedClaimsIn, SIMULATED_CLAIM_MESSAGE } from "@/modules/research";
 
 /** What every command returns: data and a message, or a reason a person can act on (with the field it's about). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
@@ -79,13 +80,20 @@ export function campaignSlug(headline: string): string {
   return headline.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "ad";
 }
 
-/** The landing page with tracking tags added, keeping the page's own parameters. */
+/**
+ * Where each channel's traffic is said to come from. Google Analytics groups "facebook" (not "meta") into Paid Social,
+ * so Meta ads use it (docs/industry/marketing/RULES.md).
+ */
+const SOURCE: Record<Channel, string> = { meta: "facebook", google: "google", linkedin: "linkedin", tiktok: "tiktok", other: "other" };
+
+/** The landing page with tracking tags added, keeping the page's own parameters. utm_id ties visits to this ad. */
 export function trackedUrl(landingUrl: string, channel: Channel, headline: string, draftId: string): string {
   const u = new URL(landingUrl);
-  u.searchParams.set("utm_source", channel);
+  u.searchParams.set("utm_source", SOURCE[channel]);
   u.searchParams.set("utm_medium", MEDIUM[channel]);
   u.searchParams.set("utm_campaign", campaignSlug(headline));
   u.searchParams.set("utm_content", draftId.slice(0, 8));
+  u.searchParams.set("utm_id", draftId);
   return u.toString();
 }
 
@@ -132,10 +140,14 @@ export function launchDraft(actor: Actor, meta: Meta, input: LaunchFields): Prom
     const budget = i.dailyBudget === undefined || i.dailyBudget === null || String(i.dailyBudget).trim() === "" ? null : parseMoney(i.dailyBudget);
     if (budget === null && i.dailyBudget !== undefined && i.dailyBudget !== null && String(i.dailyBudget).trim() !== "") refuse("Enter the daily budget as an amount, like 40 or 40.00.", "dailyBudget");
     await assertWritable(c.q, c.tenantId, c.role === "owner" ? "owner" : "team");
-    const d = (await c.q.query<{ id: string; headline: string; status: string; experiment_id: string }>(
-      "select id, headline, status, experiment_id from ads.campaign_drafts where id = $1 and tenant_id = $2 for update", [i.draftId, c.tenantId])).rows[0];
+    const d = (await c.q.query<{ id: string; headline: string; body: string; status: string; experiment_id: string }>(
+      "select id, headline, body, status, experiment_id from ads.campaign_drafts where id = $1 and tenant_id = $2 for update", [i.draftId, c.tenantId])).rows[0];
     if (!d) return refuse("That ad draft doesn’t exist.");
     if (d.status !== "approved") refuse("Only an approved ad can be launched. Send it for approval first.");
+    // The copy may have been edited at approval: before it goes public, it may not quote the simulated people or state
+    // their shares as fact (FTC 16 CFR 465, CAP Code 3.7; docs/industry/research/RULES.md).
+    const research = await resultForTenant(c.q, d.experiment_id);
+    if (research && simulatedClaimsIn(`${d.headline}\n${d.body}`, research).length) refuse(SIMULATED_CLAIM_MESSAGE);
     const taken = await c.q.query("select 1 from ads.launches where tenant_id = $1 and draft_id = $2 and channel = $3", [c.tenantId, d.id, i.channel]);
     if (taken.rowCount) refuse(`This ad is already recorded as running on ${CHANNEL_LABEL[i.channel]}.`, "channel");
     const link = trackedUrl(i.landingUrl, i.channel, d.headline, d.id);

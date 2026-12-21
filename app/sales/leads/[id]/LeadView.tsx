@@ -10,7 +10,7 @@ import type { PanelPlaybook } from "@/modules/sales";
 import { useRef, useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";
-import { logActivity, markOptedOut, reassignLead } from "../../actions";
+import { logActivity, markOptedOut, reassignLead, setForecast } from "../../actions";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AssistantPanel, type AssistantData } from "./AssistantPanel";
 import { MeetingPanel, type CalendarView, type MeetingView } from "./MeetingPanel";
@@ -19,7 +19,7 @@ import { EmailPanel, type EmailData } from "./EmailPanel";
 import { CallPanel, type CallData, type CallSummaryView } from "./CallPanel";
 import { InvoicePanel, type InvoiceData } from "./InvoicePanel";
 
-type Lead = { id: string; name: string; title: string; company: string; city: string; email: string | null; phone: string | null; dnc?: boolean; stage: string; valueCents: number;
+type Lead = { forecast?: string | null; closeOn?: string | null; id: string; name: string; title: string; company: string; city: string; email: string | null; phone: string | null; dnc?: boolean; stage: string; valueCents: number;
   nextStep: string; nextAt: string; overdue: boolean; owner: string; ownerId: string; lastOutcome: string; size: string; signals: string[]; website: string | null; insight: string; hot: string; optedOut: boolean };
 const KINDS: [string, string][] = [["call", "Call"], ["email", "Email"], ["meeting", "Meeting"], ["text", "Text"], ["note", "Note"]];
 
@@ -27,7 +27,7 @@ const KINDS: [string, string][] = [["call", "Call"], ["email", "Email"], ["meeti
  * One lead: details, history with outcome tags, and the panels for calls, email, sequences, meetings, invoices, the
  * AI assistant and the playbook.
  */
-export function LeadView({ lead, history, outcomes, team, assistant, sequences, email, calls, callSummary, isOwner, meeting, playbooks, invoices = null }: { playbooks: PanelPlaybook[] | null; invoices?: InvoiceData; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; email: EmailData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
+export function LeadView({ lead, history, outcomes, callResults = [], forecasts = [], team, assistant, sequences, email, calls, callSummary, isOwner, meeting, playbooks, invoices = null }: { playbooks: PanelPlaybook[] | null; invoices?: InvoiceData; lead: Lead; history: { id: number; when: string; text: string; by: string }[]; outcomes: [string, string][]; callResults?: [string, string][]; forecasts?: [string, string][]; team: { id: string; name: string }[]; assistant: AssistantData; sequences: SequenceData; email: EmailData; calls: CallData; callSummary: CallSummaryView; isOwner: boolean;
   meeting: { calendar: CalendarView; meetings: MeetingView[]; blocked: string | null; connectError: string | null } }) {
   const { run, fire, pending } = useRun();
   const { move, drawer } = useStageMove();
@@ -38,10 +38,16 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
   const form = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState("call");
   const [outcome, setOutcome] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [nextStep, setNextStep] = useState("");
   const [nextAt, setNextAt] = useState("");
   const [err, setErr] = useState<{ field?: string; msg: string } | null>(null);
+  const [fc, setFc] = useState(lead.forecast ?? "");
+  const [closeOn, setCloseOn] = useState(lead.closeOn ?? "");
+  const [fcErr, setFcErr] = useState<string | null>(null);
+  const open = lead.stage !== "won" && lead.stage !== "lost";
+  const saveForecast = () => { setFcErr(null); return run(setForecast({ leadId: lead.id, forecast: (fc || null) as "commit" | null, closeOn: closeOn || null }), { onFail: (r) => setFcErr(r.error) }); };
   const tagged = kind === "call" || kind === "email" || kind === "meeting" || kind === "text";
 
   async function submit(e: FormEvent) {
@@ -50,8 +56,8 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
     if (notes.length > 2000) { setErr({ field: "notes", msg: "Keep notes under 2,000 characters." }); return; }
     const at = nextAt ? new Date(nextAt) : null;
     if (at && Number.isNaN(+at)) { setErr({ field: "nextAt", msg: "Pick a date and time." }); return; }
-    await run(logActivity({ leadId: lead.id, kind: kind as "call", outcome: tagged ? (outcome as "interested" | null) : null, notes, nextStep: nextStep || undefined, nextAt: at ? at.toISOString() : undefined }), {
-      onOk: () => { setOutcome(null); setNotes(""); setNextStep(""); setNextAt(""); },
+    await run(logActivity({ leadId: lead.id, kind: kind as "call", callResult: kind === "call" ? (result as "reached" | null) : null, outcome: tagged ? (outcome as "interested" | null) : null, notes, nextStep: nextStep || undefined, nextAt: at ? at.toISOString() : undefined }), {
+      onOk: () => { setOutcome(null); setResult(null); setNotes(""); setNextStep(""); setNextAt(""); },
       onFail: (r) => setErr({ field: r.field, msg: r.error }),
     });
   }
@@ -108,6 +114,18 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
           <p className="small" style={{ margin: 0 }}>{lead.optedOut ? "None. They asked not to be contacted." : lead.nextStep || "No next step yet."}</p>
           {lead.nextAt && !lead.optedOut && <span className={lead.overdue ? "tag alert" : "tag lime"} style={{ alignSelf: "flex-start" }}>{lead.nextAt}</span>}
           {!lead.optedOut && (lead.email || lead.phone) && <button type="button" className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={optOut} disabled={pending}>They asked not to be contacted</button>}
+          {open && !lead.optedOut && forecasts.length > 0 && (
+            <div className="stack s8">
+              <div className="split even">
+                <div className="field"><label htmlFor="fc">Forecast</label>
+                  <select id="fc" className="select" value={fc} onChange={(e) => setFc(e.target.value)}><option value="">Not set</option>{forecasts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+                <div className="field"><label htmlFor="close">Expected close</label>
+                  <input id="close" type="date" className="input" value={closeOn} onChange={(e) => setCloseOn(e.target.value)} aria-invalid={!!fcErr} aria-describedby={fcErr ? "fc-e" : undefined} /></div>
+              </div>
+              {fcErr && <p className="ferr" id="fc-e" role="alert">{fcErr}</p>}
+              <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={saveForecast} disabled={pending || (fc === (lead.forecast ?? "") && closeOn === (lead.closeOn ?? ""))}>Save forecast</button>
+            </div>
+          )}
         </section>
       </div>
 
@@ -125,6 +143,14 @@ export function LeadView({ lead, history, outcomes, team, assistant, sequences, 
         <div className="seg" role="group" aria-label="What did you do?" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>
           {KINDS.map(([k, l]) => <button key={k} type="button" className={kind === k ? "on" : undefined} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
         </div>
+        {kind === "call" && callResults.length > 0 && (
+          <fieldset className="chips">
+            <legend className="eyebrow" style={{ marginBottom: 8 }}>What happened (optional)</legend>
+            {callResults.map(([k, l]) => <button key={k} type="button" className="chipx" aria-pressed={result === k} onClick={() => setResult(result === k ? null : k)}>{l}</button>)}
+            {result === "do_not_call" && <p className="small muted" style={{ margin: "8px 0 0", flexBasis: "100%" }}>Logging this adds them to the opt-out list and closes the lead. Nobody here will call or text them again.</p>}
+            {result === "bad_number" && <p className="small muted" style={{ margin: "8px 0 0", flexBasis: "100%" }}>Logging this stops anyone here dialling this number again.</p>}
+          </fieldset>
+        )}
         {tagged && (
           <fieldset className="chips">
             <legend className="eyebrow" style={{ marginBottom: 8 }}>Outcome (optional)</legend>

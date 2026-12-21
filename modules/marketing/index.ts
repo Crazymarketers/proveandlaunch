@@ -30,6 +30,7 @@ const ok = <T>(data: T, message = "Done"): Result<T> => ({ ok: true, message, da
 export class UserError extends Error { constructor(msg: string, public field?: string) { super(msg); } }
 const refuse = (msg: string, field?: string): never => { throw new UserError(msg, field); };
 
+export { waiting, OVERDUE_HOURS, ESCALATE_HOURS, type Waiting } from "./waiting";
 /** How each approval kind is shown. */
 export const KIND_LABEL: Record<ApprovalKind, string> = {
   ad_copy: "Ad copy", buyer_profile: "Buyer profile for sales", campaign_draft: "Campaign draft", extra_paid_round: "Extra paid round", over_budget_run: "Run over budget",
