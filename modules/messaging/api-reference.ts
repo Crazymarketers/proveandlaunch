@@ -148,6 +148,7 @@ export const MESSAGE_STATUSES: { status: string; final: boolean; meaning: string
 export const DELIVERY_ERRORS: { code: string; meaning: string }[] = [
   { code: "skipped:unreachable", meaning: "Not sent: texts to this number haven't arrived on several recent days, so it was skipped to save the cost." },
   { code: "held_refused", meaning: "Our team reviewed this held message and didn't send it." },
+  { code: "country_blocked", meaning: "Not sent: we stopped sending to this country after it was accepted. Contact support about the charge." },
   { code: "text_unreadable", meaning: "It couldn't be sent because its stored text couldn't be read. Contact support." },
   { code: "restart", meaning: "Our service restarted while handing it over, so we can't tell whether it left. It won't be sent again." },
   { code: "1025", meaning: "The number is on the Do-Not-Disturb list, which blocks promotional texts." },
@@ -156,6 +157,7 @@ export const DELIVERY_ERRORS: { code: string; meaning: string }[] = [
   { code: "1040", meaning: "There is no route to this number's country or network yet. Contact support." },
   { code: "1041", meaning: "Every route to this network was busy. Try again in a few minutes." },
   { code: "1042", meaning: "Only part of this long message went out." },
+  { code: "1043", meaning: "The network refused this message. Check the number and the text, then try again." },
   { code: "1", meaning: "The message was too long for the network." },
   { code: "8", meaning: "The network had a problem taking it. Try again later." },
   { code: "69", meaning: "The network had a problem taking it. Try again later." },
