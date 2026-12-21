@@ -159,3 +159,16 @@ export async function startVoiceSend(i: unknown) { return act("sms.send", (a, m)
 export async function stopVoiceSend(i: unknown) { return act("sms.send", (a, m) => M.stopVoiceSend(a, m, i)); }
 /** A new draft to the numbers that didn't answer, were busy or failed. */
 export async function resendVoice(i: unknown) { return act("sms.send", (a, m) => M.resendVoice(a, m, i)); }
+
+// ---------- Email newsletters (BetaSMS spec phase 5b, migration 0102) ----------
+
+/** Asks for a From address (SMS managers). */
+export async function askEmailSender(i: unknown) { return act("sms.manage", (a, m) => M.askEmailSender(a, m, i)); }
+/** Makes a draft newsletter with its addresses (consent confirmed; unsubscribed people left out). */
+export async function createNewsletter(i: unknown) { return act("sms.send", (a, m) => M.createNewsletter(a, m, i)); }
+/** A new draft with the same text and addresses ("use again"). */
+export async function copyNewsletter(i: unknown) { return act("sms.send", (a, m) => M.copyNewsletter(a, m, i)); }
+/** Charges and starts a draft newsletter. */
+export async function startNewsletter(i: unknown) { return act("sms.send", (a, m) => M.startNewsletter(a, m, i)); }
+/** Stops a draft or a newsletter that is sending. */
+export async function stopNewsletter(i: unknown) { return act("sms.send", (a, m) => M.stopNewsletter(a, m, i)); }

@@ -365,3 +365,5 @@ export { setCallLedger, type CallLedger } from "./call-ledger";
 export { DISCUSSION_PLACES, PLACE_LABELS, type Place, type DiscussionPost, type DiscussionAsk } from "./ports/discussions";
 export { placeVoiceCall, voiceCallStatus, voiceOn, VoiceUnavailable } from "./voice-broadcast";
 export type { VoiceAudio, VoiceCallAsk, VoiceOutcome } from "./ports/voice-broadcast";
+export { EmailRefused, EmailUnavailable, emailOn, sendBulkEmail } from "./bulk-email";
+export type { BulkEmail } from "./ports/bulk-email";

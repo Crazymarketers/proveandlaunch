@@ -133,6 +133,8 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   [/^\/console(\/|$)/, null],
   [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|payments|stripe|webhooks)(\/|$)/, null],
   [/^\/(sign-in|sign-up|sales-sign-in|staff-sign-in|invite|reset|setup|opt-out|terms)(\/|$)/, null],
+  // A newsletter's open, click and unsubscribe links and the unsubscribe page (BetaSMS spec 5b): the reader has no product.
+  [/^\/(api\/nl|unsubscribe)\//, null],
   [/^\/$/, null],
   // The installable app's manifest and icons (BetaSMS spec phase 4b): no business data, every product.
   [/^\/(manifest\.webmanifest|icons\/)/, null],

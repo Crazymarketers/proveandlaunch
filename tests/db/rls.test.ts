@@ -102,6 +102,10 @@ const TENANT_TABLES = [
   "messaging.voice_clips",
   "messaging.voice_campaigns",
   "messaging.voice_calls",
+  // Email newsletters (migration 0102): From addresses, newsletters and their addresses.
+  "messaging.email_senders",
+  "messaging.newsletters",
+  "messaging.newsletter_recipients",
   "messaging.report_schedules",
 ];
 const PLATFORM_ONLY = [
@@ -111,6 +115,8 @@ const PLATFORM_ONLY = [
   "billing.reseller_fee_tiers",
   // Voice SMS prices by calling code (migration 0101): the business reads them through my_voice_prices().
   "messaging.voice_prices",
+  // The price per email (migration 0102): the business reads it through my_email_price().
+  "messaging.email_settings",
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
@@ -398,7 +404,9 @@ describe("database roles and RLS coverage", () => {
             -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
             'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings',
             -- Voice SMS prices by calling code (migration 0101): platform rows (listed in PLATFORM_ONLY).
-            'messaging.voice_prices')
+            'messaging.voice_prices',
+            -- The price per email (migration 0102): one platform row (listed in PLATFORM_ONLY).
+            'messaging.email_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

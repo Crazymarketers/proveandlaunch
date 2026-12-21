@@ -9,7 +9,9 @@ import { NextResponse, type NextRequest } from "next/server";
 const COOKIE = "__Host-mf_session";
 const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sales-sign-in$/, /^\/sign-up/, /^\/opt-out$/, /^\/terms$/, /^\/invite\//, /^\/reset\//, /^\/api\/stripe\/webhook$/, /^\/api\/stripe\/connect$/, /^\/api\/jobs\/run$/, /^\/api\/ops\/(feed|report)$/, /^\/api\/webhooks\/[A-Za-z0-9_-]{1,60}(\/[A-Za-z0-9_-]{1,100})?$/, /^\/api\/calendar\/notify\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{20,100}$/, /^\/_next\//, /^\/favicon/, /^\/api\/health$/,
   // The installable app's manifest and icons (phase 4b): browsers fetch them without the session cookie.
-  /^\/manifest\.webmanifest$/, /^\/icons\/[a-z0-9-]+\.png$/];
+  /^\/manifest\.webmanifest$/, /^\/icons\/[a-z0-9-]+\.png$/,
+  // A newsletter's open pixel, tracked links, one-click unsubscribe and unsubscribe page (phase 5b): read in mail apps.
+  /^\/api\/nl\/(o|u)\/[A-Za-z0-9_-]{43}$/, /^\/api\/nl\/c\/[A-Za-z0-9_-]{43}\/[0-9]{1,2}$/, /^\/unsubscribe\/[A-Za-z0-9_-]{43}$/];
 
 /**
  * Fast first pass only: sends people with no session cookie to sign-in and sets security headers.

@@ -172,6 +172,10 @@ export async function twoTenants() {
     const [vc] = await asOwner<{ id: string }>("insert into messaging.voice_clips(tenant_id, name, kind, tts_text, seconds, created_by) values ($1, 'Fixture voice', 'tts', 'Hello from the fixture.', 3, $2) returning id::text", [t, own.id]);
     const [vs] = await asOwner<{ id: string }>("insert into messaging.voice_campaigns(tenant_id, name, clip_id, recipients, created_by) values ($1, 'Fixture send', $2, 1, $3) returning id::text", [t, vc.id, own.id]);
     await asOwner("insert into messaging.voice_calls(campaign_id, tenant_id, msisdn) values ($1, $2, 2348030000001)", [vs.id, t]);
+    // A From address, a draft newsletter and one address (migration 0102).
+    const [es] = await asOwner<{ id: string }>("insert into messaging.email_senders(tenant_id, from_name, from_email, postal_address, requested_by) values ($1, 'Fixture', 'news@fixture.example', '1 Fixture Road, Lagos', $2) returning id::text", [t, own.id]);
+    const [nl] = await asOwner<{ id: string }>("insert into messaging.newsletters(tenant_id, name, sender_id, subject, body, recipients, created_by) values ($1, 'Fixture newsletter', $2, 'Hello', 'Hello there.', 1, $3) returning id::text", [t, es.id, own.id]);
+    await asOwner("insert into messaging.newsletter_recipients(newsletter_id, tenant_id, email) values ($1, $2, 'reader@fixture.example')", [nl.id, t]);
   }
   return { a, b, ownerA, ownerB };
 }

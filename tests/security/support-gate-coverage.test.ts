@@ -31,6 +31,8 @@ const OPERATIONAL = new Set([
   // Support conversations are written TO us on purpose, so staff answer them without a support session; scheduled
   // reports are a person's settings (how often, an hour, a file type), no figures (0100).
   "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
+  // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
+  "messaging.email_senders",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

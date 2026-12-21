@@ -103,3 +103,7 @@ export async function answerSupport(i: unknown) { return act(M.answerTicket, i);
 export async function saveVoicePrice(i: unknown) { return act(M.saveVoicePrice, i); }
 /** Removes a voice SMS price. */
 export async function deleteVoicePrice(i: unknown) { return act(M.deleteVoicePrice, i); }
+/** Sets the price per email newsletter email (migration 0102). */
+export async function setEmailPrice(i: unknown) { return act(M.setEmailPrice, i); }
+/** Approves or refuses a business's From address. */
+export async function decideEmailSender(i: unknown) { return act(M.decideEmailSender, i); }
