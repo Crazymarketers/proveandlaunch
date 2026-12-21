@@ -17,6 +17,8 @@ const TEMPLATE: Record<string, string> = {
   Casual: "Hey {f}! {me} here from {biz}. Free for a quick chat this week?",
 };
 const STOP = "Reply STOP to opt out.";
+/** How a person can agree to texts, as in modules/sales CONSENT_HOW_LABEL (a client file can't import the server module). */
+const HOW: [string, string][] = [["call", "On a call"], ["text_reply", "Replied to a text"], ["email", "By email"], ["web_form", "On a web form"], ["in_writing", "In writing"]];
 
 /** Characters and texts (GSM 160/153, otherwise 70/67), counting the opt-out line the server adds. */
 function count(b: string) {
@@ -34,6 +36,8 @@ export function TextDialog({ open, onClose, lead, consent, me, business }: {
   const [body, setBody] = useState("");
   const [err, setErr] = useState("");
   const [agreed, setAgreed] = useState(consent);
+  const [how, setHow] = useState("");
+  const [words, setWords] = useState("");
   const [was, setWas] = useState(open);
   const fill = (t: string) => TEMPLATE[t].replace("{f}", (lead?.name ?? "").split(" ")[0]).replace("{me}", me.split(" ")[0]).replace("{biz}", business);
   if (open !== was) { setWas(open); if (open) { setTone("Friendly"); setBody(fill("Friendly")); setErr(""); setAgreed(consent); } }
@@ -41,7 +45,8 @@ export function TextDialog({ open, onClose, lead, consent, me, business }: {
   const c = count(body);
 
   async function record() {
-    const e = await run(recordSmsConsent({ leadId: lead!.id, consent: true }), { onOk: () => setAgreed(true) });
+    if (!how) { setErr("Say how they agreed to texts."); return; }
+    const e = await run(recordSmsConsent({ leadId: lead!.id, consent: true, how: how as "call", words: words.trim() || undefined }), { onOk: () => setAgreed(true) });
     if (e) setErr(e);
   }
   async function send() {
@@ -56,8 +61,16 @@ export function TextDialog({ open, onClose, lead, consent, me, business }: {
         <button type="button" className="btn" onClick={send} disabled={pending || !agreed} aria-busy={pending}>Send text</button></>}>
       {agreed
         ? <div className="notice small"><span>SMS consent is on record. Sends from your business number; replies show on the lead. “STOP” opts them out of texts automatically.</span></div>
-        : <div className="notice alert small"><span className="grow"><b>No SMS consent on record.</b> Texts only go to people who agreed to them. If {lead.name.split(" ")[0]} said yes on a call or in a reply, record it first.</span>
-            <button type="button" className="btn sm" onClick={record} disabled={pending}>They agreed to texts</button></div>}
+        : <>
+            <div className="notice alert small"><span className="grow"><b>No SMS consent on record.</b> Texts only go to people who agreed to them. If {lead.name.split(" ")[0]} said yes, record how, so your business can show it later.</span></div>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <div className="field" style={{ flex: "1 1 160px" }}><label htmlFor="cHow">How they agreed</label>
+                <select id="cHow" className="select" value={how} onChange={(e) => { setHow(e.target.value); setErr(""); }}><option value="">Pick one</option>{HOW.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+              <div className="field" style={{ flex: "2 1 220px" }}><label htmlFor="cWords">Their words (optional)</label>
+                <input id="cWords" className="input" maxLength={500} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Yes, text me the times" /></div>
+              <button type="button" className="btn sm" onClick={record} disabled={pending}>Record their consent</button>
+            </div>
+          </>}
       <div className="field"><span className="flabel">Tone</span><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         {TONES.map((t) => <button key={t} type="button" className={"chip" + (tone === t ? " on" : "")} aria-pressed={tone === t} onClick={() => { setTone(t); setBody(fill(t)); }}>{t}</button>)}
       </div></div>

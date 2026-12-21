@@ -79,7 +79,19 @@ export async function teamSellers(c: Who): Promise<{ id: string; name: string; r
   return people.map((u) => ({ id: u.id, name: u.name, role: u.role, open: by.get(u.id) ?? 0 }));
 }
 
-const Consent = z.object({ leadId: z.string(), consent: z.boolean() });
+/** The ways a person can agree to texts, kept in step with migration 0112's check (finding IND-004). */
+export const CONSENT_HOW = ["call", "text_reply", "email", "web_form", "in_writing"] as const;
+/** How each way of agreeing is shown, and written into the audit entry. */
+export const CONSENT_HOW_LABEL: Record<(typeof CONSENT_HOW)[number], string> = {
+  call: "On a call", text_reply: "Replied to a text", email: "By email", web_form: "On a web form", in_writing: "In writing",
+};
+
+const Consent = z.discriminatedUnion("consent", [
+  z.object({ leadId: z.string(), consent: z.literal(true),
+    how: z.enum(CONSENT_HOW, { message: "Say how they agreed to texts." }),
+    words: z.string().trim().max(500, "Keep their words under 500 characters.").optional() }),
+  z.object({ leadId: z.string(), consent: z.literal(false) }),
+]);
 
 /**
  * Records (or clears) that this person agreed to receive texts. The new screens text only people with consent on
@@ -91,11 +103,14 @@ export function recordSmsConsent(actor: Actor, meta: Meta, input: z.input<typeof
     const p = Consent.parse(input);
     const l = (await ownLead(c, p.leadId, { forWrite: true }))!;
     if (p.consent && await isOptedOut(c.q, { email: null, phone: l.phone })) refuse(`${l.name} opted out of texts. They have to text START to opt back in.`);
-    await c.q.query("update sales.leads set sms_consent_at = $3, sms_consent_by = $4, updated_at = now() where tenant_id = $1 and id = $2",
-      [c.tenantId, l.id, p.consent ? new Date() : null, p.consent ? c.userId : null]);
-    await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: p.consent ? "Agreed to receive texts" : "Text consent cleared" });
+    // How, when, who and their words are kept together, so the business can show the consent if it's ever questioned.
+    const how = p.consent ? p.how : null, words = p.consent && p.words ? p.words : null;
+    await c.q.query("update sales.leads set sms_consent_at = $3, sms_consent_by = $4, sms_consent_how = $5, sms_consent_words = $6, updated_at = now() where tenant_id = $1 and id = $2",
+      [c.tenantId, l.id, p.consent ? new Date() : null, p.consent ? c.userId : null, how, words]);
+    const said = how ? `Agreed to receive texts (${CONSENT_HOW_LABEL[how]})${words ? `: “${words}”` : ""}` : "Text consent cleared";
+    await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: said.slice(0, 2000) });
     await log(c, meta, { action: p.consent ? "lead.sms_consent_recorded" : "lead.sms_consent_cleared", targetType: "lead", targetId: l.id,
-      label: p.consent ? `Recorded that ${l.name} agreed to texts` : `Cleared text consent for ${l.name}` });
+      label: p.consent ? `Recorded that ${l.name} agreed to texts` : `Cleared text consent for ${l.name}`, field: "How they agreed", after: how ? CONSENT_HOW_LABEL[how] : undefined });
     return ok(undefined, p.consent ? "Text consent recorded" : "Text consent cleared");
   });
 }

@@ -333,7 +333,7 @@ def idea_test(inputs: IdeaTestInputs, ctx: RunContext) -> dict:
   # 2. B2B: one buying-group meeting per account. B2C: small groups talk it over. The planned number of rounds.
   if not stage("group_discussion"):
     return _stopped(inputs, state, label)
-  state["accounts"] = _discuss(inputs, people, label, ctx, state["say"])
+  state["accounts"] = _discuss(inputs, people, label, ctx, state["say"], rnd)
   done("group_discussion")
 
   # 3. A critic challenges everyone who said yes.
@@ -463,7 +463,10 @@ def _build_people(inputs: IdeaTestInputs, model, rnd: random.Random, tag: str) -
   return people
 
 
-def _discuss(inputs: IdeaTestInputs, people: list[_Person], label, ctx, say) -> list[dict]:
+def _discuss(inputs: IdeaTestInputs, people: list[_Person], label, ctx, say, rnd: random.Random) -> list[dict]:
+  """The group discussion. Like a real moderator, the speaking order is shuffled every round so the same person never
+  sets the tone each time (first speakers anchor the rest), and each person's share of the talk is counted so the
+  results can say when one voice led the room (docs/industry/research/RULES.md)."""
   accounts = []
   if inputs.market == "b2b":
     for acc in range(len(people) // 3):
@@ -472,10 +475,11 @@ def _discuss(inputs: IdeaTestInputs, people: list[_Person], label, ctx, say) -> 
       group = [p for p in people if p.account == acc]
       transcript: list[str] = []
       for rnd_ in range(1, inputs.rounds + 1):
-        for p in group:
+        for p in rnd.sample(group, len(group)):
           for line in transcript[-3:]:
             p.entity.observe(line)
           said = p.free(f"In the buying meeting, what does {{name}}, the {ROLE_LABEL[p.role]}, say about buying it? One or two sentences.", 300)
+          p.a["talk"] = p.a.get("talk", 0) + len(said.split())
           transcript.append(f"{p.name} ({ROLE_LABEL[p.role]}): {said}")
           p.a.setdefault("said", said)
           say("group_discussion", p.pid, said, round_=rnd_)
@@ -497,10 +501,11 @@ def _discuss(inputs: IdeaTestInputs, people: list[_Person], label, ctx, say) -> 
       group = people[start:start + 5]
       transcript = []
       for rnd_ in range(1, inputs.rounds + 1):
-        for p in group:
+        for p in rnd.sample(group, len(group)):
           for line in transcript[-4:]:
             p.entity.observe(line)
           said = p.free("Talking it over with friends, what does {name} say about buying it? One or two sentences.", 300)
+          p.a["talk"] = p.a.get("talk", 0) + len(said.split())
           transcript.append(f"{p.name}: {said}")
           p.a.setdefault("said", said)
           say("group_discussion", p.pid, said, round_=rnd_)
@@ -569,6 +574,11 @@ def _aggregates(inputs: IdeaTestInputs, state: dict, label) -> dict:
   share_before = m.r2(sum(1 for x in before if x >= 3) / n)
   share_after = m.r2(sum(1 for p in people if p.a.get("intent", 0) >= 3) / n)
   changed = m.r2(sum(1 for p, b in zip(people, before) if b >= 3 and p.a.get("intent", 0) < 3) / n)
+  # The largest share of the talk any one person took in their group: above half, one voice led the room.
+  groups_talk: dict[int, list[int]] = {}
+  for i, p in enumerate(people):
+    groups_talk.setdefault(p.account if inputs.market == "b2b" else i // 5, []).append(p.a.get("talk", 0))
+  dominant = m.r2(max((max(t) / sum(t) for t in groups_talk.values() if sum(t) > 0), default=0.0))
   segs: dict[str, list[_Person]] = {}
   for p in people:
     segs.setdefault(p.segment, []).append(p)
@@ -613,9 +623,11 @@ def _aggregates(inputs: IdeaTestInputs, state: dict, label) -> dict:
           "conditions": list(dict.fromkeys(a["condition"] for a in accounts if a["condition"]))[:5],
           "sign_off_price": sorted(sign_prices)[len(sign_prices) // 2] if sign_prices else None}
   fourth = (so["approve"] + so["approve_with_conditions"]) if bg else (sum(p.a.get("interest", 0) for p in people) / (10 * n))
-  rating, score = m.viability(share_after, fit, curve[-1]["share"] if curve else 0.0, fourth)
+  # Viability rests on what people said alone, before the group talked: the discussion is where groupthink and loud
+  # voices move answers most, so it's reported as movement, not as the headline (docs/industry/research/RULES.md).
+  rating, score = m.viability(share_before, fit, curve[-1]["share"] if curve else 0.0, fourth)
   return {
-    "demand": {"share_before": share_before, "share_after": share_after, "changed_mind": changed, "by_segment": by_segment},
+    "demand": {"share_before": share_before, "share_after": share_after, "changed_mind": changed, "by_segment": by_segment, "dominant_voice_share": dominant},
     "pricing": {"points": points, "acceptable_range": {"low": rng[0], "high": rng[1]} if rng else None, "optimal_price": opp,
                 "recommended_price": rec, "price_fit": fit, "model_preference": prefs, "recommended_model": rec_model},
     "switching": {"main_alternative": Counter(p.a.get("current", inputs.alternatives[0].name) for p in people).most_common(1)[0][0],
@@ -638,8 +650,8 @@ def _template_written(inputs: IdeaTestInputs, agg: dict, label) -> dict:
   top = agg["objections"][0]["label"] if agg["objections"] else "no single objection"
   best = sorted(d["by_segment"], key=lambda s: -s["share"])[0]["segment"]
   return {
-    "verdict": f"{round(d['share_after'] * 100)}% of simulated buyers would buy at {label(inputs.pricing.proposed_price)}, and {label(pr['recommended_price'])} earned the most.",
-    "viability_summary": f"Demand is {round(d['share_after'] * 100)}% after the sceptic's challenge; the main objection is {top.lower()}.",
+    "verdict": f"{round(d['share_before'] * 100)}% of simulated buyers would buy at {label(inputs.pricing.proposed_price)} on their own, and {label(pr['recommended_price'])} earned the most.",
+    "viability_summary": f"Demand is {round(d['share_before'] * 100)}% judged alone, and {round(d['share_after'] * 100)}% after talking it over and the sceptic's challenge; the main objection is {top.lower()}.",
     "elasticity_note": m.elasticity_note(pr["points"], label),
     "best_customers": [{"segment": best, "why": "Most likely to buy at the tested prices."}],
     "product_changes": [{"change": f"Answer \"{top}\" up front", "why": "It was the most common reason to say no.", "barrier_addressed": top}],

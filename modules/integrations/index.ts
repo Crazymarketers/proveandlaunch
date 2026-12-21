@@ -30,7 +30,7 @@ export { ProviderUnavailable } from "./contract";
 export { ProviderError } from "./errors";
 export { TelephonyRefused, DEFAULT_PRICES, type PhoneNumber, type NumberChoice, type TelephonySettings } from "./numbers";
 export { CONSENT_MESSAGE, type CallView, type CallBlock, type StartedCall } from "./telephony";
-export { OPT_OUT_LINE, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
+export { OPT_OUT_LINE, keywordOf, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
 export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { assistantServiceToken } from "./assistant-secrets";

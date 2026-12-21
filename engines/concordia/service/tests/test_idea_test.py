@@ -216,6 +216,19 @@ def test_rounds_interviews_and_questions_follow_the_protocol():
   assert len(asked) == 3 and len(answered) == 3
 
 
+def test_speaking_order_changes_between_rounds_and_the_headline_is_the_independent_answer():
+  """docs/industry/research/RULES.md: first speakers anchor the rest, so the order is shuffled each round, the largest
+  share of talk is reported, and viability rests on the alone-first answer, not the post-discussion one."""
+  out = idea_test(inputs(market="b2c", persona_count=10, rounds=3), FakeContext(ScriptedModel()))
+  orders = {}
+  for e in _stage(out, "group_discussion"):
+    orders.setdefault(e["round"], []).append(e["speaker"])
+  assert len({tuple(o) for o in orders.values()}) > 1
+  d = out["aggregates"]["demand"]
+  assert 0 < d["dominant_voice_share"] <= 1
+  assert f"{round(d['share_before'] * 100)}%" in out["written"]["viability_summary"] or "would buy at" in out["written"]["verdict"]
+
+
 def test_the_focus_group_size_must_match_its_records():
   with pytest.raises(Exception):
     inputs(persona_count=12, personas=records(9))

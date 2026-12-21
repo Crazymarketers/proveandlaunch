@@ -71,7 +71,7 @@ export type EventPayloads = {
   /** A saved signal search found companies it hadn't found before. */
   "signal_search.matched": { searchId: string; matches: number };
   "lead.created": { leadId: string; source: string };
-  "call.logged": { leadId: string; outcome: string };
+  "call.logged": { leadId: string; outcome: string; result?: string };
   /** source "mailbox" = a reply to an email sent from the rep's own mailbox; absent or "sequence" = from an email sequence. */
   "email.replied": { leadId: string; threadId: string; source?: "sequence" | "mailbox" };
   /** Calls, whichever provider carried them. callId is our own id (integrations.calls), never the provider's; never a phone number. */
