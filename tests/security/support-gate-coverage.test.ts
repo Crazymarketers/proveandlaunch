@@ -33,6 +33,9 @@ const OPERATIONAL = new Set([
   // Staff SMS allowances (migration 0091): a credit limit per person, no message, number or text. Staff can't read
   // them anyway (owner_sets policy), so the gate would add nothing.
   "messaging.sms_allowances",
+  // Which businesses the super admin checks against the unreachable-number list (migration 0094): a switch and a note,
+  // no message, number or text, and platform-only, so no business reads it.
+  "messaging.reach_businesses",
   "payments.accounts", "payments.products", "payments.stripe_events",
   "platform.audit_log", "platform.events_outbox", "platform.failed_jobs", "platform.webhook_deliveries",
   "privacy.deletion_requests", "privacy.opt_outs",

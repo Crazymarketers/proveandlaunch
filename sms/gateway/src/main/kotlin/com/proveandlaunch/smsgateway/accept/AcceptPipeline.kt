@@ -51,8 +51,12 @@ data class SubmitRequest(
 
 /** Accepted (charged and queued) or refused with an SMPP status the client understands. */
 sealed interface AcceptResult {
-    /** [test]: a test key's message, which passed every check but was neither saved, charged nor sent. */
-    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false) : AcceptResult
+    /**
+     * [test]: a test key's message, which passed every check but was neither saved, charged nor sent. [skipped]: why it
+     * will never be sent ("unreachable" or "blocked", migration 0094); its receipt says rejected.
+     */
+    data class Accepted(val messageId: String, val charged: Money, val releaseAt: Instant, val held: Boolean, val test: Boolean = false,
+                        val skipped: String? = null) : AcceptResult
     data class Rejected(val status: Int, val reason: String) : AcceptResult
 }
 
@@ -72,6 +76,11 @@ class AcceptPipeline(
     private val defaultCountry: String = "234",
     /** Runs after the charge and before the message can be sent, so a delivery report can never race ahead of it. */
     private val onAccepted: (QueuedMessage) -> Unit = {},
+    /**
+     * Runs for a message the database skipped (a number that never receives texts): it is never queued, so this is
+     * where its customer is told, after the submit answer (the gateway delays the receipt so it never arrives first).
+     */
+    private val onSkipped: (QueuedMessage, String) -> Unit = { _, _ -> },
 ) {
     /** The in-memory form used by development mode and tests: charges [ledger] and saves nothing. */
     constructor(
@@ -152,13 +161,20 @@ class AcceptPipeline(
         if (saved.test) {
             // A test key: checked and priced, but nothing is kept or sent.
             queue.unreserve(account.id)
-            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, test = true, skipped = saved.skipped)
         }
 
         // A stopped message goes through the queue only so its delivery report follows the submit answer; it is due at
         // once, whatever its send time, because it will never be sent.
         val queued = QueuedMessage(id, account.id, account.tenantId, cls, draft.source, msisdn, country.iso, network, req.message, saved.charged,
             now, if (stopped) now else releaseAt, req.wantsReceipt, dbId = saved.dbId, expiresAt = draft.expiresAt, stopped = stopped)
+        if (saved.skipped != null) {
+            // Saved as rejected in the same transaction that charged it: nothing goes in the queue, and no gateway can
+            // claim it (gw_claim takes only queued or scheduled), so it never reaches a partner.
+            queue.unreserve(account.id)
+            onSkipped(queued, saved.skipped)
+            return AcceptResult.Accepted(id, saved.charged, releaseAt, held = false, skipped = saved.skipped)
+        }
         if (held && saved.dbId != null) {
             // Saved as held in the database: it stays there until the super admin releases it, and the gateway's sweep
             // then sends it. Nothing in memory, so a restart can't send it unreviewed (finding S-033).

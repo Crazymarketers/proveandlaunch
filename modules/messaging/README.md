@@ -28,6 +28,7 @@ Rules: `sms/guidelines/`.
 | `reports.ts` | Delivery reports for every department (who sees what is row-level security, migration 0091), the CSV download (10 an hour), and the super admin's traffic view (masked numbers, no text) |
 | `platform.ts` | The super admin's queue and connection controls: campaigns sending or paused, speed ceilings, limits per business, every API key and webhook |
 | `words.ts` | The super admin's spam and blocked words: spam (charged, never sent; migration 0093), refuse, or hold for review. Businesses have no list and never see this one |
+| `reach.ts` | Numbers that never receive texts (owner, 20 Dec 2026; migration 0094): the super admin's list (learned from delivery results, or blocked by hand), the rules, which businesses are checked and whether their skipped texts are charged, the saving per business, and `rollNumberReach` for the scheduled check |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
@@ -64,6 +65,16 @@ super admin each partner's sell price and what a failover leaves us. Platform on
 `partner_prices`, `rate_cards`, `fx_rates`, `content_rules`, `protected_senders`, `dnd_fingerprints`,
 `message_routes`, plus each business's price overrides in `rate_cards` and route overrides in `routes`.
 
+Unreachable numbers (migration 0094, platform only): `number_reach` (one row per number that failed or was blocked;
+the app can't read the number column, only masked lists and a typed lookup), `reach_settings` (one row: failure days,
+span, recheck window, whether expired counts, and the roll-up cursor) and `reach_businesses` (which businesses are
+checked; `charge_skipped` false makes their skipped texts free). `gw_accept` saves a checked business's text to a
+listed number as `rejected` with `error_code` `skipped:unreachable`, never queued, priced as usual
+or at 0 with the waived price in `messages.waived_ucr`. A business is only told `skipped:unreachable`, blocked
+numbers too; test keys never check; one-time codes are skipped only for numbers blocked by hand. A spam text (0093) is never skipped. `roll_number_reach` (system
+context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
+(`reach_settings.counted_codes`) and expired texts only when switched on.
+
 ## Permissions
 
 `platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (every business role, each
@@ -83,6 +94,10 @@ and the marketing lead.
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
 `sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Departments: `sms.allowance_set` (old and new, and how many campaigns it paused), `sms.report_exported`, `sms.campaign_cap_set`, `sms.api_key_limits_set`, `sms.api_key_revoked_platform` (super admin, with a reason). Spam and blocked words: `sms.word_rule_added`, `sms.word_rule_removed` (the word, its action and where it is checked). Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
 
+Unreachable numbers: `sms.numbers_blocked` (count and masked numbers), `sms.number_unblocked`,
+`sms.number_forgotten`, `sms.number_looked_up` (masked), `sms.reach_rules_set` (was and now), `sms.reach_business_set` (against the business: off,
+charged or free).
+
 ## Events
 
 None yet. Delivery results and opt-outs will be published for Learning and the shared opt-out list in a later step.
@@ -92,4 +107,6 @@ None yet. Delivery results and opt-outs will be published for Learning and the s
 `tests/messaging/messaging.test.ts`: permissions, isolation, secrets never readable back, prices, and the gateway
 role (no table rights, all-or-nothing accept and charge with the µcr carry, forward-only status, reports matched by
 the partner's id). `console-views.test.ts`: the console reads are platform only, never return a password, and the
-overview function gives a business, a system job and the gateway nothing. The RLS and backup tests also cover the schema.
+overview function gives a business, a system job and the gateway nothing. `unreachable.test.ts` and `unreachable-actions.test.ts`: skips
+(charged, free, blocked, recheck, spam never skipped), learning by days, isolation (no business sees the list; the app
+never reads a number) and the super admin's audited actions. The RLS and backup tests also cover the schema.

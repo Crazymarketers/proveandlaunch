@@ -131,6 +131,10 @@ const PLATFORM_ONLY = [
   "messaging.message_resends",
   "messaging.resend_settings",
   "messaging.failure_alert_settings",
+  // Numbers that never receive texts and which businesses are checked against them (migration 0093): super admin only.
+  "messaging.number_reach",
+  "messaging.reach_settings",
+  "messaging.reach_businesses",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -341,7 +345,10 @@ describe("database roles and RLS coverage", () => {
             -- The sender names a 'listed' route may carry: route rows, no business.
             'messaging.route_senders',
             -- Whether a country carries replies, and to what: one platform row per country.
-            'messaging.country_replies')
+            'messaging.country_replies',
+            -- Numbers that never receive texts (no business's data: delivery results only) and the rules that list
+            -- them: platform-only (listed in PLATFORM_ONLY).
+            'messaging.number_reach','messaging.reach_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {
