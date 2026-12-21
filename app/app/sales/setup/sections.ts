@@ -92,6 +92,8 @@ export const SETUP: SectionDef[] = [
     fields: [
       { k: "footer", type: "textarea", label: "Compliance footer (added to every prospecting email)", help: "A physical postal address and a working opt-out are required (CAN-SPAM). Email sequences also add one-click unsubscribe headers automatically.",
         placeholder: "Your Business LLC · 1400 Main St, Dallas, TX 75202\nNot interested? Reply “stop” or unsubscribe with one click.", max: 600, def: "" },
+      { k: "privacyUrl", type: "text", label: "Privacy notice link", help: "Needed to email people in the UK or EU found through prospect search: the first email tells them where their details came from and links here (GDPR Article 14).",
+        placeholder: "https://yourbusiness.com/privacy", max: 300, def: "" },
       { k: "dailyLimit", type: "select", label: "Most emails each person can send from their mailbox per day", help: "Mailbox providers flag accounts that suddenly send a lot. Start low and raise it slowly.",
         options: [["25", "25 a day"], ["50", "50 a day"], ["100", "100 a day"], ["200", "200 a day"]], def: "50" },
       { k: "sendingDomain", type: "text", label: "Sending domain", help: "For high volume, send prospecting email from a secondary domain so your main domain’s reputation stays protected.", placeholder: "yourbusiness-mail.com", max: 200, def: "" },
