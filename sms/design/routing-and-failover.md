@@ -132,3 +132,31 @@ codes, phone numbers or both, and whether we answer STOP and HELP automatically 
 - A STOP that does arrive is always honoured, whatever the setting: even when the reply can't be shown to a business
   (a shared number, or one moved in the last 72 hours), it goes on the opt-out list of the business that last texted
   that phone from the number in 90 days, or the number's holder (finding S-145).
+
+## Country rules (migration 0108, 21 Dec 2026)
+
+From the industry rules (`docs/industry/sms/RULES.md`, IND-019, IND-021, IND-022):
+
+- **Promotion hours** per country and ISO weekday, in one time zone per country (`messaging.promo_hours`). Marketing
+  accepted outside them is charged and held until the next opening; a weekday without a row is closed; a country
+  without rows has no hours. The gateway reloads them every minute and skips (and audits) a row it can't read.
+  Campaign numbers wait for Nigeria's hours before they are taken; numbers in other countries are held by the
+  pipeline (S-357 open).
+- **Blocked countries** (`messaging.country_blocks`, US and Canada to start): refused at acceptance, before pricing
+  and charging, on every door (SMPP, HTTP, campaigns). Messages already queued are checked again just before they go (S-356): a blocked country ends them as rejected
+  (`country_blocked`, no automatic refund), and marketing outside hours waits for the next opening.
+- **Partner licences** (`partners.licence_kind`, `licence_ref`, `licence_expires`): shown on Partners, alerted 30 days
+  before they run out. Not yet used to choose routes (S-360).
+- **Sender names**: generic names and authority or network names refused on request and on approval; a name that is
+  or looks like another business's protected name can't be approved (`country-rules.ts`).
+- **Where each business may send** (migration 0114, IND-024, SMS pumping): the countries open to every business
+  (`messaging.traffic_guard.open_to_all`, Nigeria to start) and the ones the super admin opened for one business with
+  a reason (`messaging.business_countries`). Any other country is refused in `gw_accept` before pricing and charging
+  (code `country_closed`; SMPP ESME_RINVDSTADR, HTTP `country_not_allowed`; a campaign number is counted as refused
+  and the campaign goes on). Countries each business used in the 90 days before 0114 were opened for it, so working
+  traffic doesn't stop. Console → SMS → Countries.
+- **Traffic spikes**: the scheduled job, about hourly, lists number ranges (country and first 6 digits) a business sent
+  at least `spike_min` texts to in the last hour and `spike_ratio` times its usual hour over the 7 days before, and
+  raises one high alert per business, range and day. Kill switches: block the country, or switch the business's
+  sending off under Features.
+

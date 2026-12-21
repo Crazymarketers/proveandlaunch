@@ -47,7 +47,9 @@ describe("the email provider can't be used for outreach", () => {
 });
 
 describe("only account, admin and billing code sends platform email", () => {
-  const ALLOWED = new Set(["modules/identity", "modules/admin", "modules/billing", "modules/integrations/mail.ts", "modules/integrations/catalog.ts"]);
+  // modules/messaging/report-mail.ts sends only the fixed "your scheduled SMS report is ready" link to the person who
+  // asked for it (template sms_report_ready, no free text), an account notice, not outreach (0100, S-293).
+  const ALLOWED = new Set(["modules/identity", "modules/admin", "modules/billing", "modules/integrations/mail.ts", "modules/integrations/catalog.ts", "modules/messaging/report-mail.ts"]);
   const MAILER = /from\s+["']@\/shared\/mail\/(mailer|templates)["']|import\(["']@\/shared\/mail\//g;
   const allowed = (rel: string) => [...ALLOWED].some((a) => rel === a || rel.startsWith(a + "/"));
 

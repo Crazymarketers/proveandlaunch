@@ -4,12 +4,15 @@
  *
  * Design mk-09 (inbox and opt-outs): replies to the business's short codes and numbers, newest first, 50 a page
  * (`?before=` pages back). A STOP is shown as an opt-out: the platform has already put that person on the shared
- * opt-out list, so nobody has to do it by hand.
+ * opt-out list, so nobody has to do it by hand. The owner and marketing leads (`sms.manage`, checked again on the
+ * server) also see and change the automatic answers to HELP and STOP (migration 0109).
  */
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listReplies } from "@/modules/messaging";
+import { AUTO_REPLY_DEFAULTS, autoReplies, listReplies } from "@/modules/messaging";
+import { can } from "@/modules/identity/permissions";
+import { AutoRepliesPanel } from "./AutoRepliesPanel";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 
@@ -21,7 +24,8 @@ export default async function SmsReplies({ searchParams }: { searchParams: Promi
   const g = await smsPage();
   if (!g) return <NoSms />;
   const before = (await searchParams).before;
-  const replies = await listReplies(g.actor, { before: typeof before === "string" ? before : undefined });
+  const [replies, answers] = await Promise.all([listReplies(g.actor, { before: typeof before === "string" ? before : undefined }),
+    can(g.actor, "sms.manage", { tenantId: g.actor.tenantId }) ? autoReplies(g.actor) : null]);
   return (
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Inbox</h1>
@@ -37,6 +41,7 @@ export default async function SmsReplies({ searchParams }: { searchParams: Promi
       </section> : <section className="panel empty"><h2 className="h2">{before ? "No older replies" : "No replies yet"}</h2>
         <span className="small">People can text back only to a short code or a phone number, not to a sender name. Ask us for a reply number through support if you want answers.</span>
         {before ? <Link className="btn ghost" href="/sms/replies">Back to newest</Link> : <Link className="btn ghost" href="/sms/campaigns">See campaigns</Link>}</section>}
+      {answers && !before && <AutoRepliesPanel a={answers} defaults={AUTO_REPLY_DEFAULTS} />}
     </div>
   );
 }

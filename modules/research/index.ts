@@ -51,7 +51,7 @@ import { personaWriter, segmentsFor, spread, withGrounding, type StoredEvidence 
 import { liveWriter } from "./persona-live";
 import { planPanel, KIND_LABELS, type PanelPlan } from "./panel-plan";
 import { localPulse, LOCAL_THEME_LABELS, type LocalContext } from "./local";
-import { groupsFor, panelProblem, profileFor, protocolFor, stepFor, type PlanShape } from "./profiles";
+import { discussionGuide, groupsFor, panelProblem, profileFor, protocolFor, stepFor, type GuideStep, type PlanShape } from "./profiles";
 import "./models/idea-test/profile"; // registers the Idea test profile with the shared layer
 import { checkTranscript, traceClaims } from "./protocol";
 import { compare as compareFindings, predictionOf } from "./validation";
@@ -63,11 +63,12 @@ import { experimentsThisMonth, modelPaused, monthStart, planLimitsFor, type Plan
 import { modelByKey, modelName, RESEARCH_MODELS } from "./models";
 import { MODEL_TYPES, STAGES, STATUSES } from "./types";
 import {
-  CreateExperimentSchema, MODEL_LABELS, mediaIdsOf, panelView, PersonaFieldsSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
+  CreateExperimentSchema, MODEL_LABELS, mediaIdsOf, panelView, PersonaFieldsSchema, PersonaProfileSchema, STATUS_LABELS, businessView, isActive, isFinal, statusOrder, validateResult,
   type BusinessResult, type ExperimentStatus, type MarketInputs, type ModelType, type Persona, type PersonaRecord, type ResearchResult, type RunPlan, type Status,
 } from "./types";
 
 export * from "./types";
+export { simulatedClaimsIn, SIMULATED_CLAIM_MESSAGE, type SimulatedClaim } from "./claims";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";
@@ -439,6 +440,8 @@ export type FocusGroupView = {
   plan: PlanView | null;
   /** This month's local news in the business's country (local.ts). Null when none was read. */
   local: LocalView | null;
+  /** The moderator guide the approver signs off with the people (profiles.ts discussionGuide). */
+  guide: GuideStep[];
 };
 /** The planned mix as the screens show it: each group's part in the decision and why it's in the room. */
 export type PlanView = { note: string | null; basisLabel: string; groups: { name: string; kind: string; kindLabel: string; why: string; count: number; suggested: boolean }[] };
@@ -510,6 +513,7 @@ async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSe
     discussion: viewDiscussion(heard),
     plan: viewPlan(plan),
     local: viewLocal(local),
+    guide: discussionGuide(panelView(e.inputs), personas.length),
   };
 }
 
@@ -527,7 +531,8 @@ async function editableGroup(c: Ctx, experimentId: string) {
   return { e, g };
 }
 
-const PersonaPatchSchema = PersonaFieldsSchema.omit({ segment: true }).partial().strict();
+// profile is overridden as optional: its default would otherwise fill in an empty profile on every edit and wipe the stored one.
+const PersonaPatchSchema = PersonaFieldsSchema.omit({ segment: true }).partial().extend({ profile: PersonaProfileSchema.optional() }).strict();
 
 /** Edits a persona in the library. Any focus group waiting for approval that includes it goes back for approval. */
 export function updatePersona(actor: Actor, meta: Meta, personaId: string, patch: z.input<typeof PersonaPatchSchema>): Promise<Result<Persona>> {
@@ -660,7 +665,7 @@ export async function approveFocusGroup(actor: Actor, meta: Meta, experimentId: 
       // Each persona's evidence, as refs into this run's evidence (matched by link, else by title).
       const refs = evidence.filter((x) => p.evidence.some((pe) => (pe.url && pe.url === x.url) || pe.title === x.title)).map((x) => x.ref).slice(0, 20);
       personas.push({ key: key(i), personaId: p.id, segment: m.groupName, label: p.label, role: p.role, demographics: p.demographics, income: p.income,
-        needs: p.needs, habits: p.habits, objections: p.objections, evidenceRefs: refs });
+        needs: p.needs, habits: p.habits, objections: p.objections, profile: p.profile, evidenceRefs: refs });
     }
     const groups = spreadOf(personas.map((p) => p.segment));
     await L.approve(c.q, c.tenantId, g.id, c.userId, { groups, personas });
@@ -1215,7 +1220,7 @@ async function prep(e: R.Experiment): Promise<Again> {
         continue;
       }
       const d = st.draft!;
-      const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections });
+      const fields = PersonaFieldsSchema.parse({ segment: d.segment, label: d.label, role: d.role, demographics: d.demographics, income: d.income, needs: d.needs, habits: d.habits, objections: d.objections, profile: d.profile });
       const id = await L.insertPersona(q, e.tenantId, { ...fields, evidence: d.evidence, origin: "built", groundingVersion: said?.version ?? 0, createdBy: null });
       if (st.voice !== null) personaVoices[id] = st.voice;
       members.push({ personaId: id, groupName: st.groupName });

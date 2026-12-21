@@ -229,6 +229,18 @@ export function Evidence({ r, print }: { r: BusinessResult; print?: boolean }) {
   );
 }
 
+/** 8. How this was done: the method statement, so the result is never a black box. */
+export function Method({ r }: { r: BusinessResult }) {
+  return (
+    <section className="panel" aria-labelledby="method-h">
+      <div className="panel-h"><h2 className="h2" id="method-h">How this was done</h2></div>
+      <ul className="pad stack s8" style={{ margin: 0, listStyle: "none" }}>
+        {V.methodStatement(r).map((line) => <li key={line} className="small">{line}</li>)}
+      </ul>
+    </section>
+  );
+}
+
 const RUBRIC_LABELS: Record<string, string> = { hook: "Hook", relevance: "Relevance", clarity: "Clarity", offer: "Offer", trust: "Trust", differentiation: "Stands out", cta: "Call to action", execution: "Craft" };
 const share = (n: number) => `${Math.round(n * 100)}%`;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;

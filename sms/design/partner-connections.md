@@ -91,8 +91,47 @@ carry the number is nobody's. The text is sealed for that business and kept 90 d
 replies keep no text and go after 30 days, at most 10,000 a partner a day. A whole-reply STOP goes on the shared
 opt-out list within one scheduled tick (recorded as the business it answered); START and HELP are marked. The
 business reads its replies with `listReplies`. Review S-087 to S-093. Not yet: passing replies on to the business
-over SMPP or webhooks, STOP/HELP confirmation texts (owner to decide), a STOP nobody could be matched to (no business
+over SMPP or webhooks, a STOP nobody could be matched to (no business
 to record it as), and erasing a person's SMS data on a deletion request (S-090).
+
+Automatic answers to HELP and STOP (migration 0109, IND-024): right after storing a whole-reply HELP or STOP that is
+one business's, the gateway asks `messaging.gw_auto_reply` with the phone's country (from its calling code). An
+answer is due only to a phone in the reply number's own country and never to a blocked one (S-362), only while the
+business may text and sends from the site and the super admin has answers on (S-363), within the platform's daily
+total (S-364), where the country has replies and
+"answer STOP and HELP" on (`country_replies.stop_help`), to the kind of number the country carries, from a partner
+that carries the number; once per stored reply (a resend finds the same row), once a day per phone, number and word,
+at most 500 a day per business. It goes back on the same partner, from the number the phone texted, as one
+transactional text in the business's own words (`messaging.auto_replies`, set by the owner or a marketing lead on
+SMS → Inbox; no links, S-365) or the standard ones, after the gateway runs the spam, blocked and held words over it.
+Not charged to the business; each send is in the gateway's audit log. One thread
+and a backlog of 200 in the gateway (`AutoReplies.kt`): past that an answer is dropped and logged.
+
+## Partners with only an HTTP API (migration 0107, 21 Dec 2026)
+
+Owner, 21 Dec 2026: "We need to get SMS through third party who provide HTTP as their connection request ... when
+we're buying SMS from them." Every HTTP SMS API names its fields differently, so the super admin describes each one
+once as a profile (Console → SMS → Partners, "How we connect: HTTP API"): the path to post to (`{system_id}` fills in
+the login), JSON or form body, where the key goes (bearer, Basic with the login, a named header or a named body field),
+which field takes the number (digits or with +), sender, text, our reference and the report address, up to 20 fixed
+fields (never secrets: names like key or password are refused, S-349), where the partner's message id comes back, and
+how its reports read (list, id, status, error, and which of its status words mean delivered, failed and so on).
+
+- **Sending.** One request per message; the partner splits long texts. A yes with a usable id is sent. 429 or a request
+  that never left (address refused, no connection, TLS failed, a key that can't go in a header) tries the next partner,
+  and five in a row rest the partner for 30 s. Anything that may have been taken (5xx, 3xx, a timeout, a body cut short)
+  ends unknown and is never sent elsewhere (S-351). Other 4xx is a refusal (our code 1043). 401/403 rests the partner
+  and alerts. TLS (1.2 or 1.3, host name checked) or a private line always, even outside production; port 443 allowed.
+  The address is resolved and checked on every request and the socket pinned to it (`PartnerAddress`); no redirects;
+  answers capped at 64 KB and 15 s.
+- **Reports.** Each partner gets its own report address with a secret in it,
+  `<SMSGW_PUBLIC_URL>/v1/partner-reports/<partner>/<HMAC of the id under SMS_PARTNER_KEY>`, shown only to the super admin
+  (needs `SMS_GATEWAY_PUBLIC_URL` in the app). Checked before the body is read; wrong guesses lock the address out;
+  8 at once; one rate token per report. Reports are matched by partner and id, exactly as SMPP reports.
+- **Key changes.** A new host, port, login, path, auth mode or body type clears the stored key and pauses the partner
+  (S-049, S-348). A partner never changes between SMPP and HTTP (database trigger).
+- **Still open:** per-partner report secret that can be rotated (S-347), a second sealed secret for partners that need
+  two (S-349), an allow-list for private-line HTTP partners (S-350; don't mark HTTP partners private until it exists).
 
 ## Testing partners
 

@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { myAllowance, mySenderIds, smsOverview } from "@/modules/messaging";
+import { myAllowance, myCreditValue, mySenderIds, myWarnWords, smsOverview } from "@/modules/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { SPACES } from "../departments";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Send SMS" };
 export default async function SendSms() {
   const g = await smsPage();
   if (!g) return <NoSms />;
-  const [senders, o, a] = [await mySenderIds(g.actor), await smsOverview(g.actor), await myAllowance(g.actor)];
+  const [senders, o, a, words, cv] = [await mySenderIds(g.actor), await smsOverview(g.actor), await myAllowance(g.actor), await myWarnWords(g.actor), await myCreditValue(g.actor)];
   const approved = senders.filter((s) => s.status === "approved").map((s) => ({ sender: s.sender, country: s.country, transactional: s.transactional }));
   const space = SPACES[g.department];
   return (
@@ -34,7 +34,7 @@ export default async function SendSms() {
       : a.kind === "none" ? <section className="panel empty"><h2 className="h2">You don’t have an SMS allowance yet</h2>
         <span className="small">The owner decides how much SMS each person can send. Ask them for an allowance, then come back here.</span>
         <Link className="btn ghost" href="/sms/reports">See your reports</Link></section>
-      : <SendView senders={approved} transactionalOn={o.transactional} balanceUcr={o.balanceUcr} allowance={{ kind: a.kind, leftUcr: a.leftUcr }} canTopUp={g.canTopUp} />}
+      : <SendView senders={approved} transactionalOn={o.transactional} balanceUcr={o.balanceUcr} allowance={{ kind: a.kind, leftUcr: a.leftUcr }} canTopUp={g.canTopUp} warnWords={words} creditValue={cv} />}
     </div>
   );
 }

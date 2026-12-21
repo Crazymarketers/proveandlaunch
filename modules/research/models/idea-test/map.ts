@@ -27,7 +27,9 @@ const AnswerSchema = z.object({
     final_stance: Stance, final_position: S(600), quote: S(400), objections: z.array(S(200)).max(8),
   })).min(1).max(60),
   aggregates: z.object({
-    demand: z.object({ share_before: Share, share_after: Share, changed_mind: Share, by_segment: z.array(z.object({ segment: S(120), share: Share, n: z.number().int().min(0) })).min(1).max(12) }),
+    demand: z.object({ share_before: Share, share_after: Share, changed_mind: Share, by_segment: z.array(z.object({ segment: S(120), share: Share, n: z.number().int().min(0) })).min(1).max(12),
+      // Largest share of the talk one person took in their group (engines from 2026-12-21; older answers lack it).
+      dominant_voice_share: Share.nullable().default(null) }),
     pricing: z.object({
       points: z.array(z.object({ price: z.number().positive(), purchase_rate: Share, revenue_index: z.number().min(0), n: z.number().int().min(0) })).min(3).max(7),
       acceptable_range: z.object({ low: z.number().positive(), high: z.number().positive() }).nullable(),
@@ -168,7 +170,9 @@ export function mapIdeaTestAnswer(raw: unknown, ctx: MapContext): ResearchResult
     // Comparable with other models' answers (cross-model validation): buying at each tested price, and demand at the proposed price.
     findings: [
       ...g.pricing.points.map((p) => ({ dimension: "price_acceptance" as const, subject: label(p.price), value: Math.round(p.purchase_rate * 100) })),
-      { dimension: "purchase_intent" as const, subject: label(i.pricing.proposedPrice), value: Math.round(g.demand.share_after * 100) },
+      // Demand judged alone, before the group talked: discussion is where groupthink moves answers most, so the headline
+      // and the figures compared across models use the independent read (docs/industry/research/RULES.md).
+      { dimension: "purchase_intent" as const, subject: label(i.pricing.proposedPrice), value: Math.round(g.demand.share_before * 100) },
     ],
     runMetadata: {
       modelType: "idea_test" as const, engine: ctx.engineKey, engineCommit: a.meta.upstream_commit, llmModel: a.meta.llm_model,
@@ -178,7 +182,7 @@ export function mapIdeaTestAnswer(raw: unknown, ctx: MapContext): ResearchResult
     },
     ideaTest: {
       market: a.market,
-      viability: { rating: g.viability.rating, score: g.viability.score, summary: w.viability_summary, demandShare: g.demand.share_after, priceFit: g.pricing.price_fit },
+      viability: { rating: g.viability.rating, score: g.viability.score, summary: w.viability_summary, demandShare: g.demand.share_before, priceFit: g.pricing.price_fit },
       pricing: {
         currency: i.pricing.currency, model: i.pricing.model,
         points: g.pricing.points.map((p) => ({ price: p.price, purchaseRate: p.purchase_rate, revenueIndex: p.revenue_index, n: p.n })),
@@ -193,7 +197,7 @@ export function mapIdeaTestAnswer(raw: unknown, ctx: MapContext): ResearchResult
       switching: { mainAlternative: g.switching.main_alternative, averageEffort: g.switching.average_effort, lockIns: g.switching.lock_ins, triggers: g.switching.triggers },
       featurePriorities: [...g.features].sort((x, y) => y.must_have_share - x.must_have_share).map((f, k) => ({ rank: k + 1, feature: f.feature, mustHaveShare: f.must_have_share, source: f.source })),
       retention: { horizonMonths: i.horizonMonths, measure: g.retention.measure, curve, reasonsToLeave: byFrequency(g.retention.reasons_to_leave) },
-      challenge: { demandBefore: g.demand.share_before, demandAfter: g.demand.share_after, changedMind: g.demand.changed_mind },
+      challenge: { demandBefore: g.demand.share_before, demandAfter: g.demand.share_after, changedMind: g.demand.changed_mind, dominantVoiceShare: g.demand.dominant_voice_share },
       buyingGroup: g.buying_group ? {
         accounts: g.buying_group.accounts,
         signOff: { approve: g.buying_group.sign_off.approve, approveWithConditions: g.buying_group.sign_off.approve_with_conditions, reject: g.buying_group.sign_off.reject },
@@ -205,7 +209,7 @@ export function mapIdeaTestAnswer(raw: unknown, ctx: MapContext): ResearchResult
       validationScenarios: w.validation_scenarios.map((v) => ({ name: v.name, method: v.method, hypothesis: v.hypothesis, successMetric: v.success_metric, effort: v.effort, checks: v.checks })),
       predictions: {
         topObjection: objections[0]?.label ?? byWeight(g.barriers)[0]?.barrier ?? "None raised",
-        bestSegment: segs[0].segment, recommendedPrice: g.pricing.recommended_price, expectedDemand: g.demand.share_after,
+        bestSegment: segs[0].segment, recommendedPrice: g.pricing.recommended_price, expectedDemand: g.demand.share_before,
         expectedSignOff: signOff ? Math.round((signOff.approve + signOff.approve_with_conditions) * 100) / 100 : null,
         expectedRetentionAtHorizon: curve.at(-1)!.share,
       },

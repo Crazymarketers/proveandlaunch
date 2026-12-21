@@ -14,6 +14,8 @@ import { createSession } from "@/modules/identity/sessions";
 import * as Dir from "@/modules/identity/directory";
 import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
+import { recordReferral } from "@/modules/billing/wallet";
+import { joinReseller, resellerCodeOk } from "@/modules/billing/resellers";
 import { priceBook } from "@/modules/admin/price-book";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
@@ -24,7 +26,11 @@ import { checkRunIntake } from "@/modules/identity/run-intake";
  * What the onboarding form sends. `hereFor` is the answer to "What are you here for?" (Research, Sales, Agents; one or
  * more), and with Agents, `run` is the industry and the result the agents work towards.
  */
-export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null; hereFor?: Product[]; run?: { industry: string; result: string } | null };
+export type OnboardInput = { business: string; industry: string; teamSize: string; inviteEmail: string | null; hereFor?: Product[]; run?: { industry: string; result: string } | null;
+  /** A referral code from a `/sign-up?ref=` link; a bad or unknown code is ignored, never an error. */
+  referral?: string | null;
+  /** A reseller's code from a `/sign-up?reseller=` link (BetaSMS spec phase 3): the business buys SMS credits from that reseller. */
+  reseller?: string | null };
 type Errors = Partial<Record<keyof OnboardInput | "runIndustry" | "runResult", string>>;
 /** The created business and a pending session (MFA still to set up), or field errors. */
 export type CompleteResult =
@@ -82,6 +88,9 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
 
   const out = await withAnonymous(async (q) => {
     const products = hereFor(input)!;
+    // A reseller sells SMS, so its customers start with the SMS add-on on (only where it can be: with Sales or Agents).
+    const viaReseller = !!input.reseller && (products.launch || products.run) && await resellerCodeOk(q, input.reseller);
+    if (viaReseller) products.sms = true;
     const c = await createBusinessFromSignup(q, token, { business, slug: slugify(business), industry: input.industry, teamSize: input.teamSize, inviteEmail: invite,
       products, runIntake: products.run && input.run ? { industry: input.run.industry, result: input.run.result } : null });
     if (c.status !== "ok") return c;
@@ -92,6 +101,10 @@ export async function completeSignup(token: string, input: OnboardInput, meta: {
     if (starter.credits > 0) await Ledger.addEntry(q, { tenantId: c.tenantId, delta: starter.credits, reason: `${starter.name} plan credits`, kind: "opening", actorUserId: c.userId });
     await Billing.openAccount(q, c.tenantId, new Date(Date.now() + SIGNUP.trialDays * 86_400_000));
     await createSettings(q, c.tenantId);
+    await recordReferral(q, c.tenantId, input.referral);
+    // SMS was switched on only because of the reseller: if joining failed after all (it filled up or was switched off
+    // a moment ago), the whole sign-up rolls back rather than leave a business with SMS and no reseller (S-261).
+    if (!(await joinReseller(q, c.tenantId, input.reseller, business)) && viaReseller) throw new Error("The reseller's link stopped working during sign-up");
     await audit(q, { action: "business.signed_up", targetType: "business", targetId: c.tenantId, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { field: "Plan", before: "—", after: `${starter.name} trial · ${productList(products)}`, label: `Business created` } });
     await publish(q, { type: "business.signed_up", tenantId: c.tenantId, payload: { businessId: c.tenantId, name: business, plan: starter.key } });

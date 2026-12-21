@@ -40,6 +40,11 @@ interface ApiReads {
     fun balanceUcr(keyId: String): Long?
     /** Marks the key used (for the console's "last used"); cheap and rate-limited by the implementation. */
     fun keyUsed(keyId: String) {}
+    /**
+     * Whether a person's sign-in may spend [costUcr] now under their owner's rules (migration 0106): null when it may,
+     * else allowance_used or not_allowed_by_owner. Only for the estimate; every send is checked again on save.
+     */
+    fun maySpend(keyId: String, costUcr: Long): String? = null
 }
 
 /** The first answer to a request sent with an Idempotency-Key. */

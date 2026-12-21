@@ -1,4 +1,4 @@
-// Keeps one PartnerLink per active partner, in step with the database: new partners bind, paused ones unbind, a
+// Keeps one connection per active partner (SMPP binds or an HTTP API), in step with the database: new partners bind, paused ones unbind, a
 // changed one rebinds. Reloaded every minute with the rest of the gateway's configuration.
 package com.proveandlaunch.smsgateway.partners
 
@@ -31,8 +31,10 @@ class PartnerPool(
     private val requireSecure: Boolean = false,
     /** Replies from phones, from every partner (db/PgInbound in production). */
     private val onInbound: (com.proveandlaunch.smsgateway.PartnerInbound) -> Unit = {},
+    /** The report address for an HTTP partner (PartnerReportTokens.url), or null when we have no public address. */
+    private val reportUrl: (String) -> String? = { null },
 ) : AutoCloseable {
-    private val links = ConcurrentHashMap<String, PartnerLink>()
+    private val links = ConcurrentHashMap<String, PartnerConnection>()
     @Volatile private var current = RouteTable(emptyList(), emptyList(), emptyList())
     // Every partner read at the last reload, refused ones included, so status() reports a refused partner as 0 up and
     // the down alert reaches a person rather than the partner going quiet (S-083).
@@ -49,7 +51,10 @@ class PartnerPool(
         val up = links[p.id]?.bindsUp() ?: 0
         PartnerBinds(p.id, maxOf(p.binds, up), up)
     }
-    fun link(partnerId: String): PartnerLink? = links[partnerId]
+    fun link(partnerId: String): PartnerConnection? = links[partnerId]
+
+    /** The same, by its own name where the caller wants the connection itself (report intake). */
+    fun connection(partnerId: String): PartnerConnection? = links[partnerId]
 
     /** Reads the database and brings the links in line. A failed read keeps everything as it was. */
     @Synchronized fun reload() {
@@ -76,6 +81,14 @@ class PartnerPool(
                 audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "password can't be opened")); continue
             }
             if (pw == null) { audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "no password")); continue }
+            if (p.kind == "http") {
+                // A profile we can't read leaves this partner out, with the reason, never the whole reload.
+                val profile = try { HttpProfile.parse(p.httpProfile ?: "") } catch (e: Exception) {
+                    audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "HTTP profile: ${e.message ?: "unreadable"}")); continue
+                }
+                links[p.id] = HttpPartnerLink(p, profile, pw, audit, clock, reportUrl(p.id), if (p.tls) tls else null, allowLocal = allowPrivate)
+                continue
+            }
             // SMPP 3.4 caps the password at 8 characters (9 bytes with the ending zero); jSMPP would fail every bind.
             if (pw.length > 8 || p.systemId.length > 15) { audit.record("partner.refused", mapOf("partner" to p.id, "reason" to "login too long for SMPP")); continue }
             links[p.id] = PartnerLink(p, pw, onReceipt, audit, clock, if (p.tls) tls else null, allowLocal = allowPrivate, onInbound = onInbound).start()

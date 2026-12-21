@@ -1,12 +1,32 @@
 /**
- * Calling hours (Rulebook 3, TCPA): calls only between 8am and 9pm in the recipient's local time. The time zone comes
- * from the number's area code. Where an area code spans two zones, or isn't known, the call must fit the window in
- * every zone it could be in, so we never call someone at 7am by guessing the wrong side of a line.
+ * Calling hours (Rulebook 3, TCPA): calls and texts only between 8am and 9pm in the recipient's local time. The time
+ * zone comes from the number's area code. Where an area code spans two zones, or isn't known, the call must fit the
+ * window in every zone it could be in, so we never call someone at 7am by guessing the wrong side of a line.
+ *
+ * Stricter states (docs/industry/sales/RULES.md, checked 2026-12-21): Florida (Fla. Stat. 501.059/501.616), Oklahoma
+ * (15 O.S. 775C.4), Maryland and Oregon (from 1 Jan 2026) close at 8pm and allow at most 3 sales calls or texts to one
+ * person in 24 hours. The state is read from the area code; a number whose state can't be told gets the stricter 8pm
+ * close, for the same reason an unknown zone gets every zone. (Mobile numbers move with people, so the area code is the
+ * best signal we have, not proof; a lawyer question in the brief.)
  */
 
 export const START_HOUR = 8;
 /** Last local hour (exclusive, 9pm) a prospect may be called. */
 export const END_HOUR = 21;
+/** The stricter states' close (exclusive, 8pm). */
+export const STRICT_END_HOUR = 20;
+/** The stricter states' limit on sales calls and texts to one person in 24 hours. */
+export const STRICT_ATTEMPTS_PER_DAY = 3;
+
+/** Area codes of the states with an 8pm close and a 3-a-day limit. */
+const STRICT: Record<string, string> = {
+  FL: "239 305 321 324 352 386 407 448 561 645 656 689 727 728 754 772 786 813 850 863 904 941 954",
+  OK: "405 539 572 580 918",
+  MD: "227 240 301 410 443 667",
+  OR: "458 503 541 971",
+};
+const STATE_BY_CODE = new Map<string, string>();
+for (const [state, codes] of Object.entries(STRICT)) for (const c of codes.split(" ")) STATE_BY_CODE.set(c, state);
 
 const E = "America/New_York", C = "America/Chicago", M = "America/Denver", AZ = "America/Phoenix", P = "America/Los_Angeles",
   AK = "America/Anchorage", HI = "Pacific/Honolulu", PR = "America/Puerto_Rico";
@@ -37,24 +57,39 @@ export function zonesFor(e164: string): string[] {
   return SPLIT[m[1]] ?? (BY_CODE.has(m[1]) ? [BY_CODE.get(m[1])!] : ALL_US);
 }
 
+const areaCode = (e164: string) => /^\+1(\d{3})\d{7}$/.exec(e164)?.[1] ?? null;
+/** The stricter state a number belongs to (FL, OK, MD, OR), or null. */
+export function strictStateFor(e164: string): string | null {
+  const code = areaCode(e164);
+  return code ? STATE_BY_CODE.get(code) ?? null : null;
+}
+/** Whether the number's state is unknown (not a mapped US area code), so the stricter rules apply. */
+const stateUnknown = (e164: string) => zonesFor(e164) === ALL_US;
+/** The local hour the window closes for this number: 8pm in a stricter state or when unknown, else 9pm. */
+export const endHourFor = (e164: string) => (strictStateFor(e164) || stateUnknown(e164) ? STRICT_END_HOUR : END_HOUR);
+/** The 24-hour attempt limit for this number (3 in a stricter state), or null where no state sets one. */
+export const attemptCapFor = (e164: string): number | null => (strictStateFor(e164) ? STRICT_ATTEMPTS_PER_DAY : null);
+
 function localHourMinute(at: Date, zone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
   const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0), m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return h + m / 60;
 }
-const inWindow = (at: Date, zones: string[]) => zones.every((z) => { const h = localHourMinute(at, z); return h >= START_HOUR && h < END_HOUR; });
+const inWindow = (at: Date, zones: string[], end: number) => zones.every((z) => { const h = localHourMinute(at, z); return h >= START_HOUR && h < end; });
 
-/** Whether a call is allowed now, the time zones considered, and when it next will be. */
-export type CallingWindow = { allowed: boolean; zones: string[]; nextAllowedAt: Date | null };
+/** Whether a call is allowed now, the time zones considered, the closing hour used, and when it next will be. */
+export type CallingWindow = { allowed: boolean; zones: string[]; endHour: number; nextAllowedAt: Date | null };
 
-/** Whether `at` is inside 8am–9pm for the number, and if not, the next quarter hour when it is (within two days). */
+/** Whether `at` is inside the number's window (8am–9pm, or 8pm), and if not, the next quarter hour when it is (within two days). */
 export function callingWindow(e164: string, at = new Date()): CallingWindow {
-  const zones = zonesFor(e164);
-  if (inWindow(at, zones)) return { allowed: true, zones, nextAllowedAt: null };
+  const zones = zonesFor(e164), endHour = endHourFor(e164);
+  if (inWindow(at, zones, endHour)) return { allowed: true, zones, endHour, nextAllowedAt: null };
   const start = new Date(Math.ceil(at.getTime() / 900_000) * 900_000);
-  for (let t = start.getTime(); t < at.getTime() + 2 * 86400_000; t += 900_000) if (inWindow(new Date(t), zones)) return { allowed: false, zones, nextAllowedAt: new Date(t) };
-  return { allowed: false, zones, nextAllowedAt: null };
+  for (let t = start.getTime(); t < at.getTime() + 2 * 86400_000; t += 900_000) if (inWindow(new Date(t), zones, endHour)) return { allowed: false, zones, endHour, nextAllowedAt: new Date(t) };
+  return { allowed: false, zones, endHour, nextAllowedAt: null };
 }
+/** "8am–8pm" or "8am–9pm", for messages. */
+export const windowLabel = (w: Pick<CallingWindow, "endHour">) => `8am–${w.endHour - 12}pm`;
 
 /** "8am–9pm Central" style label of the zone(s), for the rep. */
 const SHORT: Record<string, string> = { [E]: "Eastern", [C]: "Central", [M]: "Mountain", [AZ]: "Arizona", [P]: "Pacific", [AK]: "Alaska", [HI]: "Hawaii", [PR]: "Atlantic" };

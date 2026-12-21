@@ -44,7 +44,7 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "sms-archive-"));
   t = await makeTenant();
   await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
-  login = (await asOwner<{ id: string }>("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values ($1, $2, '$argon2id$v=19$m=19456,t=2,p=1$x$y', '{127.0.0.1/32}') returning id",
+  login = (await asOwner<{ id: string }>("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs, status) values ($1, $2, '$argon2id$v=19$m=19456,t=2,p=1$x$y', '{127.0.0.1/32}', 'disabled') returning id",
     [t, "ar" + randomBytes(4).toString("hex")]))[0].id;
   partner = (await asOwner<{ id: string }>("insert into messaging.partners(name, kind, host, port, currency) values ($1, 'smpp', 'smsc.example.test', 2775, 'NGN') returning id",
     ["Archive " + randomBytes(4).toString("hex")]))[0].id;

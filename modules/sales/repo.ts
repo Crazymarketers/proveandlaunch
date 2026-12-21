@@ -187,17 +187,30 @@ export type Stage = (typeof STAGES)[number];
 export const OUTCOMES = ["interested", "too_expensive", "not_now", "wrong_fit"] as const;
 /** An outcome tag. */
 export type Outcome = (typeof OUTCOMES)[number];
+/**
+ * What happened on a call, separate from what the buyer said (finding IND-008): the result codes sales teams use to
+ * measure connect rate and to stop dialling dead or unwanted numbers. Kept in step with migration 0110's check.
+ */
+export const CALL_RESULTS = ["reached", "voicemail", "no_answer", "gatekeeper", "wrong_person", "bad_number", "do_not_call"] as const;
+/** One call result code. */
+export type CallResult = (typeof CALL_RESULTS)[number];
+/** Forecast categories sales teams use for open deals (finding IND-009). Kept in step with migration 0111's check. */
+export const FORECASTS = ["pipeline", "best_case", "commit", "omitted"] as const;
+/** One forecast category. */
+export type Forecast = (typeof FORECASTS)[number];
 
 /** A lead with its contact and company. */
 export type LeadRow = { id: string; contactId: string; companyId: string; ownerId: string; name: string; title: string; company: string; city: string; email: string | null;
   phone: string | null; phoneDnc: boolean; stage: Stage; valueCents: number; nextStep: string; nextAt: Date | null; lastOutcome: Outcome | null; lostReason: string | null; source: string;
-  createdAt: Date; updatedAt: Date; why: string };
+  createdAt: Date; updatedAt: Date; why: string; forecast: Forecast | null; closeOn: string | null };
 type LeadDb = { id: string; contact_id: string; company_id: string; owner_id: string; name: string; title: string; company: string; city: string; email: string | null; phone: string | null; phone_dnc: boolean | null;
-  stage: Stage; value_cents: string; next_step: string; next_at: Date | null; last_outcome: Outcome | null; lost_reason: string | null; source: string; created_at: Date; updated_at: Date; signals: Signal[] };
+  stage: Stage; value_cents: string; next_step: string; next_at: Date | null; last_outcome: Outcome | null; lost_reason: string | null; source: string; created_at: Date; updated_at: Date; signals: Signal[];
+  forecast: Forecast | null; close_on: string | null };
 const toLead = (r: LeadDb): LeadRow => ({ id: r.id, contactId: r.contact_id, companyId: r.company_id, ownerId: r.owner_id, name: r.name, title: r.title, company: r.company, city: r.city,
   email: r.email, phone: r.phone, phoneDnc: !!r.phone_dnc, stage: r.stage, valueCents: Number(r.value_cents), nextStep: r.next_step, nextAt: r.next_at, lastOutcome: r.last_outcome, lostReason: r.lost_reason,
-  source: r.source, createdAt: r.created_at, updatedAt: r.updated_at, why: r.signals?.[0]?.text ?? "" });
-const LEAD_SELECT = `select l.*, ct.name, ct.title, ct.email, ct.phone, ct.phone_dnc, co.name company, co.city, co.signals
+  source: r.source, createdAt: r.created_at, updatedAt: r.updated_at, why: r.signals?.[0]?.text ?? "", forecast: r.forecast ?? null, closeOn: r.close_on ?? null });
+// close_on is read as text (YYYY-MM-DD): a date has no time zone, and a JS Date would shift it.
+const LEAD_SELECT = `select l.*, l.close_on::text close_on, ct.name, ct.title, ct.email, ct.phone, ct.phone_dnc, co.name company, co.city, co.signals
   from sales.leads l join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id`;
 
 /** Whether anyone in the business already has this person as a lead. Answered by the database, because a salesperson can't see colleagues' leads. */
@@ -225,8 +238,8 @@ export async function leads(q: Queryable, tenantId: string, ownerId: string | nu
   return (await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) order by l.updated_at desc limit $3`, [tenantId, ownerId, limit])).rows.map(toLead);
 }
 /** Updates the given lead fields. Column names come from a fixed map. */
-export async function updateLead(q: Queryable, tenantId: string, id: string, p: { stage?: Stage; valueCents?: number; nextStep?: string; nextAt?: Date | null; lastOutcome?: Outcome; lostReason?: string | null; ownerId?: string }) {
-  const cols: Record<string, string> = { stage: "stage", valueCents: "value_cents", nextStep: "next_step", nextAt: "next_at", lastOutcome: "last_outcome", lostReason: "lost_reason", ownerId: "owner_id" };
+export async function updateLead(q: Queryable, tenantId: string, id: string, p: { stage?: Stage; valueCents?: number; nextStep?: string; nextAt?: Date | null; lastOutcome?: Outcome; lostReason?: string | null; ownerId?: string; forecast?: Forecast | null; closeOn?: string | null }) {
+  const cols: Record<string, string> = { stage: "stage", valueCents: "value_cents", nextStep: "next_step", nextAt: "next_at", lastOutcome: "last_outcome", lostReason: "lost_reason", ownerId: "owner_id", forecast: "forecast", closeOn: "close_on" };
   const keys = (Object.keys(p) as (keyof typeof p)[]).filter((k) => p[k] !== undefined);
   if (!keys.length) return;
   await q.query(`update sales.leads set ${keys.map((k, i) => `${cols[k]} = $${i + 3}`).join(", ")}, updated_at = now() where tenant_id = $1 and id = $2`, [tenantId, id, ...keys.map((k) => p[k])]);
@@ -239,16 +252,28 @@ export async function reassignOpenLeads(q: Queryable, tenantId: string, from: st
 // ---------- Activity ----------
 
 /** One logged activity. */
-export type ActivityRow = { id: number; leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string; at: Date; lead?: string; company?: string };
-/** Logs an activity on a lead. */
-export async function addActivity(q: Queryable, tenantId: string, a: { leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string }) {
-  await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes) values ($1,$2,$3,$4,$5,$6)", [tenantId, a.leadId, a.userId, a.kind, a.outcome, a.notes]);
+export type ActivityRow = { id: number; leadId: string; userId: string | null; kind: string; outcome: Outcome | null; callResult?: CallResult | null; notes: string; at: Date; lead?: string; company?: string };
+/** Logs an activity on a lead. A call result is only ever set on a call (the database checks it too, migration 0110). */
+export async function addActivity(q: Queryable, tenantId: string, a: { leadId: string; userId: string | null; kind: string; outcome: Outcome | null; notes: string; callResult?: CallResult | null }) {
+  await q.query("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes, call_result) values ($1,$2,$3,$4,$5,$6,$7)", [tenantId, a.leadId, a.userId, a.kind, a.outcome, a.notes, a.callResult ?? null]);
+}
+/**
+ * Inbound leads (from ads) that nobody has called, emailed, texted or met since they came in, older than the given
+ * time: the speed-to-lead list. One rep's (ownerId) or, with null, everyone's. Oldest first, because they're the most urgent.
+ */
+export async function untouchedInbound(q: Queryable, tenantId: string, ownerId: string | null, olderThan: Date, limit = 10): Promise<{ id: string; name: string; company: string; ownerId: string; createdAt: Date }[]> {
+  return (await q.query<{ id: string; name: string; company: string; owner_id: string; created_at: Date }>(`
+    select l.id, ct.name, co.name company, l.owner_id, l.created_at from sales.leads l join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
+    where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) and l.source = 'ads' and l.stage not in ('won','lost') and l.created_at < $3
+      and not exists (select 1 from sales.activities a where a.tenant_id = l.tenant_id and a.lead_id = l.id and a.kind in ('call','email','text','meeting'))
+    order by l.created_at limit $4`, [tenantId, ownerId, olderThan, limit])).rows
+    .map((r) => ({ id: r.id, name: r.name, company: r.company, ownerId: r.owner_id, createdAt: r.created_at }));
 }
 /** A lead's activity, newest first. */
 export async function activityFor(q: Queryable, tenantId: string, leadId: string, limit = 100): Promise<ActivityRow[]> {
-  return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; notes: string; at: Date }>(
+  return (await q.query<{ id: string; lead_id: string; user_id: string; kind: string; outcome: Outcome | null; call_result: CallResult | null; notes: string; at: Date }>(
     "select * from sales.activities where tenant_id = $1 and lead_id = $2 order by at desc, id desc limit $3", [tenantId, leadId, limit])).rows
-    .map((r) => ({ id: Number(r.id), leadId: r.lead_id, userId: r.user_id, kind: r.kind, outcome: r.outcome, notes: r.notes, at: r.at }));
+    .map((r) => ({ id: Number(r.id), leadId: r.lead_id, userId: r.user_id, kind: r.kind, outcome: r.outcome, callResult: r.call_result, notes: r.notes, at: r.at }));
 }
 /** Recent activity across leads (one rep's, or everyone's). */
 export async function recentActivity(q: Queryable, tenantId: string, userId: string | null, limit = 10): Promise<ActivityRow[]> {

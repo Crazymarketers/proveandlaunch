@@ -3,12 +3,15 @@
 // TLS in production. The JDK's built-in server is enough for JSON over HTTPS, so no web framework is added.
 package com.proveandlaunch.smsgateway.http
 
+import com.proveandlaunch.smsgateway.AccountStore
 import com.proveandlaunch.smsgateway.MessageClass
 import com.proveandlaunch.smsgateway.SmppStatus
 import com.proveandlaunch.smsgateway.accept.AcceptPipeline
 import com.proveandlaunch.smsgateway.accept.AcceptResult
 import com.proveandlaunch.smsgateway.accept.SubmitRequest
 import com.proveandlaunch.smsgateway.auth.BindGuard
+import com.proveandlaunch.smsgateway.auth.PasswordHasher
+import com.proveandlaunch.smsgateway.auth.SigninGuard
 import com.proveandlaunch.smsgateway.billing.PriceBook
 import com.proveandlaunch.smsgateway.db.jsonString
 import com.proveandlaunch.smsgateway.ops.AuditSink
@@ -66,6 +69,10 @@ class HttpApi(
     private val audit: AuditSink,
     private val clock: Clock,
     private val defaultCountry: String = "234",
+    /** People's SMS sign-ins (migration 0106), for HTTP Basic. Null only in tests that cover old keys alone. */
+    private val signins: AccountStore? = null,
+    /** Delivery reports from HTTP-only partners (migration 0107); null when no partners are loaded. */
+    private val partnerReports: com.proveandlaunch.smsgateway.partners.PartnerReportIntake? = null,
 ) : AutoCloseable {
     private val server: HttpServer = if (config.tls != null) HttpsServer.create(InetSocketAddress(InetAddress.getByName(config.host), config.port), 200).apply {
         httpsConfigurator = object : HttpsConfigurator(config.tls) {
@@ -81,13 +88,26 @@ class HttpApi(
     private val inFlight = Semaphore(config.threads + 64)
     private val executor = ThreadPoolExecutor(config.threads, config.threads, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64),
         Thread.ofPlatform().name("smsgw-http-", 0).daemon(true).factory(), ThreadPoolExecutor.AbortPolicy())
+    // Old bearer keys: per address only. Person sign-ins: per address, per address+username, and per username from
+    // untrusted addresses, so strangers can't lock a real client out and a lockout doesn't confirm a name (S-339).
     private val guard = BindGuard(config.maxFailures, config.lockout, clock)
+    private val signinGuard = SigninGuard(config.maxFailures, config.lockout, clock)
+    // Partner reports have their own guard and slots (S-346): guessing report addresses locks out only that address
+    // on this route, and a flood of reports can't take the request slots customers send with.
+    private val reportGuard = SigninGuard(config.maxFailures, config.lockout, clock)
+    private val reportSlots = Semaphore(8)
     // Two limits per key (finding S-057): requests a second, and numbers a second with room for one full request, so
     // a request with up to maxNumbers numbers can pass while the long-run rate stays the key's tps.
     private val requestBuckets = ConcurrentHashMap<String, TokenBucket>()
     private val numberBuckets = ConcurrentHashMap<String, TokenBucket>()
     // When each address last had a failed sign-in written to the audit log: at most one line a minute each (S-056).
     private val lastFailLogged = ConcurrentHashMap<String, Instant>()
+    // Sign-ins whose password was right in the last minute, so a busy client costs one Argon2id check a minute rather
+    // than one a request (Argon2 is slow on purpose). Keyed by an HMAC with a key made at start and never stored, over
+    // the sign-in, the full stored hash and the password, so a memory dump holds nothing an 8-character password can be
+    // cracked from offline (S-342), and a changed password misses at once. Every batch is checked again in the database.
+    private val cacheKey = javax.crypto.spec.SecretKeySpec(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }, "HmacSHA256")
+    private val goodSignins = ConcurrentHashMap<String, Instant>()
 
     /** The port actually listened on. */
     val port: Int get() = server.address.port
@@ -122,8 +142,16 @@ class HttpApi(
         val path = ex.requestURI.rawPath
         val method = ex.requestMethod
         val ip = ex.remoteAddress.address
+        // A partner's delivery report: its own secret address, no customer sign-in (PartnerReports).
+        PARTNER_REPORT.matchEntire(path)?.let { m -> return partnerReport(ex, method, m.groupValues[1], m.groupValues[2]) }
         val known = path == "/v1/messages" || path == "/v1/messages/estimate" || path == "/v1/balance" || path.matches(MESSAGE_PATH)
         if (!known) return send(ex, 404, error("not_found", "No such endpoint."))
+        // Credentials never go in a web address (they end up in logs and browser history): refused before anything
+        // is looked up, and the client is told to change the password.
+        if (credentialsInUrl(ex.requestURI.rawQuery)) {
+            audit.record("http.credentials_in_url", mapOf("ip" to addressKey(ip)))
+            return send(ex, 400, error("credentials_in_url", "Never put your username or password in the web address: send them only in the Authorization header (HTTP Basic). Change your SMS password if it was ever sent in an address."))
+        }
 
         val key = authenticate(ex, ip) ?: return
         reads.keyUsedSafely(key)
@@ -138,15 +166,23 @@ class HttpApi(
     }
 
     /**
-     * Checks `Authorization: Bearer <key>`: a known prefix, the secret's hash compared in constant time, the key's
-     * mode, address list and status. Too many failures from one address lock it out for a while. Every failure gets
-     * the same answer, so nobody can learn which prefixes exist.
+     * Signs the caller in: `Authorization: Basic` with a person's SMS username and password (migration 0106), or an
+     * old `Bearer` key still switched on by hand. A wrong username and a wrong password get the same answer, and an
+     * unknown username still costs an Argon2id check, so nobody can learn which usernames exist. Too many failures
+     * from one address, or for one username, lock it out for a while. Only after a right password is the caller told
+     * that their sign-in is switched off.
      */
     private fun authenticate(ex: HttpExchange, ip: InetAddress): ApiKey? {
         // Counted per address, and per /64 for IPv6 (as the SMPP side), so one machine can't rotate through its range (S-056).
         val ipKey = addressKey(ip)
-        if (guard.isLocked(ipKey, "http")) { send(ex, 429, error("locked", "Too many failed attempts. Try again later."), retryAfter = 60); return null }
         val header = ex.requestHeaders.getFirst("Authorization") ?: ""
+        val basic = if (header.startsWith("Basic ", ignoreCase = true)) basicCredentials(header.substring(6).trim()) else null
+        if (basic != null && signins != null) {
+            val username = basic.first.lowercase()
+            if (signinGuard.isLocked(ipKey, username)) { send(ex, 429, error("locked", "Too many failed attempts. Try again later."), retryAfter = 60); return null }
+            return signIn(ex, ip, ipKey, username, basic.second)
+        }
+        if (guard.isLocked(ipKey, "http")) { send(ex, 429, error("locked", "Too many failed attempts. Try again later."), retryAfter = 60); return null }
         val parts = if (header.startsWith("Bearer ")) KEY.matchEntire(header.removePrefix("Bearer ").trim())?.groupValues else null
         val key = parts?.let { keys.findByPrefix(it[2]) }
         val good = key != null && parts != null &&
@@ -155,22 +191,64 @@ class HttpApi(
         if (!good || key == null) {
             // Counted per address only: one shared counter would let anyone lock every customer out.
             guard.recordFailure(ipKey, "http", countForLogin = false)
-            val now = clock.instant()
-            if (lastFailLogged[ipKey]?.plusSeconds(60)?.isAfter(now) != true) {
-                if (lastFailLogged.size > 10_000) lastFailLogged.clear()
-                lastFailLogged[ipKey] = now
-                audit.record("http.auth_failed", mapOf("ip" to ipKey, "prefix" to (parts?.get(2) ?: "")))
-            }
-            send(ex, 401, error("unauthorized", "Use a valid, active API key: Authorization: Bearer <key>."))
+            authFailed(ex, ipKey, mapOf("prefix" to (parts?.get(2) ?: "")))
             return null
         }
         if (key.allowed != null && !key.allowed.allows(ip)) {
             audit.record("http.ip_refused", mapOf("ip" to ipKey, "key" to key.account.id))
-            send(ex, 403, error("ip_not_allowed", "This key can't be used from this address. Add it to the key's allowed addresses."))
+            send(ex, 403, error("ip_not_allowed", "Sending isn't allowed from this address. Send from an allowed address, or ask your owner to add this one."))
             return null
         }
         guard.recordSuccess(ipKey, "http")
         return key
+    }
+
+    /** HTTP Basic with a person's SMS username and password (migration 0106). */
+    private fun signIn(ex: HttpExchange, ip: InetAddress, ipKey: String, username: String, password: String): ApiKey? {
+        val account = if (username.matches(USERNAME_FORMAT)) signins!!.findBySystemId(username) else null
+        val cacheKey = account?.let { hmacHex("${it.id}\u0000${it.passwordHash}\u0000$password") }
+        val now = clock.instant()
+        val cached = cacheKey != null && goodSignins[cacheKey]?.plusSeconds(60)?.isAfter(now) == true
+        val passwordOk = cached || (if (account == null) PasswordHasher.verifyDummy(password) else PasswordHasher.verify(account.passwordHash, password))
+        if (account == null || !passwordOk) {
+            // Every well-formed username counts alike, existing or not, so a 429 never confirms a name; the guard keeps
+            // addresses that signed in lately working whatever strangers try (S-339).
+            signinGuard.recordFailure(ipKey, if (username.matches(USERNAME_FORMAT)) username else null)
+            authFailed(ex, ipKey, if (account != null) mapOf("signin" to account.id) else emptyMap())
+            return null
+        }
+        if (!cached) {
+            if (goodSignins.size > 50_000) goodSignins.clear()
+            goodSignins[cacheKey!!] = now
+        }
+        if (!account.active || !account.apiOn) {
+            audit.record("http.signin_off", mapOf("ip" to ipKey, "signin" to account.id))
+            send(ex, 403, error("sms_password_off", "Your SMS sign-in is switched off, or SMS isn't on for your business. Ask your owner to turn it back on or set you a new password."))
+            return null
+        }
+        if (!account.anyAddress && !account.allowedIps.allows(ip)) {
+            audit.record("http.ip_refused", mapOf("ip" to ipKey, "signin" to account.id))
+            send(ex, 403, error("ip_not_allowed", "Sending isn't allowed from this address. Send from an allowed address, or ask your owner to add this one."))
+            return null
+        }
+        signinGuard.recordSuccess(ipKey, username)
+        return ApiKey(account.copy(door = "http", test = false), prefix = "", secretHash = "", allowed = null)
+    }
+
+    /** HMAC-SHA256 with this process's random key: the sign-in cache's key (S-342). */
+    private fun hmacHex(s: String): String = javax.crypto.Mac.getInstance("HmacSHA256").run {
+        init(cacheKey); HexFormat.of().formatHex(doFinal(s.toByteArray(Charsets.UTF_8)))
+    }
+
+    /** Records a failed sign-in (audit at most once a minute per address, S-056) and answers 401. */
+    private fun authFailed(ex: HttpExchange, ipKey: String, detail: Map<String, Any?>) {
+        val now = clock.instant()
+        if (lastFailLogged[ipKey]?.plusSeconds(60)?.isAfter(now) != true) {
+            if (lastFailLogged.size > 10_000) lastFailLogged.clear()
+            lastFailLogged[ipKey] = now
+            audit.record("http.auth_failed", mapOf("ip" to ipKey) + detail)
+        }
+        send(ex, 401, error("unauthorized", "Sign in with your SMS username and SMS password: Authorization: Basic <base64 of username:password>."))
     }
 
     /** The key's request limit: one place per request (sends, reads and estimates alike). */
@@ -237,8 +315,12 @@ class HttpApi(
                 }
             when (r) {
                 is AcceptResult.Accepted -> linkedMapOf<String, Any?>("to" to to, "id" to (if (r.test) null else r.messageId),
-                    "status" to when { r.test -> "test"; r.held -> "held"; r.releaseAt.isAfter(clock.instant()) -> "scheduled"; else -> "queued" },
-                    "parts" to message.parts, "price" to credits(r.charged.amountMinor), "send_at" to r.releaseAt.toString())
+                    "status" to when { r.test -> "test"; r.skipped != null -> "rejected"; r.held -> "held"; r.releaseAt.isAfter(clock.instant()) -> "scheduled"; else -> "queued" },
+                    "parts" to message.parts, "price" to credits(r.charged.amountMinor), "send_at" to r.releaseAt.toString()).also { m ->
+                    // A number that never receives texts (migration 0094): accepted with an id, not sent. The same code
+                    // as the message's status and webhook, so the customer reconciles it like any other rejection.
+                    if (r.skipped != null) m["error_code"] = "skipped:${r.skipped}"
+                }
                 is AcceptResult.Rejected -> linkedMapOf("to" to to, "error" to linkedMapOf("code" to codeOf(r.status, r.reason), "message" to r.reason))
             }
         }
@@ -269,10 +351,16 @@ class HttpApi(
             val row = byNetwork.getOrPut("${country.iso}:${network?.name?.lowercase() ?: "other"}") { Row() }
             row.numbers++; row.cost += Math.multiplyExact(price, parts.toLong())
         }
+        // A person's own limits (migration 0106): whether their allowance and the owner's rules let this send go.
+        val total = byNetwork.values.sumOf { it.cost }
+        // A failed check answers "don't know" (can_send null, refusal temporary), never "yes" (S-344).
+        val refusal = if (key.prefix.isEmpty()) runCatching { reads.maySpend(key.account.id, total) }.getOrElse { "temporary" } else null
         send(ex, 200, json(linkedMapOf(
             "parts" to parts,
+            "can_send" to (if (refusal == "temporary") null else refusal == null),
+            "refusal" to refusal?.let { linkedMapOf("code" to it, "number" to numberOf(it), "message" to refusalText(it)) },
             "networks" to byNetwork.map { (k, v) -> linkedMapOf("country" to k.substringBefore(':'), "network" to k.substringAfter(':'), "numbers" to v.numbers, "cost" to credits(v.cost)) },
-            "total" to credits(byNetwork.values.sumOf { it.cost }),
+            "total" to credits(total),
             "skipped" to linkedMapOf("invalid_number" to invalid, "dnd" to dndSkipped, "no_price" to noPrice),
         )))
     }
@@ -299,7 +387,7 @@ class HttpApi(
     /** GET /v1/balance: credits the business can spend on SMS now. */
     private fun balance(ex: HttpExchange, key: ApiKey) {
         if (!allow(key)) return send(ex, 429, error("too_fast", "Too many requests for this key. Slow down and retry."), retryAfter = 1)
-        val ucr = reads.balanceUcr(key.account.id) ?: return send(ex, 401, error("unauthorized", "Use a valid, active API key."))
+        val ucr = reads.balanceUcr(key.account.id) ?: return send(ex, 401, error("unauthorized", "Sign in with an active SMS username and SMS password."))
         send(ex, 200, json(linkedMapOf("credits" to credits(ucr))))
     }
 
@@ -310,6 +398,40 @@ class HttpApi(
     )
 
     // ---------- reading requests ----------
+
+    /**
+     * POST /v1/partner-reports/{partner}/{secret}: a report from an HTTP-only partner. Answers only a status and an
+     * empty JSON object, so a wrong address learns nothing; bodies over 256 KB are refused unread.
+     */
+    private fun partnerReport(ex: HttpExchange, method: String, partnerId: String, token: String) {
+        val intake = partnerReports ?: return send(ex, 404, "{}")
+        if (method != "POST") return send(ex, 405, "{}")
+        val ipKey = addressKey(ex.remoteAddress.address)
+        if (reportGuard.isLocked(ipKey, REPORT_GUARD_NAME)) return send(ex, 429, "{}", retryAfter = 60)
+        // The address is checked before the body is read (S-346), so a wrong one costs us no reading.
+        if (!intake.knows(partnerId, token)) {
+            reportGuard.recordFailure(ipKey, null)
+            ex.responseHeaders.set("Connection", "close")
+            return send(ex, 404, "{}")
+        }
+        val declared = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull()
+        if (declared != null && declared > PARTNER_REPORT_MAX) { ex.responseHeaders.set("Connection", "close"); return send(ex, 413, "{}") }
+        if (!reportSlots.tryAcquire()) return send(ex, 429, "{}", retryAfter = 5)
+        try {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            ex.requestBody.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > PARTNER_REPORT_MAX) return send(ex, 413, "{}")
+                }
+            }
+            val status = intake.accept(partnerId, token, ex.requestHeaders.getFirst("Content-Type"), out.toString(Charsets.UTF_8))
+            send(ex, status, "{}")
+        } finally { reportSlots.release() }
+    }
 
     /** The body as text, refused when larger than the cap (checked before and while reading, never trusted). */
     private fun readBody(ex: HttpExchange): String? {
@@ -380,6 +502,10 @@ class HttpApi(
         private val IDEM = Regex("^[A-Za-z0-9._:-]{1,100}$")
         private val REF = Regex("^[0-9a-f]{16}$")
         private val MESSAGE_PATH = Regex("^/v1/messages/[0-9a-f]{16}$")
+        /** The name partner-report guessing is counted under in its own guard (never a customer's username). */
+        private const val REPORT_GUARD_NAME = "partner-report"
+        private val PARTNER_REPORT = Regex("^/v1/partner-reports/([0-9a-f-]{36})/([A-Za-z0-9_-]{43})$")
+        private const val PARTNER_REPORT_MAX = 256 * 1024
         private val STATUSES = setOf("held", "scheduled", "queued", "submitting", "submitted", "delivered", "failed", "expired", "rejected", "unknown", "cancelled")
 
         fun sha256Hex(s: String): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)))
@@ -391,7 +517,41 @@ class HttpApi(
             return "$sign${a / 1_000_000}.${(a % 1_000_000).toString().padStart(6, '0')}"
         }
 
-        fun error(code: String, message: String) = json(linkedMapOf("error" to linkedMapOf("code" to code, "message" to message)))
+        fun error(code: String, message: String) = json(linkedMapOf("error" to linkedMapOf("code" to code, "number" to numberOf(code), "message" to message)))
+
+        /**
+         * The stable number beside each word code (owner, 21 Dec 2026), from sms/api/codes.json, which the build copies
+         * into the gateway (api-codes.json) so the public reference and our answers can't drift. Null when that file
+         * isn't in the build or doesn't list the code.
+         */
+        fun numberOf(code: String): Int? = CODE_NUMBERS[code]
+
+        private val CODE_NUMBERS: Map<String, Int> by lazy {
+            val raw = HttpApi::class.java.getResourceAsStream("/api-codes.json")?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@lazy emptyMap()
+            Regex("""\{[^{}]*?"number"\s*:\s*(\d+)\s*,\s*"code"\s*:\s*"([a-z_]+)"""").findAll(raw).associate { it.groupValues[2] to it.groupValues[1].toInt() }
+        }
+
+        /** Plain words for a refusal the estimate reports before anything is sent. */
+        fun refusalText(code: String): String = when (code) {
+            "allowance_used" -> "Your SMS allowance doesn't cover this send. Ask your owner to raise it, or wait for it to renew."
+            "temporary" -> "We couldn't check your allowance just now. Try the estimate again in a moment."
+            else -> "Your owner's rules don't allow this send. Ask your owner to check your SMS sign-in."
+        }
+
+        /** Query parameters that look like credentials: refused, because web addresses end up in logs (S-221 follow-up). */
+        private val SECRET_PARAMS = setOf("username", "user", "password", "pass", "pwd", "api_key", "apikey", "key", "token", "secret")
+        fun credentialsInUrl(rawQuery: String?): Boolean = rawQuery?.split('&')?.any { p ->
+            URLDecoder.decode(p.substringBefore('='), Charsets.UTF_8).lowercase() in SECRET_PARAMS } == true
+
+        private val USERNAME_FORMAT = Regex("^[a-z0-9][a-z0-9._-]{3,14}$")
+
+        /** Username and password from HTTP Basic, or null when it isn't valid base64 of "username:password". */
+        fun basicCredentials(b64: String): Pair<String, String>? {
+            val text = try { java.util.Base64.getDecoder().decode(b64).toString(Charsets.UTF_8) } catch (e: IllegalArgumentException) { return null }
+            val i = text.indexOf(':')
+            if (i <= 0 || text.length > 200) return null
+            return text.substring(0, i) to text.substring(i + 1)
+        }
 
         /**
          * The word for a refusal, the same meanings as the SMPP statuses (sms/gateway/README.md). Reasons are our own
@@ -401,6 +561,8 @@ class HttpApi(
             SmppStatus.VENDOR_DND -> "dnd"
             SmppStatus.VENDOR_BLOCKED_CONTENT -> "blocked_content"
             SmppStatus.VENDOR_NO_CREDIT -> "no_credit"
+            SmppStatus.VENDOR_ALLOWANCE_USED -> "allowance_used"
+            SmppStatus.VENDOR_NOT_ALLOWED_BY_OWNER -> "not_allowed_by_owner"
             SmppStatus.ESME_RINVSRCADR -> "sender_not_registered"
             SmppStatus.ESME_RINVDSTADR -> when (reason) {
                 com.proveandlaunch.smsgateway.db.PgMessageStore.REASON_SENDER_NOT_TRANSACTIONAL -> "sender_not_transactional"
@@ -422,7 +584,7 @@ class HttpApi(
         /** The request's status when every number was refused for the same kind of reason. */
         fun httpStatusOf(code: String): Int = when (code) {
             "no_credit" -> 402
-            "class_not_allowed", "key_inactive" -> 403
+            "class_not_allowed", "key_inactive", "allowance_used", "not_allowed_by_owner" -> 403
             "too_fast" -> 429
             "queue_full", "temporary" -> 503
             else -> 400

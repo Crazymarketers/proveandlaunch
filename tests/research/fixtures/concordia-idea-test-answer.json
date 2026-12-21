@@ -189,7 +189,8 @@
      "share": 0.67,
      "n": 6
     }
-   ]
+   ],
+   "dominant_voice_share": 0.33
   },
   "pricing": {
    "points": [
@@ -233,7 +234,7 @@
    "recommended_model": "subscription_monthly"
   },
   "switching": {
-   "main_alternative": "Answering service",
+   "main_alternative": "Doing nothing",
    "average_effort": 6.0,
    "lock_ins": [
     "Buyer 1 Sounds useful if it really books appointments.",
@@ -348,8 +349,8 @@
   }
  },
  "written": {
-  "verdict": "67% of simulated buyers would buy at $99 a month, and $99 a month earned the most.",
-  "viability_summary": "Demand is 67% after the sceptic's challenge; the main objection is price.",
+  "verdict": "67% of simulated buyers would buy at $99 a month on their own, and $99 a month earned the most.",
+  "viability_summary": "Demand is 67% judged alone, and 67% after talking it over and the sceptic's challenge; the main objection is price.",
   "elasticity_note": "Demand drops most between $139 a month and $199 a month (42 points).",
   "best_customers": [
    {
@@ -504,8 +505,8 @@
     "stage": "group_discussion",
     "entries": [
      {
-      "speaker": "P01",
-      "text": "Buyer 1 Sounds useful if it really books appointments.",
+      "speaker": "P03",
+      "text": "Buyer 3 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 1
      },
@@ -516,14 +517,14 @@
       "round": 1
      },
      {
-      "speaker": "P03",
-      "text": "Buyer 3 Sounds useful if it really books appointments.",
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 1
      },
      {
-      "speaker": "P01",
-      "text": "Buyer 1 Sounds useful if it really books appointments.",
+      "speaker": "P03",
+      "text": "Buyer 3 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
@@ -534,8 +535,8 @@
       "round": 2
      },
      {
-      "speaker": "P03",
-      "text": "Buyer 3 Sounds useful if it really books appointments.",
+      "speaker": "P01",
+      "text": "Buyer 1 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
@@ -558,8 +559,8 @@
       "round": 1
      },
      {
-      "speaker": "P04",
-      "text": "Buyer 4 Sounds useful if it really books appointments.",
+      "speaker": "P06",
+      "text": "Buyer 6 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
@@ -570,8 +571,8 @@
       "round": 2
      },
      {
-      "speaker": "P06",
-      "text": "Buyer 6 Sounds useful if it really books appointments.",
+      "speaker": "P04",
+      "text": "Buyer 4 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
@@ -594,14 +595,14 @@
       "round": 1
      },
      {
-      "speaker": "P07",
-      "text": "Buyer 7 Sounds useful if it really books appointments.",
+      "speaker": "P08",
+      "text": "Buyer 8 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
      {
-      "speaker": "P08",
-      "text": "Buyer 8 Sounds useful if it really books appointments.",
+      "speaker": "P07",
+      "text": "Buyer 7 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      },
@@ -618,32 +619,32 @@
       "round": 1
      },
      {
+      "speaker": "P12",
+      "text": "Buyer 12 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 1
+     },
+     {
       "speaker": "P11",
       "text": "Buyer 11 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 1
      },
      {
+      "speaker": "P11",
+      "text": "Buyer 11 Sounds useful if it really books appointments.",
+      "cites": [],
+      "round": 2
+     },
+     {
       "speaker": "P12",
       "text": "Buyer 12 Sounds useful if it really books appointments.",
       "cites": [],
-      "round": 1
+      "round": 2
      },
      {
       "speaker": "P10",
       "text": "Buyer 10 Sounds useful if it really books appointments.",
-      "cites": [],
-      "round": 2
-     },
-     {
-      "speaker": "P11",
-      "text": "Buyer 11 Sounds useful if it really books appointments.",
-      "cites": [],
-      "round": 2
-     },
-     {
-      "speaker": "P12",
-      "text": "Buyer 12 Sounds useful if it really books appointments.",
       "cites": [],
       "round": 2
      }
@@ -654,7 +655,7 @@
     "entries": [
      {
       "speaker": "critic",
-      "text": "$99 a month is a lot when Answering service already does the job. What if it doesn't work for you and you've wasted the money and the setup time?",
+      "text": "$99 a month is a lot when Doing nothing already does the job. What if it doesn't work for you and you've wasted the money and the setup time?",
       "cites": []
      },
      {

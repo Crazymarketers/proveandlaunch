@@ -9,18 +9,22 @@
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
-import { hashPassword } from "@/modules/identity/passwords";
-import { getTenant } from "@/modules/identity/directory";
-import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
+import { getTenant, getUser } from "@/modules/identity/directory";
+import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
+import { HttpProfile, type HttpProfile as HttpProfileT } from "./http-partners";
+import { genericSenderProblem, lookalikeOfProtected } from "./country-rules";
+import { featureRefusal } from "./features";
 import { asBusiness, asPlatform } from "./access";
-import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
+import { webhookSecret, webhookUrlProblem } from "./secrets";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
+import { alertBigCampaign, noteBigCampaign } from "./notices";
+import { SENSITIVE_HIDDEN, sensitiveRefusal } from "./sensitive";
 import { allowanceRefusal, resumeRefusal } from "./allowances";
 
 /** What every messaging action returns. */
@@ -50,68 +54,23 @@ const RANGE_HELP = "Use an address like 203.0.113.7 or a range no wider than /8 
 
 /** An SMPP login as the console and the business see it. Never the password or its hash. */
 export type SmppLoginView = { id: string; tenantId: string; systemId: string; label: string; allowedCidrs: string[]; tps: number;
-  maxBinds: number; classes: string[]; status: string; createdAt: Date; lastBindAt: Date | null };
-const LOGIN_COLS = "id, tenant_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, created_at, last_bind_at";
+  maxBinds: number; classes: string[]; status: string; createdAt: Date; lastBindAt: Date | null;
+  /** The person this sign-in belongs to (0106); null for a business login from before, which stays off. */
+  userId: string | null };
+const LOGIN_COLS = "id, tenant_id, user_id, system_id, label, allowed_cidrs, tps, max_binds, classes, status, platform_locked, created_at, last_bind_at";
 const toLogin = (r: Record<string, unknown>): SmppLoginView => ({ id: r.id as string, tenantId: r.tenant_id as string, systemId: r.system_id as string,
   label: r.label as string, allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, maxBinds: r.max_binds as number,
-  classes: r.classes as string[], status: r.status as string, createdAt: r.created_at as Date, lastBindAt: (r.last_bind_at as Date) ?? null });
+  classes: r.classes as string[], status: (r.user_id && r.platform_locked ? "locked" : r.status) as string, createdAt: r.created_at as Date, lastBindAt: (r.last_bind_at as Date) ?? null,
+  userId: (r.user_id as string) ?? null });
 
-const CreateLogin = z.object({
-  tenantId: uuid,
-  label: z.string().trim().min(1).max(60).default("SMPP"),
-  allowedCidrs: z.array(z.string().max(60)).min(1, "Add at least one address the business connects from.").max(20),
-  tps: z.number().int().min(1).max(1000).default(10),
-  maxBinds: z.number().int().min(1).max(20).default(2),
-  classes: z.array(z.enum(CLASSES)).min(1).default(["transactional", "marketing"]),
-}).strict();
-
-/**
- * Makes an SMPP login for a business. The password is returned here once and never again (only its Argon2id hash is
- * kept). At least one allowed address is required: the gateway refuses binds from anywhere else.
- */
-export function createSmppLogin(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ login: SmppLoginView; password: string }>> {
-  return asPlatform(actor, async (q) => {
-    const p = CreateLogin.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
-    const r = ranges(p.data.allowedCidrs);
-    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
-    const password = newSmppPassword();
-    const hash = await hashPassword(password);
-    // A clash on the random system_id is very unlikely; try a few times rather than fail.
-    for (let i = 0; i < 5; i++) {
-      const systemId = newSystemId();
-      const row = (await q.query(`insert into messaging.smpp_logins(tenant_id, system_id, password_hash, label, allowed_cidrs, tps, max_binds, classes, created_by)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (system_id) do nothing returning ${LOGIN_COLS}`,
-        [p.data.tenantId, systemId, hash, p.data.label, r.cidrs, p.data.tps, p.data.maxBinds, p.data.classes, actor.userId])).rows[0];
-      if (!row) continue;
-      await audit(q, { tenantId: p.data.tenantId, action: "sms.smpp_login_created", targetType: "smpp_login", targetId: row.id, ...meta4(meta),
-        metadata: { systemId, allowedCidrs: r.cidrs, tps: p.data.tps, classes: p.data.classes } });
-      return done("SMPP login made. Copy the password now: it won't be shown again.", { login: toLogin(row), password });
-    }
-    return fail("We couldn't make a login just now. Try again.");
-  });
-}
-
-/** Replaces a login's password (the old one stops working at once). Returns the new one, once. */
-export function resetSmppPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ password: string }>> {
-  return asPlatform(actor, async (q) => {
-    const p = z.object({ loginId: uuid }).strict().safeParse(input);
-    if (!p.success) return fail("That login wasn't found.");
-    const password = newSmppPassword();
-    const row = (await q.query<{ tenant_id: string; system_id: string }>(
-      "update messaging.smpp_logins set password_hash = $2, password_changed_at = now() where id = $1 returning tenant_id, system_id",
-      [p.data.loginId, await hashPassword(password)])).rows[0];
-    if (!row) return fail("That login wasn't found.");
-    await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_password_reset", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
-      metadata: { systemId: row.system_id } });
-    return done("New password made. Copy it now: it won't be shown again. Connections using the old one stop at their next bind.", { password });
-  });
-}
+// Business SMPP logins are no longer made or given new passwords here (owner, 21 Dec 2026, migration 0106): each
+// person signs in with their own SMS username and the SMS password their owner sets (signins.ts). The console still
+// tunes a person's sign-in limits below.
 
 const UpdateLogin = z.object({
   loginId: uuid,
   label: z.string().trim().min(1).max(60).optional(),
-  allowedCidrs: z.array(z.string().max(60)).min(1, "Keep at least one address.").max(20).optional(),
+  allowedCidrs: z.array(z.string().max(60)).max(20).optional(),
   tps: z.number().int().min(1).max(1000).optional(),
   maxBinds: z.number().int().min(1).max(20).optional(),
   classes: z.array(z.enum(CLASSES)).min(1).optional(),
@@ -131,13 +90,23 @@ export function updateSmppLogin(actor: Actor, meta: Meta, input: unknown): Promi
     }
     const before = (await q.query(`select ${LOGIN_COLS} from messaging.smpp_logins where id = $1 for update`, [p.data.loginId])).rows[0];
     if (!before) return fail("That login wasn't found.");
+    // A business login from before 0106 stays off: every send now belongs to a person (S-221).
+    if (!before.user_id && p.data.status && p.data.status !== "disabled") return fail("This is an old business login. It stays off: each person now signs in with their own SMS password.", "status");
+    // A person's sign-in: its on/off switch and its addresses are the owner's (set_sms_signin_state). The console only
+    // locks or unlocks it, in a flag of its own, so neither side can undo the other's decision (S-341).
+    if (before.user_id && cidrs) return fail("The business owner sets which addresses a person's SMS sign-in may be used from.", "allowedCidrs");
+    const person = Boolean(before.user_id);
+    const lock = person && p.data.status ? p.data.status !== "active" : null;
     const row = (await q.query(`update messaging.smpp_logins set label = coalesce($2, label), allowed_cidrs = coalesce($3, allowed_cidrs),
-        tps = coalesce($4, tps), max_binds = coalesce($5, max_binds), classes = coalesce($6, classes), status = coalesce($7, status)
+        tps = coalesce($4, tps), max_binds = coalesce($5, max_binds), classes = coalesce($6, classes), status = coalesce($7, status),
+        platform_locked = coalesce($8, platform_locked)
       where id = $1 returning ${LOGIN_COLS}`,
-      [p.data.loginId, p.data.label ?? null, cidrs, p.data.tps ?? null, p.data.maxBinds ?? null, p.data.classes ?? null, p.data.status ?? null])).rows[0];
+      [p.data.loginId, p.data.label ?? null, cidrs, p.data.tps ?? null, p.data.maxBinds ?? null, p.data.classes ?? null,
+       person ? null : p.data.status ?? null, lock])).rows[0];
     const changed = Object.keys(p.data).filter((k) => k !== "loginId");
     await audit(q, { tenantId: row.tenant_id, action: "sms.smpp_login_changed", targetType: "smpp_login", targetId: p.data.loginId, ...meta4(meta),
-      metadata: { changed, statusBefore: before.status, statusAfter: row.status } });
+      metadata: { changed, statusBefore: toLogin(before).status, statusAfter: toLogin(row).status,
+        ...(cidrs ? { addressesBefore: before.allowed_cidrs, addressesAfter: row.allowed_cidrs } : {}) } });
     return done("Login saved. Open connections pick up the change at their next bind.", { login: toLogin(row) });
   });
 }
@@ -160,34 +129,8 @@ const KEY_COLS = "id, prefix, mode, label, allowed_cidrs, tps, status, created_a
 const toKey = (r: Record<string, unknown>): ApiKeyView => ({ id: r.id as string, prefix: r.prefix as string, mode: r.mode as string, label: r.label as string,
   allowedCidrs: r.allowed_cidrs as string[], tps: r.tps as number, status: r.status as string, createdAt: r.created_at as Date, lastUsedAt: (r.last_used_at as Date) ?? null });
 
-const CreateKey = z.object({
-  label: z.string().trim().min(1, "Give the key a name, like the app that will use it.").max(60),
-  mode: z.enum(["live", "test"]).default("live"),
-  allowedCidrs: z.array(z.string().max(60)).max(20).default([]),
-}).strict();
-
-/** Makes an HTTP API key for the business. The key is returned once; only the hash of its secret is kept. */
-export function createApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ apiKey: ApiKeyView; key: string }>> {
-  return asBusiness(actor, "sms.manage", async (q, tenantId) => {
-    const p = CreateKey.safeParse(input);
-    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
-    const r = ranges(p.data.allowedCidrs);
-    if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
-    const count = (await q.query<{ n: number }>("select count(*)::int n from messaging.api_keys where status = 'active'")).rows[0].n;
-    if (count >= 20) return fail("You have 20 keys in use. Revoke one you no longer need, then make a new one.");
-    for (let i = 0; i < 5; i++) {
-      const k = newApiKey(p.data.mode);
-      const row = (await q.query(`insert into messaging.api_keys(tenant_id, prefix, secret_hash, mode, label, allowed_cidrs, created_by)
-        values ($1,$2,$3,$4,$5,$6,$7) on conflict (prefix) do nothing returning ${KEY_COLS}`,
-        [tenantId, k.prefix, k.secretHash, p.data.mode, p.data.label, r.cidrs, actor.userId])).rows[0];
-      if (!row) continue;
-      await audit(q, { action: "sms.api_key_created", targetType: "api_key", targetId: row.id, ...meta4(meta),
-        metadata: { prefix: k.prefix, mode: p.data.mode, label: p.data.label } });
-      return done("Key made. Copy it now: it won't be shown again.", { apiKey: toKey(row), key: k.key });
-    }
-    return fail("We couldn't make a key just now. Try again.");
-  });
-}
+// Businesses can't make API keys any more (owner, 21 Dec 2026, migration 0106): there is one platform API and each
+// person signs in to it with their SMS username and password (signins.ts). Old keys are listed and can be revoked.
 
 /** Revokes a key at once. A revoked key can't be turned back on; make a new one instead. */
 export function revokeApiKey(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
@@ -241,6 +184,8 @@ export function setWebhook(actor: Actor, meta: Meta, input: unknown): Promise<Re
     const p = z.object({ url: z.string().trim().nullable() }).strict().safeParse(input);
     if (!p.success) return fail("Enter the address reports should go to.", "url");
     const url = p.data.url || null;
+    // Clearing the address is always allowed; setting one needs the webhook feature on (0098).
+    if (url) { const off = await featureRefusal(q, tenantId, "webhooks"); if (off) return fail(off, "url"); }
     if (url) { const problem = webhookUrlProblem(url); if (problem) return fail(problem, "url"); }
     const before = (await q.query<{ url: string | null; secret_version: number }>(
       "select url, secret_version from messaging.webhook_settings for update")).rows[0];
@@ -280,12 +225,20 @@ export function rotateWebhookSecret(actor: Actor, meta: Meta): Promise<Result<{ 
 export type CampaignView = { id: string; name: string; sender: string; class: string; parts: number; encoding: string; status: string;
   statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number;
   /** Left out at send time because they opted out after the upload (part of refused). */
-  optedOut: number; createdAt: Date };
-const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at";
+  optedOut: number; createdAt: Date;
+  /** Text hidden from everyone but the owner and its maker (0099). */
+  sensitive: boolean;
+  /** A repeating campaign's plan (the first send holds it): how often, how many sends, how many made, when the next is made. */
+  repeatEvery: "day" | "week" | "month" | null; repeatTotal: number | null; repeatMade: number | null; repeatNextAt: Date | null;
+  /** A later send of a repeating campaign: the first send's id and which send this is. */
+  repeatOf: string | null; repeatNo: number | null };
+const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at, repeat_every, repeat_total, repeat_made, repeat_next_at, repeat_of, repeat_no, sensitive";
 const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as string, name: r.name as string, sender: r.sender as string,
   class: r.class as string, parts: r.parts as number, encoding: r.encoding as string, status: r.status as string,
   statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
-  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date });
+  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date,
+  repeatEvery: (r.repeat_every as CampaignView["repeatEvery"]) ?? null, repeatTotal: (r.repeat_total as number) ?? null, repeatMade: (r.repeat_made as number) ?? null,
+  repeatNextAt: (r.repeat_next_at as Date) ?? null, repeatOf: (r.repeat_of as string) ?? null, repeatNo: (r.repeat_no as number) ?? null, sensitive: r.sensitive === true });
 
 /**
  * The database's per-business campaign limits (campaign_limits, findings S-070 and S-071) are raised as errors with a
@@ -335,7 +288,7 @@ class RetryRefused extends Error { constructor(readonly result: { ok: false; err
  */
 export async function retryFailedMessages(actor: Actor, meta: Meta, input: unknown): Promise<Result<{
   drafts: { campaignId: string; numbers: number; optedOut: number }[];
-  skipped: { notFound: number; notFailed: number; alreadyRetried: number; needsManage: number; wontHelp: number; textGone: number; tooManyGroups: number };
+  skipped: { notFound: number; notFailed: number; alreadyRetried: number; needsManage: number; wontHelp: number; textGone: number; tooManyGroups: number; sensitive: number };
 }>> {
   const p = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1, "Choose at least one message.").max(1000, "Choose up to 1,000 messages at a time."),
     consent: z.boolean().optional() }).strict().safeParse(input);
@@ -349,13 +302,15 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
       // check (the primary key on message_retries would refuse the second anyway, with a less helpful error).
       await q.query("select pg_advisory_xact_lock(hashtextextended('sms-retry:' || $1, 0))", [tenantId]);
       const rows = (await q.query<{ id: string; ref: string; status: string; class: string; sender: string; door: string; error_code: string | null;
-        msisdn: string; text_enc: string | null; done_at: Date | null; accepted_at: Date; retried: boolean }>(
+        msisdn: string; text_enc: string | null; done_at: Date | null; accepted_at: Date; retried: boolean; hidden: boolean; sensitive: boolean }>(
         `select m.id::text, m.ref, m.status, m.class, m.sender, m.door, m.error_code, m.msisdn::text, t.text_enc, m.done_at, m.accepted_at,
-                exists (select 1 from messaging.message_retries r where r.message_id = m.id) retried
+                exists (select 1 from messaging.message_retries r where r.message_id = m.id) retried,
+                ${SENSITIVE_HIDDEN} hidden, coalesce(c.sensitive, false) sensitive
            from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
+           left join messaging.campaigns c on c.id = m.campaign_id
           where m.ref = any($1::text[]) order by m.id`, [ids])).rows;
-      const skipped = { notFound: ids.length - rows.length, notFailed: 0, alreadyRetried: 0, needsManage: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0 };
-      const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; numbers: Set<string>; messages: string[]; refs: string[] }>();
+      const skipped = { notFound: ids.length - rows.length, notFailed: 0, alreadyRetried: 0, needsManage: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0, sensitive: 0 };
+      const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; sensitive: boolean; numbers: Set<string>; messages: string[]; refs: string[] }>();
       const now = Date.now();
       for (const r of rows) {
         const settled = r.status !== "unknown" || now - (r.done_at ?? r.accepted_at).getTime() >= RETRY_UNKNOWN_AFTER_MS;
@@ -363,12 +318,15 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
         if (!["failed", "expired", "unknown"].includes(r.status) || r.class === "otp" || !settled) { skipped.notFailed++; continue; }
         if (r.retried) { skipped.alreadyRetried++; continue; }
         if (r.door !== "web" && !manage) { skipped.needsManage++; continue; }
+        // A sensitive campaign's text is only for the owner and its maker (0099); a retry would show it to whoever retries.
+        if (r.hidden) { skipped.sensitive++; continue; }
         if (r.error_code && NO_RETRY_CODES.has(r.error_code)) { skipped.wontHelp++; continue; }
         let text: string | null = null;
         try { text = r.text_enc ? decryptSmsText(tenantId, r.ref, r.text_enc) : null; } catch { text = null; }
         if (text === null) { skipped.textGone++; continue; }
-        const k = JSON.stringify([r.sender, r.class, text]);
-        const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, numbers: new Set<string>(), messages: [], refs: [] };
+        // Sensitive messages (0099) go into their own sensitive draft, so a retry never strips the protection (S-283).
+        const k = JSON.stringify([r.sender, r.class, text, r.sensitive]);
+        const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, sensitive: r.sensitive, numbers: new Set<string>(), messages: [], refs: [] };
         g.numbers.add(r.msisdn); g.messages.push(r.id); g.refs.push(r.ref);
         groups.set(k, g);
       }
@@ -380,7 +338,7 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
       const drafts: { campaignId: string; numbers: number; optedOut: number }[] = [];
       for (const g of chosen) {
         // The usual steps in this transaction, so the sender check, draft limits, opt-outs and audit entries all apply.
-        const made = await newCampaign(q, tenantId, actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text }, true);
+        const made = await newCampaign(q, tenantId, actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text, sensitive: g.sensitive }, true);
         if (!made.ok) throw new RetryRefused(made);
         const id = made.data.campaign.id;
         const added = await putNumbers(q, tenantId, meta, id, [...g.numbers]);
@@ -411,6 +369,11 @@ const NewCampaign = z.object({
   sender: z.string().trim().min(1, "Choose an approved sender name.").max(15),
   class: z.enum(["transactional", "marketing"]),
   text: z.string().min(1, "Write the message.").max(1530, "Keep the message to 10 parts (about 1,530 characters)."),
+  /**
+   * Sensitive (BetaSMS spec phase 4a, 0099): the text is hidden from everyone in the business except the owner and the
+   * person who made it (downloads leave it blank; a retry needs one of them). Platform staff never see texts anyway.
+   */
+  sensitive: z.boolean().optional(),
 }).strict();
 
 /** Makes a draft campaign: a text from one of the business's approved sender names. Numbers are added next. */
@@ -418,6 +381,8 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
   return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = NewCampaign.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const off = await featureRefusal(q, tenantId, "web");
+    if (off) return fail(off);
     return newCampaign(q, tenantId, actor, meta, p.data, false);
   }));
 }
@@ -440,11 +405,11 @@ async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: M
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
-    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by, retry)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning ${CAMPAIGN_COLS}`,
-      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId, retry])).rows[0];
+    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by, retry, sensitive)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${CAMPAIGN_COLS}`,
+      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId, retry, p.data.sensitive === true])).rows[0];
     await audit(q, { action: "sms.campaign_created", targetType: "sms_campaign", targetId: id, ...meta4(meta),
-      metadata: { class: p.data.class, parts, retry } });
+      metadata: { class: p.data.class, parts, retry, sensitive: p.data.sensitive === true } });
     return done("Campaign saved as a draft. Add the numbers next.", { campaign: toCampaign(row) });
   }
 }
@@ -460,6 +425,8 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK), consent: z.boolean().optional() }).strict().safeParse(input);
     if (!p.success) return fail(`Send 1 to ${CAMPAIGN_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
     if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
     return putNumbers(q, tenantId, meta, p.data.campaignId, p.data.numbers);
   }));
 }
@@ -550,14 +517,39 @@ const StartCampaign = z.object({
   campaignId: uuid,
   perMinute: z.number().int().min(1).max(60_000).default(600),
   startAt: z.coerce.date().optional(),
+  /** Send it again every day, week or month, this many times in all (BetaSMS spec: "multiple scheduling"). */
+  repeat: z.object({ every: z.enum(["day", "week", "month"]), times: z.number().int().min(2).max(52) }).strict().optional(),
 }).strict();
 
-/** Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message as it is accepted. */
+/**
+ * Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message
+ * as it is accepted. With `repeat`, this send is the first of a series: each later send is made a day before it is due
+ * ([releaseRepeats]), with the same text and numbers, in the sender's own session, so their allowance is checked again
+ * then and each send can be paused or stopped on its own.
+ */
 export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return withLimits(asBusiness(actor, "sms.send", async (q) => {
+  let bigUcr = 0;
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = StartCampaign.safeParse(input);
     if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
+    // Feature switches (0098): sending from the site, a later start (more than 5 minutes ahead) and repeats.
+    const off = await featureRefusal(q, tenantId, "web")
+      ?? (p.data.startAt && p.data.startAt.getTime() > Date.now() + 5 * 60_000 ? await featureRefusal(q, tenantId, "scheduling") : null)
+      ?? (p.data.repeat ? await featureRefusal(q, tenantId, "repeats") : null);
+    if (off) return fail(off, p.data.repeat ? "repeat" : "startAt");
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
+    if (p.data.repeat) {
+      // Checked before anything changes, so a refusal leaves the draft as it was.
+      const kind = (await q.query<{ repeat_of: string | null; retry: boolean }>("select repeat_of, retry from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+      if (kind?.repeat_of || kind?.retry) return fail("This campaign can't repeat. Make a new campaign to send on a schedule.", "repeat");
+      // A series runs at most about three months from its first send (finding S-242): the people on the list agreed
+      // once, at upload, and a schedule for years would go far past what they agreed to.
+      const from = p.data.startAt ?? new Date();
+      if (nextRepeat(from, p.data.repeat.every, p.data.repeat.times - 1).getTime() > from.getTime() + REPEAT_MAX_DAYS * 86_400_000)
+        return fail(`A repeating campaign can run for up to ${REPEAT_MAX_DAYS} days from its first send. Choose fewer sends.`, "repeat");
+    }
     const r = await q.query("update messaging.campaigns set per_minute = $2 where id = $1 and status = 'draft'", [p.data.campaignId, p.data.perMinute]);
     if (!r.rowCount) return fail("Only a draft campaign can be started.");
     // Staff send within the allowance the owner gave them (owner, 20 Dec 2026). The expected cost is kept on the
@@ -568,18 +560,42 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [p.data.campaignId, e?.totalUcr ?? 0]);
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [p.data.campaignId, p.data.startAt ?? null])).rows[0].ok;
     if (!ok1) return fail("Add at least one number before starting.");
+    const rp = p.data.repeat;
+    if (rp) {
+      const first = (await q.query<{ start_at: Date }>("select start_at from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+      // A later send or a sealed retry can't start a series of its own (one plan per series; retries go once).
+      await q.query("update messaging.campaigns set repeat_every = $2, repeat_total = $3, repeat_made = 1, repeat_next_at = $4 where id = $1",
+        [p.data.campaignId, rp.every, rp.times, nextRepeat(first.start_at, rp.every, 1)]);
+    }
+    // Spending alerts (0099): the owner hears when someone else starts a campaign over their level.
+    const named = (await q.query<{ name: string }>("select name from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+    await noteBigCampaign(q, actor, { id: p.data.campaignId, name: named?.name ?? "", totalUcr: e?.totalUcr ?? 0 });
+    bigUcr = e?.totalUcr ?? 0;
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
-      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0 } });
-    return done("Campaign started. Messages go out at the speed you chose.", undefined);
-  })).then(async (r) => { if (r.ok && actor.tenantId) await screenNow(actor.tenantId, (input as { campaignId: string }).campaignId); return r; });
+      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0,
+        repeat: rp ?? null } });
+    return done(rp ? `Campaign started. It will be sent ${rp.times} times in all, every ${rp.every}.` : "Campaign started. Messages go out at the speed you chose.", undefined);
+  })).then(async (r) => {
+    if (r.ok && actor.tenantId) {
+      const id = (input as { campaignId: string }).campaignId;
+      await screenNow(actor.tenantId, id);
+      // Our own alert for a campaign over the platform's level, once the start is committed (its own transaction).
+      // A failure is logged without personal data (finding S-288) rather than failing a Send that already committed.
+      await alertBigCampaign(actor.tenantId, id, bigUcr).catch((e: unknown) => console.error(JSON.stringify({ level: "error", msg: "big campaign alert failed", error: String((e as Error)?.message ?? e).slice(0, 200) })));
+    }
+    return r;
+  });
 }
 
 /** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
 export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return withLimits(asBusiness(actor, "sms.send", async (q) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]) }).strict().safeParse(input);
     if (!p.success) return fail("That campaign wasn't found.");
     if (p.data.action === "resume") {
+      // Sending from the site switched off (0098, finding S-275): pausing and stopping stay allowed, resuming doesn't.
+      const off = (await featureRefusal(q, tenantId, "web")) ?? (await sensitiveRefusal(q, p.data.campaignId));
+      if (off) return fail(off);
       const refusal = await resumeRefusal(q, actor.tenantId!, actor, p.data.campaignId);
       if (refusal) return fail(refusal);
     }
@@ -593,6 +609,166 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
     const i = input as { campaignId: string; action: string };
     if (r.ok && i.action === "resume" && actor.tenantId) await screenNow(actor.tenantId, i.campaignId);
     return r;
+  });
+}
+
+// ---------- Address book to campaign, and repeating campaigns (BetaSMS spec, Phase 1, migration 0095) ----------
+
+/**
+ * Adds the numbers of one or more address book groups to a draft campaign, in pieces of [CAMPAIGN_UPLOAD_CHUNK]
+ * through the same path as an upload (clean-up, repeats dropped, the shared opt-out list checked, the size cap), all in
+ * one transaction. Only groups the person can see are read (the department rule applies to groups too). The person
+ * confirms consent again, since a campaign may be for a different purpose than the list was collected for.
+ */
+export function addGroupsToCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ added: number; optedOut: number; repeated: number; total: number }>> {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const p = z.object({ campaignId: uuid, groupIds: z.array(uuid).min(1).max(20), consent: z.boolean().optional() }).strict().safeParse(input);
+    if (!p.success) return fail("Choose 1 to 20 groups.", "groupIds");
+    const off = await featureRefusal(q, tenantId, "address_book");
+    if (off) return fail(off, "groupIds");
+    if (p.data.consent !== true) return fail("Confirm that everyone in these groups agreed to get texts from you.", "consent");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
+    const ids = [...new Set(p.data.groupIds)];
+    const seen = (await q.query<{ id: string }>("select id::text from messaging.contact_groups where id = any($1::uuid[]) and deleted_at is null", [ids])).rows;
+    if (seen.length !== ids.length) return fail("One of those groups wasn't found. It may have been deleted, or it belongs to another department.", "groupIds");
+    // Refused up front when the groups can't fit (finding S-244), so a big request never holds locks only to fail.
+    const room = (await q.query<{ size: number; now: number }>(`select (select coalesce(sum(size), 0) from messaging.contact_groups where id = any($1::uuid[]))::int size,
+      (select recipients from messaging.campaigns where id = $2)::int now`, [ids, p.data.campaignId])).rows[0];
+    if (room.size + (room.now ?? 0) > CAMPAIGN_MAX_NUMBERS) return fail(`These groups hold ${room.size.toLocaleString("en")} numbers; a campaign can have at most ${CAMPAIGN_MAX_NUMBERS.toLocaleString("en")}. Choose fewer groups.`, "groupIds");
+    let added = 0, optedOut = 0, repeated = 0, total = 0, after = "0";
+    // Keyset pages by number, so a million-number group is read in steps without offsets.
+    for (;;) {
+      const rows = (await q.query<{ m: string }>(`select distinct msisdn::text m from messaging.contacts where group_id = any($1::uuid[]) and msisdn > $2::bigint
+        order by 1 limit ${CAMPAIGN_UPLOAD_CHUNK}`, [ids, after])).rows;
+      if (!rows.length) break;
+      const r = await putNumbers(q, tenantId, meta, p.data.campaignId, rows.map((x) => x.m));
+      if (!r.ok) return r;
+      added += r.data.added; optedOut += r.data.optedOut; repeated += r.data.repeated; total = r.data.total;
+      after = rows[rows.length - 1].m;
+      if (rows.length < CAMPAIGN_UPLOAD_CHUNK) break;
+    }
+    await audit(q, { action: "sms.campaign_groups_added", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
+      metadata: { groups: ids, added, optedOut, consentConfirmed: true } });
+    return done(`${added.toLocaleString("en")} numbers added from ${ids.length === 1 ? "the group" : `${ids.length} groups`}.`, { added, optedOut, repeated, total });
+  }));
+}
+
+/** When the next send of a series is due: `made` sends after the first, a day, week or calendar month apart. */
+function nextRepeat(first: Date, every: "day" | "week" | "month", made: number): Date {
+  const d = new Date(first);
+  if (every === "day") d.setUTCDate(d.getUTCDate() + made);
+  else if (every === "week") d.setUTCDate(d.getUTCDate() + 7 * made);
+  else d.setUTCMonth(d.getUTCMonth() + made);
+  return d;
+}
+
+/** How long a series may run from its first send (finding S-242): about three months. */
+const REPEAT_MAX_DAYS = 92;
+
+/** How far ahead a repeat is made: a day, so it shows under Campaigns and passes the opt-out check like any other. */
+const REPEAT_AHEAD = "1 day";
+
+/**
+ * Scheduled job: makes the next send of each repeating campaign that is due within a day. Each copy is made in the
+ * session of the person who pressed Send (so the department rule, their allowance and the running-campaign limit are
+ * checked again now, not only at the first Send), with the same text (sealed again for the copy's own id) and the same
+ * numbers; the shared opt-out list is checked again before its numbers go. If the sender has left, lost their
+ * allowance or the business can't send, the series ends and the reason is recorded. One series failing never holds
+ * back the others.
+ */
+export async function releaseRepeats(): Promise<{ made: number; ended: number }> {
+  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) =>
+    (await q.query<{ id: string; tenant_id: string; started_by: string | null }>("select id::text, tenant_id::text, started_by::text from messaging.repeats_due($1::interval)", [REPEAT_AHEAD])).rows);
+  let made = 0, ended = 0;
+  for (const d of due) {
+    try {
+      const r = await makeRepeat(d.tenant_id, d.id, d.started_by);
+      if (r === "made") made++; else ended++;
+    } catch (e) {
+      ended++;
+      // The series is ended so it isn't tried every tick; the owner sees why on the campaign.
+      await withSystem(d.tenant_id, async (q) => {
+        await q.query("update messaging.campaigns set repeat_next_at = null where id = $1", [d.id]);
+        await audit(q, { action: "sms.campaign_repeat_ended", targetType: "sms_campaign", targetId: d.id, metadata: { by: "scheduled_job", reason: "error", error: String((e as Error).message).slice(0, 200) } });
+      });
+    }
+  }
+  return { made, ended };
+}
+
+/** Ends a repeat attempt and rolls back its transaction; the reason is recorded when the series is ended. */
+class RepeatEnd extends Error { constructor(readonly reason: string) { super(reason); } }
+
+/** Makes one series' next send, or ends the series with its reason. */
+async function makeRepeat(tenantId: string, rootId: string, startedBy: string | null): Promise<"made" | "ended"> {
+  const end = (reason: string) => withSystem(tenantId, async (q) => {
+    await q.query("update messaging.campaigns set repeat_next_at = null where id = $1", [rootId]);
+    await audit(q, { action: "sms.campaign_repeat_ended", targetType: "sms_campaign", targetId: rootId, metadata: { by: "scheduled_job", reason } });
+    return "ended" as const;
+  });
+  if (!startedBy) return end("no_sender");
+  const who = await withSystem(tenantId, async (q) => ({ user: await getUser(q, startedBy), tenant: await getTenant(q, tenantId) }));
+  if (!who.user || who.user.status !== "active" || !who.tenant || who.tenant.status !== "active") return end("sender_or_business_inactive");
+  const actor: Actor = { userId: who.user.id, tenantId, role: who.user.role as Actor["role"], products: who.tenant.products, services: who.user.services ?? undefined };
+  if (!can(actor, "sms.send", { tenantId })) return end("sender_cannot_send");
+  // The super admin switched repeat sends off for this business (0098): the series ends rather than waiting.
+  if (await withSystem(tenantId, (q) => featureRefusal(q, tenantId, "repeats"))) return end("repeats_switched_off");
+  const out = await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, async (q): Promise<"made" | string> => {
+    const c = (await q.query<{ name: string; sender: string; class: string; text_enc: string; per_minute: number; start_at: Date; status: string;
+      repeat_every: "day" | "week" | "month"; repeat_total: number; repeat_made: number; repeat_next_at: Date | null; sensitive: boolean }>(
+      `select name, sender, class, text_enc, per_minute, start_at, status, repeat_every, repeat_total, repeat_made, repeat_next_at, sensitive
+         from messaging.campaigns where id = $1 for update`, [rootId])).rows[0];
+    if (!c) return "not_visible";
+    if (!c.repeat_next_at) return "made";   // another tick got here first
+    // Any pause or stop on the series ends it (finding S-241): a copy must never get round a pause, least of all one
+    // the platform made (by_platform, review, blocked), which the business itself can't lift.
+    if (c.status === "stopped" || c.status === "paused") return `first_send_${c.status}`;
+    const held = (await q.query<{ h: boolean }>(`select coalesce(bool_or(status in ('paused','stopped') and status_reason in ('by_platform','review','blocked')), false) h
+      from messaging.campaigns where repeat_of = $1`, [rootId])).rows[0].h;
+    if (held) return "platform_hold";
+    const no = c.repeat_made + 1;
+    const text = decryptSmsText(tenantId, `campaign:${rootId}`, c.text_enc);
+    const id = (await q.query<{ id: string }>("select gen_random_uuid()::text id")).rows[0].id;
+    const { parts, encoding } = smsParts(text);
+    // A later send of a sensitive campaign stays sensitive (0099).
+    await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, created_by, retry, repeat_of, repeat_no, sensitive)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,$11,$12,$13)`,
+      [id, tenantId, `${c.name.replace(/ \(\d+ of \d+\)$/, "").slice(0, 66)} (${no} of ${c.repeat_total})`, c.sender, c.class,
+        encryptSmsText(tenantId, `campaign:${id}`, text), parts, encoding, c.per_minute, actor.userId, rootId, no, c.sensitive === true]);
+    const n = (await q.query(`insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn)
+      select $1, seq, tenant_id, msisdn from messaging.campaign_recipients where campaign_id = $2`, [id, rootId])).rowCount ?? 0;
+    await q.query("update messaging.campaigns set recipients = $2 where id = $1", [id, n]);
+    const e = await estimate(q, id);
+    const refusal = await allowanceRefusal(q, tenantId, actor, e?.totalUcr ?? 0, e?.unpriced ?? 0);
+    // Thrown, not returned, so the copy made above is rolled back with the transaction.
+    if (refusal) throw new RepeatEnd("allowance");
+    await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [id, e?.totalUcr ?? 0]);
+    const started = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [id, c.repeat_next_at])).rows[0].ok;
+    if (!started) throw new RepeatEnd("could_not_start");
+    const last = no >= c.repeat_total;
+    await q.query("update messaging.campaigns set repeat_made = $2, repeat_next_at = $3 where id = $1",
+      [rootId, no, last ? null : nextRepeat(c.start_at, c.repeat_every, no)]);
+    await audit(q, { action: "sms.campaign_repeat_made", targetType: "sms_campaign", targetId: id,
+      metadata: { by: "scheduled_job", series: rootId, no, of: c.repeat_total, startAt: c.repeat_next_at.toISOString(), estimateUcr: e?.totalUcr ?? 0 } });
+    return "made";
+  }).catch((err: unknown) => {
+    if (err instanceof RepeatEnd) return err.reason;
+    if ((err as { hint?: string })?.hint === "campaign_running") return "running_limit";
+    throw err;
+  });
+  return out === "made" ? "made" : end(out);
+}
+
+/** Ends a repeating campaign's series: no more sends are made. Sends already made stay, to be stopped on their own. */
+export function stopRepeats(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = z.object({ campaignId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("That campaign wasn't found.");
+    const r = await q.query("update messaging.campaigns set repeat_next_at = null where id = $1 and repeat_next_at is not null", [p.data.campaignId]);
+    if (!r.rowCount) return fail("That campaign isn't repeating any more.");
+    await audit(q, { action: "sms.campaign_repeat_stopped", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta) });
+    return done("No more repeats will be made. Sends already scheduled can be stopped from Campaigns.", undefined);
   });
 }
 
@@ -746,6 +922,10 @@ export function requestSenderId(actor: Actor, meta: Meta, input: unknown): Promi
   return asBusiness(actor, "sms.manage", async (q, tenantId) => {
     const p = SenderReq.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the sender name.", "sender");
+    // Generic names ("Info", "Customer Service") are refused by networks under Ofcom's 2026 rules and let anyone pass
+    // as anyone (IND-022), so they are refused here before anyone reviews them.
+    const generic = genericSenderProblem(p.data.sender);
+    if (generic) return fail(generic, "sender");
     const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by, wants_transactional) values ($1,$2,$3,$4,$5)
       on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId, p.data.wantsTransactional ?? false])).rows[0];
     if (!row) return fail("You've already asked for that sender name in that country.", "sender");
@@ -771,6 +951,16 @@ export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promis
     const txn = p.data.approve && p.data.transactional === true;
     const docs = p.data.documents ?? [];
     if (txn && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name before allowing transactional messages.", "documents");
+    if (p.data.approve) {
+      // A name that is (or only looks like) another business's protected name can't be approved (IND-022: MEF
+      // registry and Ofcom's look-alike rule, "0fcom" for "ofcom").
+      const req = (await q.query<{ tenant_id: string; sender: string }>("select tenant_id, sender from messaging.sender_ids where id = $1", [p.data.senderId])).rows[0];
+      // Names asked for before the generic-name rule are checked again here (S-359).
+      const generic = req && genericSenderProblem(req.sender);
+      if (generic) return fail(`Refuse this name: ${generic.charAt(0).toLowerCase()}${generic.slice(1)}`);
+      const like = req && await lookalikeOfProtected(q, req.sender, req.tenant_id);
+      if (like) return fail(`This name looks like "${like}", which another business protects. Refuse it, or ask for their letter of authorisation.`);
+    }
     const row = (await q.query<{ tenant_id: string; requested_by: string | null; sender: string }>(
       `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now(),
          transactional = $5, documents = $6, transactional_by = case when $5 then $4::uuid end, transactional_at = case when $5 then now() end
@@ -1069,22 +1259,46 @@ function partnerKey(): Buffer {
 const Partner = z.object({
   partnerId: uuid.optional(),
   name: z.string().trim().min(1, "Give the partner a name.").max(60),
-  kind: z.literal("smpp"),
+  /** smpp, or http for a partner that only offers an HTTP API (migration 0107, http-partners.ts). */
+  kind: z.enum(["smpp", "http"]).default("smpp"),
   host: z.string().trim().regex(/^[A-Za-z0-9.-]{1,253}$/, "Use a host name or IPv4 address, without a port."),
-  // Ports below 1024 are other services (mail, web, databases); no partner uses them for SMPP (finding S-045).
-  port: z.number().int().min(1024, "Use the partner's SMPP port (1024 or above).").max(65535),
+  // Ports below 1024 are other services (mail, web, databases); no partner uses them for SMPP (finding S-045). HTTPS
+  // partners use 443, the one exception, checked below and in the database.
+  port: z.number().int().min(1, "Use the partner's port.").max(65535),
   tls: z.boolean(),
   /** Reached over a private line or VPN instead of TLS (finding S-044). Defaults to off. */
   privateLink: z.boolean().default(false),
   /** How report ids relate to submit ids at this partner (finding S-042). Ask the partner; most are "same". */
   reportIdFormat: z.enum(["same", "dec_to_hex", "hex_to_dec"]).default("same"),
-  systemId: z.string().trim().min(1).max(15, "SMPP system ids are at most 15 characters."),
+  /** SMPP system id (up to 15), or an HTTP partner's account or username (up to 100, may be empty). */
+  systemId: z.string().trim().max(100).default(""),
+  /** How to talk to an HTTP partner (HttpProfile); required for kind http, refused for SMPP. */
+  httpProfile: z.unknown().optional(),
   binds: z.number().int().min(1).max(20),
   tps: z.number().int().min(1).max(5000),
   windowSize: z.number().int().min(1).max(500),
   currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like NGN."),
   status: z.enum(["active", "paused", "demoted"]),
-}).strict();
+  /**
+   * Which licence the partner holds for the traffic it carries (migration 0108, IND-022): Nigeria's 2025 framework lets
+   * traffic from abroad reach networks only through a licensed international aggregator, so we must know which is which.
+   */
+  licenceKind: z.enum(["unknown", "network", "domestic_aggregator", "international_aggregator", "other"]).optional(),
+  licenceRef: z.string().trim().max(100).optional(),
+  /** When the licence runs out (YYYY-MM-DD); alerted 30 days before. */
+  licenceExpires: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-06-30.").optional(),
+}).strict().superRefine((d, ctx) => {
+  if (d.kind === "smpp") {
+    if (d.port < 1024) ctx.addIssue({ code: "custom", path: ["port"], message: "Use the partner's SMPP port (1024 or above)." });
+    if (!d.systemId) ctx.addIssue({ code: "custom", path: ["systemId"], message: "Enter the SMPP system id the partner gave you." });
+    if (d.systemId.length > 15) ctx.addIssue({ code: "custom", path: ["systemId"], message: "SMPP system ids are at most 15 characters." });
+    if (d.httpProfile !== undefined) ctx.addIssue({ code: "custom", path: ["httpProfile"], message: "SMPP partners have no HTTP settings." });
+  } else {
+    if (d.port !== 443 && d.port < 1024) ctx.addIssue({ code: "custom", path: ["port"], message: "Use 443, or the partner's own port of 1024 or above." });
+    // API keys travel in every request, so an HTTP partner always needs TLS or a private line (S-044).
+    if (!d.tls && !d.privateLink) ctx.addIssue({ code: "custom", path: ["tls"], message: "HTTP partners need TLS (https), or a private line." });
+  }
+});
 
 /**
  * Adds or changes a partner we send through (super admin). The password is set separately with setPartnerPassword,
@@ -1095,34 +1309,47 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
     const p = Partner.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the partner's details.", p.error.issues[0]?.path.join("."));
     const d = p.data;
-    const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat];
+    let profile: HttpProfileT | null = null;
+    if (d.kind === "http") {
+      const h = HttpProfile.safeParse(d.httpProfile ?? {});
+      if (!h.success) return fail(h.error.issues[0]?.message ?? "Check the HTTP settings.", ["httpProfile", ...(h.error.issues[0]?.path ?? [])].join("."));
+      profile = h.data;
+    }
+    const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId || null, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat,
+      profile ? JSON.stringify(profile) : null];
     let row: { id: string } | undefined;
     let passwordCleared = false;
     // The status before this save, in the audit entry: a form opened before an automatic demotion and saved after it
     // puts the partner back, and the log must show that (S-104).
     let wasStatus: string | null = null;
     if (d.partnerId) {
-      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null; status: string }>(
-        "select host, port, tls, private_link, system_id, status from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
+      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null; status: string; kind: string;
+        http_profile: HttpProfileT | null }>(
+        "select host, port, tls, private_link, system_id, status, kind, http_profile from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
       if (!was) return fail("That partner wasn't found.");
+      // A partner's kind is fixed: its password or key means something else on the other kind.
+      if (was.kind !== d.kind) return fail("A partner can't change between SMPP and HTTP. Add it again as a new partner.", "kind");
       wasStatus = was.status;
       // A new address, login or weaker transport must not take the stored password with it (finding S-049): the
       // password is cleared and the partner paused until it is entered again for the new place.
-      passwordCleared = was.host !== d.host || was.port !== d.port || was.system_id !== d.systemId || (was.tls && !d.tls)
-        || (!was.private_link && d.privateLink);
+      passwordCleared = was.host !== d.host || was.port !== d.port || (was.system_id ?? "") !== d.systemId || (was.tls && !d.tls)
+        || (!was.private_link && d.privateLink)
+        // For an HTTP partner the key also goes to a path, in a header or field: moving it there is a new place (S-348).
+        || (profile !== null && was.http_profile !== null && (["path", "auth", "auth_name", "body"] as const)
+          .some((k) => (was.http_profile![k] ?? null) !== (profile![k] ?? null)));
       row = (await q.query<{ id: string }>(`update messaging.partners set name=$2, kind=$3, host=$4, port=$5, tls=$6, system_id=$7, binds=$8, tps=$9,
-          window_size=$10, currency=$11, private_link=$12, report_id_format=$13,
-          status = case when has_credentials and not $15 then $14 else 'paused' end,
+          window_size=$10, currency=$11, private_link=$12, report_id_format=$13, http_profile=$14::jsonb,
+          status = case when has_credentials and not $16 then $15 else 'paused' end,
           -- Demoted (by hand or not) keeps the first demotion time, and so does a pause, so a partner demoted, paused
           -- and then turned on again still counts as put back (S-104). Back to active clears it and starts its figures
           -- afresh, so the hours that demoted it can't demote it again at once.
-          demoted_at = case when (case when has_credentials and not $15 then $14 else 'paused' end) = 'demoted' then coalesce(demoted_at, now())
-                            when (case when has_credentials and not $15 then $14 else 'paused' end) = 'paused' then demoted_at
+          demoted_at = case when (case when has_credentials and not $16 then $15 else 'paused' end) = 'demoted' then coalesce(demoted_at, now())
+                            when (case when has_credentials and not $16 then $15 else 'paused' end) = 'paused' then demoted_at
                             else null end,
-          restored_at = case when demoted_at is not null and $14 = 'active' and has_credentials and not $15 then now() else restored_at end,
+          restored_at = case when demoted_at is not null and $15 = 'active' and has_credentials and not $16 then now() else restored_at end,
           -- Demoted here is by hand (no recovery trickle, S-105) unless it was already demoted automatically; a pause
           -- keeps the flag, anything else clears it. Column names on the right are the values before this update.
-          demoted_by_hand = case (case when has_credentials and not $15 then $14 else 'paused' end)
+          demoted_by_hand = case (case when has_credentials and not $16 then $15 else 'paused' end)
                               when 'demoted' then (status <> 'demoted' or demoted_by_hand)
                               when 'paused' then demoted_by_hand else false end,
           updated_at=now()
@@ -1131,12 +1358,20 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
       if (passwordCleared) await q.query("update messaging.partners set credentials_enc = null where id = $1", [d.partnerId]);
     } else {
       row = (await q.query<{ id: string }>(`insert into messaging.partners(name, kind, host, port, tls, system_id, binds, tps, window_size, currency,
-          private_link, report_id_format, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'paused') returning id::text`, args)).rows[0];
+          private_link, report_id_format, http_profile, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,'paused') returning id::text`, args)).rows[0];
     }
     if (!row) return fail("That partner wasn't found.");
+    // Its own statement so the gateway's partner version (updated_at) doesn't move: a licence note never rebinds.
+    // Left as stored when the caller sends no licence at all (S-360), so a save from elsewhere never wipes it.
+    if (d.licenceKind !== undefined)
+      await q.query("update messaging.partners set licence_kind = $2, licence_ref = $3, licence_expires = $4::date where id = $1",
+        [row.id, d.licenceKind, d.licenceRef || null, d.licenceExpires ?? null]);
     await audit(q, { action: d.partnerId ? "sms.partner_changed" : "sms.partner_added", targetType: "sms_partner", targetId: row.id, ...meta4(meta),
-      metadata: { name: d.name, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
-        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared } });
+      metadata: { name: d.name, kind: d.kind,
+        // Fixed-field values are logged by name only, in case one still holds something private (S-349).
+        httpProfile: profile && { ...profile, extra: Object.keys(profile.extra) }, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
+        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared,
+        licence: d.licenceKind === undefined ? "unchanged" : { kind: d.licenceKind, ref: d.licenceRef ?? null, expires: d.licenceExpires ?? null } } });
     if (passwordCleared) return done("Partner saved and paused: its address or login changed, so enter its password again.", { id: row.id });
     return done(d.partnerId ? "Partner saved." : "Partner added. Set its password, then turn it on.", { id: row.id });
   });
@@ -1145,8 +1380,12 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
 /** Sets a partner's SMPP password (super admin). Stored encrypted for the gateway only; never shown again. */
 export function setPartnerPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
   return asPlatform(actor, async (q) => {
-    const p = z.object({ partnerId: uuid, password: z.string().min(1).max(64) }).strict().safeParse(input);
-    if (!p.success) return fail("Enter the password the partner gave you (up to 64 characters).", "password");
+    // HTTP partners' API keys can be long (some are JWTs); SMPP passwords are checked for 8 below.
+    const p = z.object({ partnerId: uuid, password: z.string().min(1).max(2048) }).strict().safeParse(input);
+    if (!p.success) return fail("Enter the password or API key the partner gave you.", "password");
+    // Printable ASCII only, as the gateway checks it (S-352): a line break would let a key add HTTP headers of its
+    // own, and anything else can't go in a header, so every message would end unclear. No real key has either.
+    if (!/^[\x20-\x7e]+$/.test(p.data.password)) return fail("Paste the key on one line, using only the letters, digits and symbols the partner gave you.", "password");
     // The password alone, so the gateway needs no JSON reader to open it.
     const kind = (await q.query<{ kind: string }>("select kind from messaging.partners where id = $1", [p.data.partnerId])).rows[0]?.kind;
     if (!kind) return fail("That partner wasn't found.");
@@ -1441,6 +1680,14 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
     if (cap?.enabled && cap.max_per_hour > 0 && cap.taken >= cap.max_per_hour
       && await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-resend-cap", label: "SMS re-sends at their limit",
         summary: `${cap.taken} SMS messages were re-sent through a second partner in the last hour, the most allowed. A partner has probably stopped sending delivery reports. Check partner health; re-sends wait until the next hour.` })) raised++;
+    // A partner licence running out within 30 days (migration 0108, IND-022): carrying traffic on a lapsed licence
+    // breaks Nigeria's A2P framework. One alert per partner and expiry date.
+    const lapsing = (await q.query<{ id: string; name: string; expires: string }>(
+      `select id::text, name, to_char(licence_expires, 'YYYY-MM-DD') expires from messaging.partners
+        where status <> 'paused' and licence_expires is not null and licence_expires <= current_date + 30`)).rows;
+    for (const l of lapsing)
+      if (await raiseAlert(q, { kind: "sms", severity: "high", ref: `partner-licence:${l.id}:${l.expires}`, label: "SMS partner licence running out",
+        summary: `SMS partner ${l.name}'s licence runs out on ${l.expires}. Get the renewed licence and update the partner, or move its routes.` })) raised++;
     return raised;
   });
   // -1 when another tick holds it or it ran within the hour. Demotion runs only after a real roll-up, in the same
@@ -1856,8 +2103,25 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   }
   return { optedOut, failed };
 }
+export * from "./country-rules";
+export * from "./auto-replies";
+export * from "./traffic-guard";
 export * from "./console";
 export * from "./business";
 export * from "./allowances";
 export * from "./reports";
 export * from "./platform";
+export * from "./reach";
+export * from "./words";
+export * from "./contacts";
+export * from "./wallet";
+export * from "./resellers";
+export * from "./notices";
+export * from "./features";
+export * from "./support";
+export * from "./voice";
+export * from "./newsletters";
+export * from "./bills";
+export * from "./ussd";
+export * from "./signins";
+export { NEWSLETTER_MAX_LINKS, newsletterLinks, renderNewsletter, type NewsletterParts } from "./newsletter-render";

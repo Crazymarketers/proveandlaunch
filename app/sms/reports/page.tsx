@@ -13,9 +13,10 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { smsReport, STATUS_WORDS, DOOR_WORDS, SMS_STATUSES, type ReportRow } from "@/modules/messaging";
+import { mySchedules, smsReport, STATUS_WORDS, DOOR_WORDS, SMS_STATUSES, REPORT_EXPORT_MAX, REPORT_MAX_PARTS, type ReportRow } from "@/modules/messaging";
 import { DeliveryShare, NetworkShare, DailyBars, GROUP_OF } from "@/components/sms/ReportCharts";
 import { NoSms } from "../NoSms";
+import { SchedulesPanel } from "./SchedulesPanel";
 import { smsPage } from "../guard";
 import { DEPARTMENT_WORDS, SPACES, isDepartmentLead, type SmsDepartment } from "../departments";
 import { credits, n, network, pct } from "../format";
@@ -31,7 +32,7 @@ export default async function SmsReports({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" && sp[k] ? (sp[k] as string) : undefined);
   const filters = Object.fromEntries([...KEYS, "after"].map((k) => [k, one(k)]).filter(([, v]) => v)) as Record<string, string>;
-  const r = await smsReport(g.actor, filters);
+  const [r, schedules] = [await smsReport(g.actor, filters), await mySchedules(g.actor)];
   const owner = g.actor.role === "owner";
   const lead = isDepartmentLead(g.actor.role);
   const total = r.totals.messages;
@@ -47,7 +48,13 @@ export default async function SmsReports({ searchParams }: { searchParams: Promi
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">{SPACES[g.department].name}</span><h1 className="display d-m">Reports</h1>
         <p className="lede">{owner ? "Every message your business sent, from every department, and what happened to it." : lead ? `Every message your department sent, and what happened to it.` : "Every message you sent, and what happened to it."}</p></div>
-        <div className="ph-r"><a className="btn lime" href={`/sms/reports/export?${qs({})}`} download>Download report</a></div></div>
+        {/* Excel, CSV or a PDF summary (BetaSMS spec phase 4b); over 50,000 messages, in pieces of 50,000. */}
+        <div className="ph-r row" style={{ gap: 8, flexWrap: "wrap" }}><a className="btn lime" href={`/sms/reports/export?${qs({ format: "xlsx" })}`} download>Download Excel</a>
+          <a className="btn ghost" href={`/sms/reports/export?${qs({ format: "csv" })}`} download>CSV</a>
+          <a className="btn ghost" href={`/sms/reports/export?${qs({ format: "pdf" })}`} download>PDF summary</a></div></div>
+      {total > REPORT_EXPORT_MAX && <p className="notice small">This report has {total.toLocaleString("en-GB")} messages, so downloads come in pieces of {REPORT_EXPORT_MAX.toLocaleString("en-GB")}:{" "}
+        {Array.from({ length: Math.min(REPORT_MAX_PARTS, Math.ceil(total / REPORT_EXPORT_MAX)) }, (_, i) => <span key={i}>{i ? ", " : ""}<a href={`/sms/reports/export?${qs({ format: "xlsx", part: String(i + 1) })}`} download>part {i + 1}</a></span>)}.
+        {Math.ceil(total / REPORT_EXPORT_MAX) > REPORT_MAX_PARTS ? " Narrow the dates to get the rest." : ""}</p>}
 
       <form className="panel" method="get" action="/sms/reports" aria-label="Filter the report" style={{ padding: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 12, alignItems: "end" }}>
@@ -99,6 +106,8 @@ export default async function SmsReports({ searchParams }: { searchParams: Promi
           <span className="small">{filtered ? "Clear a filter or pick other dates." : "Messages you send show here with every step of their delivery."}</span>
           {filtered ? <Link className="btn ghost" href="/sms/reports">Clear filters</Link> : <Link className="btn ghost" href="/sms/send">Send SMS</Link>}</div>}
       </section>
+      {/* Reports by email at close of work, or weekly or monthly (BetaSMS spec phase 4b, 0100): a link, never the figures. */}
+      <SchedulesPanel schedules={schedules} />
     </div>
   );
 }

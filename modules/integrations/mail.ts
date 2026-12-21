@@ -77,6 +77,7 @@ const RANK: Record<string, number> = { sent: 1, failed: 1, delayed: 2, delivered
 export const TEMPLATE_LABEL: Record<string, string> = {
   signup_code: "A sign-up code", invite: "An invitation", password_reset: "A password reset", password_changed: "A password-changed notice", two_step_off: "A two-step-off notice",
   security_alert: "A security alert", billing_receipt: "A billing receipt",
+  sms_report_ready: "A scheduled SMS report link",
 };
 const WHAT: Partial<Record<MailEventType, string>> = { bounced: "bounced", complained: "was marked as spam", suppressed: "was blocked (address on the suppression list)", failed: "failed to send" };
 

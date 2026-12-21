@@ -55,6 +55,7 @@ message "unknown" without sending it, for trying the gateway without a partner.
 | Partners, routes, costs | The super admin saves them in the app (`savePartner`, `setPartnerPassword`, `saveRoute`, `publishPartnerPrice` in `modules/messaging`, audited, no screens yet). The gateway reads them from `gw_config` every minute; changed partners are rebound, removed ones closed | `db/PgPartners.kt`, `partners/PartnerPool.kt` |
 | Partner passwords | Sealed by the app with `SMS_PARTNER_KEY` (AES-256-GCM, bound to the partner's id) and opened only by the gateway (`SMSGW_PARTNER_KEY`, read through `gw_partner_secret`). A new partner stays paused until its password is set. SMPP allows 8 characters: a longer one is refused when saved and skipped when loaded, and one partner whose password can't be opened never stops the others | `db/PgPartners.kt` |
 | Binds | Each partner gets its set number of transceiver binds, kept up with enquire_link every 30 s and rebound with backoff (1 s to 60 s). Each bind has a window (unanswered submits) and the partner has a speed limit, one place per part. TLS checks the partner's certificate and host name | `partners/PartnerLink.kt` |
+| HTTP-only partners | Partners with only an HTTP API (0107): one request per message, laid out by the partner's profile (`HttpProfile`), over a client pinned to the checked address (`PinnedHttp`, TLS with host name check, no redirects, 64 KB and 15 s caps). Busy or not sent goes to the next partner; anything that may have been taken ends unknown, never sent twice. Reports come to `/v1/partner-reports/<id>/<secret>` (needs `SMSGW_PUBLIC_URL`, https outside local). See `sms/design/partner-connections.md` | `partners/HttpPartnerLink.kt`, `partners/PinnedHttp.kt`, `partners/HttpProfile.kt`, `partners/PartnerReports.kt` |
 | Where it may connect | The host is resolved and checked at every connect, and the socket goes to the checked address: public addresses only; RFC 1918 and IPv6 unique-local only for a partner marked `private_link`; loopback, metadata, carrier NAT, reserved and tunnelled forms never (except local development). Ports 1024 and up. In production a partner needs TLS or a private line | `partners/PartnerAddress.kt`, `partners/PartnerPool.kt` |
 | Choosing a partner | The business's own route first, then the platform route, the exact network and class before `*`. With no route, any partner with a cost for that country, cheapest first. Demoted partners go last | `partners/Routes.kt` |
 | Failover | Busy or temporary errors (throttled, queue full, system error) move to the next partner, up to two rounds; a permanent refusal (bad number) ends the message without trying others; no answer at all is `unknown`, never re-sent. With no partner up the message waits in the queue | `partners/RoutingSender.kt` |
@@ -70,7 +71,8 @@ through the same `AcceptPipeline` as an SMPP submit, so rules, prices and refusa
 
 | What | How | Where |
 | --- | --- | --- |
-| Keys | `Authorization: Bearer pl_live_<prefix>_<secret>` (or `pl_test_`). Only the SHA-256 of the secret is stored, compared in constant time; the mode is part of the key. Optional allowed addresses. Each key sends only the kinds of message the super admin allowed it (default transactional and marketing) | `http/HttpApi.kt`, `db/PgHttp.kt` |
+| Sign-ins | `Authorization: Basic` with a person's SMS username and owner-set SMS password (decision 0004, migration 0106), checked with Argon2id (a right password is remembered for a minute under an HMAC with a per-process key). Only listed addresses, or any address if the owner chose it. Failed sign-ins limited by `auth/SigninGuard.kt` (per address, per address and username, per username from untrusted addresses; unknown names alike). Sends carry the person, so their allowance applies | `http/HttpApi.kt`, `db/PgStores.kt`, `auth/SigninGuard.kt` |
+| Old keys | `Authorization: Bearer pl_live_<prefix>_<secret>` (or `pl_test_`). Only the SHA-256 of the secret is stored, compared in constant time; the mode is part of the key. Optional allowed addresses. Each key sends only the kinds of message the super admin allowed it (default transactional and marketing) | `http/HttpApi.kt`, `db/PgHttp.kt` |
 | Test keys | Every check runs, nothing is saved, charged or sent; they read no real messages | `accept/AcceptPipeline.kt`, `gw_message` |
 | Endpoints | `POST /v1/messages` (up to 1,000 numbers, each accepted or refused on its own), `POST /v1/messages/estimate`, `GET /v1/messages/{id}`, `GET /v1/messages` (keyset pages, 90 days), `GET /v1/balance` | `http/HttpApi.kt` |
 | Idempotency-Key | The same key and body within 24 hours returns the first answer and sends nothing; a different body is refused (409). A request still running, or stopped part way, stays "pending" and is never run again | `gw_idem_begin`, `gw_idem_finish` |
@@ -112,7 +114,7 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 ./gradlew test --tests '*PgGatewayIT*'
 ```
 
-152 tests (11 need the database and are skipped without it). Replies from phones read in GSM and UCS-2, a part header skipped, a failed save refused for a resend, stored once for the business that holds the number with its text sealed for it. Partner status reported to the database, kept down-since while still down and cleared when a bind is back; a refused partner reported as 0 up. A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
+204 tests (16 need the database and are skipped without it). A number the database skipped (unreachable list, 0094) never queued, with a REJECTD receipt after the submit answer; in Postgres, free when waived while a live number in the same run is delivered. Replies from phones read in GSM and UCS-2, a part header skipped, a failed save refused for a resend, stored once for the business that holds the number with its text sealed for it. Partner status reported to the database, kept down-since while still down and cleared when a bind is back; a refused partner reported as 0 up. A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
 delivered; an HTTP send saved, charged, read back by its own key only and replayed by Idempotency-Key; a message sent through a partner from the database with its cost recorded, and its report matched after a
 restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption
@@ -128,6 +130,9 @@ reports on the same or a later receiver connection, long messages, refused opera
 addresses, client-split parts).
 
 ## For customers: what the server answers
+
+The HTTP API's codes (a word and a number for each) are in `sms/api/codes.json` and on the public reference page
+`/developers/sms-api`; this table is the SMPP side.
 
 `service_type` picks the message class: blank = the login's default, `OTP`, `TXN` (transactional) or `MKT`
 (marketing). Anything else is refused, so a typo never sends a promotion down the transactional route.

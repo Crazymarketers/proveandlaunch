@@ -32,6 +32,8 @@ class Gateway private constructor(
     val reports: ReportDispatcher,
     val queue: LaneQueue,
     private val intake: ReceiptIntake,
+    /** Sends the rejected receipt of a skipped message a moment after its submit answer (see [SKIPPED_RECEIPT_DELAY_MS]). */
+    private val later: java.util.concurrent.ScheduledExecutorService,
     /** The one acceptance path, shared with the HTTP API so every door runs the same checks (build-quality rule 2). */
     val pipeline: AcceptPipeline,
 ) : AutoCloseable {
@@ -56,11 +58,24 @@ class Gateway private constructor(
         sweeper?.interrupt()
         front.close()
         intake.close()
+        later.shutdownNow()
         workers.shutdownNow()
         workers.awaitTermination(5, TimeUnit.SECONDS)
     }
 
     companion object {
+        /**
+         * How long a skipped message's receipt waits. The receipt is ready the moment the database answers, before the
+         * SMPP front door has written its submit_sm_resp; a receipt for a message id the client hasn't been given yet
+         * is dropped by many clients, so it goes a second later.
+         */
+        const val SKIPPED_RECEIPT_DELAY_MS = 1_000L
+        /** The error code for a message whose country was blocked after it was accepted (S-356, gw_error_meaning). */
+        const val COUNTRY_BLOCKED = "country_blocked"
+
+        /** The network error code in a skipped message's receipt ("err:001", unknown subscriber, as most networks use it). */
+        const val SKIPPED_RECEIPT_ERROR = 1
+
         fun start(
             config: GatewayConfig,
             accounts: AccountStore,
@@ -77,6 +92,10 @@ class Gateway private constructor(
             status: StatusSink? = null,
             /** Production: the database side of sending (claims, restart recovery, the sweep). Null in development. */
             durable: Durable? = null,
+            /** Promotion hours per country (migration 0108); database mode reloads them every minute. */
+            promoHours: com.proveandlaunch.smsgateway.policy.PromoHours = com.proveandlaunch.smsgateway.policy.PromoHours(),
+            /** Countries we don't send to (migration 0108); database mode reloads them every minute. */
+            blocked: com.proveandlaunch.smsgateway.policy.BlockedCountries = com.proveandlaunch.smsgateway.policy.BlockedCountries(),
         ): Gateway {
             val workers = Executors.newCachedThreadPool(Thread.ofPlatform().name("smsgw-worker-", 0).daemon(true).factory())
             val queue = LaneQueue(config.maxQueuedTotal)
@@ -91,11 +110,33 @@ class Gateway private constructor(
                 if (m.wantsReceipt) reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
             }
             // Adds a message found in the database (restart or sweep); false when the queue is full, so the rest wait.
+            // These messages were accepted earlier (a held text the super admin released, a save whose answer was lost, or
+            // a restart), so they are checked again against today's spam and blocked words: a word added since then
+            // still stops them (finding S-228). A match is finished as undelivered, like a spam word at acceptance.
             val enqueue: (com.proveandlaunch.smsgateway.queue.QueuedMessage) -> Boolean = { m ->
-                if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) { track(m); queue.add(m, hold = false); true } else false
+                if (queue.tryReserve(m.accountId, Int.MAX_VALUE)) {
+                    val levels = listOf(filter.check(m.message.text, m.messageClass).level, filter.checkSender(m.source, m.messageClass).level)
+                    val stop = com.proveandlaunch.smsgateway.policy.RuleLevel.SPAM in levels || com.proveandlaunch.smsgateway.policy.RuleLevel.BLOCK in levels
+                    if (stop) m.dbId?.let { status?.record(it, "failed", "1026") }
+                    track(m)
+                    queue.add(if (stop) m.copy(stopped = true, releaseAt = clock.instant()) else m, hold = false)
+                    true
+                } else false
+            }
+            val later = java.util.concurrent.ScheduledThreadPoolExecutor(1, Thread.ofPlatform().name("smsgw-skipped-", 0).daemon(true).factory())
+            // A skipped number (migration 0094): never queued, so its customer gets a rejected receipt from here. The
+            // database already fired the HTTP webhook; this is for SMPP logins that asked for a receipt.
+            val onSkipped: (com.proveandlaunch.smsgateway.queue.QueuedMessage, String) -> Unit = { m, _ ->
+                if (m.wantsReceipt) {
+                    reports.track(m.messageId, m.accountId, m.source, m.destination, m.acceptedAt, m.message.parts)
+                    try {
+                        later.schedule({ reports.report(m.messageId, ReportState.REJECTD, SKIPPED_RECEIPT_ERROR) }, SKIPPED_RECEIPT_DELAY_MS, TimeUnit.MILLISECONDS)
+                    } catch (e: java.util.concurrent.RejectedExecutionException) { /* shutting down: the status is in the database */ }
+                }
             }
             val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
-                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track)
+                promoHours = promoHours, maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped,
+                blocked = blocked)
             // Messages accepted before a restart go back in the queue before any new traffic.
             durable?.scan(null, known::contains, enqueue)
             val front = SmppFrontDoor(
@@ -113,12 +154,38 @@ class Gateway private constructor(
                         continue
                     }
                     val id = msg.dbId
+                    // A spam word (migration 0093): charged, already finished as undelivered in the database, and never
+                    // handed to a partner. Only the customer's delivery report goes out.
+                    if (msg.stopped) {
+                        id?.let(known::remove)
+                        reports.report(msg.messageId, ReportState.UNDELIV, SmppStatus.VENDOR_BLOCKED_CONTENT)
+                        continue
+                    }
                     // Past its expiry: never sent (it was charged at acceptance; refunds are manual, sms/design/money.md).
                     val expires = msg.expiresAt
                     if (expires != null && !clock.instant().isBefore(expires)) {
                         id?.let { status?.record(it, "expired", null); known.remove(it) }
                         reports.report(msg.messageId, ReportState.EXPIRED, 0)
                         continue
+                    }
+                    // Checked again just before sending (S-356): a country blocked after this message was accepted, a
+                    // restart scan or a held message released later. Never handed to a partner; it was charged at
+                    // acceptance and refunds are manual (owner's rule, sms/design/money.md).
+                    if (blocked.isBlocked(msg.countryIso)) {
+                        id?.let { status?.record(it, "rejected", COUNTRY_BLOCKED); known.remove(it) }
+                        reports.report(msg.messageId, ReportState.REJECTD, SmppStatus.ESME_RINVDSTADR)
+                        continue
+                    }
+                    // Marketing outside its country's hours (a retry after a partner was down, a restart, a release or
+                    // hours changed since acceptance): back in the queue until the next opening time (S-356).
+                    if (msg.messageClass == MessageClass.MARKETING) {
+                        val now = clock.instant()
+                        val opens = promoHours.releaseAt(now, msg.countryIso)
+                        if (opens.isAfter(now)) {
+                            if (queue.tryReserve(msg.accountId, Int.MAX_VALUE)) queue.add(msg.copy(releaseAt = opens), hold = false)
+                            else id?.let(known::remove) // queue full: the sweep brings it back
+                            continue
+                        }
                     }
                     // No partner for it is up: wait (still queued in the database, nothing claimed) and look again in
                     // ten seconds, rather than fail a message the customer has paid for.
@@ -171,7 +238,7 @@ class Gateway private constructor(
                     }
                 }
             }
-            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit), pipeline)
+            gw = Gateway(front, loop, sweeper, workers, binds, reports, queue, ReceiptIntake(inFlight, status, reports, durable, audit), later, pipeline)
             front.start()
             loop.start()
             sweeper?.start()

@@ -12,7 +12,9 @@ import { FIELDS_GRID } from "@/components/console/FormDialog";
 import type { BreakdownLine } from "@/modules/messaging";
 import { smsParts } from "@/modules/messaging/parts";
 import { addCampaignNumbers, campaignBreakdown, createCampaign, replyOption, startCampaign } from "../actions";
-import { credits, creditsDown, n, network } from "../format";
+import { WarnWords } from "@/components/sms/WarnWords";
+import type { WarnWord } from "@/modules/messaging/word-match";
+import { credits, creditsDown, money, n, network, type CreditValue } from "../format";
 
 type Sender = { sender: string; country: string; transactional: boolean };
 /** Most numbers on this screen; bigger lists go through Campaigns (files, pieces, scheduling). */
@@ -33,8 +35,8 @@ const REPLY_HINT: Record<string, string> = {
 type Ready = { id: string; lines: BreakdownLine[]; totalUcr: number; unpriced: number; balanceUcr: number; added: number; optedOut: number; invalid: number };
 
 /** Renders the form, then the check, then hands over to the campaign page once sent. */
-export function SendView({ senders, transactionalOn, balanceUcr, allowance, canTopUp }: {
-  senders: Sender[]; transactionalOn: boolean; balanceUcr: number; canTopUp: boolean;
+export function SendView({ senders, transactionalOn, balanceUcr, allowance, canTopUp, warnWords = [], creditValue = null }: {
+  senders: Sender[]; transactionalOn: boolean; balanceUcr: number; canTopUp: boolean; warnWords?: WarnWord[]; creditValue?: CreditValue;
   allowance: { kind: string; leftUcr: number | null };
 }) {
   const router = useRouter();
@@ -103,6 +105,7 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
           <div className="field"><label htmlFor="sd-t">Message</label>
             <textarea id="sd-t" className="input" rows={5} maxLength={1530} value={f.text} onChange={(e) => edit({ text: e.target.value })} {...invalid("text")} />
             <small className="muted" aria-live="polite"><span className="num">{f.text.length}</span> characters · <span className="num">{f.text ? parts : 0}</span> {parts === 1 ? "part" : "parts"} each · {encoding === "gsm7" ? "standard characters" : "special characters (fewer letters per part)"}</small></div>
+          <WarnWords text={f.text} sender={sender} words={warnWords} country={country} />
           {f.class === "marketing" && reply && <p className="notice small">{REPLY_HINT[reply]}</p>}
           <div className="field"><label htmlFor="sd-n">Phone numbers</label>
             <textarea id="sd-n" className="input" rows={5} value={f.numbers} onChange={(e) => edit({ numbers: e.target.value })} placeholder={"08031234567\n+2348031234567"} aria-describedby="sd-nh" {...invalid("numbers")} />
@@ -117,12 +120,12 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
       <section className="panel" aria-labelledby="sd-c"><div className="panel-h"><h2 className="h2" id="sd-c">Cost</h2></div>
         <div className="stack s16 pad">
           <div className="kv"><span>{allowance.kind === "owner" ? "Business credits" : "Your allowance left"}</span>
-            <b className="num">{allowance.kind === "owner" || left === null ? creditsDown(balanceUcr) : creditsDown(left)}</b></div>
+            <b className="num">{allowance.kind === "owner" || left === null ? creditsDown(balanceUcr) : creditsDown(left)}{money(allowance.kind === "owner" || left === null ? balanceUcr : left, creditValue) && <small className="muted"> ≈ {money(allowance.kind === "owner" || left === null ? balanceUcr : left, creditValue)}</small>}</b></div>
           {ready ? <>
             <div className="tbl-wrap" role="region" aria-label="Cost per network" tabIndex={0}><table className="tbl"><thead><tr><th>Network</th><th className="r">Numbers</th><th className="r">Cost</th></tr></thead><tbody>
               {ready.lines.map((l) => <tr key={l.country + l.network}><td>{network(l.network)} <span className="muted small">{l.country}</span></td><td className="r num">{n(l.numbers)}</td><td className="r num">{l.costUcr === null ? "No price" : credits(l.costUcr)}</td></tr>)}
             </tbody></table></div>
-            <div className="kv"><span>Total</span><b className="num">{credits(ready.totalUcr)} credits</b></div>
+            <div className="kv"><span>Total</span><b className="num">{credits(ready.totalUcr)} credits{money(ready.totalUcr, creditValue) && <small className="muted"> ≈ {money(ready.totalUcr, creditValue)}</small>}</b></div>
             {(ready.optedOut > 0 || ready.invalid > 0) && <p className="small muted">{n(ready.optedOut)} opted out and {n(ready.invalid)} not valid were left out.</p>}
             {ready.unpriced > 0 && <p className="notice small">{n(ready.unpriced)} numbers are on networks we don’t price yet. They won’t be sent.</p>}
             {over && <p className="notice alert small" role="alert">{ready.totalUcr > ready.balanceUcr ? (canTopUp ? "That’s more than your business has. Top up in Billing first." : "That’s more than your business has. Ask the owner to top up.") : "That’s more than your allowance has left. Remove some numbers, or ask the owner for more."}</p>}

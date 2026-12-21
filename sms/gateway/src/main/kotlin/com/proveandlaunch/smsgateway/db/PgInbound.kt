@@ -1,5 +1,6 @@
 package com.proveandlaunch.smsgateway.db
 
+import com.proveandlaunch.smsgateway.AutoReply
 import com.proveandlaunch.smsgateway.PartnerInbound
 import com.proveandlaunch.smsgateway.ops.AuditSink
 import java.sql.SQLException
@@ -17,11 +18,15 @@ import javax.crypto.spec.SecretKeySpec
  * partner is told to send again); a reply the database refuses for good (an address it can't read, a partner it
  * doesn't know) is logged and acknowledged, or the partner would send it forever. A resend that does reach the
  * database is recognised by its keyed fingerprint and returns the first row, so it never makes a second one.
+ *
+ * A HELP or STOP may be due an automatic answer (migration 0109, IND-024): [save] asks gw_auto_reply, which decides
+ * and marks it answered at most once, and returns it for the caller to send. Asking never makes the reply fail.
  */
 class PgInbound(private val db: Db, private val crypto: TenantCrypto, private val audit: AuditSink, dedupeKey: ByteArray) {
     private val dedupeKey = SecretKeySpec(dedupeKey.copyOf(), "HmacSHA256")
 
-    fun save(m: PartnerInbound) {
+    /** Stores [m]; returns the automatic answer to send back, when one is due. */
+    fun save(m: PartnerInbound): AutoReply? {
         val stored = try {
             db.use { c ->
                 c.prepareStatement("select id, tenant_id::text, wants_text from messaging.gw_inbound(?::uuid, ?, ?, ?, ?)").use { ps ->
@@ -33,13 +38,18 @@ class PgInbound(private val db: Db, private val crypto: TenantCrypto, private va
         } catch (e: SQLException) {
             if (transient(e)) throw e
             audit.record("inbound.refused", mapOf("partner" to m.partnerId, "state" to (e.sqlState ?: "")))
-            return
+            return null
         }
         // No row: past the daily cap of replies that are nobody's (S-090).
-        if (stored == null) { audit.record("inbound.capped", mapOf("partner" to m.partnerId)); return }
+        if (stored == null) { audit.record("inbound.capped", mapOf("partner" to m.partnerId)); return null }
         val (id, tenant, wantsText) = stored
         audit.record("inbound.stored", mapOf("partner" to m.partnerId, "matched" to (tenant != null)))
-        if (tenant == null || !wantsText || m.text.isEmpty()) return
+        if (tenant == null) return null
+        if (wantsText && m.text.isNotEmpty()) saveText(m, id, tenant)
+        return if (keyword(m.text) in setOf("help", "stop")) autoReply(m, id) else null
+    }
+
+    private fun saveText(m: PartnerInbound, id: Long, tenant: String) {
         try {
             val sealed = crypto.encrypt(tenant, "inbound:$id", m.text)
             db.use { c -> c.prepareStatement("select messaging.gw_inbound_text(?, ?)").use { ps -> ps.queryTimeout = 10; ps.setLong(1, id); ps.setString(2, sealed); ps.execute() } }
@@ -47,6 +57,22 @@ class PgInbound(private val db: Db, private val crypto: TenantCrypto, private va
             // The reply is already counted; a resend would only find it again (dedupe), so this is logged, not thrown.
             audit.record("inbound.text_failed", mapOf("partner" to m.partnerId, "error" to e.javaClass.simpleName))
         }
+    }
+
+    /** The answer gw_auto_reply says is due, or null. A failure is logged: the reply itself is already stored. */
+    private fun autoReply(m: PartnerInbound, id: Long): AutoReply? = try {
+        db.use { c ->
+            c.prepareStatement("select partner_id::text, sender, msisdn, country, body from messaging.gw_auto_reply(?, ?)").use { ps ->
+                // The phone's own country, from its calling code: the database answers only within the number's country (S-362).
+                // A national number (leading 0) is local to the network that delivered it; gw_inbound takes those only
+                // for Nigerian numbers.
+                val phone = if (m.from.startsWith("0")) "NG" else m.from.toLongOrNull()?.let { com.proveandlaunch.smsgateway.text.Countries.of(it)?.iso }
+                ps.queryTimeout = 10; ps.setLong(1, id); ps.setString(2, phone)
+                ps.executeQuery().use { rs -> if (rs.next()) AutoReply(rs.getString(1), rs.getString(2), rs.getString(3).toLong(), rs.getString(4), rs.getString(5)) else null }
+            }
+        }
+    } catch (e: Exception) {
+        audit.record("inbound.auto_reply_failed", mapOf("partner" to m.partnerId, "error" to e.javaClass.simpleName)); null
     }
 
     /** Keyed (so it says nothing about the text), over everything that makes the reply this reply. */
