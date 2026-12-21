@@ -34,8 +34,8 @@ jobs:
     env:
       TEST_SUPERUSER_URL: postgres://postgres@localhost:54329/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -52,10 +52,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Safety gate (main's copy)
@@ -63,4 +63,4 @@ jobs:
           mkdir -p /tmp/gate/modules/ops /tmp/gate/scripts
           git show origin/${{ github.base_ref }}:modules/ops/gate.ts > /tmp/gate/modules/ops/gate.ts
           git show origin/${{ github.base_ref }}:scripts/autofix-gate.ts > /tmp/gate/scripts/autofix-gate.ts
-          npx --yes tsx@4 /tmp/gate/scripts/autofix-gate.ts origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}
+          npx --yes tsx@4.23.15 /tmp/gate/scripts/autofix-gate.ts origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}
