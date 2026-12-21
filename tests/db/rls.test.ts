@@ -76,6 +76,8 @@ const TENANT_TABLES = [
   "messaging.message_retries",
   "messaging.charge_carry",
   "messaging.sms_allowances",
+  "messaging.contact_groups",
+  "messaging.contacts",
 ];
 const PLATFORM_ONLY = [
   // Platform default routing (migration 0076).

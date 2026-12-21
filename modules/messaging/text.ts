@@ -10,32 +10,8 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 // The part counter lives in parts.ts so the composer can show it in the browser; re-exported here for the server.
 export { smsEncoding, smsParts } from "./parts";
 
-/** A number as E.164 digits (no plus), or null. Same rules as the gateway's Msisdn.normalise. */
-export function normaliseMsisdn(raw: string, defaultCountry = "234"): string | null {
-  let s = raw.trim().replace(/[\s\-().]/g, "");
-  if (s.startsWith("+")) s = s.slice(1);
-  else if (s.startsWith("00")) s = s.slice(2);
-  else if (s.startsWith("0")) s = defaultCountry + s.slice(1);
-  if (s.startsWith(defaultCountry + "0")) s = defaultCountry + s.slice(defaultCountry.length + 1);
-  if (!/^[1-9][0-9]{7,14}$/.test(s)) return null;
-  if (s.startsWith("234") && s.length !== 13) return null;
-  return s;
-}
-
-const NG: Record<string, string> = {};
-for (const p of ["703", "706", "803", "806", "810", "813", "814", "816", "903", "906", "913", "916", "704", "7025", "7026"]) NG[p] = "mtn";
-for (const p of ["701", "708", "802", "808", "812", "901", "902", "904", "907", "911", "912"]) NG[p] = "airtel";
-for (const p of ["705", "805", "807", "811", "815", "905", "915"]) NG[p] = "glo";
-for (const p of ["809", "817", "818", "908", "909"]) NG[p] = "9mobile";
-
-/** Country and network of a normalised number: NG with mtn, airtel, glo, 9mobile or other; other countries "other". */
-export function numberPlace(msisdn: string): { country: string; network: string } {
-  if (msisdn.startsWith("234") && msisdn.length === 13) {
-    const n = msisdn.slice(3);
-    return { country: "NG", network: NG[n.slice(0, 4)] ?? NG[n.slice(0, 3)] ?? "other" };
-  }
-  return { country: "XX", network: "other" };
-}
+// Number clean-up and networks live in numbers.ts so the browser can check a list exactly as the server will.
+export { normaliseMsisdn, numberPlace } from "./numbers";
 
 /** The per-business key for SMS texts: HKDF-SHA256 of SMS_TEXT_KEY, salt proveandlaunch-sms-v1 (as TenantCrypto). */
 function textKey(tenantId: string): Buffer {

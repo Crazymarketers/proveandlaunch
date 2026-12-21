@@ -79,8 +79,9 @@ describe("spam words: the super admin's list", () => {
     const again = await M.addWordRule(admin, meta, { pattern: word.toUpperCase(), action: "block", appliesTo: "text" });
     expect(again).toMatchObject({ ok: false, field: "pattern" });
     expect(await M.addWordRule(admin, meta, { pattern: "!!", action: "spam", appliesTo: "text" })).toMatchObject({ ok: false, field: "pattern" });
-    // Warn has no effect anywhere, so the console doesn't offer it.
-    expect((await M.addWordRule(admin, meta, { pattern: "warnme", action: "warn", appliesTo: "text" })).ok).toBe(false);
+    // Warn is offered since 21 Dec 2026 (shown in red to businesses before Send); an unknown action is still refused.
+    expect((await M.addWordRule(admin, meta, { pattern: "warnme", action: "warn", appliesTo: "text" })).ok).toBe(true);
+    expect((await M.addWordRule(admin, meta, { pattern: "nopeword", action: "shout", appliesTo: "text" })).ok).toBe(false);
     const list = await M.listWordRules(admin);
     expect(list.rules.find((x) => x.id === id)).toMatchObject({ pattern: word, action: "spam", appliesTo: "text" });
   });

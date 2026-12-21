@@ -23,14 +23,17 @@ import type { Meta, Result } from "./index";
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });
 const meta4 = (m: Meta) => ({ ip: m.ip.slice(0, 100), userAgent: m.userAgent.slice(0, 400) });
 
-/** What a rule does. Warn rules exist in the table but have no effect anywhere yet, so the console doesn't offer them. */
-export const WORD_ACTIONS = ["spam", "block", "hold"] as const;
+/**
+ * What a rule does. Warn (BetaSMS spec rule XIII, 21 Dec 2026): the message goes as normal, but the word is shown in
+ * red in the business's message box with its reason, so the sender decides; it is the only kind a business can see.
+ */
+export const WORD_ACTIONS = ["spam", "block", "hold", "warn"] as const;
 /** One of the actions the console offers. */
 export type WordAction = (typeof WORD_ACTIONS)[number];
 
 /** One rule on the list, as the console shows it. `action` may be "warn" for an old rule made outside the console. */
 export type WordRule = {
-  id: string; pattern: string; action: WordAction | "warn"; appliesTo: "text" | "sender"; country: string | null; reason: string;
+  id: string; pattern: string; action: WordAction; appliesTo: "text" | "sender"; country: string | null; reason: string;
   createdAt: Date;
 };
 
@@ -54,7 +57,7 @@ export function listWordRules(actor: Actor): Promise<{ rules: WordRule[]; stoppe
 }
 
 /** Why a rule exists, when the super admin leaves it blank. The database needs one; businesses never see it. */
-const DEFAULT_REASON: Record<WordAction, string> = { spam: "Spam word", block: "Blocked word", hold: "Held for review" };
+const DEFAULT_REASON: Record<WordAction, string> = { spam: "Spam word", block: "Blocked word", hold: "Held for review", warn: "Networks may filter this word" };
 
 const AddRule = z.object({
   // The gateway matches letters and digits only, so a rule with none of them would never match anything.

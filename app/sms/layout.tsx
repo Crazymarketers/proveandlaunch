@@ -25,6 +25,7 @@ const ICONS = {
   reports: "M5 19V9M10 19V5M15 19v-7M20 19v-4M3 19h18",
   allowances: "M12 3v18M7 7h7a3 3 0 010 6H9a3 3 0 000 6h8",
   campaigns: "M4 5h16v11H9l-5 4zM8 10h8M8 13h5",
+  contacts: "M5 4h12a2 2 0 012 2v12a2 2 0 01-2 2H5zM9 10a2 2 0 104 0 2 2 0 00-4 0M7.5 16a3.5 3.5 0 017 0M3 8h2M3 12h2M3 16h2",
   replies: "M4 4h16v12H5.2L4 17.2zM8 9h8",
   senders: "M4 6h16M4 12h10M4 18h7",
   developers: "M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12",
@@ -40,6 +41,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
   const items = [
     { key: "send", label: "Send SMS", href: "/sms/send", icon: ICONS.send },
     { key: "campaigns", label: "Campaigns", href: "/sms/campaigns", icon: ICONS.campaigns },
+    { key: "contacts", label: "Address book", href: "/sms/contacts", icon: ICONS.contacts },
     { key: "reports", label: "Reports", href: "/sms/reports", icon: ICONS.reports },
     { key: "replies", label: "Inbox", href: "/sms/replies", icon: ICONS.replies },
     { key: "senders", label: "Sender IDs", href: "/sms/senders", icon: ICONS.senders },

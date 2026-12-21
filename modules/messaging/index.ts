@@ -10,8 +10,8 @@ import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
 import { hashPassword } from "@/modules/identity/passwords";
-import { getTenant } from "@/modules/identity/directory";
-import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
+import { getTenant, getUser } from "@/modules/identity/directory";
+import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
@@ -280,12 +280,18 @@ export function rotateWebhookSecret(actor: Actor, meta: Meta): Promise<Result<{ 
 export type CampaignView = { id: string; name: string; sender: string; class: string; parts: number; encoding: string; status: string;
   statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number;
   /** Left out at send time because they opted out after the upload (part of refused). */
-  optedOut: number; createdAt: Date };
-const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at";
+  optedOut: number; createdAt: Date;
+  /** A repeating campaign's plan (the first send holds it): how often, how many sends, how many made, when the next is made. */
+  repeatEvery: "day" | "week" | "month" | null; repeatTotal: number | null; repeatMade: number | null; repeatNextAt: Date | null;
+  /** A later send of a repeating campaign: the first send's id and which send this is. */
+  repeatOf: string | null; repeatNo: number | null };
+const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at, repeat_every, repeat_total, repeat_made, repeat_next_at, repeat_of, repeat_no";
 const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as string, name: r.name as string, sender: r.sender as string,
   class: r.class as string, parts: r.parts as number, encoding: r.encoding as string, status: r.status as string,
   statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
-  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date });
+  recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date,
+  repeatEvery: (r.repeat_every as CampaignView["repeatEvery"]) ?? null, repeatTotal: (r.repeat_total as number) ?? null, repeatMade: (r.repeat_made as number) ?? null,
+  repeatNextAt: (r.repeat_next_at as Date) ?? null, repeatOf: (r.repeat_of as string) ?? null, repeatNo: (r.repeat_no as number) ?? null });
 
 /**
  * The database's per-business campaign limits (campaign_limits, findings S-070 and S-071) are raised as errors with a
@@ -550,14 +556,31 @@ const StartCampaign = z.object({
   campaignId: uuid,
   perMinute: z.number().int().min(1).max(60_000).default(600),
   startAt: z.coerce.date().optional(),
+  /** Send it again every day, week or month, this many times in all (BetaSMS spec: "multiple scheduling"). */
+  repeat: z.object({ every: z.enum(["day", "week", "month"]), times: z.number().int().min(2).max(52) }).strict().optional(),
 }).strict();
 
-/** Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message as it is accepted. */
+/**
+ * Starts a draft campaign at the chosen speed, now or at a set time. The gateway releases it and charges each message
+ * as it is accepted. With `repeat`, this send is the first of a series: each later send is made a day before it is due
+ * ([releaseRepeats]), with the same text and numbers, in the sender's own session, so their allowance is checked again
+ * then and each send can be paused or stopped on its own.
+ */
 export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
   return withLimits(asBusiness(actor, "sms.send", async (q) => {
     const p = StartCampaign.safeParse(input);
     if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
+    if (p.data.repeat) {
+      // Checked before anything changes, so a refusal leaves the draft as it was.
+      const kind = (await q.query<{ repeat_of: string | null; retry: boolean }>("select repeat_of, retry from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+      if (kind?.repeat_of || kind?.retry) return fail("This campaign can't repeat. Make a new campaign to send on a schedule.", "repeat");
+      // A series runs at most about three months from its first send (finding S-242): the people on the list agreed
+      // once, at upload, and a schedule for years would go far past what they agreed to.
+      const from = p.data.startAt ?? new Date();
+      if (nextRepeat(from, p.data.repeat.every, p.data.repeat.times - 1).getTime() > from.getTime() + REPEAT_MAX_DAYS * 86_400_000)
+        return fail(`A repeating campaign can run for up to ${REPEAT_MAX_DAYS} days from its first send. Choose fewer sends.`, "repeat");
+    }
     const r = await q.query("update messaging.campaigns set per_minute = $2 where id = $1 and status = 'draft'", [p.data.campaignId, p.data.perMinute]);
     if (!r.rowCount) return fail("Only a draft campaign can be started.");
     // Staff send within the allowance the owner gave them (owner, 20 Dec 2026). The expected cost is kept on the
@@ -568,9 +591,17 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
     await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [p.data.campaignId, e?.totalUcr ?? 0]);
     const ok1 = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [p.data.campaignId, p.data.startAt ?? null])).rows[0].ok;
     if (!ok1) return fail("Add at least one number before starting.");
+    const rp = p.data.repeat;
+    if (rp) {
+      const first = (await q.query<{ start_at: Date }>("select start_at from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+      // A later send or a sealed retry can't start a series of its own (one plan per series; retries go once).
+      await q.query("update messaging.campaigns set repeat_every = $2, repeat_total = $3, repeat_made = 1, repeat_next_at = $4 where id = $1",
+        [p.data.campaignId, rp.every, rp.times, nextRepeat(first.start_at, rp.every, 1)]);
+    }
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
-      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0 } });
-    return done("Campaign started. Messages go out at the speed you chose.", undefined);
+      metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0,
+        repeat: rp ?? null } });
+    return done(rp ? `Campaign started. It will be sent ${rp.times} times in all, every ${rp.every}.` : "Campaign started. Messages go out at the speed you chose.", undefined);
   })).then(async (r) => { if (r.ok && actor.tenantId) await screenNow(actor.tenantId, (input as { campaignId: string }).campaignId); return r; });
 }
 
@@ -593,6 +624,159 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
     const i = input as { campaignId: string; action: string };
     if (r.ok && i.action === "resume" && actor.tenantId) await screenNow(actor.tenantId, i.campaignId);
     return r;
+  });
+}
+
+// ---------- Address book to campaign, and repeating campaigns (BetaSMS spec, Phase 1, migration 0095) ----------
+
+/**
+ * Adds the numbers of one or more address book groups to a draft campaign, in pieces of [CAMPAIGN_UPLOAD_CHUNK]
+ * through the same path as an upload (clean-up, repeats dropped, the shared opt-out list checked, the size cap), all in
+ * one transaction. Only groups the person can see are read (the department rule applies to groups too). The person
+ * confirms consent again, since a campaign may be for a different purpose than the list was collected for.
+ */
+export function addGroupsToCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result<{ added: number; optedOut: number; repeated: number; total: number }>> {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
+    const p = z.object({ campaignId: uuid, groupIds: z.array(uuid).min(1).max(20), consent: z.boolean().optional() }).strict().safeParse(input);
+    if (!p.success) return fail("Choose 1 to 20 groups.", "groupIds");
+    if (p.data.consent !== true) return fail("Confirm that everyone in these groups agreed to get texts from you.", "consent");
+    const ids = [...new Set(p.data.groupIds)];
+    const seen = (await q.query<{ id: string }>("select id::text from messaging.contact_groups where id = any($1::uuid[]) and deleted_at is null", [ids])).rows;
+    if (seen.length !== ids.length) return fail("One of those groups wasn't found. It may have been deleted, or it belongs to another department.", "groupIds");
+    // Refused up front when the groups can't fit (finding S-244), so a big request never holds locks only to fail.
+    const room = (await q.query<{ size: number; now: number }>(`select (select coalesce(sum(size), 0) from messaging.contact_groups where id = any($1::uuid[]))::int size,
+      (select recipients from messaging.campaigns where id = $2)::int now`, [ids, p.data.campaignId])).rows[0];
+    if (room.size + (room.now ?? 0) > CAMPAIGN_MAX_NUMBERS) return fail(`These groups hold ${room.size.toLocaleString("en")} numbers; a campaign can have at most ${CAMPAIGN_MAX_NUMBERS.toLocaleString("en")}. Choose fewer groups.`, "groupIds");
+    let added = 0, optedOut = 0, repeated = 0, total = 0, after = "0";
+    // Keyset pages by number, so a million-number group is read in steps without offsets.
+    for (;;) {
+      const rows = (await q.query<{ m: string }>(`select distinct msisdn::text m from messaging.contacts where group_id = any($1::uuid[]) and msisdn > $2::bigint
+        order by 1 limit ${CAMPAIGN_UPLOAD_CHUNK}`, [ids, after])).rows;
+      if (!rows.length) break;
+      const r = await putNumbers(q, tenantId, meta, p.data.campaignId, rows.map((x) => x.m));
+      if (!r.ok) return r;
+      added += r.data.added; optedOut += r.data.optedOut; repeated += r.data.repeated; total = r.data.total;
+      after = rows[rows.length - 1].m;
+      if (rows.length < CAMPAIGN_UPLOAD_CHUNK) break;
+    }
+    await audit(q, { action: "sms.campaign_groups_added", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
+      metadata: { groups: ids, added, optedOut, consentConfirmed: true } });
+    return done(`${added.toLocaleString("en")} numbers added from ${ids.length === 1 ? "the group" : `${ids.length} groups`}.`, { added, optedOut, repeated, total });
+  }));
+}
+
+/** When the next send of a series is due: `made` sends after the first, a day, week or calendar month apart. */
+function nextRepeat(first: Date, every: "day" | "week" | "month", made: number): Date {
+  const d = new Date(first);
+  if (every === "day") d.setUTCDate(d.getUTCDate() + made);
+  else if (every === "week") d.setUTCDate(d.getUTCDate() + 7 * made);
+  else d.setUTCMonth(d.getUTCMonth() + made);
+  return d;
+}
+
+/** How long a series may run from its first send (finding S-242): about three months. */
+const REPEAT_MAX_DAYS = 92;
+
+/** How far ahead a repeat is made: a day, so it shows under Campaigns and passes the opt-out check like any other. */
+const REPEAT_AHEAD = "1 day";
+
+/**
+ * Scheduled job: makes the next send of each repeating campaign that is due within a day. Each copy is made in the
+ * session of the person who pressed Send (so the department rule, their allowance and the running-campaign limit are
+ * checked again now, not only at the first Send), with the same text (sealed again for the copy's own id) and the same
+ * numbers; the shared opt-out list is checked again before its numbers go. If the sender has left, lost their
+ * allowance or the business can't send, the series ends and the reason is recorded. One series failing never holds
+ * back the others.
+ */
+export async function releaseRepeats(): Promise<{ made: number; ended: number }> {
+  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) =>
+    (await q.query<{ id: string; tenant_id: string; started_by: string | null }>("select id::text, tenant_id::text, started_by::text from messaging.repeats_due($1::interval)", [REPEAT_AHEAD])).rows);
+  let made = 0, ended = 0;
+  for (const d of due) {
+    try {
+      const r = await makeRepeat(d.tenant_id, d.id, d.started_by);
+      if (r === "made") made++; else ended++;
+    } catch (e) {
+      ended++;
+      // The series is ended so it isn't tried every tick; the owner sees why on the campaign.
+      await withSystem(d.tenant_id, async (q) => {
+        await q.query("update messaging.campaigns set repeat_next_at = null where id = $1", [d.id]);
+        await audit(q, { action: "sms.campaign_repeat_ended", targetType: "sms_campaign", targetId: d.id, metadata: { by: "scheduled_job", reason: "error", error: String((e as Error).message).slice(0, 200) } });
+      });
+    }
+  }
+  return { made, ended };
+}
+
+/** Ends a repeat attempt and rolls back its transaction; the reason is recorded when the series is ended. */
+class RepeatEnd extends Error { constructor(readonly reason: string) { super(reason); } }
+
+/** Makes one series' next send, or ends the series with its reason. */
+async function makeRepeat(tenantId: string, rootId: string, startedBy: string | null): Promise<"made" | "ended"> {
+  const end = (reason: string) => withSystem(tenantId, async (q) => {
+    await q.query("update messaging.campaigns set repeat_next_at = null where id = $1", [rootId]);
+    await audit(q, { action: "sms.campaign_repeat_ended", targetType: "sms_campaign", targetId: rootId, metadata: { by: "scheduled_job", reason } });
+    return "ended" as const;
+  });
+  if (!startedBy) return end("no_sender");
+  const who = await withSystem(tenantId, async (q) => ({ user: await getUser(q, startedBy), tenant: await getTenant(q, tenantId) }));
+  if (!who.user || who.user.status !== "active" || !who.tenant || who.tenant.status !== "active") return end("sender_or_business_inactive");
+  const actor: Actor = { userId: who.user.id, tenantId, role: who.user.role as Actor["role"], products: who.tenant.products, services: who.user.services ?? undefined };
+  if (!can(actor, "sms.send", { tenantId })) return end("sender_cannot_send");
+  const out = await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, async (q): Promise<"made" | string> => {
+    const c = (await q.query<{ name: string; sender: string; class: string; text_enc: string; per_minute: number; start_at: Date; status: string;
+      repeat_every: "day" | "week" | "month"; repeat_total: number; repeat_made: number; repeat_next_at: Date | null }>(
+      `select name, sender, class, text_enc, per_minute, start_at, status, repeat_every, repeat_total, repeat_made, repeat_next_at
+         from messaging.campaigns where id = $1 for update`, [rootId])).rows[0];
+    if (!c) return "not_visible";
+    if (!c.repeat_next_at) return "made";   // another tick got here first
+    // Any pause or stop on the series ends it (finding S-241): a copy must never get round a pause, least of all one
+    // the platform made (by_platform, review, blocked), which the business itself can't lift.
+    if (c.status === "stopped" || c.status === "paused") return `first_send_${c.status}`;
+    const held = (await q.query<{ h: boolean }>(`select coalesce(bool_or(status in ('paused','stopped') and status_reason in ('by_platform','review','blocked')), false) h
+      from messaging.campaigns where repeat_of = $1`, [rootId])).rows[0].h;
+    if (held) return "platform_hold";
+    const no = c.repeat_made + 1;
+    const text = decryptSmsText(tenantId, `campaign:${rootId}`, c.text_enc);
+    const id = (await q.query<{ id: string }>("select gen_random_uuid()::text id")).rows[0].id;
+    const { parts, encoding } = smsParts(text);
+    await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, created_by, retry, repeat_of, repeat_no)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,$11,$12)`,
+      [id, tenantId, `${c.name.replace(/ \(\d+ of \d+\)$/, "").slice(0, 66)} (${no} of ${c.repeat_total})`, c.sender, c.class,
+        encryptSmsText(tenantId, `campaign:${id}`, text), parts, encoding, c.per_minute, actor.userId, rootId, no]);
+    const n = (await q.query(`insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn)
+      select $1, seq, tenant_id, msisdn from messaging.campaign_recipients where campaign_id = $2`, [id, rootId])).rowCount ?? 0;
+    await q.query("update messaging.campaigns set recipients = $2 where id = $1", [id, n]);
+    const e = await estimate(q, id);
+    const refusal = await allowanceRefusal(q, tenantId, actor, e?.totalUcr ?? 0, e?.unpriced ?? 0);
+    // Thrown, not returned, so the copy made above is rolled back with the transaction.
+    if (refusal) throw new RepeatEnd("allowance");
+    await q.query("update messaging.campaigns set allowance_ucr = $2 where id = $1", [id, e?.totalUcr ?? 0]);
+    const started = (await q.query<{ ok: boolean }>("select messaging.set_campaign_state($1, 'start', $2) ok", [id, c.repeat_next_at])).rows[0].ok;
+    if (!started) throw new RepeatEnd("could_not_start");
+    const last = no >= c.repeat_total;
+    await q.query("update messaging.campaigns set repeat_made = $2, repeat_next_at = $3 where id = $1",
+      [rootId, no, last ? null : nextRepeat(c.start_at, c.repeat_every, no)]);
+    await audit(q, { action: "sms.campaign_repeat_made", targetType: "sms_campaign", targetId: id,
+      metadata: { by: "scheduled_job", series: rootId, no, of: c.repeat_total, startAt: c.repeat_next_at.toISOString(), estimateUcr: e?.totalUcr ?? 0 } });
+    return "made";
+  }).catch((err: unknown) => {
+    if (err instanceof RepeatEnd) return err.reason;
+    if ((err as { hint?: string })?.hint === "campaign_running") return "running_limit";
+    throw err;
+  });
+  return out === "made" ? "made" : end(out);
+}
+
+/** Ends a repeating campaign's series: no more sends are made. Sends already made stay, to be stopped on their own. */
+export function stopRepeats(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const p = z.object({ campaignId: uuid }).strict().safeParse(input);
+    if (!p.success) return fail("That campaign wasn't found.");
+    const r = await q.query("update messaging.campaigns set repeat_next_at = null where id = $1 and repeat_next_at is not null", [p.data.campaignId]);
+    if (!r.rowCount) return fail("That campaign isn't repeating any more.");
+    await audit(q, { action: "sms.campaign_repeat_stopped", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta) });
+    return done("No more repeats will be made. Sends already scheduled can be stopped from Campaigns.", undefined);
   });
 }
 
@@ -1863,3 +2047,4 @@ export * from "./reports";
 export * from "./platform";
 export * from "./reach";
 export * from "./words";
+export * from "./contacts";

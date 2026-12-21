@@ -29,7 +29,7 @@ import "@/modules/ads"; // registers the ad-approval consumer
 import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
 import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
 import { recordProblem } from "@/modules/ops";
-import { checkSmsFailures, checkSmsMoney, checkSmsPartners, processSmsReplies, rollNumberReach, screenCampaignOptOuts } from "@/modules/messaging";
+import { checkSmsFailures, checkSmsMoney, checkSmsPartners, processSmsReplies, purgeDeletedContactGroups, releaseRepeats, rollNumberReach, screenCampaignOptOuts } from "@/modules/messaging";
 
 /** Logs a failed step (without personal data) and puts it on the problem list for the automatic fixer. */
 async function jobFailed(step: string, e: unknown) {
@@ -64,6 +64,10 @@ export async function POST(req: Request) {
     const smsReach = await rollNumberReach().catch(async (e: Error) => { await jobFailed("sms number list update failed", e); return -1; });
     // Replies of STOP to SMS go on the shared opt-out list within one tick.
     const smsReplies = await processSmsReplies().catch(async (e: Error) => { await jobFailed("sms reply opt-outs failed", e); return { optedOut: 0, failed: 0 }; });
+    // Repeating campaigns: each next send is made a day ahead, in its sender's session, so it is screened like any other.
+    const smsRepeats = await releaseRepeats().catch(async (e: Error) => { await jobFailed("sms repeating campaigns failed", e); return { made: 0, ended: 0 }; });
+    // Address book groups deleted over 30 days ago go for good, with their numbers.
+    const smsGroupsPurged = await purgeDeletedContactGroups().catch(async (e: Error) => { await jobFailed("sms address book purge failed", e); return -1; });
     // Then running campaigns' next numbers are checked against the opt-out list again before the gateway may take
     // them (S-180), so those STOPs count straight away.
     const smsScreen = await screenCampaignOptOuts().catch(async (e: Error) => { await jobFailed("sms campaign opt-out check failed", e); return { campaigns: 0, optedOut: 0, failed: 1 }; });
@@ -88,7 +92,7 @@ export async function POST(req: Request) {
     const memoryPurged = await purgeExpiredMemory().catch(async (e: Error) => { await jobFailed("agent memory purge failed", e); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, smsMoneyChecked: smsMoney.ran, smsMoneyMismatched: smsMoney.mismatched, smsPartnerAlerts: smsPartners.alerts, smsPartnersDemoted: smsPartners.demoted, smsRouteFailureAlerts: smsFailures.bursts, smsFailureSummary: smsFailures.summary, smsNumbersRead: smsReach, smsRepliesOptedOut: smsReplies.optedOut, smsCampaignsScreened: smsScreen.campaigns, smsCampaignOptOuts: smsScreen.optedOut, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, smsMoneyChecked: smsMoney.ran, smsMoneyMismatched: smsMoney.mismatched, smsPartnerAlerts: smsPartners.alerts, smsPartnersDemoted: smsPartners.demoted, smsRouteFailureAlerts: smsFailures.bursts, smsFailureSummary: smsFailures.summary, smsNumbersRead: smsReach, smsRepliesOptedOut: smsReplies.optedOut, smsCampaignsScreened: smsScreen.campaigns, smsCampaignOptOuts: smsScreen.optedOut, smsRepeatsMade: smsRepeats.made, smsRepeatsEnded: smsRepeats.ended, smsGroupsPurged, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     await jobFailed("scheduled jobs failed", e);
     return new Response("Try again", { status: 500 });

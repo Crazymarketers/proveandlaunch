@@ -14,7 +14,7 @@ const ACTION: Record<WordRule["action"], { label: string; does: string; tone: st
   spam: { label: "Spam: charge, don't send", does: "Accepted and charged, then marked undelivered. Never sent to a partner.", tone: "bad" },
   block: { label: "Refuse", does: "Refused before it is accepted, so the business isn't charged.", tone: "warn" },
   hold: { label: "Hold for review", does: "Kept until you release or refuse it in the console.", tone: "warn" },
-  warn: { label: "Warn (no effect yet)", does: "Recorded only; nothing happens to the message.", tone: "off" },
+  warn: { label: "Warn in red", does: "Sent as normal, but shown in red in the business's message box with your reason, so they decide. The only kind businesses can see.", tone: "off" },
 };
 const n = (x: number) => x.toLocaleString("en-GB");
 
@@ -81,7 +81,7 @@ function AddDialog({ onClose, submit }: { onClose: () => void;
         <input id="w-p" name="pattern" className="input" maxLength={100} value={pattern} onChange={(e) => setPattern(e.target.value)} autoFocus />
         <small className="muted">Write it plainly, like &quot;free bet&quot;. Look-alike spellings are caught for you.</small></div>
       <fieldset className="stack s4" style={{ border: 0, padding: 0, margin: 0 }}><legend className="flabel">What happens</legend>
-        {(["spam", "block", "hold"] as const).map((a) => (
+        {(["spam", "block", "hold", "warn"] as const).map((a) => (
           <label key={a} className="check small"><input type="radio" name="action" value={a} checked={action === a} onChange={() => setAction(a)} /> <span><b>{ACTION[a].label}</b><br /><span className="muted">{ACTION[a].does}</span></span></label>))}
       </fieldset>
       <fieldset className="stack s4" style={{ border: 0, padding: 0, margin: 0 }}><legend className="flabel">Check it in</legend>

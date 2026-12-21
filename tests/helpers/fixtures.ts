@@ -139,6 +139,9 @@ export async function twoTenants() {
     const [u] = await asOwner<{ id: string }>(`insert into identity.users(tenant_id, email, name, role, password_hash, status)
       values ($1, $2, 'Allowance holder', 'sales', 'x', 'active') returning id::text`, [t, `allow-${randomUUID().slice(0, 8)}@example.test`]);
     await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $2)", [t, u.id]);
+    // An address book group with one number (migration 0095), so the isolation test covers both tables.
+    const [g] = await asOwner<{ id: string }>("insert into messaging.contact_groups(tenant_id, name, consent_source) values ($1, 'Book', 'test fixture') returning id::text", [t]);
+    await asOwner("insert into messaging.contacts(group_id, tenant_id, msisdn, network) values ($1, $2, 2348031234567, 'mtn')", [g.id, t]);
   }
   return { a, b, ownerA, ownerB };
 }

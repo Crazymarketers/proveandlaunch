@@ -29,6 +29,9 @@ Rules: `sms/guidelines/`.
 | `platform.ts` | The super admin's queue and connection controls: campaigns sending or paused, speed ceilings, limits per business, every API key and webhook |
 | `words.ts` | The super admin's spam and blocked words: spam (charged, never sent; migration 0093), refuse, or hold for review. Businesses have no list and never see this one |
 | `reach.ts` | Numbers that never receive texts (owner, 20 Dec 2026; migration 0094): the super admin's list (learned from delivery results, or blocked by hand), the rules, which businesses are checked and whether their skipped texts are charged, the saving per business, and `rollNumberReach` for the scheduled check |
+| `contacts.ts` | Address book (BetaSMS spec, 0095): groups of numbers with where consent came from, one group per network, rename, delete with a 30-day restore, 5,000,000 numbers per business under a lock; warn words and the credit value for the business screens |
+| `numbers.ts` | Number tools with no imports (browser and server): normalise, network, check a list (valid, invalid, repeats, per network), split by network |
+| `word-match.ts` | Matches a text against the super admin's warn words the same way the gateway matches spam words, so the red warning before Send agrees with the gateway |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
 
@@ -75,6 +78,8 @@ numbers too; test keys never check; one-time codes are skipped only for numbers 
 context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
 (`reach_settings.counted_codes`) and expired texts only when switched on.
 
+Address book (0095): `contact_groups` and `contacts` (tenant_id, forced RLS, support gate, department scope like campaigns; the group's department and maker come from the session). Campaigns gained `repeat_every`, `repeat_total`, `repeat_made`, `repeat_next_at`, `repeat_of`, `repeat_no`: `releaseRepeats` (jobs route) makes each copy a day ahead as the person who started the series, and ends it if the first send was paused, stopped or held, or the person lost `sms.send`. `my_warn_words()` returns only the super admin's warn words; `my_credit_value()` the value of a credit.
+
 ## Permissions
 
 `platform.sms.manage` (super admin), `sms.manage` (owner, marketing lead), `sms.send` (every business role, each
@@ -93,6 +98,8 @@ and the marketing lead.
 `sms.webhook_set` (host only), `sms.webhook_secret_rotated`, `sms.campaign_created`, `sms.campaign_numbers_added`
 (with opted-out count and the consent confirmation), `sms.campaign_started`, `sms.campaign_paused`, `sms.campaign_resumed`,
 `sms.campaign_stopped`, `sms.campaign_platform_pause|resume|stop` (super admin, with a reason), `sms.campaign_limits_set`, `sms.money_settled`, `sms.retry_prepared` (one per retry draft, with the retried message ids and skip counts), `sms.failure_alerts_changed` (super admin). Price plans: `sms.price_plan_created`, `sms.price_plan_changed`, `sms.price_plan_retired`, `sms.price_plan_restored`, `sms.price_plan_assigned` (target the business). Cost-plus prices: `sms.credit_value_set`, `sms.fx_rate_published`; markups and sender lists are in `sms.route_saved`. Sender rules: `sms.transactional_enabled|disabled` (target the business), `sms.sender_transactional_allowed|stopped`; `sms.sender_approved` records transactional and the documents checked. Departments: `sms.allowance_set` (old and new, and how many campaigns it paused), `sms.report_exported`, `sms.campaign_cap_set`, `sms.api_key_limits_set`, `sms.api_key_revoked_platform` (super admin, with a reason). Spam and blocked words: `sms.word_rule_added`, `sms.word_rule_removed` (the word, its action and where it is checked). Replies per country: `sms.country_replies_set` (`country_replies`, platform only; `my_reply_option` tells a business whether a reply can come back).
+
+Address book and repeats: `sms.contacts_group_created`, `sms.contacts_added`, `sms.contacts_removed`, `sms.contacts_split`, `sms.contacts_group_renamed`, `sms.contacts_group_deleted`, `sms.contacts_group_restored`, `sms.contacts_purged` (by: scheduled_job), `sms.campaign_groups_added`, `sms.campaign_repeat_made` and `sms.campaign_repeat_ended` (by: scheduled_job, with the reason), `sms.campaign_repeat_stopped`. Word rules can now be `warn` (shown in red before Send, still sent).
 
 Unreachable numbers: `sms.numbers_blocked` (count and masked numbers), `sms.number_unblocked`,
 `sms.number_forgotten`, `sms.number_looked_up` (masked), `sms.reach_rules_set` (was and now), `sms.reach_business_set` (against the business: off,

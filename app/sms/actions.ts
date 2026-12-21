@@ -51,3 +51,24 @@ export async function setWebhook(i: unknown) { return act("sms.manage", (a, m) =
 export async function rotateWebhookSecret() { return act("sms.manage", (a, m) => M.rotateWebhookSecret(a, m)); }
 /** Sets one staff member's SMS allowance (owner only, never their own). */
 export async function setAllowance(i: unknown) { return act("sms.allocate", (a, m) => M.setAllowance(a, m, i)); }
+
+// ---------- Address book and repeating campaigns (BetaSMS spec, Phase 1) ----------
+
+/** Makes an address book group (where its people agreed to get texts is recorded with it). */
+export async function createContactGroup(i: unknown) { return act("sms.send", (a, m) => M.createContactGroup(a, m, i)); }
+/** Saves up to 50,000 numbers to a group (consent confirmed). */
+export async function addGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.addGroupNumbers(a, m, i)); }
+/** Removes chosen numbers from a group. */
+export async function removeGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.removeGroupNumbers(a, m, i)); }
+/** Makes one group per network from a group (free). */
+export async function splitContactGroup(i: unknown) { return act("sms.send", (a, m) => M.splitContactGroup(a, m, i)); }
+/** Renames a group. */
+export async function renameContactGroup(i: unknown) { return act("sms.send", (a, m) => M.renameContactGroup(a, m, i)); }
+/** Deletes a group (restorable for 30 days). */
+export async function deleteContactGroup(i: unknown) { return act("sms.send", (a, m) => M.deleteContactGroup(a, m, i)); }
+/** Brings back a deleted group. */
+export async function restoreContactGroup(i: unknown) { return act("sms.send", (a, m) => M.restoreContactGroup(a, m, i)); }
+/** Adds address book groups to a draft campaign (consent confirmed; opted-out people left out). */
+export async function addGroupsToCampaign(i: unknown) { return act("sms.send", (a, m) => M.addGroupsToCampaign(a, m, i)); }
+/** Ends a repeating campaign's series. */
+export async function stopRepeats(i: unknown) { return act("sms.send", (a, m) => M.stopRepeats(a, m, i)); }
