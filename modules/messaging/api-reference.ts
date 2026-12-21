@@ -73,7 +73,7 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
   },
   {
     id: "estimate", method: "POST", path: "/v1/messages/estimate", title: "Check the cost first",
-    about: "The same body as a send. Answers the parts, the numbers and cost per network, and how many numbers would be skipped. Nothing is sent or charged.",
+    about: "The same body as a send, and the way to test: it runs every check a send does (sign-in, sender name, allowance, your owner's rules, price) and answers the parts, the numbers and cost per network, and how many numbers would be skipped. Nothing is sent or charged.",
     fields: [],
     curl: (b) => `curl ${b}/v1/messages/estimate \\\n  ${AUTH} \\\n  -H "Content-Type: application/json" \\\n  -d '{"from":"MyShop","to":["2348031234567","2348051234567"],"text":"Sale ends today","class":"marketing"}'`,
     answerStatus: 200,

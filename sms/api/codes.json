@@ -33,7 +33,7 @@
       "code": "unauthorized",
       "http": 401,
       "live": true,
-      "meaning": "The username or SMS password is wrong, or the account isn't active.",
+      "meaning": "The username or SMS password is wrong or missing.",
       "fix": "Check the username and the SMS password your owner set for you. We don't say which one was wrong, to keep accounts safe."
     },
     {
@@ -41,7 +41,7 @@
       "code": "locked",
       "http": 429,
       "live": true,
-      "meaning": "Too many wrong sign-ins from your address.",
+      "meaning": "Too many wrong sign-ins from your address or for your username.",
       "fix": "Wait 15 minutes (the Retry-After header gives the seconds), then sign in with the right details."
     },
     {
@@ -49,8 +49,8 @@
       "code": "sms_password_off",
       "http": 403,
       "live": false,
-      "meaning": "Your owner has switched off your SMS password.",
-      "fix": "Ask your owner to turn it back on or set you a new one."
+      "meaning": "Your SMS sign-in is switched off by your owner, or your account or business is no longer active.",
+      "fix": "Ask your owner to switch your SMS sign-in back on or make you a new SMS password."
     },
     {
       "number": 1004,

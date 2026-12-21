@@ -58,12 +58,13 @@ export default function Page() {
 
         <section id="auth" className="stack" style={{ gap: 12 }} aria-labelledby="auth-h">
           <h2 className="h1" id="auth-h">Signing in</h2>
-          <p>Use HTTP Basic sign-in with your username and your <strong>SMS password</strong>. Your owner sets the SMS password for you; it is not the password you sign in to the app with, so it can be changed or switched off without locking you out of anything else.</p>
+          <p>Use HTTP Basic sign-in with your username and your <strong>SMS password</strong>. Your owner makes the SMS password for you: 8 characters, shown to them once. It is not the password you sign in to the app with, so it can be changed or switched off without locking you out of anything else. The same username and SMS password also work for an SMPP connection, from addresses your owner allowed.</p>
           <pre className="code" tabIndex={0} aria-label="Example: the sign-in header">{`Authorization: Basic base64(username:sms_password)\n\ncurl ${base}/v1/balance -u "$PL_USERNAME:$PL_SMS_PASSWORD"`}</pre>
           <ul className="stack" style={{ gap: 6, margin: 0, paddingLeft: 18 }}>
             <li>Every text you send counts as you: your owner&rsquo;s rules and your own SMS allowance apply, exactly as in the app.</li>
             <li>Never put your username or password in the web address: addresses are kept in logs (code 1009).</li>
             <li>Ten wrong tries from one address lock it for 15 minutes (code 1002).</li>
+            <li>To try a request without sending or paying, use <a href="#estimate">POST /v1/messages/estimate</a> with the same body: it runs every check (sign-in, sender name, allowance, your owner&rsquo;s rules, price) and sends nothing.</li>
             <li>Keep the SMS password on your server, never in a website or phone app that customers can open.</li>
           </ul>
         </section>
