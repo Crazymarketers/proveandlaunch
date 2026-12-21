@@ -188,3 +188,8 @@ export async function orderBill(i: unknown) { return act("sms.manage", (a, m) =>
 export async function saveUssdMenu(i: unknown) { return act("sms.manage", (a, m) => M.saveUssdMenu(a, m, i)); }
 /** Asks for a code, or switches a menu on or off (SMS managers). */
 export async function setUssdMenuState(i: unknown) { return act("sms.manage", (a, m) => M.setUssdMenuState(a, m, i)); }
+
+// ---------- Automatic answers to HELP and STOP (migration 0109) ----------
+
+/** Saves the business's own HELP and STOP answers (owner and marketing lead: sms.manage). */
+export async function setAutoReplies(i: unknown) { return act("sms.manage", (a, m) => M.setAutoReplies(a, m, i)); }

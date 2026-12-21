@@ -110,6 +110,9 @@ private fun runDb(env: Map<String, String>) {
     val promoHours = com.proveandlaunch.smsgateway.policy.PromoHours()
     val blocked = com.proveandlaunch.smsgateway.policy.BlockedCountries()
     loadCountryRules(db, promoHours, blocked, audit)
+    // Answers to HELP and STOP go back on the partner they came from, once the partners are loaded (below).
+    val poolRef = java.util.concurrent.atomic.AtomicReference<PartnerPool?>(null)
+    val autoReplies = if (loopback) null else AutoReplies({ id -> poolRef.get()?.connection(id) }, audit, clock, blocked, filter)
     // Partner reports reach the gateway once it exists; until then (start-up) they are looked up again shortly.
     var gwRef: Gateway? = null
     // Replies from phones get their own connection (PgInbound), so they never wait behind the accept path.
@@ -129,9 +132,10 @@ private fun runDb(env: Map<String, String>) {
         audit = audit, clock = clock, allowPrivate = stage == "local",
         // Production: TLS or a private line for every partner (finding S-044).
         requireSecure = stage == "production",
-        onInbound = { m -> inbound!!.save(m) },
+        // A HELP or STOP may be due an automatic answer (migration 0109); it is sent off this thread.
+        onInbound = { m -> inbound!!.save(m)?.let { r -> autoReplies?.send(r) } },
         reportUrl = { id -> reportTokens?.url(publicUrl, id) },
-    ).also { it.reload() }
+    ).also { it.reload(); poolRef.set(it) }
     val routing = pool?.let { RoutingSender(it, audit) }
     val sender: MessageSender = routing ?: run {
         audit.record("gateway.loopback", mapOf("env" to stage, "note" to "nothing is sent; every message reports unknown"))
@@ -195,7 +199,7 @@ private fun runDb(env: Map<String, String>) {
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
         { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, promoHours = promoHours, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
-    serve(env, gw) { resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
+    serve(env, gw) { autoReplies?.close(); resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
 /**

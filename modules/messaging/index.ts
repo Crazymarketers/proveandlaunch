@@ -2104,6 +2104,8 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   return { optedOut, failed };
 }
 export * from "./country-rules";
+export * from "./auto-replies";
+export * from "./traffic-guard";
 export * from "./console";
 export * from "./business";
 export * from "./allowances";

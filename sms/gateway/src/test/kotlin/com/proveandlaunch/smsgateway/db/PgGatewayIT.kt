@@ -435,6 +435,15 @@ class PgGatewayIT {
                 inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, "8$number", "08031234567", "hi"))
                 assertTrue(audit.events().any { it.contains("inbound.refused") })
                 assertEquals("none|true", one("select matched_by || '|' || (text_enc is null) from messaging.inbound_messages where to_number = ? order by id desc limit 1", "9$number"))
+                // HELP to a number in a country where we answer HELP and STOP (0109): an answer is due once, in the
+                // business's words, back on the same partner and from the same number.
+                exec("insert into messaging.country_replies(country, replies, shortcode, stop_help) values ('GH', true, true, true) on conflict (country) do update set replies = true, shortcode = true, stop_help = true")
+                exec("update messaging.reply_numbers set country = 'GH' where number = ?", number)
+                exec("insert into messaging.auto_replies(tenant_id, help_text, updated_by) values (?::uuid, 'Acme: call 0800 000 000.', ?::uuid) on conflict (tenant_id) do update set help_text = excluded.help_text", tenant, tenant)
+                val answer = inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "233241234567", "help"))
+                assertEquals(com.proveandlaunch.smsgateway.AutoReply(partnerId, number, 233241234567, "GH", "Acme: call 0800 000 000."), answer)
+                assertNull(inbound.save(com.proveandlaunch.smsgateway.PartnerInbound(partnerId, number, "233241234567", "help")))
+                exec("update messaging.reply_numbers set country = 'NG' where number = ?", number)
             }
         }
     }

@@ -149,4 +149,14 @@ From the industry rules (`docs/industry/sms/RULES.md`, IND-019, IND-021, IND-022
   before they run out. Not yet used to choose routes (S-360).
 - **Sender names**: generic names and authority or network names refused on request and on approval; a name that is
   or looks like another business's protected name can't be approved (`country-rules.ts`).
+- **Where each business may send** (migration 0114, IND-024, SMS pumping): the countries open to every business
+  (`messaging.traffic_guard.open_to_all`, Nigeria to start) and the ones the super admin opened for one business with
+  a reason (`messaging.business_countries`). Any other country is refused in `gw_accept` before pricing and charging
+  (code `country_closed`; SMPP ESME_RINVDSTADR, HTTP `country_not_allowed`; a campaign number is counted as refused
+  and the campaign goes on). Countries each business used in the 90 days before 0114 were opened for it, so working
+  traffic doesn't stop. Console → SMS → Countries.
+- **Traffic spikes**: the scheduled job, about hourly, lists number ranges (country and first 6 digits) a business sent
+  at least `spike_min` texts to in the last hour and `spike_ratio` times its usual hour over the 7 days before, and
+  raises one high alert per business, range and day. Kill switches: block the country, or switch the business's
+  sending off under Features.
 
