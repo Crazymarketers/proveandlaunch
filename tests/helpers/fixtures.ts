@@ -53,6 +53,7 @@ export async function twoTenants() {
       await q.query("insert into admin.support_access(tenant_id, requested_by, reason, scope) values ($1,$2,'test','activity')", [t, PLATFORM_ACTOR.userId]);
       const tag = randomUUID().slice(0, 8);
       await q.query("insert into business.settings(tenant_id) values ($1)", [t]);
+      await q.query("insert into voice.limits(tenant_id) values ($1)", [t]);
       await q.query("insert into billing.accounts(tenant_id, stripe_customer_id) values ($1, $2)", [t, "cus_" + tag]);
       await q.query("insert into billing.invoices(id, tenant_id, amount_cents, status, issued_at) values ($1, $2, 9900, 'paid', now())", ["in_" + tag, t]);
       await q.query("insert into billing.checkout_sessions(id, tenant_id, kind) values ($1, $2, 'card')", ["cs_" + tag, t]);

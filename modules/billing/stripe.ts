@@ -8,7 +8,7 @@ import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withAnonymous, withPlatform, withSystem } from "@/shared/db/tenant";
 import { openSystemIncident } from "@/modules/admin/alerts";
 import { getTenant } from "@/modules/identity/directory";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { appUrl } from "@/shared/config";

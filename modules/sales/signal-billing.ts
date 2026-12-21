@@ -10,7 +10,7 @@ import type { Queryable } from "@/shared/db/client";
 import * as Data from "@/modules/integrations/prospects";
 import type { CompanyFilters } from "@/modules/integrations/prospects";
 import * as Ledger from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 
 /** Price book operation charged per company found by a signal search. */
 export const SIGNAL_OP = "signals";

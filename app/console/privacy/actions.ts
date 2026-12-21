@@ -5,6 +5,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import * as P from "@/modules/privacy";
+import "./erasers"; // every module's part of a deletion, so privacy never imports them
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };

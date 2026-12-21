@@ -9,7 +9,7 @@ import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import * as Ledger from "@/modules/billing/ledger";
 import { aiCapAllows } from "@/modules/billing/ai-cap";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
