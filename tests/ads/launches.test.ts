@@ -34,7 +34,8 @@ async function draft(tenantId: string, by: Actor, status: "approved" | "awaiting
   return { draftId: r.id, experimentId };
 }
 async function drain() { for (let i = 0; i < 20; i++) { const r = await dispatchEvents(500); if (!r.applied && !r.failed) return; } }
-const launchInput = (draftId: string, extra: Record<string, unknown> = {}) => ({ draftId, channel: "meta", landingUrl: "https://clinicbot.example.com/offer", dailyBudget: "40", startedOn: day(-10), ...extra });
+const launchInput = (draftId: string, extra: Record<string, unknown> = {}) => ({ draftId, channel: "meta", landingUrl: "https://clinicbot.example.com/offer", dailyBudget: "40", startedOn: day(-10),
+  countries: ["US"], category: "none", ...extra });
 
 beforeAll(async () => {
   t = await business("Ads Co");
@@ -45,6 +46,38 @@ beforeAll(async () => {
   o = await business("Other Ads Co");
   otherLead = { userId: await makeUser(o, "marketing_lead"), tenantId: o, role: "marketing_lead" };
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
+});
+
+describe("where the ad runs and what kind of ad it is (finding IND-016)", () => {
+  it("needs the countries the ad runs in and its category", async () => {
+    const { draftId } = await draft(t, lead);
+    expect(await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: [] }))).toMatchObject({ ok: false, field: "countries" });
+    expect(await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: ["XX1"] }))).toMatchObject({ ok: false, field: "countries" });
+    expect(await Ads.launchDraft(lead, meta, launchInput(draftId, { category: "gambling" }))).toMatchObject({ ok: false, field: "category" });
+  });
+
+  it("a Nigerian ad needs its ARCON vetting approval number, which is kept and audited", async () => {
+    const { draftId } = await draft(t, lead);
+    expect(await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: ["NG", "GH"] }))).toEqual({ ok: false, field: "arconRef",
+      error: "Ads shown in Nigeria need ARCON vetting approval before they run. Enter the approval number." });
+    const { launchId } = ok(await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: ["NG", "GH"], arconRef: "ASP/2026/1234" })));
+    const [row] = await db<{ countries: string[]; category: string; arcon_ref: string }>("select countries, category, arcon_ref from ads.launches where id = $1", [launchId]);
+    expect(row).toEqual({ countries: ["NG", "GH"], category: "none", arcon_ref: "ASP/2026/1234" });
+    const [a] = await db<{ metadata: Record<string, unknown> }>("select metadata from platform.audit_log where action = 'ad.launched' and target_id = $1", [launchId]);
+    expect(a.metadata).toMatchObject({ countries: ["NG", "GH"], category: "none", arconRef: "ASP/2026/1234" });
+  });
+
+  it("refuses a political or social-issue ad in the EU, where the big ad platforms no longer run them", async () => {
+    const { draftId } = await draft(t, lead);
+    expect(await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: ["US", "DE"], category: "politics" }))).toMatchObject({ ok: false, field: "countries",
+      error: expect.stringMatching(/political or social-issue ads in the EU/) });
+    expect((await Ads.launchDraft(lead, meta, launchInput(draftId, { countries: ["US"], category: "politics" }))).ok).toBe(true);
+  });
+
+  it("tells the person what a special category means for targeting", () => {
+    expect(Ads.CATEGORY_NOTE.employment).toMatch(/age|postcode|lookalike/i);
+    expect(Ads.CATEGORY_NOTE.none).toBe("");
+  });
 });
 
 describe("isolation and permissions", () => {

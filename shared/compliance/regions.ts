@@ -26,3 +26,13 @@ export function ukOrEu(p: { email?: string | null; phone?: string | null }): boo
   const digits = (p.phone ?? "").trim().startsWith("+") ? p.phone!.replace(/\D/g, "") : "";
   return !!digits && CALLING.some((c) => digits.startsWith(c));
 }
+
+/**
+ * The 27 EU member states as ISO 3166-1 alpha-2 codes. Why: since October 2025 Meta and Google no longer run political,
+ * electoral or social-issue ads in the EU (their answer to the EU political advertising regulation 2024/900), so the ads
+ * module refuses to record one there (finding IND-016, docs/industry/marketing/RULES.md).
+ */
+export const EU_COUNTRIES: ReadonlySet<string> = new Set([
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
+  "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+]);
