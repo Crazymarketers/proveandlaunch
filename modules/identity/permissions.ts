@@ -154,6 +154,8 @@ const RULES = {
   "run.approve": ["owner"],
   /** Agent first names per industry and which outside providers have a signed BAA (modules/agents). */
   "platform.agents": ["super_admin"],
+  /** Run our own voice network: trunks to telcos and carriers, rate decks, routes, sell prices, numbers and each business's limits (modules/voice). */
+  "platform.voice.manage": ["super_admin"],
   /** Text a person from the business's registered number (SMS add-on). Sales still owns the lead (sales.workspace). */
   "texting.send": ["owner", "sales"],
   /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
