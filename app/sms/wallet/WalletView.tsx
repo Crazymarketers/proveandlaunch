@@ -13,7 +13,7 @@ import { previewTopup, startTopup } from "../actions";
 import { money, n } from "../format";
 
 const KIND: Record<string, string> = { purchase: "Top-up", promo: "Bonus", promotion: "Bonus", usage: "Used", refund: "Refund", correction: "Correction", adjustment: "Adjustment", opening: "Opening", plan: "Plan", transfer: "Moved" };
-const STATUS: Record<string, [string, string]> = { pending: ["Waiting", ""], paid: ["Paid", "ok"], failed: ["Not paid", "alert"], expired: ["Expired", "ghost"], mismatch: ["Being checked", "alert"] };
+const STATUS: Record<string, [string, string]> = { pending: ["Waiting", ""], paid: ["Paid", "ok"], failed: ["Not paid", "alert"], expired: ["Expired", "ghost"], mismatch: ["Being checked", "alert"], reversed: ["Reversed", "alert"] };
 const day = (d: Date | string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Renders the wallet page. `back` is the answer about a payment the person just came back from. */
@@ -30,7 +30,7 @@ export function WalletView({ w, back, space, paged }: { w: SmsWallet; back: { ok
         <div className="kpi"><span className="eyebrow">Credits</span><b>{n(w.balance)}</b>{worth && <span className="delta">worth {worth}</span>}</div>
         <div className="kpi"><span className="eyebrow">One credit</span><b className="num">{w.creditValue ? money(1_000_000, w.creditValue) : "—"}</b><span className="delta">what a credit costs</span></div>
         <div className="kpi"><span className="eyebrow">Refer a business</span><b className="num">{w.owner ? w.owner.referral.code : "—"}</b>
-          <span className="delta">{w.owner ? (w.owner.rules.referralPct > 0 ? `${w.owner.rules.referralPct}% of their first top-up comes to you` : "Your code for a friend’s sign-up") : "Ask your owner"}</span></div>
+          <span className="delta">{w.owner ? (w.owner.rules.referralPct > 0 ? `${w.owner.rules.referralPct}% of their first top-up comes to you${w.owner.rules.referralHoldDays ? ` after ${w.owner.rules.referralHoldDays} days` : ""}` : "Your code for a friend’s sign-up") : "Ask your owner"}</span></div>
       </div>
 
       {w.reseller && <div className="notice" role="status"><b>You buy credits from {w.reseller.name}.</b>
@@ -52,7 +52,7 @@ export function WalletView({ w, back, space, paged }: { w: SmsWallet; back: { ok
 
       {w.owner && <History w={w} paged={paged} />}
       {w.owner && <p className="small muted">Share your sign-up link: <span className="num">{w.owner.referral.link}</span>
-        {w.owner.referral.joined > 0 ? ` · ${n(w.owner.referral.joined)} business${w.owner.referral.joined === 1 ? "" : "es"} joined with it; ${n(w.owner.referral.credits)} credits earned so far.` : ""}</p>}
+        {w.owner.referral.joined > 0 ? ` · ${n(w.owner.referral.joined)} business${w.owner.referral.joined === 1 ? "" : "es"} joined with it; ${n(w.owner.referral.credits)} credits earned so far${w.owner.referral.held ? `, and ${n(w.owner.referral.held)} more on hold until their payment clears` : ""}.` : ""}</p>}
     </div>
   );
 }

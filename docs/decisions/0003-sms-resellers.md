@@ -17,8 +17,9 @@ reseller relationship lives in `billing.reseller_customers` (migration 0097) and
 
 A reseller never sees a customer's messages, numbers, campaigns, people or other products' use. Customers join only
 through the reseller's sign-up link (before buying anything) or by the super admin. Sign-up through a link switches
-the SMS add-on on without the usual product request, because the reseller is a partner the super admin chose
-(finding S-261 asks the owner to confirm this). Resellers pay a monthly fee by SMS traffic in bands the super admin
+the SMS add-on on without the usual product request, because the reseller is a partner the super admin chose. The
+owner confirmed this on 21 Dec 2026 (finding S-261): businesses that sign up through a reseller's link get SMS
+"straight away", with no wait for the super admin's approval. Resellers pay a monthly fee by SMS traffic in bands the super admin
 sets (spec rule XIV).
 
 ## Why

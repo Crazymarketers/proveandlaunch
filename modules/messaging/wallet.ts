@@ -46,7 +46,7 @@ export type SmsWallet = {
   reseller: null | { name: string; owed: number; mayTopUp: boolean };
   owner: null | {
     rules: W.WalletRules; gateways: { key: GatewayKey; label: string }[]; topups: W.TopupRow[];
-    referral: { code: string; link: string; joined: number; rewarded: number; credits: number };
+    referral: { code: string; link: string; joined: number; rewarded: number; credits: number; held: number };
   };
 };
 
@@ -188,6 +188,7 @@ export async function confirmSmsTopup(actor: Actor, reference: unknown): Promise
     const msg = a.status === "paid" ? `${a.credits.toLocaleString("en-GB")} credits added${a.bonus ? `, plus ${a.bonus.toLocaleString("en-GB")} bonus` : ""}`
       : a.status === "failed" ? "The payment didn’t go through. Nothing was charged."
       : a.status === "mismatch" ? "The amount paid didn’t match this top-up, so we’ve set it aside and we’ll be in touch. No credits were added yet."
+      : a.status === "reversed" ? "This payment was reversed, so its credits were taken back. Top up again to keep sending."
       : "We’re waiting for the payment to clear. Credits appear as soon as it does.";
     return done(msg, a);
   } catch (e) {

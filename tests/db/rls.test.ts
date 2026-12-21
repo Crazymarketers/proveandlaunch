@@ -117,6 +117,8 @@ const TENANT_TABLES = [
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
   "billing.wallet_settings",
+  // Wallet settings changes waiting for a second person (migration 0105, S-253): platform rows, no business.
+  "billing.wallet_settings_requests",
   // Reseller fee bands (migration 0097).
   "billing.reseller_fee_tiers",
   // Voice SMS prices by calling code (migration 0101): the business reads them through my_voice_prices().
@@ -413,7 +415,7 @@ describe("database roles and RLS coverage", () => {
             -- them: platform-only (listed in PLATFORM_ONLY).
             'messaging.number_reach','messaging.reach_settings',
             -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
-            'billing.wallet_settings','billing.promo_codes',
+            'billing.wallet_settings','billing.promo_codes','billing.wallet_settings_requests',
             -- Reseller fee bands (migration 0097): platform rows (listed in PLATFORM_ONLY).
             'billing.reseller_fee_tiers',
             -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every

@@ -8,11 +8,11 @@ import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import type { WalletConsole } from "@/modules/billing/wallet";
-import { createPromo, decideCreditRequest, saveWalletSettings, setPromoActive } from "../../actions";
+import { createPromo, decideCreditRequest, decideSettingsRequest, reverseTopup, saveWalletSettings, setPromoActive } from "../../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const naira = (minor: number) => `₦${(minor / 100).toLocaleString("en-GB")}`;
-const STATUS: Record<string, [string, string]> = { pending: ["Waiting", "warn"], paid: ["Paid", "ok"], failed: ["Not paid", "bad"], expired: ["Expired", "off"], mismatch: ["Being checked", "bad"] };
+const STATUS: Record<string, [string, string]> = { pending: ["Waiting", "warn"], paid: ["Paid", "ok"], failed: ["Not paid", "bad"], expired: ["Expired", "off"], mismatch: ["Being checked", "bad"], reversed: ["Reversed", "bad"] };
 
 /** Renders the page. */
 export function WalletConsoleView({ w, tabs }: { w: WalletConsole; tabs: ReactNode }) {
@@ -21,6 +21,8 @@ export function WalletConsoleView({ w, tabs }: { w: WalletConsole; tabs: ReactNo
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
   const [turningOn, setTurningOn] = useState<WalletConsole["promos"][number] | null>(null);
+  const [approvingSettings, setApprovingSettings] = useState<WalletConsole["settingsPending"][number] | null>(null);
+  const [reversing, setReversing] = useState<WalletConsole["topups"][number] | null>(null);
   const paid = w.topups.filter((t) => t.status === "paid");
   return (
     <>
@@ -61,14 +63,23 @@ export function WalletConsoleView({ w, tabs }: { w: WalletConsole; tabs: ReactNo
       <section className="panel" aria-labelledby="ws-h"><div className="panel-h"><h2 className="h2" id="ws-h">Wallet settings</h2>
         <button type="button" className="btn ghost sm" onClick={() => setSettings(true)}>Change</button></div>
         <div className="pad small">Top-ups from {naira(w.settings.minTopupMinor)} to {naira(w.settings.maxTopupMinor)}. Referrals pay {w.settings.referralPct}% of a referred business’s first top-up
-          {w.settings.referralCapCredits ? `, up to ${n(w.settings.referralCapCredits)} credits` : ""}{w.settings.referralPct ? "" : " (off)"}. One person may add up to {n(w.settings.secondApprovalOver)} credits; more needs a second person.</div>
+          {w.settings.referralCapCredits ? `, up to ${n(w.settings.referralCapCredits)} credits` : ""}{w.settings.referralPct ? "" : " (off)"}, held {w.settings.referralHoldDays ? `${n(w.settings.referralHoldDays)} days` : "not at all"} before it’s paid. One person may add up to {n(w.settings.secondApprovalOver)} credits; more needs a second person.
+          Loosening any of these waits for another staff member.</div>
+        {w.settingsPending.length > 0 && <div className="list">{w.settingsPending.map((p) => <div className="li" key={p.id}><span className="grow">
+          <b className="small">Change waiting: {p.loosens.length ? p.loosens.join(", ") : "no longer loosens anything"}</b>
+          <small>Top-ups {naira(p.settings.minTopupMinor)} to {naira(p.settings.maxTopupMinor)} · referrals {p.settings.referralPct}% up to {n(p.settings.referralCapCredits)}, held {n(p.settings.referralHoldDays)} days · one person up to {n(p.settings.secondApprovalOver)} · asked by {p.mine ? "you" : p.makerName}{p.outOfDate ? " · out of date: the settings changed since" : p.expired ? " · expired after 7 days" : ""}</small></span>
+          {p.mine ? <button type="button" className="btn ghost sm" onClick={() => fire(decideSettingsRequest({ id: p.id, decision: "cancel" }))}>Cancel</button>
+            : <><button type="button" className="btn ghost sm" onClick={() => fire(decideSettingsRequest({ id: p.id, decision: "refuse" }))}>Refuse</button>
+              {!p.outOfDate && !p.expired && <button type="button" className="btn lime sm" onClick={() => setApprovingSettings(p)}>Approve</button>}</>}
+        </div>)}</div>}
       </section>
 
       <section className="panel" aria-labelledby="tp-h"><div className="panel-h"><h2 className="h2" id="tp-h">Recent top-ups</h2></div>
-        {w.topups.length ? <div className="tbl-wrap" role="region" aria-label="Recent top-ups" tabIndex={0}><table className="tbl"><thead><tr><th>Business</th><th className="r">Paid</th><th className="r">Credits</th><th className="wide-only">Partner</th><th>Status</th></tr></thead><tbody>
+        {w.topups.length ? <div className="tbl-wrap" role="region" aria-label="Recent top-ups" tabIndex={0}><table className="tbl"><thead><tr><th>Business</th><th className="r">Paid</th><th className="r">Credits</th><th className="wide-only">Partner</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {w.topups.map((t) => <tr key={t.id}><td className="small"><b>{t.business}</b><small className="num">{t.reference} · {new Date(t.createdAt).toISOString().slice(0, 16).replace("T", " ")}</small></td>
             <td className="r num">{naira(t.amountMinor)}</td><td className="r num">{n(t.credits)}{t.bonusCredits ? ` + ${n(t.bonusCredits)}` : ""}</td>
-            <td className="small wide-only">{t.gateway}</td><td><span className={"st " + STATUS[t.status][1]}>{STATUS[t.status][0]}</span></td></tr>)}
+            <td className="small wide-only">{t.gateway}</td><td><span className={"st " + STATUS[t.status][1]}>{STATUS[t.status][0]}</span></td>
+            <td className="acts">{t.status === "paid" && <button type="button" className="btn ghost sm" onClick={() => setReversing(t)}>Mark reversed</button>}</td></tr>)}
         </tbody></table></div> : <div className="pad small muted">No top-ups yet.</div>}
       </section>
 
@@ -76,6 +87,9 @@ export function WalletConsoleView({ w, tabs }: { w: WalletConsole; tabs: ReactNo
       {adding && <AddPromo onClose={() => setAdding(false)} submit={(v) => runForm(run, createPromo(v), () => setAdding(false))} />}
       {turningOn && <SwitchOn label={turningOn.code ?? turningOn.label} onClose={() => setTurningOn(null)}
         submit={(authCode) => runForm(run, setPromoActive({ id: turningOn.id, active: true, authCode }), () => setTurningOn(null))} />}
+      {approvingSettings && <ApproveSettings p={approvingSettings} onClose={() => setApprovingSettings(null)}
+        submit={(code) => runForm(run, decideSettingsRequest({ id: approvingSettings.id, decision: "approve", code }), () => setApprovingSettings(null))} />}
+      {reversing && <Reverse t={reversing} onClose={() => setReversing(null)} submit={(v) => runForm(run, reverseTopup({ reference: reversing.reference, ...v }), () => setReversing(null))} />}
       {settings && <Settings s={w.settings} onClose={() => setSettings(false)} submit={(v) => runForm(run, saveWalletSettings(v), () => setSettings(false))} />}
     </>
   );
@@ -111,6 +125,34 @@ function Approve({ p, onClose, submit }: { p: WalletConsole["pending"][number]; 
       <p className="small">Asked by {p.makerName}: {p.reason}. The credits go to {p.business} straight away and the audit log names you both.</p>
       <div className="field"><label htmlFor="ap-c">Code from your authenticator app</label>
         <input id="ap-c" name="code" className="input num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} /></div>
+    </FormDialog>
+  );
+}
+
+/** The second person on a settings change that loosens a limit (S-253): their own code, then it applies. */
+function ApproveSettings({ p, onClose, submit }: { p: WalletConsole["settingsPending"][number]; onClose: () => void; submit: (code: string) => Promise<FormError> }) {
+  const [code, setCode] = useState("");
+  return (
+    <FormDialog eyebrow="Wallet settings" title="Approve this settings change?" verb="Approve change" onClose={onClose}
+      onSubmit={() => (/^\d{6}$/.test(code) ? submit(code) : Promise.resolve(CODE_ERROR))}>
+      <p className="small">Asked by {p.makerName}. It allows {p.loosens.join(", ") || "nothing looser than now"}. It applies straight away and the audit log names you both.</p>
+      <CodeField id="as-c" value={code} set={setCode} />
+    </FormDialog>
+  );
+}
+
+/** Marking a paid top-up reversed takes its credits and referral reward back, so it asks for a reason, the name and the code. */
+function Reverse({ t, onClose, submit }: { t: WalletConsole["topups"][number]; onClose: () => void; submit: (v: { reason: string; typed: string; code: string }) => Promise<FormError> }) {
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const [code, setCode] = useState("");
+  return (
+    <FormDialog eyebrow={t.business} title="Mark this payment reversed?" verb="Mark reversed" onClose={onClose}
+      onSubmit={() => (!/^\d{6}$/.test(code) ? Promise.resolve(CODE_ERROR) : submit({ reason: reason.trim(), typed, code }))}>
+      <p className="small">Use this when the payment partner tells us the money went back (a chargeback or refund). {n(t.credits + t.bonusCredits)} credits are taken back from {t.business}, even if that leaves them below zero, and a referral reward this payment earned is cancelled or taken back.</p>
+      <div className="field"><label htmlFor="rv-r">Why</label><input id="rv-r" name="reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></div>
+      <div className="field"><label htmlFor="rv-t">Type “{t.business}” to confirm</label><input id="rv-t" name="typed" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
+      <CodeField id="rv-c" value={code} set={setCode} />
     </FormDialog>
   );
 }
@@ -152,18 +194,21 @@ function Settings({ s, onClose, submit }: { s: WalletConsole["settings"]; onClos
   const [pct, setPct] = useState(String(s.referralPct));
   const [cap, setCap] = useState(String(s.referralCapCredits));
   const [second, setSecond] = useState(String(s.secondApprovalOver));
+  const [hold, setHold] = useState(String(s.referralHoldDays));
   const [code, setCode] = useState("");
   const num = (v: string) => Number(v.replace(/[^0-9.]/g, "")) || 0;
   return (
     <FormDialog eyebrow="Wallet & promos" title="Wallet settings" verb="Save settings" wide onClose={onClose}
-      onSubmit={() => !/^\d{6}$/.test(code) ? Promise.resolve(CODE_ERROR) : submit({ code, minTopupMinor: Math.round(num(min) * 100), maxTopupMinor: Math.round(num(max) * 100), referralPct: num(pct), referralCapCredits: Math.round(num(cap)), secondApprovalOver: Math.round(num(second)) })}>
+      onSubmit={() => !/^\d{6}$/.test(code) ? Promise.resolve(CODE_ERROR) : submit({ code, minTopupMinor: Math.round(num(min) * 100), maxTopupMinor: Math.round(num(max) * 100), referralPct: num(pct), referralCapCredits: Math.round(num(cap)), secondApprovalOver: Math.round(num(second)), referralHoldDays: Math.round(num(hold)) })}>
       <div style={FIELDS_GRID}>
         <div className="field"><label htmlFor="ws-a">Smallest top-up (₦)</label><input id="ws-a" name="minTopupMinor" className="input num" inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} /></div>
         <div className="field"><label htmlFor="ws-b">Largest top-up (₦)</label><input id="ws-b" name="maxTopupMinor" className="input num" inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} /></div>
         <div className="field"><label htmlFor="ws-c">Referral share (%)</label><input id="ws-c" name="referralPct" className="input num" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} /><small className="muted">0 switches referral rewards off.</small></div>
         <div className="field"><label htmlFor="ws-d">Referral cap (credits)</label><input id="ws-d" name="referralCapCredits" className="input num" inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value)} /><small className="muted">Most one referral can earn. Needed when the share is above 0.</small></div>
+        <div className="field"><label htmlFor="ws-g">Hold a referral reward for (days)</label><input id="ws-g" name="referralHoldDays" className="input num" inputMode="numeric" value={hold} onChange={(e) => setHold(e.target.value)} /><small className="muted">Paid after this, if the payment wasn’t reversed. 0 pays at once.</small></div>
         <div className="field"><label htmlFor="ws-e">One person may add up to (credits)</label><input id="ws-e" name="secondApprovalOver" className="input num" inputMode="numeric" value={second} onChange={(e) => setSecond(e.target.value)} /><small className="muted">More, or a second credit to a business within a day, waits for someone else.</small></div>
       </div>
+      <p className="small muted">Tightening applies at once. Loosening anything (larger or smaller top-ups, a bigger referral share or cap, a shorter hold, more for one person) waits for another staff member to approve it.</p>
       <CodeField id="ws-f" value={code} set={setCode} />
     </FormDialog>
   );

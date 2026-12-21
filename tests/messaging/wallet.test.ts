@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import * as M from "@/modules/messaging";
 import * as C from "@/modules/admin/commands";
 import * as W from "@/modules/billing/wallet";
-import { setTopupGateways, topupGateway, type TopupGateway, type Verified } from "@/modules/billing/gateways";
+import { GatewayUnavailable, setTopupGateways, topupGateway, type TopupGateway, type Verified } from "@/modules/billing/gateways";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
@@ -19,6 +19,8 @@ import { codeFor } from "../helpers/authenticator";
  */
 
 const meta = { ip: "203.0.113.92", userAgent: "vitest wallet" };
+// As the table owner, so the second-person guard (0105) doesn't apply to the test's own set-up.
+const RESET_SETTINGS = "update billing.wallet_settings set min_topup_minor = 100000, max_topup_minor = 500000000, referral_pct = 0, referral_cap_credits = 0, second_approval_over = 50000, referral_hold_days = 30";
 const SMS = { prove: true, launch: true, run: false, sms: true };
 const ok = <T>(r: M.Result<T> | C.Result): T => { if (!r.ok) throw new Error(r.error); return ("data" in r ? r.data : undefined) as T; };
 let t: string, other: string;
@@ -61,11 +63,11 @@ beforeAll(async () => {
   admin2 = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   // ₦5 a credit: ₦10,000 buys 2,000 credits.
   await asOwner("insert into messaging.credit_value(currency, minor_per_credit) values ('NGN', 500) on conflict (id) do update set currency = 'NGN', minor_per_credit = 500");
-  await asOwner("update billing.wallet_settings set min_topup_minor = 100000, max_topup_minor = 500000000, referral_pct = 0, referral_cap_credits = 0, second_approval_over = 50000");
+  await asOwner(RESET_SETTINGS);
 });
 afterAll(async () => {
   setTopupGateways(undefined);
-  await asOwner("update billing.wallet_settings set referral_pct = 0, referral_cap_credits = 0, second_approval_over = 50000");
+  await asOwner(RESET_SETTINGS);
 });
 
 describe("wallet: isolation and permissions first", () => {
@@ -216,20 +218,138 @@ describe("promo codes", () => {
   });
 });
 
+/** A new business that signed up with `owner`'s referral code, and its owner. */
+const referred = async (): Promise<[string, Actor]> => {
+  const code = (await M.smsWallet(owner)).owner!.referral.code;
+  const joiner = await makeTenant();
+  await asOwner("update identity.tenants set products = $2 where id = $1", [joiner, JSON.stringify(SMS)]);
+  const jo = await person(joiner, "owner");
+  expect(await withTenant({ tenantId: joiner, userId: jo.userId, role: "owner" }, (q) => W.recordReferral(q, joiner, code.toLowerCase()))).toBe(true);
+  return [joiner, jo];
+};
+/** Ends a held reward's hold now (only the test, as the table owner, moves time). */
+const endHold = (joiner: string) => asOwner("update billing.referrals set release_at = now() - interval '1 minute' where tenant_id = $1 and state = 'held'", [joiner]);
+const state = async (joiner: string) => (await asOwner<{ state: string | null }>("select state from billing.referrals where tenant_id = $1", [joiner]))[0].state;
+
 describe("referrals", () => {
-  beforeEach(() => answers.clear());
-  it("pays the referrer once, after the referred business's first paid top-up, within the cap", async () => {
-    await asOwner("update billing.wallet_settings set referral_pct = 10, referral_cap_credits = 150");
-    const code = (await M.smsWallet(owner)).owner!.referral.code;
-    const joiner = await makeTenant();
-    await asOwner("update identity.tenants set products = $2 where id = $1", [joiner, JSON.stringify(SMS)]);
-    const jo = await person(joiner, "owner");
-    expect(await withTenant({ tenantId: joiner, userId: jo.userId, role: "owner" }, (q) => W.recordReferral(q, joiner, code.toLowerCase()))).toBe(true);
+  beforeEach(async () => { answers.clear(); await asOwner(RESET_SETTINGS); await asOwner("update billing.wallet_settings set referral_pct = 10, referral_cap_credits = 150"); });
+  it("holds the reward, then pays the referrer once when the hold is over, within the cap (S-251)", async () => {
+    const [joiner, jo] = await referred();
     const start = await bal(t);
     const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
     const r2 = await startOk(jo, 10000); pay(r2); ok(await M.confirmSmsTopup(jo, r2));
-    expect(await bal(t)).toBe(start + 150); // 10% of 2,000 = 200, capped at 150, once
-    expect((await M.smsWallet(owner)).owner!.referral).toMatchObject({ joined: 1, rewarded: 1, credits: 150 });
+    // 10% of 2,000 = 200, capped at 150: on hold for 30 days, nothing paid yet.
+    expect(await bal(t)).toBe(start);
+    expect(await state(joiner)).toBe("held");
+    expect((await M.smsWallet(owner)).owner!.rules.referralHoldDays).toBe(30);
+    expect((await M.smsWallet(owner)).owner!.referral).toMatchObject({ held: 150 });
+    // The job pays nothing before the hold is over.
+    await W.releaseReferrals();
+    expect(await bal(t)).toBe(start);
+    await endHold(joiner);
+    expect((await W.releaseReferrals()).released).toBeGreaterThanOrEqual(1);
+    expect(await bal(t)).toBe(start + 150);
+    expect(await state(joiner)).toBe("paid");
+    // Once only, however often the job runs.
+    await endHold(joiner); await W.releaseReferrals();
+    expect(await bal(t)).toBe(start + 150);
+    expect((await M.smsWallet(owner)).owner!.referral).toMatchObject({ held: 0 });
+    const a = await asOwner<{ action: string }>("select action from platform.audit_log where tenant_id = $1 and action like 'wallet.referral_%' and target_id = $2 order by id", [t, r1]);
+    expect(a.map((x) => x.action)).toEqual(["wallet.referral_held", "wallet.referral_rewarded"]);
+  });
+  it("a dispute notice keeps the reward on hold and alerts; the partner's reversal then cancels it and takes the credits back", async () => {
+    const [joiner, jo] = await referred();
+    const start = await bal(t);
+    const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
+    expect(await bal(joiner)).toBe(2000);
+    // A signed dispute notice: nothing is taken yet (a dispute can be won), the hold is pushed out, a person is alerted.
+    await endHold(joiner);
+    expect(await W.topupWebhook("paystack", JSON.stringify({ event: "charge.dispute.create", ref: r1 }), new Headers({ "x-test-ok": "1" }))).toBe("dispute");
+    expect(await bal(joiner)).toBe(2000);
+    const rel = await asOwner<{ later: boolean }>("select release_at > now() + interval '29 days' later from billing.referrals where tenant_id = $1", [joiner]);
+    expect(rel[0].later).toBe(true);
+    expect((await asOwner("select 1 from admin.incidents where title = $1", [`A payment partner reports a dispute or refund on top-up ${r1}`])).length).toBe(1);
+    // A payment-result webhook for a paid top-up doesn't ask the partner again (S-336).
+    answers.set(r1, { status: "reversed" });
+    expect(await W.topupWebhook("paystack", JSON.stringify({ ref: r1 }), new Headers({ "x-test-ok": "1" }))).toBe("paid");
+    // The release job asks once more, the partner says reversed: credits back, reward cancelled, alert raised.
+    await endHold(joiner);
+    expect((await W.releaseReferrals()).cancelled).toBeGreaterThanOrEqual(1);
+    expect(await bal(joiner)).toBe(0);
+    expect(await state(joiner)).toBe("cancelled");
+    expect((await asOwner("select 1 from admin.incidents where title = 'A paid top-up was reversed by the payment partner'")).length).toBe(1);
+    // Nothing reaches the referrer, and a later top-up doesn't earn a new reward.
+    const r2 = await startOk(jo, 10000); pay(r2); ok(await M.confirmSmsTopup(jo, r2));
+    expect(await bal(t)).toBe(start);
+    expect(await state(joiner)).toBe("cancelled");
+    // Reversed is final, and the return page says so plainly.
+    expect((await M.confirmSmsTopup(jo, r1))).toMatchObject({ ok: true, data: { status: "reversed" } });
+    expect(await bal(joiner)).toBe(2000);
+  });
+  it("the release job pays only on a definite answer: it waits for a partner that isn't answering, and stops on other errors (S-334)", async () => {
+    const [joiner, jo] = await referred();
+    const start = await bal(t);
+    const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
+    await endHold(joiner);
+    const real = fake.verify;
+    try {
+      fake.verify = async () => { throw new GatewayUnavailable("down"); };
+      await W.releaseReferrals();
+      expect(await state(joiner)).toBe("held"); // not overdue yet: tried again next run
+      await asOwner("update billing.referrals set release_at = now() - interval '4 days' where tenant_id = $1", [joiner]);
+      fake.verify = async () => { throw new Error("something else broke"); };
+      await expect(W.releaseReferrals()).rejects.toThrow(/something else/);
+      expect(await state(joiner)).toBe("held");
+      fake.verify = async () => { throw new GatewayUnavailable("down"); };
+      await W.releaseReferrals(); // overdue past the grace days: paid
+      expect(await state(joiner)).toBe("paid");
+      expect(await bal(t)).toBe(start + 150);
+    } finally { fake.verify = real; }
+  });
+  it("the release job asks the partner once more and cancels a reward whose payment was reversed", async () => {
+    const [joiner, jo] = await referred();
+    const start = await bal(t);
+    const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
+    answers.set(r1, { status: "reversed" });
+    await endHold(joiner);
+    expect((await W.releaseReferrals()).cancelled).toBeGreaterThanOrEqual(1);
+    expect(await bal(t)).toBe(start);
+    expect(await state(joiner)).toBe("cancelled");
+    expect(await bal(joiner)).toBe(0);
+  });
+  it("takes a paid reward back from the referrer when a super admin marks the payment reversed, even below zero", async () => {
+    await asOwner("update billing.wallet_settings set referral_hold_days = 0");
+    const [joiner, jo] = await referred();
+    const start = await bal(t);
+    const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
+    expect(await bal(t)).toBe(start + 150); // no hold: paid at once
+    await asOwner("insert into billing.credit_ledger(tenant_id, delta, reason, kind) values ($1, -500, 'Texts sent', 'usage')", [joiner]);
+    const name = (await asOwner<{ name: string }>("select name from identity.tenants where id = $1", [joiner]))[0].name;
+    const input = { reference: r1, reason: "Chargeback notice from the partner" };
+    expect(await C.reverseTopup(admin, meta, { ...input, typed: name })).toMatchObject({ ok: false }); // no code
+    expect(await C.reverseTopup(admin, meta, { ...input, typed: "wrong", code: await codeFor(admin.userId) })).toMatchObject({ ok: false });
+    expect(await bal(joiner)).toBe(1500);
+    expect(await C.reverseTopup(admin, meta, { ...input, typed: name, code: await codeFor(admin.userId) })).toMatchObject({ ok: true, data: { creditsBack: 2000, referral: "taken_back", referralCredits: 150 } });
+    expect(await bal(joiner)).toBe(-500); // what was used of money that never arrived is owed
+    expect(await bal(t)).toBe(start);
+    expect(await state(joiner)).toBe("taken_back");
+    // Once only.
+    expect(await C.reverseTopup(admin, meta, { ...input, typed: name, code: await codeFor(admin.userId) })).toMatchObject({ ok: false });
+    expect(await bal(joiner)).toBe(-500);
+    const a = await asOwner<{ actor_user_id: string }>("select actor_user_id from platform.audit_log where tenant_id = $1 and action = 'wallet.topup_reversed'", [joiner]);
+    expect(a.map((x) => x.actor_user_id)).toEqual([admin.userId]);
+  });
+  it("a business can't reverse its own top-up or a referrer's reward, and can't release rewards", async () => {
+    const [joiner, jo] = await referred();
+    const r1 = await startOk(jo, 10000); pay(r1); ok(await M.confirmSmsTopup(jo, r1));
+    const as = { tenantId: joiner, userId: jo.userId, role: "owner" as const };
+    await expect(withTenant(as, (q) => q.query("select * from billing.reverse_topup($1, $2, 'mine')", [joiner, r1]))).rejects.toThrow(/only the platform/);
+    await expect(withTenant(as, (q) => q.query("select billing.release_referral($1)", [joiner]))).rejects.toThrow(/scheduled job/);
+    await expect(withPlatform({ userId: admin.userId }, (q) => q.query("select billing.release_referral($1)", [joiner]))).rejects.toThrow(/scheduled job/);
+    // Nor through the table: the app role can't fill in the reversal, so the status can't move to reversed.
+    await expect(withSystem(joiner, (q) => q.query("update billing.topups set status = 'reversed' where reference = $1", [r1]))).rejects.toThrow();
+    await expect(withPlatform({ userId: admin.userId }, (q) => q.query("update billing.topups set status = 'reversed', reversed_at = now(), reversed_why = 'x x x' where reference = $1", [r1]))).rejects.toThrow();
+    expect(await state(joiner)).toBe("held");
   });
   it("ignores the business's own code and unknown codes", async () => {
     const code = (await M.smsWallet(owner)).owner!.referral.code;
@@ -283,7 +403,91 @@ describe("console credits: a code every time, a second person for large or repea
   });
 });
 
+describe("wallet settings: loosening waits for a second person (S-253)", () => {
+  const now = async () => withPlatform({ userId: admin.userId }, (q) => W.walletSettings(q));
+  beforeEach(() => asOwner(RESET_SETTINGS));
+  afterAll(() => asOwner(RESET_SETTINGS));
+  it("knows which changes loosen", () => {
+    const s = { minTopupMinor: 100000, maxTopupMinor: 500000000, referralPct: 5, referralCapCredits: 100, secondApprovalOver: 50000, referralHoldDays: 30 };
+    expect(W.looserSettings(s, s)).toEqual([]);
+    expect(W.looserSettings(s, { ...s, maxTopupMinor: 1, minTopupMinor: 1 })).toEqual(["a smaller smallest top-up"]);
+    expect(W.looserSettings(s, { ...s, referralPct: 6, referralCapCredits: 101, secondApprovalOver: 50001, referralHoldDays: 29, maxTopupMinor: 500000001 }))
+      .toEqual(["a larger largest top-up", "a bigger referral share", "a bigger referral cap", "more credits one person may add", "a shorter referral hold"]);
+    expect(W.looserSettings(s, { ...s, referralPct: 0, referralHoldDays: 90, secondApprovalOver: 0 })).toEqual([]);
+  });
+  it("applies a change that only tightens at once", async () => {
+    const s = await now();
+    expect(await C.saveWalletSettings(admin, meta, { ...s, maxTopupMinor: 400000000, referralHoldDays: 45, code: await codeFor(admin.userId) })).toMatchObject({ ok: true, message: "Wallet settings saved" });
+    expect(await now()).toMatchObject({ maxTopupMinor: 400000000, referralHoldDays: 45 });
+  });
+  it("a loosening change waits, the maker can't approve it, and a second person's approval applies it in their name", async () => {
+    const s = await now();
+    const r = await C.saveWalletSettings(admin, meta, { ...s, maxTopupMinor: 900000000, referralHoldDays: 7, code: await codeFor(admin.userId) });
+    expect(r).toMatchObject({ ok: true, data: { pending: expect.any(String) } });
+    const id = (r as unknown as { data: { pending: string } }).data.pending;
+    expect(await now()).toMatchObject({ maxTopupMinor: 500000000, referralHoldDays: 30 });
+    const view = await W.walletConsole(admin2);
+    expect(view.settingsPending.find((p) => p.id === id)).toMatchObject({ mine: false, loosens: ["a larger largest top-up", "a shorter referral hold"] });
+    expect(await C.decideSettingsRequest(admin, meta, { id, decision: "approve", code: await codeFor(admin.userId) })).toMatchObject({ ok: false });
+    expect(await C.decideSettingsRequest(admin2, meta, { id, decision: "approve" })).toMatchObject({ ok: false }); // no code
+    expect(await C.decideSettingsRequest(admin2, meta, { id, decision: "approve", code: await codeFor(admin2.userId) })).toMatchObject({ ok: true });
+    expect(await now()).toMatchObject({ maxTopupMinor: 900000000, referralHoldDays: 7 });
+    expect((await asOwner<{ updated_by: string }>("select updated_by from billing.wallet_settings"))[0].updated_by).toBe(admin2.userId);
+    expect(await C.decideSettingsRequest(admin2, meta, { id, decision: "approve", code: await codeFor(admin2.userId) })).toMatchObject({ ok: false });
+  });
+  it("can't approve a change asked against settings that have changed since", async () => {
+    const s = await now();
+    const r = await C.saveWalletSettings(admin, meta, { ...s, referralPct: 5, referralCapCredits: 100, code: await codeFor(admin.userId) });
+    const id = (r as unknown as { data: { pending: string } }).data.pending;
+    ok(await C.saveWalletSettings(admin2, meta, { ...s, maxTopupMinor: 300000000, code: await codeFor(admin2.userId) }));
+    expect(await C.decideSettingsRequest(admin2, meta, { id, decision: "approve", code: await codeFor(admin2.userId) })).toMatchObject({ ok: false, error: expect.stringMatching(/changed after/) });
+    expect(await now()).toMatchObject({ referralPct: 0 });
+    expect(await C.decideSettingsRequest(admin2, meta, { id, decision: "refuse" })).toMatchObject({ ok: true });
+  });
+  it("the database refuses a loosening from the app that no second person approved", async () => {
+    await expect(withPlatform({ userId: admin.userId }, (q) => q.query("update billing.wallet_settings set max_topup_minor = max_topup_minor + 1, updated_by = $1", [admin.userId]))).rejects.toThrow(/second person/);
+    // Not even with a request the maker "approved" for themselves.
+    await expect(withPlatform({ userId: admin.userId }, async (q) => {
+      const s = await W.walletSettings(q);
+      const id = await W.requestSettings(q, { ...s, maxTopupMinor: s.maxTopupMinor + 1 }, admin.userId);
+      await q.query("update billing.wallet_settings_requests set status = 'approved', checker = $2, decided_at = now() where id = $1", [id, admin.userId]);
+    })).rejects.toThrow();
+    // Nor with a request in a made-up maker's name that they then approve themselves (S-333).
+    await expect(withPlatform({ userId: admin.userId }, async (q) => {
+      const s = await W.walletSettings(q);
+      await W.requestSettings(q, { ...s, maxTopupMinor: s.maxTopupMinor + 1 }, admin2.userId);
+    })).rejects.toThrow(/your own name/);
+    // Nor by naming someone else as the person who changed them.
+    await expect(withPlatform({ userId: admin.userId }, (q) => q.query("update billing.wallet_settings set max_topup_minor = max_topup_minor - 1, updated_by = $1", [admin2.userId]))).rejects.toThrow(/your own name/);
+    // Tightening needs nobody.
+    await withPlatform({ userId: admin.userId }, (q) => q.query("update billing.wallet_settings set max_topup_minor = max_topup_minor - 1, updated_by = $1", [admin.userId]));
+  });
+  it("a decided request can't be decided again, and a request expires after 7 days (S-333, S-337)", async () => {
+    const s = await now();
+    const id = (await C.saveWalletSettings(admin, meta, { ...s, maxTopupMinor: s.maxTopupMinor * 2, code: await codeFor(admin.userId) }) as unknown as { data: { pending: string } }).data.pending;
+    ok(await C.decideSettingsRequest(admin2, meta, { id, decision: "refuse" }));
+    await expect(withPlatform({ userId: admin2.userId }, (q) => q.query("update billing.wallet_settings_requests set status = 'approved', checker = $2, decided_at = now() where id = $1", [id, admin2.userId]))).rejects.toThrow(/decided/);
+    const id2 = (await C.saveWalletSettings(admin, meta, { ...s, maxTopupMinor: s.maxTopupMinor * 3, code: await codeFor(admin.userId) }) as unknown as { data: { pending: string } }).data.pending;
+    await asOwner("update billing.wallet_settings_requests set expires_at = now() - interval '1 minute' where id = $1", [id2]);
+    expect(await C.decideSettingsRequest(admin2, meta, { id: id2, decision: "approve", code: await codeFor(admin2.userId) })).toMatchObject({ ok: false, error: expect.stringMatching(/7 days/) });
+    expect(await now()).toMatchObject({ maxTopupMinor: s.maxTopupMinor });
+  });
+});
+
 describe("payment partner adapters", () => {
+  it("reads Paystack's reversed answer as reversed, not as failed (S-251)", async () => {
+    setTopupGateways(undefined);
+    process.env.PAYSTACK_SECRET_KEY = "sk_test_abc";
+    const real = globalThis.fetch;
+    const answer = (status: string) => { globalThis.fetch = (async () => new Response(JSON.stringify({ status: true, data: { status, amount: 100, currency: "NGN", reference: "pl_0123456789abcdef01234567", id: 7 } }), { status: 200 })) as typeof fetch; };
+    try {
+      const p = topupGateway("paystack")!;
+      for (const [s, want] of [["reversed", "reversed"], ["failed", "failed"], ["success", "paid"], ["abandoned", "pending"]] as const) {
+        answer(s);
+        expect((await p.verify("pl_0123456789abcdef01234567", AbortSignal.timeout(1000))).status).toBe(want);
+      }
+    } finally { globalThis.fetch = real; }
+  });
   afterAll(() => { setTopupGateways({ paystack: fake, flutterwave: null }); delete process.env.PAYSTACK_SECRET_KEY; delete process.env.FLUTTERWAVE_SECRET_KEY; delete process.env.FLUTTERWAVE_WEBHOOK_HASH; });
   it("checks Paystack's HMAC-SHA512 signature and Flutterwave's secret hash on the raw body, and refuses live keys", () => {
     setTopupGateways(undefined);
@@ -292,6 +496,14 @@ describe("payment partner adapters", () => {
     const p = topupGateway("paystack")!;
     expect(p.webhookReference(body, new Headers({ "x-paystack-signature": createHmac("sha512", "sk_test_abc").update(body).digest("hex") }))).toBe("pl_0123456789abcdef01234567");
     expect(p.webhookReference(body + " ", new Headers({ "x-paystack-signature": createHmac("sha512", "sk_test_abc").update(body).digest("hex") }))).toBeNull();
+    // Refund and dispute notices name the payment elsewhere, and are told apart from payment results (S-335).
+    for (const d of [{ transaction_reference: "pl_0123456789abcdef01234567" }, { transaction: { reference: "pl_0123456789abcdef01234567" } }]) {
+      const nb = JSON.stringify({ event: "refund.processed", data: d });
+      expect(p.webhookReference(nb, new Headers({ "x-paystack-signature": createHmac("sha512", "sk_test_abc").update(nb).digest("hex") }))).toBe("pl_0123456789abcdef01234567");
+      expect(W.isDisputeEvent(nb)).toBe(true);
+    }
+    expect(W.isDisputeEvent(body)).toBe(false);
+    expect(W.isDisputeEvent("not json")).toBe(false);
     process.env.FLUTTERWAVE_SECRET_KEY = "FLWSECK_TEST-abc";
     process.env.FLUTTERWAVE_WEBHOOK_HASH = "hash-1";
     const f = topupGateway("flutterwave")!;

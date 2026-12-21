@@ -52,6 +52,10 @@ export async function adjustCredits(i: Parameters<typeof C.adjustCredits>[2]) { 
 export async function decideCreditRequest(i: Parameters<typeof C.decideCreditRequest>[2]) { return action("business.manage_all", C.decideCreditRequest)(i); }
 /** Saves the wallet settings: top-up limits, referral share and cap, second-approval amount. */
 export async function saveWalletSettings(i: Parameters<typeof C.saveWalletSettings>[2]) { return action("business.manage_all", C.saveWalletSettings)(i); }
+/** A second person approves, refuses or cancels a wallet settings change that loosens a limit (S-253). */
+export async function decideSettingsRequest(i: Parameters<typeof C.decideSettingsRequest>[2]) { return action("business.manage_all", C.decideSettingsRequest)(i); }
+/** Marks a paid top-up reversed and takes its credits and referral reward back (S-251). */
+export async function reverseTopup(i: Parameters<typeof C.reverseTopup>[2]) { return action("business.manage_all", C.reverseTopup)(i); }
 /** Adds a promo code. */
 export async function createPromo(i: Parameters<typeof C.createPromo>[2]) { return action("business.manage_all", C.createPromo)(i); }
 /** Switches a promo code on or off. */

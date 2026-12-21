@@ -18,8 +18,12 @@ export const GATEWAYS: readonly GatewayKey[] = ["paystack", "flutterwave"];
 /** What the business sees: the partner's own brand is fine to show, as the person is sent to its page anyway. */
 export const GATEWAY_LABEL: Record<GatewayKey, string> = { paystack: "Paystack", flutterwave: "Flutterwave" };
 
-/** What the partner says about one payment, read from the partner, never from the person's browser. */
-export type Verified = { status: "paid" | "failed" | "pending"; amountMinor: number; currency: string; reference: string; providerRef: string | null };
+/**
+ * What the partner says about one payment, read from the partner, never from the person's browser. "reversed" means
+ * the money went back after it was paid (a chargeback or refund): a paid top-up then has its credits taken back
+ * (migration 0105, S-251); one never credited is simply not paid.
+ */
+export type Verified = { status: "paid" | "failed" | "pending" | "reversed"; amountMinor: number; currency: string; reference: string; providerRef: string | null };
 
 /** One partner. */
 export type TopupGateway = {
@@ -86,14 +90,20 @@ function paystack(secret: string): TopupGateway {
       const d = obj(r.data);
       const s = str(d.status);
       // "abandoned" means started but not finished yet (a bank transfer or USSD can still complete), so it stays
-      // waiting; only a definite failure or reversal is "failed" (S-249).
-      return { status: s === "success" ? "paid" : s === "failed" || s === "reversed" ? "failed" : "pending",
+      // waiting; only a definite failure is "failed" (S-249). "reversed" is its own answer, so a paid top-up whose
+      // money went back has its credits taken back (S-251).
+      return { status: s === "success" ? "paid" : s === "failed" ? "failed" : s === "reversed" ? "reversed" : "pending",
         amountMinor: Number(d.amount ?? 0), currency: String(d.currency ?? ""), reference: String(d.reference ?? ""), providerRef: str(d.id) };
     },
     webhookReference(body, h) {
       const sig = h.get("x-paystack-signature") ?? "";
       if (!same(createHmac("sha512", secret).update(body).digest("hex"), sig)) return null;
-      try { return str(obj((JSON.parse(body) as Record<string, unknown>).data).reference); } catch { return null; }
+      // A payment result carries data.reference; a refund or dispute notice names the payment differently, so look
+      // there too, or those notices would never find their top-up (S-335).
+      try {
+        const d = obj((JSON.parse(body) as Record<string, unknown>).data);
+        return str(d.reference) ?? str(d.transaction_reference) ?? str(obj(d.transaction).reference);
+      } catch { return null; }
     },
   };
 }
@@ -125,7 +135,8 @@ function flutterwave(secret: string, hash: string | null): TopupGateway {
       if (!hash || !same(hash, h.get("verif-hash") ?? "")) return null;
       try {
         const b = JSON.parse(body) as Record<string, unknown>;
-        return str(obj(b.data).tx_ref) ?? str(b.txRef);
+        const d = obj(b.data);
+        return str(d.tx_ref) ?? str(b.txRef) ?? str(obj(d.transaction).tx_ref);
       } catch { return null; }
     },
   };

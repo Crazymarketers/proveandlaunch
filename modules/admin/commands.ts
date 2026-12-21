@@ -380,14 +380,20 @@ const WalletSettingsInput = z.object({
   referralPct: z.number().min(0).max(50, "A referral share can be at most 50%."),
   referralCapCredits: z.number().int().min(0).max(100_000, "A referral reward can be at most 100,000 credits."),
   secondApprovalOver: z.number().int().min(0).max(1_000_000, "Above 1,000,000 credits every credit would skip the second person. Pick a smaller amount."),
+  // Days a referral reward waits before it is paid, so a payment reversed in that time takes nothing (S-251).
+  referralHoldDays: z.number().int().min(0).max(90, "A referral reward can be held for at most 90 days."),
 }).strict()
   .refine((s) => s.maxTopupMinor >= s.minTopupMinor, { message: "The largest top-up must be at least the smallest." })
   // Same rule as the table (0096): a share without a cap would let one large top-up pay an unlimited reward (S-251).
   .refine((s) => s.referralPct === 0 || s.referralCapCredits >= 1, { message: "Set a most-per-referral amount when the share is above 0." });
 
 /**
- * Saves the wallet settings: top-up limits, the referral share and cap, and when a console credit needs a second
+ * Saves the wallet settings: top-up limits, the referral share, cap and hold, and when a console credit needs a second
  * person. Needs the person's authenticator code, like any change that moves money (finding S-248).
+ *
+ * Owner, 21 Dec 2026 (S-253): loosening any of them needs a second person. A change that only tightens applies at
+ * once; one that loosens anything (even alongside tightening) waits, whole, for another platform staff member to
+ * approve it with their own code (decideSettingsRequest). The table refuses a loosening nobody approved, too.
  */
 export async function saveWalletSettings(actor: Actor, meta: Meta, input: z.input<typeof WalletSettingsInput> & { code?: string }): Promise<Result> {
   assertCan(actor, "business.manage_all");
@@ -397,9 +403,80 @@ export async function saveWalletSettings(actor: Actor, meta: Meta, input: z.inpu
   return run(actor, "business.manage_all", async (q) => {
     const s = WalletSettingsInput.parse(rest);
     const was = await Wallet.walletSettings(q);
+    const loosens = Wallet.looserSettings(was, s);
+    if (loosens.length) {
+      const id = await Wallet.requestSettings(q, s, actor.userId);
+      await log(q, meta, { action: "wallet.settings_requested", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(s),
+        label: `Wallet settings change waits for a second person (${loosens.join(", ")})`, targetType: "settings_request", targetId: id });
+      return ok(`Waiting for another platform staff member to approve ${loosens.join(", ")}`, { pending: id });
+    }
     await Wallet.saveWalletSettings(q, s, actor.userId);
     await log(q, meta, { action: "wallet.settings_changed", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(s), label: "Wallet settings changed" });
     return ok("Wallet settings saved");
+  });
+}
+
+/**
+ * The second person on a wallet settings change that loosens a limit (S-253): approve or refuse with their own
+ * authenticator code, or the maker cancels their own. The maker can never approve their own (checked here, by the
+ * request table and by the settings table's guard). A change asked against settings that have changed since can't
+ * be approved: it has to be asked again, so nobody approves something they didn't see.
+ */
+export async function decideSettingsRequest(actor: Actor, meta: Meta, input: { id: string; decision: "approve" | "refuse" | "cancel"; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const p = z.object({ id: z.string().uuid("That request no longer exists."), decision: z.enum(["approve", "refuse", "cancel"]), code: z.string().optional() }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.");
+  if (p.data.decision === "approve") {
+    if (!mayCheck(actor)) return fail("Your staff role can’t approve settings changes. Ask a level 2 staff member or a full admin.");
+    const c = await confirmMyCode(actor, meta, p.data.code);
+    if (!c.ok) return fail(c.error);
+  }
+  return run(actor, "business.manage_all", async (q) => {
+    const status = p.data.decision === "approve" ? "approved" : p.data.decision === "refuse" ? "refused" : "cancelled";
+    const was = await Wallet.walletSettings(q);
+    const r = await Wallet.decideSettings(q, p.data.id, actor.userId, status);
+    if (r === "out_of_date") refuse("The wallet settings changed after this was asked. Refuse it and ask again with the current settings.");
+    if (r === "expired") refuse("This change waited more than 7 days. Refuse it and ask again with the current settings.");
+    if (!r) refuse(p.data.decision === "cancel" ? "Only the person who asked can cancel it, and only while it waits." : "It isn’t waiting any more, or it’s your own request. Someone else has to approve it.");
+    const req = r as Wallet.SettingsRequest;
+    if (status !== "approved") {
+      await log(q, meta, { action: `wallet.settings_request_${status}`, field: "Wallet settings", before: "Waiting", after: status === "refused" ? "Refused" : "Cancelled",
+        label: status === "refused" ? "Wallet settings change refused by the second person" : "Wallet settings change cancelled", targetType: "settings_request", targetId: req.id });
+      return ok(status === "refused" ? "Refused" : "Cancelled");
+    }
+    await log(q, meta, { action: "wallet.settings_changed", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(req.settings),
+      label: "Wallet settings changed (approved by a second person)", targetType: "settings_request", targetId: req.id });
+    return ok("Wallet settings saved");
+  });
+}
+
+/**
+ * Marks a paid top-up reversed (the partner told us of a chargeback or refund by email or on its dashboard, rather
+ * than through its verify answer). Its credits and bonus are taken back from the business, and the referral reward it
+ * earned is cancelled (held) or taken back (paid) (owner, 21 Dec 2026, S-251). Taking credits away, so it needs the
+ * person's code and the business name typed, like any other take-back (adjustCredits).
+ */
+export async function reverseTopup(actor: Actor, meta: Meta, input: { reference: string; reason: string; typed?: string; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  // Takes money back from two businesses, so only a level 2 staff role or a full admin may (S-338), as for approvals.
+  if (!mayCheck(actor)) return fail("Your staff role can’t mark payments reversed. Ask a level 2 staff member or a full admin.");
+  const c = await confirmMyCode(actor, meta, input?.code);
+  if (!c.ok) return fail(c.error);
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ reference: z.string().regex(/^pl_[0-9a-f]{24}$/, "That top-up no longer exists."),
+      reason: z.string().trim().min(3, "Add a short reason, like the partner’s chargeback notice. It’s saved in the audit log.").max(300), typed: z.string().optional(), code: z.string().optional() }).parse(input);
+    const tenantId = await Wallet.topupTenant(q, p.reference);
+    if (!tenantId) refuse("That top-up no longer exists.");
+    const t = await tenant(q, tenantId!);
+    if ((p.typed ?? "").trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);
+    const r = await Wallet.reverseTopupTx(q, t.id, p.reference, p.reason, "staff");
+    if (!r) refuse("Only a paid top-up can be marked reversed.");
+    const left = await balance(q, t.id);
+    await log(q, meta, { action: "wallet.topup_reversed_by_staff", tenantId: t.id, reason: p.reason, field: "Wallet", before: "Paid", after: `-${num(r!.creditsBack)} credits (${num(left)} left)`,
+      label: "Payment marked reversed", targetType: "topup", targetId: p.reference });
+    await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta: -r!.creditsBack, balance: left } });
+    const ref = r!.referral === "cancelled" ? ` Its referral reward of ${num(r!.referralCredits)} credits was cancelled.` : r!.referral === "taken_back" ? ` Its referral reward of ${num(r!.referralCredits)} credits was taken back.` : "";
+    return ok(`Marked reversed: ${num(r!.creditsBack)} credits taken back from ${t.name}.${ref}`, { ...r! });
   });
 }
 
