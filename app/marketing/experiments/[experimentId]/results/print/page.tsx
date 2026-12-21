@@ -8,7 +8,7 @@ import { SimulationFooter, SimulationNotice } from "@/components/research/Discla
 import { disclaimerText } from "@/modules/disclaimer/text";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { experimentPage } from "../../guard";
-import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "../Sections";
+import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Method, Reactions, Recommendations, Scoreboard, Verdict } from "../Sections";
 import { PrintButton } from "../PrintButton";
 import { recordExport } from "@/modules/research/exports";
 import { requestMeta } from "@/shared/security/request-context";
@@ -49,6 +49,7 @@ export default async function PrintResults({ params }: { params: Promise<{ exper
       {page.data.insights && <Improvements i={page.data.insights} />}
       <Recommendations r={r} />
       <Evidence r={r} print />
+      <Method r={r} />
       <SimulationFooter />
     </main>
   );

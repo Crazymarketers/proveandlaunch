@@ -85,6 +85,15 @@ describe("where the research could be off", () => {
     const thin = insightsFrom(withPeople(PEOPLE, RECS), ctx({ discussion: { ...HEARD, total: 4, thin: true, voices: [HEARD.voices[0]] } })).limits.map((l) => l.kind);
     expect(thin).toEqual(expect.arrayContaining(["thin", "few_voices"]));
   });
+  it("says when everyone answered alike, and when one voice led the group (docs/industry/research/RULES.md)", () => {
+    const alike = [1, 2, 3, 4, 5, 6].map((n) => person(`P${n}`, "yes", "Looks good, I would try it."));
+    expect(insightsFrom(withPeople(alike, RECS), ctx()).limits.map((l) => l.kind)).toContain("narrow_spread");
+    expect(insightsFrom(withPeople(PEOPLE, RECS), ctx()).limits.map((l) => l.kind)).not.toContain("narrow_spread");
+    const idea = (share: number | null) => ({ ...withPeople(PEOPLE, RECS), ideaTest: { challenge: { demandBefore: 0.5, demandAfter: 0.4, changedMind: 0.1, dominantVoiceShare: share } } }) as unknown as BusinessResult;
+    expect(insightsFrom(idea(0.62), ctx()).limits.map((l) => l.kind)).toContain("one_voice");
+    expect(insightsFrom(idea(0.3), ctx()).limits.map((l) => l.kind)).not.toContain("one_voice");
+    expect(insightsFrom(idea(null), ctx()).limits.map((l) => l.kind)).not.toContain("one_voice");
+  });
   it("always reminds that simulated people are more agreeable than real ones", () => {
     expect(insightsFrom(withPeople(PEOPLE, RECS), ctx()).limits.some((l) => l.kind === "agreeable")).toBe(true);
   });

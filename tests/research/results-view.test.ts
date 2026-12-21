@@ -153,3 +153,26 @@ describe("desired-outcome targets", () => {
     expect(s.levers[0]).toEqual({ lever: "price", average: 5, tries: 2 });
   });
 });
+
+/**
+ * A method statement on every result (ICC/ESOMAR code Art. 4; docs/industry/research/RULES.md): buyers of research
+ * complain most about black-box methods, so each result says it was simulated, how many people, how many rounds, what
+ * sources it rests on, and that no accuracy figure is claimed until it's compared with real results. Engine and model
+ * names are never part of it (businesses never see a provider name).
+ */
+describe("method statement", () => {
+  it("says it was simulated, the size, rounds and sources, and claims no accuracy", () => {
+    const lines = V.methodStatement(b);
+    const all = lines.join(" ");
+    expect(lines[0]).toMatch(/^Simulated research/);
+    expect(all).toContain(`${b.runMetadata.personaCount} simulated people`);
+    expect(all).toMatch(new RegExp(`${b.runMetadata.rounds} rounds? of discussion`));
+    expect(all).toMatch(/source/);
+    expect(all).toMatch(/no accuracy figure/i);
+    expect(all).not.toMatch(/concordia|tinytroupe|mirofish|agentsociety|gpt|claude|openai|anthropic/i);
+  });
+  it("says the headline uses answers given alone when the result has the before-and-after read", () => {
+    const idea = { ...b, ideaTest: { challenge: { demandBefore: 0.5, demandAfter: 0.4, changedMind: 0.1, dominantVoiceShare: 0.3 } } } as unknown as BusinessResult;
+    expect(V.methodStatement(idea).join(" ")).toMatch(/on their own first/);
+  });
+});

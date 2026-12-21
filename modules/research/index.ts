@@ -68,6 +68,7 @@ import {
 } from "./types";
 
 export * from "./types";
+export { simulatedClaimsIn, SIMULATED_CLAIM_MESSAGE, type SimulatedClaim } from "./claims";
 export { registerModelProfile, type ModelProfile, type PlanShape, type WorkEstimate } from "./profiles";
 export { registerEvidenceSource, type EvidenceSource, type EvidenceDraft } from "./evidence";
 export { type Result } from "./tx";

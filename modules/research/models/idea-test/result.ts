@@ -74,7 +74,9 @@ export const IdeaTestBlockSchema = z.object({
     reasonsToLeave: Ranked({ reason: Short(200), frequency: Share }, 6),
   }),
   /** Before and after the sceptic's challenge (the recommendation uses the after figures). */
-  challenge: z.object({ demandBefore: Share, demandAfter: Share, changedMind: Share }),
+  challenge: z.object({ demandBefore: Share, demandAfter: Share, changedMind: Share,
+    /** The largest share of the talk one person took in their group; above half, one voice led the room. Null on older runs. */
+    dominantVoiceShare: Share.nullable().default(null) }),
   /** B2B only; null for B2C. */
   buyingGroup: z.object({
     accounts: z.number().int().min(1),
