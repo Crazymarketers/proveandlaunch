@@ -1,0 +1,61 @@
+# One point of presence (PoP) of the voice network: the SIP edge, its config agent and the media relay.
+#
+# Host networking on purpose: SIP and RTP carry addresses inside the messages, and Docker's port mapping and NAT would
+# rewrite or break them; it also avoids a userland proxy in the audio path. The firewall (deploy/firewall.nft) is what
+# limits exposure. Settings and secrets come from .env (copied from deploy/pops/<pop>.env.example, filled in on the
+# server, never committed).
+name: voice
+
+services:
+  edge:
+    build: { context: ., dockerfile: kamailio/Dockerfile }
+    image: voice-edge:local
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    volumes:
+      - live:/etc/kamailio/live:ro
+      - ctl:/run/kamailio
+    # Starts once the agent has written the first set of tables (Kamailio refuses to start without them).
+    depends_on:
+      agent: { condition: service_healthy }
+      media: { condition: service_started }
+
+  # Pulls the network config every minute and reloads the edge. Same image, so it has kamcmd.
+  agent:
+    image: voice-edge:local
+    build: { context: ., dockerfile: kamailio/Dockerfile }
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    volumes:
+      - live:/etc/kamailio/live
+      - ctl:/run/kamailio
+    command: ["python3", "-I", "/opt/agent/agent.py"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/etc/kamailio/live/status.json"]
+      interval: 10s
+      retries: 30
+
+  media:
+    build: { context: ., dockerfile: rtpengine/Dockerfile }
+    image: voice-media:local
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp", "/run"]
+
+volumes:
+  live: {}
+  ctl: {}

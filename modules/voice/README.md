@@ -2,8 +2,9 @@
 
 Our own voice network: we connect straight to telcos and carriers and sell calling to businesses (call center blueprint
 v2, `docs/call-center-blueprint.md`, approved 2026-12-20). This is step 1 of 9: the data the network is run from and the
-super admin console for it. The SIP servers (Kamailio, rtpengine, FreeSWITCH, jambonz) come in step 2 and read their
-routing from here; rating and balances in step 3; the call center app on top from step 5.
+super admin console for it. Step 2 (2026-12-21) added the network config the SIP edge (`services/voice`) pulls:
+`netconfig.ts` and `/api/voice/network-config`. jambonz and FreeSWITCH come with step 4; rating and balances in step 3;
+the call center app on top from step 5.
 
 ## Boundaries
 
@@ -25,6 +26,8 @@ routing from here; rating and balances in step 3; the call center app on top fro
 | `network.ts` | Data access, every function takes the caller's `Queryable` |
 | `commands.ts` | Console commands: `platform.voice.manage`, one transaction, audit entry in the same transaction |
 | `console.ts` | Everything `/console/voice` shows |
+| `countries.ts` | Prefix → country (NG, US, GB only; Caribbean and Canadian +1 codes are not the US), premium ranges, emergency numbers |
+| `netconfig.ts` | The snapshot the SIP edge loads: live trunks, the route table (same `planRoute` as the route tester), numbers, limits, emergency trunks; trunk passwords re-encrypted for the edge |
 
 ## Tables (migration 0115)
 
@@ -38,6 +41,11 @@ Money columns are micro-units of the row's own currency.
 - A sell price must beat the dearest trunk a call to that prefix could fail over to.
 - Trunk SIP addresses must be public (no loopback, private or metadata addresses).
 - Predictive dialing is off and premium-rate numbers blocked for every business unless the super admin changes it.
+- The edge gets live trunks and live decks only. A business with no `limits` row gets the step 1 defaults, and empty
+  countries means the countries of its own numbers (never "anywhere").
+- Emergency numbers go to that country's direct telcos and licensed partners only, and bypass every business limit.
+- `/api/voice/network-config` is off (404) until `VOICE_CONFIG_TOKEN` (32+ chars) and `VOICE_CONFIG_KEY` (32 bytes) are
+  both set; a wrong token gets 401; responses are `no-store` with an ETag of the snapshot hash (304 when unchanged).
 
 ## Events
 
@@ -49,5 +57,7 @@ None yet. Step 3 (rating) publishes call-rated events for billing.
 
 ## Tests
 
-`tests/voice/pricing-rules.test.ts` (pure rules), `tests/voice/network.test.ts` (commands, audit, RLS on limits);
+`tests/voice/pricing-rules.test.ts` (pure rules), `tests/voice/network.test.ts` (commands, audit, RLS on limits),
+`tests/voice/netconfig.test.ts` (route table, countries, the snapshot and its endpoint); the edge's own tests are in
+`services/voice` (agent and live-call rig);
 `tests/db/rls.test.ts` lists every voice table.
