@@ -32,6 +32,8 @@ jobs:
         run: cd agent && python -I -m pytest -q
       # The same packages the images pin (kamailio/Dockerfile, rtpengine/Dockerfile).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends kamailio sip-tester rtpengine-daemon
+      # The package starts its own services; the rig runs its own copies, so stop these to keep ports free.
+      - run: sudo systemctl stop rtpengine-daemon kamailio || true
       - name: Live-call rig
         run: python -I -m pytest rig -q
 

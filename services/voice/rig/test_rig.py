@@ -95,12 +95,13 @@ class Edge:
                "EMERG_COUNTRY": "NG", "CTL_SOCK": self.ctl}
         extra = []
         if RTPENGINE:
-            # The media relay in user space (no kernel module), on a port range of its own.
+            # The media relay in user space (no kernel module), on a port range of its own. Its control port is not
+            # the default 2223: installing the package starts a system rtpengine there, which would answer instead.
             self.procs.append(subprocess.Popen(
-                ["rtpengine", "--interface=127.0.0.1", "--listen-ng=127.0.0.1:2223", "--foreground", "--table=-1",
+                ["rtpengine", "--interface=127.0.0.1", "--listen-ng=127.0.0.1:22239", "--foreground", "--table=-1",
                  "--port-min=30000", "--port-max=30100", f"--pidfile={self.tmp}/rtp.pid"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-            env["RTPENGINE_SOCK"] = "udp:127.0.0.1:2223"
+            env["RTPENGINE_SOCK"] = "udp:127.0.0.1:22239"
             extra = ["-A", "WITH_RTPENGINE"]
         self.log = open(self.tmp / "kamailio.log", "w")
         self.procs.append(subprocess.Popen(["kamailio", "-DD", "-E", *extra, "-f", str(self.tmp / "kamailio.cfg"), "-w", str(self.tmp),
