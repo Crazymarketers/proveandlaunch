@@ -79,3 +79,11 @@ export async function previewTopup(i: unknown) { return act("billing.manage", (a
 export async function startTopup(i: unknown) { return act("billing.manage", (a, m) => M.startSmsTopup(a, m, i), false); }
 /** Checks a returned top-up with the partner and adds its credits once (owner). */
 export async function confirmTopup(reference: unknown) { return act("billing.manage", (a) => M.confirmSmsTopup(a, reference)); }
+/** Moves units to a customer or takes back units given (reseller owner, with an authenticator code). See M.moveCredits. */
+export async function moveCredits(i: unknown) { return act("billing.manage", (a, m) => M.moveCredits(a, m, i)); }
+/** Records money a customer paid for credits given on credit. See M.settleOwed. */
+export async function settleOwed(i: unknown) { return act("billing.manage", (a, m) => M.settleOwed(a, m, i)); }
+/** Sets how many credits one customer may owe. See M.setCustomerLimit. */
+export async function setCustomerLimit(i: unknown) { return act("billing.manage", (a, m) => M.setCustomerLimit(a, m, i)); }
+/** Whether a reseller's customers may also top up on the platform's page. See M.setCustomersTopUp. */
+export async function setCustomersTopUp(i: unknown) { return act("billing.manage", (a, m) => M.setCustomersTopUp(a, m, i)); }

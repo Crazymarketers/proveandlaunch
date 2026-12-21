@@ -19,6 +19,11 @@ const TENANT_TABLES = [
   "billing.topups",
   "billing.promo_uses",
   "billing.referral_codes",
+  // Resellers (migration 0097): a business's own reseller row and its monthly fees. reseller_customers and
+  // reseller_transfers are shared by two businesses on purpose (the reseller and its customer both see the row), so
+  // tests/messaging/resellers.test.ts checks them instead.
+  "billing.resellers",
+  "billing.reseller_fees",
   "sales.companies",
   "sales.contacts",
   "sales.suppressions",
@@ -86,6 +91,8 @@ const TENANT_TABLES = [
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
   "billing.wallet_settings",
+  // Reseller fee bands (migration 0097).
+  "billing.reseller_fee_tiers",
   "billing.promo_codes",
   "billing.credit_requests",
   // Platform default routing (migration 0076).
@@ -360,7 +367,9 @@ describe("database roles and RLS coverage", () => {
             -- them: platform-only (listed in PLATFORM_ONLY).
             'messaging.number_reach','messaging.reach_settings',
             -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
-            'billing.wallet_settings','billing.promo_codes')
+            'billing.wallet_settings','billing.promo_codes',
+            -- Reseller fee bands (migration 0097): platform rows (listed in PLATFORM_ONLY).
+            'billing.reseller_fee_tiers')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

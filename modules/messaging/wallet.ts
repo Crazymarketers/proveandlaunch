@@ -17,6 +17,7 @@ import { audit } from "@/shared/security/audit";
 import { checkLock, recordAttempt } from "@/shared/security/rate-limit";
 import * as Ledger from "@/modules/billing/ledger";
 import * as W from "@/modules/billing/wallet";
+import { myReseller } from "@/modules/billing/resellers";
 import { GATEWAYS, GATEWAY_LABEL, GatewayUnavailable, connectedGateways, type GatewayKey } from "@/modules/billing/gateways";
 import { asBusiness } from "./access";
 import type { Meta, Result } from "./index";
@@ -39,6 +40,8 @@ async function creditValue(q: Queryable): Promise<{ currency: string; minorPerCr
 export type SmsWallet = {
   balance: number; creditValue: { currency: string; minorPerCredit: number } | null;
   history: W.WalletLine[]; more: boolean;
+  /** Who this business buys credits from when it is a reseller's customer (phase 3), what it owes them, and whether it may still use the top-up page. */
+  reseller: null | { name: string; owed: number; mayTopUp: boolean };
   owner: null | {
     rules: W.WalletRules; gateways: { key: GatewayKey; label: string }[]; topups: W.TopupRow[];
     referral: { code: string; link: string; joined: number; rewarded: number; credits: number };
@@ -53,10 +56,12 @@ export function smsWallet(actor: Actor, before?: string | null): Promise<SmsWall
     const cv = await creditValue(q);
     // Staff see usage only as their own campaigns' costs elsewhere; the whole wallet history is the owner's.
     const lines = isOwner ? await W.walletHistory(q, tenantId, { before: before ?? null, limit: HISTORY_PAGE + 1 }) : [];
-    if (!isOwner) return { balance, creditValue: cv, history: [], more: false, owner: null };
+    const rs = await myReseller(q);
+    const reseller = rs.buysFrom ? { name: rs.buysFrom, owed: rs.owedCredits, mayTopUp: rs.mayTopUp } : null;
+    if (!isOwner) return { balance, creditValue: cv, history: [], more: false, reseller, owner: null };
     const connected = new Set(connectedGateways());
     return {
-      balance, creditValue: cv, history: lines.slice(0, HISTORY_PAGE), more: lines.length > HISTORY_PAGE,
+      balance, creditValue: cv, history: lines.slice(0, HISTORY_PAGE), more: lines.length > HISTORY_PAGE, reseller,
       owner: {
         rules: await W.walletRules(q),
         gateways: GATEWAYS.filter((g) => connected.has(g)).map((key) => ({ key, label: GATEWAY_LABEL[key] })),
@@ -127,6 +132,9 @@ export async function startSmsTopup(actor: Actor, meta: Meta, input: unknown): P
     const p = await plan(q, input);
     if ("ok" in p) return p;
     const gateway = (input as { gateway: GatewayKey }).gateway;
+    // A reseller's customer buys credits from its reseller unless the reseller allows this page (also enforced by the table).
+    const rs = await myReseller(q);
+    if (!rs.mayTopUp) return fail(`You buy credits from ${rs.buysFrom}. Ask them to move credits to you.`);
     if (!connectedGateways().includes(gateway)) return fail("That way to pay isn’t open right now. Choose another, or try again later.", "gateway");
     if (p.promoCode) {
       const promo = await promoRefusal(q, tenantId, meta, p);

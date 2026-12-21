@@ -150,6 +150,9 @@ export async function twoTenants() {
       [`FX-${randomUUID().slice(0, 8).toUpperCase()}`, t]);
     await asOwner("insert into billing.promo_uses(promo_id, tenant_id, topup_id, credits) values ($1, $2, $3, 5)", [pr.id, t, tp.id]);
     await asOwner("insert into billing.referral_codes(tenant_id, code) values ($1, $2)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
+    // A reseller row and one month's fee (migration 0097), so the isolation test covers both.
+    await asOwner("insert into billing.resellers(tenant_id, display_name, code, created_by) values ($1, 'Fixture reseller', $2, $1)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
+    await asOwner("insert into billing.reseller_fees(tenant_id, month, used_credits, fee_credits) values ($1, '2026-11-01', 0, 0)", [t]);
   }
   return { a, b, ownerA, ownerB };
 }

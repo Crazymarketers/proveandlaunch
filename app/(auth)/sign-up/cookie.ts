@@ -8,3 +8,5 @@ export const SIGNUP_COOKIE = "__Host-mf_signup";
  * Only ever 8 letters and digits; the code is checked again when the business is made, and a bad one is ignored.
  */
 export const REFERRAL_COOKIE = "__Host-mf_ref";
+/** Cookie holding a reseller's code from a `/sign-up?reseller=CODE` link (BetaSMS spec phase 3), same rules as the referral one. */
+export const RESELLER_COOKIE = "__Host-mf_reseller";

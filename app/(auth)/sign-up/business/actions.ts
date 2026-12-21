@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { completeSignup } from "@/modules/business/signup";
 import { requestMeta } from "@/shared/security/request-context";
 import { setPending } from "../../flow";
-import { REFERRAL_COOKIE, SIGNUP_COOKIE } from "../cookie";
+import { REFERRAL_COOKIE, RESELLER_COOKIE, SIGNUP_COOKIE } from "../cookie";
 
 /** The step a field error belongs to, so the form goes back to it. */
 type Step = "here" | "biz" | "agents" | "size" | "invite";
@@ -30,11 +30,13 @@ export async function finishOnboarding(input: { business: string; industry: stri
     hereFor: Array.isArray(input.hereFor) ? input.hereFor.filter((x): x is "prove" | "launch" | "run" => PRODUCT.has(String(x))).slice(0, 3) : [],
     run: input.run ? { industry: String(input.run.industry ?? "").slice(0, 60), result: String(input.run.result ?? "").slice(0, 80) } : null,
     referral: jar.get(REFERRAL_COOKIE)?.value ?? null,
+    reseller: jar.get(RESELLER_COOKIE)?.value ?? null,
   }, await requestMeta());
   switch (r.status) {
     case "ok":
       jar.delete(SIGNUP_COOKIE);
       jar.delete(REFERRAL_COOKIE);
+      jar.delete(RESELLER_COOKIE);
       await setPending(r.pendingToken);
       return { ok: true, name: r.business, invited: r.invited };
     case "invalid": {

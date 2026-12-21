@@ -19,6 +19,9 @@ const OPERATIONAL = new Set([
   // Wallet (migration 0096): top-ups, promo uses, referral codes and referrals hold amounts and codes, no text or
   // personal details; console credits waiting for a second person are platform-only.
   "billing.topups", "billing.promo_uses", "billing.referral_codes", "billing.referrals", "billing.credit_requests",
+  // Resellers (migration 0097): limits, who buys from whom, credit movements and fees. Amounts, codes and the names the
+  // businesses go by, no text or personal details; the console needs them to manage resellers.
+  "billing.resellers", "billing.reseller_customers", "billing.reseller_transfers", "billing.reseller_fees",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

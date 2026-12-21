@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { startSignup, verifySignupCode, resendSignupCode, signupState, SIGNUP } from "@/modules/identity/signup";
 import { requestMeta } from "@/shared/security/request-context";
 
-import { REFERRAL_COOKIE, SIGNUP_COOKIE } from "./cookie";
+import { REFERRAL_COOKIE, RESELLER_COOKIE, SIGNUP_COOKIE } from "./cookie";
 
 /** Where the sign-up form is: the form (with field errors), the email code, expired, or done. */
 export type SignupStep =
@@ -19,7 +19,7 @@ export type SignupStep =
 async function token() { return (await cookies()).get(SIGNUP_COOKIE)?.value; }
 
 /** Starts a business sign-up and emails a code. The pending sign-up is kept in an HttpOnly cookie, not in the page. */
-export async function submitSignup(name: string, email: string, password: string, ref?: string | null): Promise<SignupStep> {
+export async function submitSignup(name: string, email: string, password: string, ref?: string | null, reseller?: string | null): Promise<SignupStep> {
   const meta = await requestMeta();
   const r = await startSignup({ name: String(name ?? ""), email: String(email ?? ""), password: String(password ?? "").slice(0, 1024), ip: meta.ip });
   switch (r.status) {
@@ -30,6 +30,9 @@ export async function submitSignup(name: string, email: string, password: string
       // A referral code from the link travels with the sign-up and is checked when the business is made.
       if (typeof ref === "string" && /^[A-Za-z0-9]{8}$/.test(ref))
         (await cookies()).set(REFERRAL_COOKIE, ref.toUpperCase(), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: SIGNUP.flowHours * 3600 });
+      // Same for a reseller's code (phase 3): the new business will buy SMS credits from that reseller.
+      if (typeof reseller === "string" && /^[A-Za-z0-9]{8}$/.test(reseller))
+        (await cookies()).set(RESELLER_COOKIE, reseller.toUpperCase(), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: SIGNUP.flowHours * 3600 });
       return r.mailFailed
         ? { step: "c", email: String(email).trim().toLowerCase(), ec: "We couldn’t email your code just now. Wait a minute, then send a new code." }
         : { step: "c", email: String(email).trim().toLowerCase() };

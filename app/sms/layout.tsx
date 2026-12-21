@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { shell } from "@/modules/business/overview";
 import { can, roleLabel } from "@/modules/identity/permissions";
+import { myReseller } from "@/modules/billing/resellers";
 import { withTenant } from "@/shared/db/tenant";
 import { initials } from "@/shared/format";
 import { smsPage } from "./guard";
@@ -30,6 +31,7 @@ const ICONS = {
   senders: "M4 6h16M4 12h10M4 18h7",
   developers: "M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12",
   wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V6a2 2 0 012-2h10M15 13.5h2",
+  customers: "M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6M2 20a6 6 0 0112 0M14 14.5a6 6 0 018 5.5",
 };
 
 export default async function SmsLayout({ children }: { children: ReactNode }) {
@@ -38,7 +40,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><NoSms /></main></div>;
   }
   const { actor } = g;
-  const s = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" }, (q) => shell(q, actor.tenantId!, actor.userId));
+  const [s, reseller] = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" },
+    async (q) => [await shell(q, actor.tenantId!, actor.userId), g.canTopUp ? (await myReseller(q)).isReseller : false] as const);
   const items = [
     { key: "send", label: "Send SMS", href: "/sms/send", icon: ICONS.send },
     { key: "campaigns", label: "Campaigns", href: "/sms/campaigns", icon: ICONS.campaigns },
@@ -47,6 +50,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     { key: "replies", label: "Inbox", href: "/sms/replies", icon: ICONS.replies },
     { key: "senders", label: "Sender IDs", href: "/sms/senders", icon: ICONS.senders },
     { key: "wallet", label: "Wallet", href: "/sms/wallet", icon: ICONS.wallet },
+    // Resellers (BetaSMS spec phase 3): only the owner of a business the super admin made a reseller sees Customers.
+    ...(reseller ? [{ key: "customers", label: "Customers", href: "/sms/customers", icon: ICONS.customers }] : []),
     ...(g.allocate ? [{ key: "allowances", label: "Allowances", href: "/sms/allowances", icon: ICONS.allowances }] : []),
     ...(g.manage ? [{ key: "developers", label: "Developers", href: "/sms/developers", icon: ICONS.developers }] : []),
   ];

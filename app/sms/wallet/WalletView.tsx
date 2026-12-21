@@ -12,7 +12,7 @@ import type { SmsWallet } from "@/modules/messaging";
 import { previewTopup, startTopup } from "../actions";
 import { money, n } from "../format";
 
-const KIND: Record<string, string> = { purchase: "Top-up", promo: "Bonus", promotion: "Bonus", usage: "Used", refund: "Refund", correction: "Correction", adjustment: "Adjustment", opening: "Opening", plan: "Plan" };
+const KIND: Record<string, string> = { purchase: "Top-up", promo: "Bonus", promotion: "Bonus", usage: "Used", refund: "Refund", correction: "Correction", adjustment: "Adjustment", opening: "Opening", plan: "Plan", transfer: "Moved" };
 const STATUS: Record<string, [string, string]> = { pending: ["Waiting", ""], paid: ["Paid", "ok"], failed: ["Not paid", "alert"], expired: ["Expired", "ghost"], mismatch: ["Being checked", "alert"] };
 const day = (d: Date | string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -33,7 +33,11 @@ export function WalletView({ w, back, space, paged }: { w: SmsWallet; back: { ok
           <span className="delta">{w.owner ? (w.owner.rules.referralPct > 0 ? `${w.owner.rules.referralPct}% of their first top-up comes to you` : "Your code for a friend’s sign-up") : "Ask your owner"}</span></div>
       </div>
 
-      {w.owner ? <TopUp o={w.owner} cv={w.creditValue} /> : <section className="panel empty"><h2 className="h2">Only your owner can top up</h2>
+      {w.reseller && <div className="notice" role="status"><b>You buy credits from {w.reseller.name}.</b>
+        {w.reseller.owed ? <> You owe them {n(w.reseller.owed)} credits for credits given on credit.</> : null}
+        {!w.reseller.mayTopUp ? <> Ask them to move credits to you.</> : null}</div>}
+
+      {w.owner && w.reseller && !w.reseller.mayTopUp ? null : w.owner ? <TopUp o={w.owner} cv={w.creditValue} /> : <section className="panel empty"><h2 className="h2">Only your owner can top up</h2>
         <span className="small">Ask them to add credits. You can keep sending while there are credits left.</span></section>}
 
       {w.owner && w.owner.topups.length > 0 && <section className="panel" aria-labelledby="tu-h">

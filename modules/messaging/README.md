@@ -31,6 +31,7 @@ Rules: `sms/guidelines/`.
 | `reach.ts` | Numbers that never receive texts (owner, 20 Dec 2026; migration 0094): the super admin's list (learned from delivery results, or blocked by hand), the rules, which businesses are checked and whether their skipped texts are charged, the saving per business, and `rollNumberReach` for the scheduled check |
 | `contacts.ts` | Address book (BetaSMS spec, 0095): groups of numbers with where consent came from, one group per network, rename, delete with a 30-day restore, 5,000,000 numbers per business under a lock; warn words and the credit value for the business screens |
 | `wallet.ts` | The business Wallet page (BetaSMS spec phase 2): balance for everyone with sms.send; top-up, history, CSV and the referral link for the owner (billing.manage). Credits per payment come from the SMS credit value; wrong promo codes are rate-limited |
+| `resellers.ts` | A reseller's Customers page (BetaSMS spec phase 3, owner only): sign-up link, customers' credits and SMS use, moving and taking back credits (authenticator code), credit given on credit, payments, limits, customers' own top-ups |
 | `numbers.ts` | Number tools with no imports (browser and server): normalise, network, check a list (valid, invalid, repeats, per network), split by network |
 | `word-match.ts` | Matches a text against the super admin's warn words the same way the gateway matches spam words, so the red warning before Send agrees with the gateway |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |

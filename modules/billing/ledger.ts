@@ -3,7 +3,7 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
 /** Why a ledger entry was written; every credit movement has exactly one reason. */
-export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage";
+export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage" | "transfer";
 
 /**
  * A business's credit balance: the sum of its ledger lines. Balances are never stored, so they can't drift from the

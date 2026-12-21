@@ -217,3 +217,11 @@ export async function submitTextingRegistration(i: { tenantId: string; typed: st
     return "Submitted to the carriers. Approval usually takes a few days; we check every 30 minutes.";
   });
 }
+/** Makes a business a reseller or changes one. See C.saveReseller. */
+export async function saveReseller(i: Parameters<typeof C.saveReseller>[2]) { return action("business.manage_all", C.saveReseller)(i); }
+/** Puts a business under a reseller. See C.addResellerCustomer. */
+export async function addResellerCustomer(i: Parameters<typeof C.addResellerCustomer>[2]) { return action("business.manage_all", C.addResellerCustomer)(i); }
+/** Takes a business out from under its reseller. See C.removeResellerCustomer. */
+export async function removeResellerCustomer(i: Parameters<typeof C.removeResellerCustomer>[2]) { return action("business.manage_all", C.removeResellerCustomer)(i); }
+/** Replaces the monthly reseller fee bands. See C.saveResellerFees. */
+export async function saveResellerFees(i: Parameters<typeof C.saveResellerFees>[2]) { return action("business.manage_all", C.saveResellerFees)(i); }

@@ -2049,3 +2049,4 @@ export * from "./reach";
 export * from "./words";
 export * from "./contacts";
 export * from "./wallet";
+export * from "./resellers";
