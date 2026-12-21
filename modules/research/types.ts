@@ -1,7 +1,3 @@
-import { z } from "zod";
-import { IdeaTestInputsSchema, isIdeaTestInputs, priceLabel, type IdeaTestInputs } from "./models/idea-test/inputs";
-import { IdeaTestBlockSchema } from "./models/idea-test/result";
-
 /**
  * The research module's shared shapes: the four research models, the run stages, what a business sends in, and the
  * standard ResearchResult every engine must return. One shape for all four models, so screens, the sales hand-off
@@ -10,6 +6,9 @@ import { IdeaTestBlockSchema } from "./models/idea-test/result";
  * Engine names never appear here or in anything a business sees: a business picks a research model by its own name.
  * Which engine runs a model is decided server-side (engine.ts) and only shown in the super admin console.
  */
+import { z } from "zod";
+import { IdeaTestInputsSchema, isIdeaTestInputs, priceLabel, type IdeaTestInputs } from "./models/idea-test/inputs";
+import { IdeaTestBlockSchema } from "./models/idea-test/result";
 
 // ---------- Research models ----------
 
@@ -713,6 +712,35 @@ export const PersonaEvidenceSchema = z.object({
 /** The evidence a persona rests on. */
 export type PersonaEvidence = z.output<typeof PersonaEvidenceSchema>;
 
+/** The profile fields research practice adds to a persona (finding IND-014), in the order they are shown. */
+export const PERSONA_PROFILE_FIELDS = ["buyingRole", "trigger", "criteria", "currentSolution", "channels"] as const;
+/** A text that may be empty (a profile field nobody filled in yet). */
+const Opt = (max: number) => z.string().transform(clean).pipe(z.string().max(max));
+/**
+ * Who the persona is in the buying decision and how they buy: their part (decides, uses, influences, doubts), what sets
+ * them looking, how they judge options, what they use today and where they find out. `assumed` names the fields that
+ * were guessed rather than taken from the business or from data, so the screen can say so and nobody mistakes a guess
+ * for a finding. Defaults to empty, so personas stored before this field read unchanged.
+ */
+export const PersonaProfileSchema = z.object({
+  buyingRole: z.enum(["decides", "uses", "influences", "doubts", ""]).default(""),
+  trigger: Opt(200).default(""),
+  criteria: Words(5, 120).default(() => []),
+  currentSolution: Opt(200).default(""),
+  channels: Words(5, 80).default(() => []),
+  assumed: z.array(z.enum(PERSONA_PROFILE_FIELDS)).max(PERSONA_PROFILE_FIELDS.length).default(() => []),
+}).strict();
+/** A persona's profile. */
+export type PersonaProfile = z.output<typeof PersonaProfileSchema>;
+/** How each profile field and buying role is shown to the business. */
+export const PROFILE_LABEL: Record<(typeof PERSONA_PROFILE_FIELDS)[number], string> = {
+  buyingRole: "Part in the decision", trigger: "What sets them looking", criteria: "How they judge options", currentSolution: "What they use today", channels: "Where they find out",
+};
+/** Plain words for each part a persona plays in the buying decision. */
+export const BUYING_ROLE_LABEL: Record<Exclude<PersonaProfile["buyingRole"], "">, string> = { decides: "Decides", uses: "Uses it", influences: "Influences", doubts: "Likely to say no" };
+/** The profile of a persona nobody has profiled yet. */
+export const EMPTY_PROFILE: PersonaProfile = { buyingRole: "", trigger: "", criteria: [], currentSolution: "", channels: [], assumed: [] };
+
 /** The fields of a persona a person can edit or add. Same limits for people and for the builder. */
 export const PersonaFieldsSchema = z.object({
   segment: Short(120),
@@ -723,6 +751,8 @@ export const PersonaFieldsSchema = z.object({
   needs: Words(8, 200),
   habits: Words(8, 200),
   objections: Words(8, 200),
+  // A fresh object each time: a shared default would let one persona's edit leak into another's.
+  profile: PersonaProfileSchema.default(() => ({ ...EMPTY_PROFILE, criteria: [], channels: [], assumed: [] })),
 }).strict();
 /** Persona fields a person can edit. */
 export type PersonaFields = z.output<typeof PersonaFieldsSchema>;
@@ -737,6 +767,8 @@ export type Persona = PersonaFields & {
  * transcript may use for a persona; evidenceRefs point at the run's evidence (E1, E2...).
  */
 export const PersonaRecordSchema = PersonaFieldsSchema.extend({
+  // Optional here: focus groups approved before the profile existed are sent without one, and engines ignore it if absent.
+  profile: PersonaProfileSchema.optional(),
   key: z.string().regex(/^P[0-9]{2,3}$/),
   evidenceRefs: z.array(z.string().regex(/^E[0-9]{1,3}$/)).max(20),
 });

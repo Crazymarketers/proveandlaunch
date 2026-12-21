@@ -1,3 +1,7 @@
+/**
+ * Page `/console/integrations/calling`. Console only: the voice account's webhook key, the national Do Not Call list, and businesses' carrier texting registrations.
+ * Permission checked on the server: `integrations.manage`.
+ */
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
@@ -9,7 +13,6 @@ import { CallingView, type CallingProps } from "./CallingView";
 
 export const metadata: Metadata = { title: "Calling and texting" };
 
-/** Console only: the voice account's webhook key, the national Do Not Call list, and businesses' carrier texting registrations. */
 export default async function Calling() {
   const actor = await requireActor("integrations.manage");
   const props = await withPlatform({ userId: actor.userId }, async (q): Promise<CallingProps> => {

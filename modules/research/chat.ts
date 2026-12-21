@@ -1,3 +1,9 @@
+/**
+ * Persona chat: after a run, the marketing team asks one persona, several, or the whole group a follow-up question.
+ * The question is queued and answered by the background job (no engine is called while a person waits). It goes to the
+ * engine as data for the personas, never as instructions, and every answer is checked, cut to length and cleaned of
+ * engine names before anyone sees it.
+ */
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
@@ -14,13 +20,7 @@ import { estimateChatCredits, scrubEngineNames } from "./ports";
 import { tx, refuse, ok, type Result } from "./tx";
 import type { Meta } from "./index";
 
-/**
- * Persona chat: after a run, the marketing team asks one persona, several, or the whole group a follow-up question.
- * The question is queued and answered by the background job (no engine is called while a person waits). It goes to the
- * engine as data for the personas, never as instructions, and every answer is checked, cut to length and cleaned of
- * engine names before anyone sees it.
- */
-
+/** Longest follow-up question, in characters. */
 export const MAX_QUESTION = 500;
 /** Questions per experiment per day. */
 export const DAILY_QUESTIONS = 20;
@@ -64,7 +64,7 @@ export function askPersonas(actor: Actor, meta: Meta, experimentId: string, inpu
     if (p.acceptedCredits !== credits) refuse(`This question costs ${credits} credit${credits === 1 ? "" : "s"}. Check the cost and send it again.`, "acceptedCredits");
     if ((await O.chatsSince(c.q, c.tenantId, e.id, new Date(Date.now() - 86_400_000))) >= DAILY_QUESTIONS)
       refuse(`You’ve asked ${DAILY_QUESTIONS} questions about this run today. Try again tomorrow.`);
-    if ((await Ledger.balance(c.q, c.tenantId)) < credits) refuse("Your business doesn’t have enough credits for this question. Top up and try again.");
+    if ((await Ledger.spendableBalance(c.q, c.tenantId)) < credits) refuse("Your business doesn’t have enough credits for this question. Top up and try again.");
     const chatId = await O.insertChat(c.q, c.tenantId, { experimentId: e.id, askedBy: c.userId, personaIds: p.personaIds === "all" ? null : p.personaIds, question: p.question, credits });
     await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -credits, reason: "Research: follow-up question", kind: "usage", actorUserId: c.userId, op: CHAT_OP, units: credits });
     await O.enqueueAsk(c.q, c.tenantId, e.id, chatId);

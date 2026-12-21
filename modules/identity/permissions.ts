@@ -5,7 +5,8 @@
  */
 
 import { ForbiddenError } from "./errors";
-import { entitled, type Products } from "./entitlements";
+import { entitled, type Product, type Products } from "./entitlements";
+import { PERMISSION_SERVICES, SERVICES, SERVICE_INFO, serviceAllowed, type Service, type Services } from "./services";
 export { ForbiddenError } from "./errors";
 
 /**
@@ -69,7 +70,21 @@ export function roleLabel(role: Role | string): string {
  * An actor built from a session always carries `products` (shared/security/guard.ts), so a product that is off refuses
  * its permissions. Only trusted internal callers (scheduled work, event consumers, tests) build actors without it.
  */
-export type Actor = { userId: string; tenantId: string | null; role: Role; products?: Products };
+export type Actor = {
+  userId: string; tenantId: string | null; role: Role; products?: Products;
+  /**
+   * The services the owner gave this person (./services). Null or missing means no limit, which is what owners, platform
+   * staff, people the owner never limited and trusted internal callers carry.
+   */
+  services?: Services;
+  /**
+   * Platform staff only: the console permissions their staff role gives them (migration 0098). Null or missing means a
+   * full admin, which is every staff account without a role, plus trusted internal callers and tests.
+   */
+  staffPerms?: readonly string[] | null;
+  /** Platform staff only: 1 does the work, 2 may also be the second person on a console credit. Null = full admin. */
+  staffLevel?: 1 | 2 | null;
+};
 
 const RULES = {
   "platform.console": ["super_admin"],
@@ -95,6 +110,8 @@ const RULES = {
   /** Advance or reject a candidate. A rejection always needs a person and a reason. Owners only until the recruiter role. */
   "hiring.review": ["owner"],
   "sales.workspace": ["owner", "co_admin_sales", "sales_manager", "sales"],
+  /** Place a phone call from the dialer. Everyone who sells; the owner can switch it off per person (Calls service). */
+  "calls.make": ["owner", "co_admin_sales", "sales_manager", "sales"],
   /** Every seller's leads, calls, meetings and mailboxes. A rep sees only their own (the database agrees, migration 0072). */
   "sales.team": ["owner", "co_admin_sales", "sales_manager"],
   // Marketing and research departments. Sales never sees research, campaigns or approvals.
@@ -141,6 +158,28 @@ const RULES = {
   "texting.send": ["owner", "sales"],
   /** Fill in the carrier registration (A2P 10DLC) texting needs (SMS add-on). */
   "texting.manage": ["owner"],
+  /** Run the SMS gateway (sms/design/admin-controls.md): partners, routes, prices, rules, SMPP logins, refunds, pauses. */
+  "platform.sms.manage": ["super_admin"],
+  /**
+   * Make platform staff roles and give them to staff accounts (migration 0098). Never on a staff role, so only full
+   * admins (staff with no role) have it.
+   */
+  "platform.staff.manage": ["super_admin"],
+  /**
+   * Act on security alerts (close, sign someone out), incident notices to businesses and the problem list (finding
+   * S-277). Reading those pages stays on platform.console, so every staff member can still reach their own two-step.
+   */
+  "platform.security": ["super_admin"],
+  /**
+   * Send SMS through the gateway (estimate, send, schedule, stop a campaign) and pull delivery reports. Every
+   * department has its own SMS space (owner, 20 Dec 2026). Staff send only within the allowance the owner gives them
+   * (sms.allocate), and see only their own campaigns, or their department's if they lead it (migration 0091).
+   */
+  "sms.send": ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"],
+  /** Give each staff member an SMS allowance (monthly, one-off or no limit). Owner only, never for themselves. */
+  "sms.allocate": ["owner"],
+  /** The business's SMS set-up: API keys, sender name requests, webhook. Never a member (keys can spend credits). */
+  "sms.manage": ["owner", "marketing_lead"],
 } as const satisfies Record<string, readonly Role[]>;
 
 /** The name of a permission, like `team.manage`. */
@@ -151,15 +190,45 @@ export const PERMISSIONS = Object.keys(RULES) as Permission[];
 const PLATFORM_PERMS = new Set<Permission>(PERMISSIONS.filter((p) => p.startsWith("platform.") || p.endsWith("_all") || p === "integrations.manage" || p === "plans.manage" || p === "privacy.manage"));
 
 /**
- * Server-side permission check. Tenant permissions need a target in the actor's own business, and the business must have
- * the product the permission belongs to switched on (./entitlements).
+ * Server-side permission check. Tenant permissions need a target in the actor's own business, the business must have
+ * the product the permission belongs to switched on (./entitlements), and the owner must not have switched the
+ * permission's service off for this person (./services).
  */
 export function can(actor: Actor, perm: Permission, target?: { tenantId?: string | null }): boolean {
   if (!(RULES[perm] as readonly Role[]).includes(actor.role)) return false;
-  if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin";
+  // A staff role limits a staff account to the permissions on it (migration 0098); no role means a full admin.
+  if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin" && (actor.staffPerms == null || actor.staffPerms.includes(perm));
   if (!actor.tenantId || !target?.tenantId) return false;
   if (target.tenantId !== actor.tenantId) return false;
-  return entitled(actor.products, perm);
+  return entitled(actor.products, perm) && serviceAllowed(actor.services, perm);
+}
+
+/**
+ * The console permissions a staff role can hold, in the order the console lists them. Same list as the check on
+ * identity.staff_roles.perms (migration 0098); platform.staff.manage is never on it, so only full admins manage roles.
+ */
+export const STAFF_ROLE_PERMS = ["platform.console", "business.manage_all", "integrations.manage", "plans.manage", "audit.read_all", "privacy.manage",
+  "platform.research", "platform.agents", "platform.sms.manage", "platform.security"] as const satisfies readonly Permission[];
+/** A permission a staff role can hold. */
+export type StaffRolePerm = (typeof STAFF_ROLE_PERMS)[number];
+
+/** Whether the staff member may be the second person on a console credit: a full admin or a level 2 role. */
+export const mayCheck = (actor: Actor): boolean => actor.role === "super_admin" && actor.staffLevel !== 1;
+
+/** Whether the role alone allows the permission, before the business's products, the person's services or the target. */
+export function roleAllows(role: Role, perm: Permission): boolean {
+  return (RULES[perm] as readonly Role[]).includes(role);
+}
+
+/**
+ * The services an owner can switch for someone in this role, in a business with these products: a service shows only
+ * when the business has its product and the role can use at least one permission that belongs to that service alone. Services the role can't use
+ * are left out of the picker rather than shown as switches that would do nothing.
+ */
+export function servicesForRole(role: Role, products: Products): Service[] {
+  return SERVICES.filter((s) => products[SERVICE_INFO[s].product as Product] === true
+    // Shared permissions (playbooks, sales totals) don't count: a rep reading playbooks isn't doing research.
+    && PERMISSIONS.some((p) => PERMISSION_SERVICES[p]?.length === 1 && PERMISSION_SERVICES[p]![0] === s && roleAllows(role, p)));
 }
 
 /**

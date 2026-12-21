@@ -1,3 +1,4 @@
+/** Shared by the research module's files: one checked business transaction, and refusals the person can act on. */
 import "server-only";
 import { recordingsKeyReady } from "@/shared/security/crypto";
 import { z } from "zod";
@@ -7,8 +8,7 @@ import { withTenant } from "@/shared/db/tenant";
 import { ConsentRequired } from "@/modules/disclaimer";
 import type { Queryable } from "@/shared/db/client";
 
-/** Shared by the research module's files: one checked business transaction, and refusals the person can act on. */
-
+/** What every research command returns: a message on success, or an error the screen can show (and its field). */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 /** A checked business transaction: the query handle, business, user and role. */
 export type Ctx = { q: Queryable; tenantId: string; userId: string; role: Actor["role"]; actor: Actor };

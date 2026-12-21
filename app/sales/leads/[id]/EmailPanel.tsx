@@ -1,15 +1,16 @@
-"use client";
-import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import { useRun } from "@/components/console/useRun";
-import { emailLead } from "../../mail-actions";
-
 /**
  * "Email" on the lead page: write one email and send it from the person's own mailbox (Gmail, Outlook or another
  * provider). The server checks the opt-out and do-not-contact lists, verification, the daily limit and adds the
  * business's compliance footer, so this panel only explains what will happen. Five states: couldn't load, no mailbox,
  * blocked (with the reason), needs footer, ready (demo or real).
  */
+"use client";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { useRun } from "@/components/console/useRun";
+import { emailLead } from "../../mail-actions";
+
+/** What the email panel needs for one lead, shaped on the server. */
 export type EmailData = {
   mailbox: { state: "demo" } | { state: "not_connected"; hasChoices: boolean } | { state: "connected" | "needs_reconnect"; label: string; address: string };
   blocked: string | null; dailyLimit: number; needsFooter: boolean; thread: { at: string; replied: boolean } | null;

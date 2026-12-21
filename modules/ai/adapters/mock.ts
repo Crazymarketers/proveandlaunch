@@ -1,12 +1,12 @@
+/**
+ * Demo writer: builds answers only from the lead's own cleaned sources, with no network and no cost.
+ * Used until the live writer is switched on, and in tests. Same output shape as the live adapter.
+ */
 import type { AssistantModel, ModelRequest } from "../model";
 import type { Source } from "../context";
 import { REDACTED } from "@/shared/security/prompt-guard";
 import type { RawAnswer } from "../schemas";
 
-/**
- * Demo writer: builds answers only from the lead's own cleaned sources, with no network and no cost.
- * Used until the live writer is switched on, and in tests. Same output shape as the live adapter.
- */
 const usable = (s: Source) => s.text && s.text !== "(no notes)" && !s.text.includes(REDACTED);
 const short = (t: string, n = 140) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
 const sentences = (t: string) => t.split(REDACTED).join(`\n${REDACTED}\n`).split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);

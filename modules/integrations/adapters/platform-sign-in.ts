@@ -1,8 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { Http } from "./apollo";
-
 /**
  * "Sign in with <partner>": the platform's own partner account connected by an OAuth 2 sign-in instead of a pasted API
  * key. This file holds what each partner documents about its sign-in and the standard OAuth calls (build the sign-in
@@ -30,6 +25,10 @@ import type { Http } from "./apollo";
  *
  * Everything a partner sends back is untrusted: parsed with zod, size-capped, and never logged.
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { Http } from "./apollo";
 
 /** What one partner documents about signing in, and where our app's id and secret live (Worker secrets). */
 export type PlatformSignInSpec = {

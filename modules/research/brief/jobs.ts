@@ -1,3 +1,11 @@
+/**
+ * The smart brief's background work, on the media service (see /api/jobs/run):
+ * - spoken answers: the recording goes to the `transcribe` scenario (scan, then our own speech-to-text); the words are
+ *   kept as the answer and the recording is deleted, whatever the outcome;
+ * - suggestions: the brief goes to the `brief` scenario (website read safely, one call to the research AI model);
+ *   the answer is checked field by field (fields.ts) before it is kept.
+ * Claimed with skip-locked rows, retried with back-off; the service's own words are never shown.
+ */
 import "server-only";
 import { cleanText, neutralize } from "@/shared/security/prompt-guard";
 import type { Queryable } from "@/shared/db/client";
@@ -8,15 +16,6 @@ import { evidenceForEngine } from "../media/analysis";
 import { mediaEvidenceDraft } from "../media/evidence-source";
 import { deleteAsset, readMediaParts } from "../media/store";
 import { checkSuggestions } from "./fields";
-
-/**
- * The smart brief's background work, on the media service (see /api/jobs/run):
- * - spoken answers: the recording goes to the `transcribe` scenario (scan, then our own speech-to-text); the words are
- *   kept as the answer and the recording is deleted, whatever the outcome;
- * - suggestions: the brief goes to the `brief` scenario (website read safely, one call to the research AI model);
- *   the answer is checked field by field (fields.ts) before it is kept.
- * Claimed with skip-locked rows, retried with back-off; the service's own words are never shown.
- */
 
 const POLL_SECONDS = 10;
 const MAX_ATTEMPTS = 5;

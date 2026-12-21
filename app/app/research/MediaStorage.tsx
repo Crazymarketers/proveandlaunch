@@ -1,13 +1,16 @@
-import { num, when } from "@/shared/format";
-import { DeleteFile } from "./DeleteFile";
-
 /**
  * Owner: the business's research files (pictures, video and sound the marketing team uploaded): storage used of the
  * plan's allowance and the date each file is deleted. Files keep no name, only their kind, size and dates. Owners can
  * delete any of them now (audited). A run already started has what it needs from the file; a draft that used it asks
  * for it again.
  */
+import { num, when } from "@/shared/format";
+import { DeleteFile } from "./DeleteFile";
 
+/**
+ * One stored research file as the storage list shows it (no content, only size, state and when it will be
+ * deleted).
+ */
 export type StoredFile = { assetId: string; kind: "image" | "video" | "audio"; bytes: number; status: string; createdAt: Date; deleteAfter: Date };
 const KIND = { image: "Picture", video: "Video", audio: "Sound file" } as const;
 const size = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${num(Math.max(1, b / 1024))} KB`);

@@ -1,3 +1,14 @@
+/**
+ * RingCentral for businesses that already use it. Each rep connects their own RingCentral user; ProveAndLaunch then
+ *  - places click-to-calls with RingOut, ringing the rep's own RingCentral number (desk phone and app) first;
+ *  - subscribes to the rep's telephony sessions, so calls they dial from RingCentral itself, and calls they receive,
+ *    reach the lead too, matched by phone number;
+ *  - after each call, reads the call log (duration, result, recording) and, where the business has RingSense, the
+ *    transcript and summary; recordings and transcripts are only taken in once the owner confirms that RingCentral's
+ *    automatic recording announcement is on (Rulebook 3: disclosure on every recorded or transcribed call).
+ * What happens to the call afterwards (timeline entry, AI summary, outcome tag) is shared with every calling provider
+ * and lives behind call-ledger.ts. Pages see "Call", never the provider's name, except on the rep's own connect card.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -13,18 +24,7 @@ import { linkExternal, type WebhookResult } from "./webhooks";
 import { callLedger, type CallLedger } from "./call-ledger";
 import { callBlock } from "./telephony";
 
-/**
- * RingCentral for businesses that already use it. Each rep connects their own RingCentral user; ProveAndLaunch then
- *  - places click-to-calls with RingOut, ringing the rep's own RingCentral number (desk phone and app) first;
- *  - subscribes to the rep's telephony sessions, so calls they dial from RingCentral itself, and calls they receive,
- *    reach the lead too, matched by phone number;
- *  - after each call, reads the call log (duration, result, recording) and, where the business has RingSense, the
- *    transcript and summary; recordings and transcripts are only taken in once the owner confirms that RingCentral's
- *    automatic recording announcement is on (Rulebook 3: disclosure on every recorded or transcribed call).
- * What happens to the call afterwards (timeline entry, AI summary, outcome tag) is shared with every calling provider
- * and lives behind call-ledger.ts. Pages see "Call", never the provider's name, except on the rep's own connect card.
- */
-
+/** How long after a click-to-call a call-log entry is matched to it. */
 export const DIAL_MATCH_MS = 10 * 60_000;
 /** Renew a webhook subscription this long before it expires. */
 export const RENEW_BEFORE_MS = 7 * 86400_000;
@@ -197,6 +197,8 @@ export async function setAnnouncementConfirmed(q: Queryable, actor: Actor, confi
  */
 export async function placeCall(q: Queryable, actor: Actor, p: { leadId: string; to: string; ledger?: CallLedger }): Promise<{ callRef: string | null }> {
   assertCan(actor, "sales.workspace", { tenantId: actor.tenantId });
+  // Placing a call is the Calls service, which the owner can switch off per person (migration 0090).
+  assertCan(actor, "calls.make", { tenantId: actor.tenantId });
   const ledger = p.ledger ?? callLedger();
   if (await isOptedOut(q, { phone: p.to })) throw new OptedOutError();
   const line = await myLine(q);
@@ -205,6 +207,9 @@ export async function placeCall(q: Queryable, actor: Actor, p: { leadId: string;
   const block = await callBlock(q, p.to, { live: true });
   if (block) throw block.code === "opted_out" ? new OptedOutError() : new CallBlockedError(block.message);
   const r = await ledger.startCall(q, { leadId: p.leadId, to: p.to, from: line.ringFrom ?? "", providerKey: RC_KEY, userId: actor.userId });
+  // Audited like a browser-phone call, so the owner's Activity and Team → person count every call. The label never
+  // names the provider (businesses don't see provider names).
+  await audit(q, { action: "call.started", targetType: "lead", targetId: p.leadId, metadata: { label: "Called a lead from their own phone line" } });
   if (r.externalId.startsWith("ro:"))
     await q.query("insert into integrations.ringcentral_dials(tenant_id, user_id, lead_id, call_id, ringout_id, to_hash) values (app.current_tenant(), $1, $2, $3, $4, $5)",
       [actor.userId, p.leadId, r.callId, r.externalId.slice(0, 100), hashSubject("phone", p.to)]);

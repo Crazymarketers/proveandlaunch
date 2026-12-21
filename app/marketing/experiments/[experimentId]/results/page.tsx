@@ -14,7 +14,7 @@ import { SimulationFooter, SimulationNotice } from "@/components/research/Discla
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { AutoRefresh } from "@/components/research/AutoRefresh";
 import { experimentPage } from "../guard";
-import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
+import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Method, Reactions, Recommendations, Scoreboard, Verdict } from "./Sections";
 import { NextSteps } from "./NextSteps";
 import { PersonaChat } from "./PersonaChat";
 import { PersonaDrawer } from "./PersonaDrawer";
@@ -119,6 +119,7 @@ export default async function ResultsPage({ params, searchParams }: Props) {
       {rerunRes.ok && <Reruns experimentId={e.id} panel={rerunRes.data} />}
       <Recommendations r={r} />
       <Evidence r={r} />
+      <Method r={r} />
       {goals.length > 0 && (
         <section className="panel" aria-labelledby="goals-h">
           <div className="panel-h"><h2 className="h2" id="goals-h">Desired outcomes</h2></div>

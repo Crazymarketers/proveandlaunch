@@ -14,6 +14,9 @@ import type { Role } from "@/modules/identity/permissions";
  * isn't in AUDIENCE fails the test until someone says who it's for.
  */
 
+/** The file without its leading header comments: the directive may follow the header (docs rule 5.1). */
+const withoutHeader = (src: string) => src.replace(/^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*))*/, "");
+
 // Next's request APIs, replaced for the test: the session cookie comes from `token`, redirects and 403s throw.
 let token: string | undefined;
 vi.mock("next/headers", () => ({
@@ -34,6 +37,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/console/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/console/research/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
   "app/console/privacy/actions.ts": { wrong: ["owner"], signIn: "/staff-sign-in" },
+  "app/console/sms/actions.ts": { wrong: ["owner", "sales"], signIn: "/staff-sign-in" },
   "app/app/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
   "app/app/sales/setup/actions.ts": { wrong: ["sales", "marketing_lead"], signIn: "/sign-in" },
   "app/app/research/consent/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
@@ -47,6 +51,7 @@ const AUDIENCE: Record<string, { wrong: Role[]; signIn: string }> = {
   "app/marketing/experiments/[experimentId]/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   "app/marketing/learning/actions.ts": { wrong: ["sales", "marketing_member"], signIn: "/sign-in" },
   "app/marketing/ads/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
+  "app/sms/actions.ts": { wrong: ["sales"], signIn: "/sign-in" },
   // Your own account (two-step sign-in): every signed-in role is the audience, so no role is wrong. Each action acts only on the caller's own row.
   "app/account/actions.ts": { wrong: [], signIn: "/sign-in" },
   "app/sales/import/actions.ts": { wrong: ["marketing_member", "marketing_lead"], signIn: "/sales-sign-in" },
@@ -59,7 +64,7 @@ function actionFiles(dir = path.join(ROOT, "app")): string[] {
     const p = path.join(dir, n);
     if (statSync(p).isDirectory()) return actionFiles(p);
     if (!/\.tsx?$/.test(n)) return [];
-    return /^\s*["']use server["']/.test(readFileSync(p, "utf8")) ? [path.relative(ROOT, p).split(path.sep).join("/")] : [];
+    return /^\s*["']use server["']/.test(withoutHeader(readFileSync(p, "utf8"))) ? [path.relative(ROOT, p).split(path.sep).join("/")] : [];
   });
 }
 

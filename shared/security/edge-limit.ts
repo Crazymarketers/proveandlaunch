@@ -1,5 +1,3 @@
-import { clientIp } from "@/shared/security/client-ip";
-
 /**
  * A per-address request cap that runs in worker.ts before Next.js, using Cloudflare's Workers Rate Limiting
  * bindings (wrangler.jsonc "ratelimits"). It stops floods cheaply, before any page renders or query runs.
@@ -9,6 +7,9 @@ import { clientIp } from "@/shared/security/client-ip";
  * bindings (local dev, tests) it lets everything through, and if a binding fails it lets the request through
  * rather than taking the site down.
  */
+import { clientIp } from "@/shared/security/client-ip";
+
+/** Cloudflare's rate limiting binding, as this file uses it. */
 export type RateLimiter = { limit(opts: { key: string }): Promise<{ success: boolean }> };
 /** The Cloudflare rate limiters bound to the Worker: one for sign-in forms, one for everything else. */
 export type LimitEnv = { RL_GENERAL?: RateLimiter; RL_AUTH?: RateLimiter };

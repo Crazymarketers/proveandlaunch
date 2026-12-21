@@ -1,10 +1,14 @@
-import type { CountryFigures } from "./figures";
-import type { Audience, BASES, ExperimentInputs, MarketInputs, ModelType, ReactionInputs, ResearchResult } from "./types";
-
 /**
  * An engine's result must answer the question the business asked. These checks run after the schema check, against
  * the experiment's own inputs: an engine can't swap the markets, the stakeholder groups, the horizon or the kind of
  * announcement, and can't invent buyers where the design says there are none. Any mismatch fails the run.
+ */
+import type { CountryFigures } from "./figures";
+import type { Audience, BASES, ExperimentInputs, MarketInputs, ModelType, ReactionInputs, ResearchResult } from "./types";
+
+/**
+ * Problems with an engine's result measured against the experiment's own inputs; an empty list means it may be
+ * shown.
  */
 export function checkAgainstInputs(m: ModelType, inputs: ExperimentInputs, audience: Audience, r: ResearchResult): string[] {
   const issues: string[] = [];

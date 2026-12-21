@@ -1,3 +1,7 @@
+/**
+ * The Support access panel on the owner's Settings → Security tab. Its own file so the approval list can be
+ * reused and tested apart from the rest of the settings screen.
+ */
 "use client";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";

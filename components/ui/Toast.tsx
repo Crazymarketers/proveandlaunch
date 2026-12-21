@@ -1,8 +1,7 @@
-"use client";
 /**
  * Toasts (client): a provider, `useToast()`, and toasts with an optional undo.
  */
-
+"use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** An undo returns false (or throws) when it didn’t go through, so the toast never says “Undone” for a failed undo. */

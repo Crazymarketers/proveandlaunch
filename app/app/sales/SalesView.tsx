@@ -1,8 +1,7 @@
-"use client";
 /**
  * Owner sales page view: who is moving the pipeline, what buyers say (outcome tags) and every deal.
  */
-
+"use client";
 import Link from "next/link";
 import { useState } from "react";
 

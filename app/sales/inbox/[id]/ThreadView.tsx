@@ -1,9 +1,8 @@
-"use client";
 /**
  * Design: Inbox → Message (3.8), client part. The conversation, "what the buyer said" (the outcome tag that feeds the
  * learning loop) and the reply box. Sends only when the person presses Send reply.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRun } from "@/components/console/useRun";

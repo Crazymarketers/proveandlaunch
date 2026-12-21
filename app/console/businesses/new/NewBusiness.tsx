@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console "Create a business" form (client): name, plan, products (Prove, Launch, Run; with Run, the industry and result),
  * routing preset and the owner's details.
  */
-
+"use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRun } from "@/components/console/useRun";

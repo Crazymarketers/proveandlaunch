@@ -1,14 +1,14 @@
-import "server-only";
-import { ProviderError } from "../errors";
-import { LineConn, type Dialer } from "./mail-socket";
-
 /**
  * A minimal, read-only IMAP4rev1 client (RFC 3501) over implicit TLS (993). It signs in, opens the inbox with EXAMINE
  * (read-only, so nothing is marked as read or changed), finds messages received since a date and fetches only the
  * headers we match replies on plus the first 2 KB of the body. It never fetches attachments, other folders or more
  * than 200 messages a run.
  */
+import "server-only";
+import { ProviderError } from "../errors";
+import { LineConn, type Dialer } from "./mail-socket";
 
+/** An IMAP server address. Implicit TLS on 993 only, so a password never travels in the clear. */
 export type ImapServer = { host: string; port: 993 };
 /** IMAP sign-in details (an app password, never the person's main password). */
 export type ImapAuth = { username: string; password: string };

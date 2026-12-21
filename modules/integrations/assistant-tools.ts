@@ -1,8 +1,3 @@
-import "server-only";
-import type { Http, HttpResponse } from "./adapters/apollo";
-import { getCatalogHttp } from "./catalog";
-import { ProviderError } from "./errors";
-
 /**
  * The personal assistant agent's tools, from the "Baaraku Agentic Workforce Blueprint" (v1.1, pack 15 Executive /
  * Operations and the shared core it runs on). The person approved the whole list on 2026-12-07, later voice and
@@ -23,7 +18,12 @@ import { ProviderError } from "./errors";
  * Nothing here calls a tool for real work yet: the assistant module that uses them is the next build. This file only
  * knows each tool and checks that its key or service answers.
  */
+import "server-only";
+import type { Http, HttpResponse } from "./adapters/apollo";
+import { getCatalogHttp } from "./catalog";
+import { ProviderError } from "./errors";
 
+/** How an assistant tool is provided: a vendor service, a service we host, or a library. */
 export type ToolKind = "vendor" | "self_hosted" | "library";
 /** now = the blueprint needs it for the assistant today; later = the blueprint plans it for Phase 3 (voice, tuning). */
 export type ToolPhase = "now" | "later";

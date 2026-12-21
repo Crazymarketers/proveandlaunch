@@ -1,8 +1,7 @@
-"use client";
 /**
  * Manual post-launch signal form (client): record what happened (price accepted or best market) for an experiment.
  */
-
+"use client";
 import { useState, useTransition } from "react";
 import { Field } from "@/components/ui/Field";
 import { logManualSignal } from "./actions";

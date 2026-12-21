@@ -1,11 +1,3 @@
-import "server-only";
-import { registerEvidenceSource, type EvidenceDraft } from "../evidence";
-import { mediaIdsOf } from "../types";
-import type { Actor } from "@/modules/identity/permissions";
-import type { Result } from "../tx";
-import { evidenceForEngine, mediaEvidenceFor, type CreativeEvidence } from "./analysis";
-import { engineMediaFacts } from "./facts";
-
 /**
  * What was seen and heard in the business's own files, as evidence for every research model: the Idea test's product
  * photos, packaging or demo video, the Reaction test's post pictures and video, and video and audio ads. Each file
@@ -15,6 +7,13 @@ import { engineMediaFacts } from "./facts";
  * The text comes out of the business's file, so it goes through the same guard as ad copy (engineMediaFacts). Prepare
  * waits until every file is ready, so a file that isn't ready here was deleted or refused, and is left out.
  */
+import "server-only";
+import { registerEvidenceSource, type EvidenceDraft } from "../evidence";
+import { mediaIdsOf } from "../types";
+import type { Actor } from "@/modules/identity/permissions";
+import type { Result } from "../tx";
+import { evidenceForEngine, mediaEvidenceFor, type CreativeEvidence } from "./analysis";
+import { engineMediaFacts } from "./facts";
 
 const MAX_FILES = 8;
 const SNIPPET = 600;

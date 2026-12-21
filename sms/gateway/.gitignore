@@ -1,0 +1,8 @@
+# Gradle output and caches stay out of git.
+build/
+.gradle/
+.kotlin/
+# Local dev logins and keystores hold password hashes and private keys.
+dev-accounts.properties
+*.p12
+*.jks

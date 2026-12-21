@@ -1,3 +1,7 @@
+/**
+ * Server actions for the owner's sales setup. Each checks the permission for the actor's own business;
+ * the sales module checks again and audits in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
@@ -6,10 +10,6 @@ import { can, type Permission } from "@/modules/identity/permissions";
 import { requireActor, requireProduct, requestMeta } from "@/shared/security/request-context";
 import { sectionOf, type FieldDef } from "./sections";
 
-/**
- * Server actions for the owner's sales setup. Each checks the permission for the actor's own business;
- * the sales module checks again and audits in the same transaction.
- */
 type R = { ok: true; message: string } | { ok: false; error: string; field?: string };
 async function owner(perm: Permission, fn: (a: Awaited<ReturnType<typeof requireActor>>, m: S.Meta) => Promise<S.Result<unknown>>): Promise<R> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });

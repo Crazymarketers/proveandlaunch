@@ -1,5 +1,3 @@
-import type { ModelType, ResearchResultInput, RunPlan, Stage, TranscriptInput } from "./types";
-
 /**
  * The one contract every research engine adapter implements, whether it is the mock below or, later, an HTTP client for
  * one of the engine services (POST /runs, GET /runs/{id}; see the research engines plan). The research module is the
@@ -9,6 +7,9 @@ import type { ModelType, ResearchResultInput, RunPlan, Stage, TranscriptInput } 
  * An engine run belongs to one business. Every call after createExperiment names the business again, and an engine must
  * answer "not found" (EngineNotFound) when the business doesn't match, as the engine services do with their tenant header.
  */
+import type { ModelType, ResearchResultInput, RunPlan, Stage, TranscriptInput } from "./types";
+
+/** What every research engine adapter implements. */
 export interface ResearchEngine {
   /** Internal engine id (mock, tinytroupe, concordia, mirofish, agentsociety). Never shown to a business. */
   readonly key: string;

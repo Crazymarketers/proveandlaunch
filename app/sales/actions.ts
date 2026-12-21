@@ -1,3 +1,7 @@
+/**
+ * Server actions for the sales app. Each checks the sales workspace permission for the actor's own business;
+ * the module checks again, keeps salespeople to their own leads and audits in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
@@ -7,10 +11,6 @@ import { disconnectUserConnection } from "@/modules/integrations";
 import { withTenant } from "@/shared/db/tenant";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
-/**
- * Server actions for the sales app. Each checks the sales workspace permission for the actor's own business;
- * the module checks again, keeps salespeople to their own leads and audits in the same transaction.
- */
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 const flat = (r: S.Result<unknown>): Out => (r.ok ? { ok: true, message: r.message, data: (r.data && typeof r.data === "object" ? r.data : {}) as Record<string, unknown> } : r);
 
@@ -60,6 +60,8 @@ export async function createLead(i: { contactId: string }) { return act((a, m) =
 export async function markOptedOut(i: { leadId: string }) { return act((a, m) => S.markOptedOut(a, m, i)); }
 /** Logs a call, email, meeting or note on a lead with its outcome tag (the tags feed Learning). */
 export async function logActivity(i: Parameters<typeof S.logActivity>[2]) { return act((a, m) => S.logActivity(a, m, i)); }
+/** Sets an open deal's forecast category and expected close date. */
+export async function setForecast(i: Parameters<typeof S.setForecast>[2]) { return act((a, m) => S.setForecast(a, m, i)); }
 /** Moves a lead to another pipeline stage. */
 export async function moveStage(i: Parameters<typeof S.moveStage>[2]) { return act((a, m) => S.moveStage(a, m, i)); }
 /** Sends an invoice from a lead through the business's own Stripe. */
@@ -84,7 +86,7 @@ export async function findMorePeople(i: { companyId: string }) {
   return act(async (a) => { const r = await S.companyDetail(a, i.companyId, { refresh: true }); return r.ok ? { ok: true, message: r.data ? `${r.data.people.length} people found` : "That company no longer exists.", data: undefined } : r; });
 }
 
-// Saved signal searches. Private to the salesperson who saved them; the module checks ownership and audits.
+/** Saved signal searches. Private to the salesperson who saved them; the module checks ownership and audits. */
 export async function saveSignalSearch(i: { name: string; filters: unknown; cadence: "daily" | "weekly"; companyIds: string[] }) { return act((a, m) => S.saveSignalSearch(a, m, i)); }
 /** Adds the companies a saved signal search found to the rep's list. */
 export async function addMatchesToList(i: { searchId: string }) { return act((a, m) => S.addMatchesToList(a, m, i)); }
@@ -104,7 +106,7 @@ export async function openSignalSearch(i: { searchId: string }) {
     why: c.why, people: c.peopleFound, inList: c.inList || c.isLead, isNew: c.isNew })) };
 }
 
-// Meetings on the rep's own calendar. Free times are read live; booking, moving and cancelling tell the contact.
+/** Meetings on the rep's own calendar. Free times are read live; booking, moving and cancelling tell the contact. */
 export async function freeTimes(i: { leadId: string; durationMin: number; timeZone: string }) {
   const a = await actor();
   if (!a) return { ok: false as const, error: "Only salespeople and the owner can do this." };
@@ -126,7 +128,10 @@ export async function disconnectCalendar(i: { providerKey: string }) {
   });
 }
 
-// Email sequences. The rep sees the sending limits and the unsubscribe rule and confirms them before anyone is added.
+/**
+ * Email sequences. The rep sees the sending limits and the unsubscribe rule and confirms them before anyone is
+ * added.
+ */
 export async function sequenceReadiness(i: { leadId: string; sequenceId: string }) { return act((a) => S.sequenceReadiness(a, i)); }
 /**
  * Starts an email sequence for one lead. `confirmed: true` is required so a sequence never starts from a stray
@@ -143,8 +148,10 @@ export async function changeSequence(i: { leadId: string; sequenceId: string; ch
 /** Says how many leads on a list are ready for a sequence and why the others aren't, before the rep starts it. */
 export async function listSequenceReadiness(i: { listId: string; sequenceId: string }) { return act((a) => S.listSequenceReadiness(a, i)); }
 
-// Calls and texts. The module checks the opt-out and do-not-contact lists, the Do Not Call registry, calling hours,
-// credits and carrier registration before anything is dialled or sent.
+/**
+ * Calls and texts. The module checks the opt-out and do-not-contact lists, the Do Not Call registry, calling
+ * hours, credits and carrier registration before anything is dialled or sent.
+ */
 export async function startCall(i: { leadId: string }) { return act((a, m) => S.startCall(a, m, i)); }
 /** Ends a call. */
 export async function hangUp(i: { callId: string }) {

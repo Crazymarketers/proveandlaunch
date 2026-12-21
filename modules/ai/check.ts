@@ -1,10 +1,14 @@
-import { cleanText, keepCited, scrubDraft, type Allowed, type Point } from "@/shared/security/prompt-guard";
-import { SCHEMAS, type Task } from "./schemas";
-
 /**
  * Checks a model answer before anyone sees it. Unknown fields are dropped by the schema, every point must cite a
  * real source, lengths are capped, and contact details or links that aren't in the lead's own data are removed.
  * Returns null when nothing usable is left, so the rep gets "try again" rather than a half-made answer.
+ */
+import { cleanText, keepCited, scrubDraft, type Allowed, type Point } from "@/shared/security/prompt-guard";
+import { SCHEMAS, type Task } from "./schemas";
+
+/**
+ * A checked call brief: research points, talking points, questions and one next action, each point citing its
+ * sources.
  */
 export type Brief = { research: Point[]; talkingPoints: Point[]; questions: string[]; nextAction: Point };
 /** A follow-up email draft: recipient (set on the server), subject, body and the sources it used. */

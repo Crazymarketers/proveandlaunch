@@ -19,21 +19,24 @@ const SUM: Record<string, [string, string]> = { draft: ["Needs approval", "tag l
 const when = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(d);
 
 /** Design: Conversations (3.10). Call history, calls whose AI summary waits for review, and a link to the phone settings. */
-export default async function Conversations({ searchParams }: { searchParams: Promise<{ tab?: string; who?: string }> }) {
+export default async function Conversations({ searchParams }: { searchParams: Promise<{ tab?: string; who?: string; rep?: string }> }) {
   const actor = (await salesPage())!;
   const sp = await searchParams;
   const owner = actor.role === "owner";
   const team = seesTeam(actor);
   const mine = !team || sp.who === "mine";
   const tab = sp.tab === "review" ? "review" : "history";
-  const [res, phone] = await Promise.all([S.conversations(actor, { mine }), S.phoneSystem(actor).catch(() => null)]);
+  // ?rep= narrows the team's calls to one person (linked from the owner's Team → person page).
+  const rep = team && !mine && sp.rep && /^[0-9a-f-]{36}$/i.test(sp.rep) ? sp.rep : null;
+  const [res, phone] = await Promise.all([S.conversations(actor, { mine, rep }), S.phoneSystem(actor).catch(() => null)]);
   const calls = data(res);
   const sums = data(await AI.callSummariesFor(actor, calls.map((c) => c.id)));
   const byCall = new Map(sums.map((s) => [s.callId, s]));
   const review = calls.filter((c) => byCall.get(c.id)?.status === "draft");
   const rows = tab === "review" ? review : calls;
   const ph = phone?.ok ? phone.data : null;
-  const q = (o: Record<string, string>) => `/sales/conversations?${new URLSearchParams({ tab, ...(team && mine ? { who: "mine" } : {}), ...o })}`;
+  const q = (o: Record<string, string>) => `/sales/conversations?${new URLSearchParams({ tab, ...(team && mine ? { who: "mine" } : {}), ...(rep ? { rep } : {}), ...o })}`;
+  const repName = rep ? calls[0]?.rep ?? null : null;
   return (
     <div className="stack s20">
       <div className="ph">
@@ -50,7 +53,8 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
       </div>
       <div className="row between">
         {team ? <div className="seg"><Link className={!mine ? "on" : ""} aria-current={!mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}`}>All team calls</Link><Link className={mine ? "on" : ""} aria-current={mine ? "page" : undefined} href={`/sales/conversations?tab=${tab}&who=mine`}>My calls</Link></div> : <span className="small"><b>My calls</b></span>}
-        <span className="small muted">{team ? "You see the whole team’s calls." : "You see your own calls."}</span>
+        {rep ? <span className="small">Calls by <b>{repName ?? "this person"}</b> · <Link href={`/sales/conversations?tab=${tab}`}>Show all team calls</Link></span>
+          : <span className="small muted">{team ? "You see the whole team’s calls." : "You see your own calls."}</span>}
       </div>
       {rows.length ? (
         <div className="tbl-wrap">

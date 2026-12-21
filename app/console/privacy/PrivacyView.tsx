@@ -1,8 +1,7 @@
-"use client";
 /**
  * Console privacy view (client): open and closed deletion requests and the shared opt-out list.
  */
-
+"use client";
 import { useRef, useState, type FormEvent } from "react";
 import { Field } from "@/components/ui/Field";
 import { useRun } from "@/components/console/useRun";

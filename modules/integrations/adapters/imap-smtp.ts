@@ -1,12 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { IncomingReply, MailboxProvider } from "../ports";
-import { fetchSince, imapSession } from "./imap";
-import { defaultDialer, type Dialer } from "./mail-socket";
-import { buildMessage, cleanSnippet, fromAddress, isAddress, messageIds, parseHeaders, plainText } from "./mime";
-import { smtpSend, smtpSession } from "./smtp";
-
 /**
  * Any mailbox that offers IMAP and SMTP, signed in with an app password: Yahoo, iCloud, Zoho, AOL, Fastmail, GMX, or
  * another provider whose server names the person types in. One adapter, because the protocol is the same; the presets
@@ -19,7 +10,16 @@ import { smtpSend, smtpSession } from "./smtp";
  *  - listReplies → IMAP 993: EXAMINE INBOX (read-only), UID SEARCH SINCE, headers + first 2 KB, matched on In-Reply-To/References
  *  - verify      → SMTP sign-in and IMAP sign-in, nothing sent
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { IncomingReply, MailboxProvider } from "../ports";
+import { fetchSince, imapSession } from "./imap";
+import { defaultDialer, type Dialer } from "./mail-socket";
+import { buildMessage, cleanSnippet, fromAddress, isAddress, messageIds, parseHeaders, plainText } from "./mime";
+import { smtpSend, smtpSession } from "./smtp";
 
+/** Adapter key for any IMAP/SMTP mailbox. */
 export const IMAP_SMTP_KEY = "ImapSmtp";
 
 /** A known email provider's IMAP and SMTP servers, so a person only types their address and app password. */

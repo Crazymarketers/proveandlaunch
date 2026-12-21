@@ -1,3 +1,7 @@
+/**
+ * Page `/console/integrations/[key]`. Design: flow-sa-11-partner. Console only: names the provider and shows the masked key.
+ * Permission checked on the server: `integrations.manage`.
+ */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
@@ -12,7 +16,6 @@ const SIGN_IN_ERRORS = ["denied", "expired", "mismatch", "scopes", "failed", "un
 
 export const metadata: Metadata = { title: "Integration" };
 
-/** Design: flow-sa-11-partner. Console only: names the provider and shows the masked key. */
 export default async function Partner({ params, searchParams }: PageProps<"/console/integrations/[key]">) {
   const { key: raw } = await params;
   // After "Sign in with <partner>": the callback sends back ?signed_in=1 or ?sign_in_error=<reason> (a fixed word list).

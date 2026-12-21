@@ -1,3 +1,8 @@
+/**
+ * Console commands on the problem list (Console → Problems): the super admin stops the automatic fixer on one
+ * problem ("ignored", with a reason) or hands it back ("open"). Kept apart from the read side so the only write path
+ * is checked on the server and audited in the same transaction.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -15,7 +20,7 @@ const Input = z.object({ id: z.string().uuid("That problem no longer exists."), 
  * ("open"). Server-side permission check, audited in the same transaction.
  */
 export async function setProblemStatus(actor: Actor, meta: RequestMeta, input: z.input<typeof Input>): Promise<Result> {
-  assertCan(actor, "platform.console");
+  assertCan(actor, "platform.security");
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the details and try again." };
   if (p.data.to === "ignored" && !p.data.reason) return { ok: false, error: "Add a short reason. It’s saved in the audit log." };

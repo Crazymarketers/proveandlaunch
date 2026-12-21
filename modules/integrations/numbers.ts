@@ -1,3 +1,9 @@
+/**
+ * Business phone numbers on the platform's voice account. The owner searches and buys them from Company settings; each
+ * costs credits every month, charged from the business's ledger (the first month on purchase). A number whose month
+ * can't be paid is suspended (no calls or texts) and retried every hour until the owner tops up or releases it. Each business
+ * also gets one messaging profile (carriers apply STOP per profile) and each rep a browser phone login.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { withSystem } from "@/shared/db/tenant";
@@ -8,13 +14,7 @@ import * as Ledger from "@/modules/billing/ledger";
 import { invoke } from "./call";
 import { asPlatform } from "./runtime";
 
-/**
- * Business phone numbers on the platform's voice account. The owner searches and buys them from Company settings; each
- * costs credits every month, charged from the business's ledger (the first month on purchase). A number whose month
- * can't be paid is suspended (no calls or texts) and retried every hour until the owner tops up or releases it. Each business
- * also gets one messaging profile (carriers apply STOP per profile) and each rep a browser phone login.
- */
-
+/** A telephony action that was refused for a reason the person can fix. The message is safe to show. */
 export class TelephonyRefused extends Error { constructor(msg: string) { super(msg); this.name = "TelephonyRefused"; } }
 const refuse = (msg: string): never => { throw new TelephonyRefused(msg); };
 

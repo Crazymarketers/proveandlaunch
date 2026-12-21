@@ -16,6 +16,29 @@ import { asOwner, makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtur
 const OPERATIONAL = new Set([
   "admin.security_alerts", "admin.support_access", "ads.receipts",
   "billing.accounts", "billing.checkout_sessions", "billing.credit_ledger", "billing.invoices", "billing.stripe_events",
+  // Wallet (migration 0096): top-ups, promo uses, referral codes and referrals hold amounts and codes, no text or
+  // personal details; console credits waiting for a second person are platform-only.
+  "billing.topups", "billing.promo_uses", "billing.referral_codes", "billing.referrals", "billing.credit_requests",
+  // Resellers (migration 0097): limits, who buys from whom, credit movements and fees. Amounts, codes and the names the
+  // businesses go by, no text or personal details; the console needs them to manage resellers.
+  "billing.resellers", "billing.reseller_customers", "billing.reseller_transfers", "billing.reseller_fees",
+  // Business controls (migration 0098): ID check papers are sent TO the platform for its own review (staff must read
+  // them without a support session; every opening is audited), the level in force and the SMS feature switches the
+  // super admin sets. Not business content kept for the business.
+  "identity.kyc_status", "identity.kyc_requests", "identity.kyc_documents", "messaging.business_features",
+  // The owner's alert levels are settings, not business content (0099). Notices carry the support gate (S-286).
+  "messaging.owner_alerts",
+  // Support conversations are written TO us on purpose, so staff answer them without a support session; scheduled
+  // reports are a person's settings (how often, an hour, a file type), no figures (0100).
+  "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
+  // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
+  "messaging.email_senders",
+  // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
+  "messaging.bill_businesses",
+  // The USSD codes we hold and who each is given to (0104): a platform list, no business content (menus carry the gate).
+  "messaging.ussd_codes",
+  // Sub-credit USSD charges carried to the next session (0104): a figure only, platform-only.
+  "messaging.ussd_carry",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",
@@ -27,6 +50,15 @@ const OPERATIONAL = new Set([
   "integrations.webhook_receipts",
   "learning.accuracy", "learning.changes", "learning.experiments", "learning.grounding_state",
   "marketing.budgets", "marketing.notifications", "marketing.spend",
+  // SMS gateway set-up the super admin runs from the console (migration 0085): logins and keys (hashes hidden by column
+  // grants), sender names, the charge carry, and per-business price and route overrides. Messages and texts are gated.
+  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.tenant_price_plans", "messaging.transactional_businesses", "messaging.business_countries", "messaging.routes",
+  // Staff SMS allowances (migration 0091): a credit limit per person, no message, number or text. Staff can't read
+  // them anyway (owner_sets policy), so the gate would add nothing.
+  "messaging.sms_allowances",
+  // Which businesses the super admin checks against the unreachable-number list (migration 0094): a switch and a note,
+  // no message, number or text, and platform-only, so no business reads it.
+  "messaging.reach_businesses",
   "payments.accounts", "payments.products", "payments.stripe_events",
   "platform.audit_log", "platform.events_outbox", "platform.failed_jobs", "platform.webhook_deliveries",
   "privacy.deletion_requests", "privacy.opt_outs",

@@ -1,7 +1,9 @@
+/** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
 import "server-only";
 import * as AiCap from "@/modules/billing/ai-cap";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, type Actor, type Permission } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, servicesForRole, type Actor, type Permission } from "@/modules/identity/permissions";
+import { SERVICES, serviceList, type Service } from "@/modules/identity/services";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit, countMine } from "@/shared/security/audit";
@@ -21,11 +23,12 @@ import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import { priceBook } from "@/modules/admin/console";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
+import { activity } from "./overview";
 import * as WL from "./white-label";
 import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
-/** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
+/** Who made the request (client address and browser), copied onto every audit entry. */
 export type Meta = { ip: string; userAgent: string };
 /** What every owner command returns: a message (and data), or an error with the field it belongs to. */
 export type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
@@ -267,10 +270,50 @@ export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: 
     // Someone leaving sales hands their open leads to the owner, so no customer is left without a salesperson.
     const moved = isSeller(u.role) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
     await Dir.setRole(q, u.id, input.role);
+    // A new role offers different services, so a limit chosen for the old one starts over as "no limit" rather than
+    // leaving them with nothing (the owner can limit again on the same page). Recorded in the role change's audit line.
+    const hadLimit = !!u.services;
+    if (hadLimit) await Dir.setServices(q, u.id, null);
     await log(q, meta, { action: "team.role_changed", targetType: "user", targetId: u.id, field: "Role", before: roleLabel(u.role), after: roleLabel(input.role),
-      label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}` });
+      label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}${hadLimit ? " · services reset to everything their role allows" : ""}` });
     await publish(q, { type: "user.role_changed", tenantId, payload: { userId: u.id, from: u.role, to: input.role } });
+    if (hadLimit) await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: null } });
     return ok(`${u.name} is now ${roleLabel(input.role)}`, { id: u.id, from: u.role });
+  });
+}
+
+const ServicesInput = z.object({
+  id: z.string(),
+  services: z.array(z.enum(SERVICES, { message: "Choose services from the list." })).max(SERVICES.length),
+});
+
+/**
+ * The owner chooses which services someone may use (Team → person → Services). Services only take away: the role
+ * still decides department and whose data they see (modules/identity/services.ts). Nobody chooses their own, owners
+ * always have everything, and the database refuses both too (migration 0090).
+ *
+ * `services` lists what is switched on, out of what the business has and the role can use. When every one of those is
+ * on, the person is stored as "no limit", so a product the business adds later reaches them without another visit here.
+ * Services the role can't use are dropped, so the list never claims more than the person can open.
+ */
+export function setServices(actor: Actor, meta: Meta, input: z.input<typeof ServicesInput>) {
+  return run(actor, "team.manage", async (q, tenantId) => {
+    const p = ServicesInput.parse(input);
+    const u = await member(q, tenantId, p.id);
+    if (u.id === actor.userId) refuse("Nobody chooses their own services.");
+    if (u.role === "owner") refuse("Owners always have every service your business has.");
+    if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
+    const products = (await Dir.getTenant(q, tenantId))!.products;
+    const offered = servicesForRole(u.role as Actor["role"], products);
+    const chosen = SERVICES.filter((s) => p.services.includes(s) && offered.includes(s));
+    const next: Service[] | null = offered.every((s) => chosen.includes(s)) ? null : chosen;
+    const label = (x: readonly Service[] | null) => (x ? serviceList(x.filter((s) => offered.includes(s))) : "Everything");
+    if (label(u.services) === label(next)) return ok(`No change for ${u.name}`);
+    await Dir.setServices(q, u.id, next);
+    await log(q, meta, { action: "team.services_changed", targetType: "user", targetId: u.id, field: "Services", before: label(u.services), after: label(next),
+      label: `${u.name} can use ${label(next) === "None" ? "nothing yet" : label(next).toLowerCase()}` });
+    await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: next } });
+    return ok(`Services saved for ${u.name}. They see the change on their next page.`, { id: u.id, services: next });
   });
 }
 
@@ -392,6 +435,27 @@ export function exportData(actor: Actor, meta: Meta, input: { typed: string }) {
     await log(q, meta, { action: "business.data_exported", targetType: "business", targetId: tenantId, field: "Rows", after: String(rows.length - 1),
       label: "Data exported · accounts, contacts, deals, calls" });
     return ok("Export started", { csv, filename: "business-data.csv" });
+  });
+}
+
+const ActivityExport = z.object({ who: z.string().uuid().nullable().optional(), days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).nullable().optional() });
+
+/**
+ * Downloads the Activity list as CSV, for everyone or one person, for the owner's own reports (asked for 2026-12-20).
+ * Owner-only (business.settings, like the page), at most 5,000 rows, and audited, since it hands the team's work out of
+ * the app. Cells are CSV-escaped and formula-safe (csvCell).
+ */
+export function exportActivity(actor: Actor, meta: Meta, input: z.input<typeof ActivityExport>) {
+  return run(actor, "business.settings", async (q, tenantId) => {
+    const p = ActivityExport.parse(input);
+    const who = p.who ? await member(q, tenantId, p.who) : null;
+    const rows = await activity(q, tenantId, { who: who?.id ?? null, days: p.days ?? null, limit: 5000 });
+    const csv = [["When (UTC)", "Who", "What", "Detail"], ...rows.map((r) => [new Date(r.at).toISOString().replace("T", " ").slice(0, 19), r.who, r.action, r.detail])]
+      .map((r) => r.map(csvCell).join(",")).join("\n");
+    const scope = `${who ? who.name : "Everyone"}${p.days ? ` · last ${p.days} day${p.days === 1 ? "" : "s"}` : " · all time"}`;
+    await log(q, meta, { action: "activity.exported", targetType: who ? "user" : "business", targetId: who?.id ?? tenantId, field: "Rows", after: String(rows.length),
+      label: `Activity downloaded · ${scope}` });
+    return ok(`Downloaded ${rows.length} entr${rows.length === 1 ? "y" : "ies"}`, { csv, filename: `activity-${who ? who.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "everyone"}.csv` });
   });
 }
 
@@ -551,6 +615,10 @@ export function setAiMonthlyCap(actor: Actor, meta: Meta, input: { cap: number |
 const AiCapInput = z.union([z.null(), z.number({ message: "Enter a whole number of credits." })
   .int("Enter a whole number of credits.").min(1, "Enter at least 1 credit, or remove the limit.").max(AiCap.AI_CAP_MAX, "Enter 10,000,000 credits or fewer, or remove the limit.")]);
 
+/**
+ * The owner asks the platform to switch on a product (Prove, Launch, Run or SMS). Only the platform switches
+ * products on; audited.
+ */
 export function requestProduct(actor: Actor, meta: Meta, input: { product: Product }) {
   return run(actor, "billing.manage", async (q, tenantId) => {
     const product = z.enum(PRODUCTS, { message: "Choose Prove, Launch, Run or SMS." }).parse(input?.product);

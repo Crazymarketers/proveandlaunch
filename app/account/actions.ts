@@ -1,10 +1,9 @@
-"use server";
 /**
  * Server actions for the signed-in person's own account, shared by every role's settings screen (console, business
  * Settings, Marketing → My account, Sales → My profile). The actor always comes from the session cookie, never from the
  * request body, and the permission is checked here on the server with assertCan before the module runs.
  */
-
+"use server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/modules/identity/sessions";
 import { assertCan, type Actor } from "@/modules/identity/permissions";

@@ -73,11 +73,11 @@ export const productList = (p: Products): string => productsOn(p).map((k) => PRO
  */
 export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> = {
   "platform.console": null, "business.manage_all": null, "integrations.manage": null, "plans.manage": null, "audit.read_all": null,
-  "privacy.manage": null, "platform.research": null, "platform.agents": null,
+  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null, "platform.staff.manage": null, "platform.security": null,
   "business.read_own": null, "business.settings": null, "billing.manage": null, "team.manage": null, "audit.read_own": null,
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)
-  "sales.workspace": ["launch"], "sales.team": ["launch"], "payments.invoice": ["launch"],
+  "sales.workspace": ["launch"], "sales.team": ["launch"], "payments.invoice": ["launch"], "calls.make": ["launch"],
   // Run (agents): the Hiring pack
   "hiring.manage": ["run"], "hiring.review": ["run"],
   // Prove (research and the marketing workspace)
@@ -92,6 +92,8 @@ export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> 
   "run.workspace": ["run"], "run.manage": ["run"], "run.approve": ["run"],
   // SMS (the texting add-on): texts to people and the carrier registration texting needs.
   "texting.send": ["sms"], "texting.manage": ["sms"],
+  // The SMS gateway's bulk sending and set-up (Marketing department): the same add-on switch.
+  "sms.send": ["sms"], "sms.manage": ["sms"], "sms.allocate": ["sms"],
 };
 
 /** Whether the switches allow a permission. Undefined switches belong to trusted internal callers (see Actor). */
@@ -121,15 +123,23 @@ export const ROUTE_RULES: readonly (readonly [RegExp, readonly Product[] | null]
   [/^\/app\/sales(\/|$)/, ["launch"]],
   [/^\/api\/calls(\/|$)/, ["launch"]],
   [/^\/marketing(\/|$)/, ["prove"]],
+  // SMS is its own area (owner, 14 Dec 2026): the add-on alone opens it.
+  [/^\/sms(\/|$)/, ["sms"]],
   [/^\/app\/research(\/|$)/, ["prove"]],
   [/^\/api\/research(\/|$)/, ["prove"]],
   [/^\/app\/(today|results|agents|approvals|specialist)(\/|$)/, ["run"]],
   // Every business: the dashboard, team, billing, settings and activity; the platform console; sign-in and its relatives.
   [/^\/app(\/|$)/, null],
   [/^\/console(\/|$)/, null],
-  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|stripe|webhooks)(\/|$)/, null],
+  [/^\/api\/(calendar|company-mail|console|health|jobs|oauth|ops|payments|stripe|ussd|webhooks)(\/|$)/, null],
   [/^\/(sign-in|sign-up|sales-sign-in|staff-sign-in|invite|reset|setup|opt-out|terms)(\/|$)/, null],
+  // The public SMS API reference: no business data, open before an account exists, like every competitor's docs.
+  [/^\/developers\/sms-api$/, null],
+  // A newsletter's open, click and unsubscribe links and the unsubscribe page (BetaSMS spec 5b): the reader has no product.
+  [/^\/(api\/nl|unsubscribe)\//, null],
   [/^\/$/, null],
+  // The installable app's manifest and icons (BetaSMS spec phase 4b): no business data, every product.
+  [/^\/(manifest\.webmanifest|icons\/)/, null],
 ];
 
 /** The products a path needs (any one is enough), null for none, or "unknown" when no rule covers it. */
@@ -159,6 +169,7 @@ const OWNER_NAV: readonly (NavLink & { needs: readonly Product[] | null; runOnly
   { href: "/app/sales", label: "Sales", needs: ["launch"] },
   { href: "/app/research", label: "Research", needs: ["prove"] },
   { href: "/marketing", label: "Marketing", needs: ["prove"] },
+  { href: "/sms", label: "SMS", needs: ["sms"] },
   { href: "/app/settings", label: "Settings", needs: null },
   { href: "/app/billing", label: "Billing", needs: null },
   { href: "/app/activity", label: "Activity", needs: null, runOnly: "hide" },

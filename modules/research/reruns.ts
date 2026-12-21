@@ -1,3 +1,17 @@
+/**
+ * Reruns with an improvement (2026-12-10, step 5). From a finished run's results page, the marketing team reruns it
+ * with one, two or all three of the suggested improvements, one run per change, with a choice of focus group:
+ *
+ *  - same: the run's own approved group, for a fair before-and-after. Goes straight to running (queueVariantRun).
+ *  - saved: another experiment's approved group (same research model). Also straight to running.
+ *  - new: a fresh group built again from the changed brief. It is prepared and waits for approval like any group, so
+ *    nothing is charged until it is approved and run.
+ *
+ * Each rerun keeps the estimate shown before running, so the page can show predicted against actual once it finishes,
+ * and finished reruns calibrate later estimates (calibrationFor). The owner or a marketing lead starts reruns; a
+ * marketing member's rerun waits as a request until the owner or a lead (never the person who asked) starts it.
+ * Credits are estimated and held, the marketing budget applies, and the active-run limit holds, exactly as for any run.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
@@ -14,21 +28,6 @@ import { insightsFrom, type Calibration, type Forecast, type Improvement } from 
 import { applyChange } from "./outcome-target";
 import { tx, refuse, ok, type Ctx, type Result } from "./tx";
 import { businessView, type ResearchResult } from "./types";
-
-/**
- * Reruns with an improvement (2026-12-10, step 5). From a finished run's results page, the marketing team reruns it
- * with one, two or all three of the suggested improvements, one run per change, with a choice of focus group:
- *
- *  - same: the run's own approved group, for a fair before-and-after. Goes straight to running (queueVariantRun).
- *  - saved: another experiment's approved group (same research model). Also straight to running.
- *  - new: a fresh group built again from the changed brief. It is prepared and waits for approval like any group, so
- *    nothing is charged until it is approved and run.
- *
- * Each rerun keeps the estimate shown before running, so the page can show predicted against actual once it finishes,
- * and finished reruns calibrate later estimates (calibrationFor). The owner or a marketing lead starts reruns; a
- * marketing member's rerun waits as a request until the owner or a lead (never the person who asked) starts it.
- * Credits are estimated and held, the marketing budget applies, and the active-run limit holds, exactly as for any run.
- */
 
 /** Runs going at once per business (the research index's MAX_ACTIVE). */
 const MAX_ACTIVE = 3;

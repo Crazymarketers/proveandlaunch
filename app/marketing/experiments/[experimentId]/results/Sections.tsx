@@ -1,13 +1,12 @@
+/**
+ * The results page sections, in the order the marketing team reads them. Shared by the page and its print view, the
+ * same for all four research models. Server components: plain text only (engine output is never rendered as HTML).
+ */
 import Link from "next/link";
 import type { BusinessResult } from "@/modules/research/types";
 import type { Insights } from "@/modules/research/insights";
 import * as V from "@/modules/research/results-view";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
-
-/**
- * The results page sections, in the order the marketing team reads them. Shared by the page and its print view, the
- * same for all four research models. Server components: plain text only (engine output is never rendered as HTML).
- */
 
 const LEVEL = { high: "High", medium: "Medium", low: "Low" } as const;
 const pct = (n: number) => `${Math.round(n)}`;
@@ -225,6 +224,18 @@ export function Evidence({ r, print }: { r: BusinessResult; print?: boolean }) {
             {print && e.url && <small>{e.url}</small>}
           </span></li>
         ))}
+      </ul>
+    </section>
+  );
+}
+
+/** 8. How this was done: the method statement, so the result is never a black box. */
+export function Method({ r }: { r: BusinessResult }) {
+  return (
+    <section className="panel" aria-labelledby="method-h">
+      <div className="panel-h"><h2 className="h2" id="method-h">How this was done</h2></div>
+      <ul className="pad stack s8" style={{ margin: 0, listStyle: "none" }}>
+        {V.methodStatement(r).map((line) => <li key={line} className="small">{line}</li>)}
       </ul>
     </section>
   );

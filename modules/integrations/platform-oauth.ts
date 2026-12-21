@@ -1,3 +1,18 @@
+/**
+ * "Sign in with <partner>" on Console → Integrations: the super admin connects the platform's own partner account by
+ * signing in (OAuth 2 authorization code, PKCE S256 where the partner supports it) instead of pasting an API key.
+ *
+ * Security (ASVS L2 V3, V6, V8, V51):
+ *  - Only the super admin (integrations.manage), checked on the server at the start, at the callback and on sign-out.
+ *  - The state, PKCE verifier and audit reason live in an encrypted, HttpOnly, SameSite=Lax, __Host- cookie bound to the
+ *    super admin, the partner and a ten-minute expiry, so a callback can't be replayed or completed by someone else.
+ *  - The code is swapped server-side with the client secret (a Worker secret). Tokens are encrypted with the vault key,
+ *    bound to the partner and column, and never returned, logged or audited. Pages only ever see a summary.
+ *  - Refreshes run under a row lock (one refresh at a time); a refresh the partner refuses marks the sign-in "needs
+ *    reconnect", audits it and raises the console event; an outage leaves it signed in and fails only that call.
+ *  - Every sign-in, sign-out, check and expiry writes the audit log in the same transaction.
+ *  - The partner's name appears only on the console (super admin). Businesses keep seeing our own product names.
+ */
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -15,22 +30,7 @@ import {
   type PlatformSignInSpec, type SignInTokens,
 } from "./adapters/platform-sign-in";
 
-/**
- * "Sign in with <partner>" on Console → Integrations: the super admin connects the platform's own partner account by
- * signing in (OAuth 2 authorization code, PKCE S256 where the partner supports it) instead of pasting an API key.
- *
- * Security (ASVS L2 V3, V6, V8, V51):
- *  - Only the super admin (integrations.manage), checked on the server at the start, at the callback and on sign-out.
- *  - The state, PKCE verifier and audit reason live in an encrypted, HttpOnly, SameSite=Lax, __Host- cookie bound to the
- *    super admin, the partner and a ten-minute expiry, so a callback can't be replayed or completed by someone else.
- *  - The code is swapped server-side with the client secret (a Worker secret). Tokens are encrypted with the vault key,
- *    bound to the partner and column, and never returned, logged or audited. Pages only ever see a summary.
- *  - Refreshes run under a row lock (one refresh at a time); a refresh the partner refuses marks the sign-in "needs
- *    reconnect", audits it and raises the console event; an outage leaves it signed in and fails only that call.
- *  - Every sign-in, sign-out, check and expiry writes the audit log in the same transaction.
- *  - The partner's name appears only on the console (super admin). Businesses keep seeing our own product names.
- */
-
+/** Cookie for the console's "Sign in with <partner>" attempt, encrypted and bound to the super admin. */
 export const CONSOLE_OAUTH_COOKIE = "__Host-pl_console_oauth";
 /** How long a sign-in attempt may take before its state expires. */
 export const SIGN_IN_TTL_MS = 600_000;

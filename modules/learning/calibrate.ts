@@ -1,3 +1,9 @@
+/**
+ * Prediction vs reality. Each time a signal arrives for an experiment, its predictions are compared again with what really
+ * happened and stored in learning.accuracy (per experiment, dimension and segment; '' = all segments). A verdict needs
+ * enough evidence: an "actual" shows at MIN_GROUP leads, and match / partial / miss only at SCORE_CONTACTED contacted leads
+ * (or SCORE_IMPRESSIONS per ad). Every new verdict publishes learning.accuracy_updated and adds a line to learning.changes.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { publish } from "@/shared/events/outbox";
@@ -6,12 +12,7 @@ import { adStats, MIN_GROUP, SCORE_CONTACTED, SCORE_IMPRESSIONS, segmentMatches,
 import { categorise, CATEGORY_LABEL, type Category } from "./categories";
 import { latestManual, MANUAL_MODELS } from "./manual-store";
 
-/**
- * Prediction vs reality. Each time a signal arrives for an experiment, its predictions are compared again with what really
- * happened and stored in learning.accuracy (per experiment, dimension and segment; '' = all segments). A verdict needs
- * enough evidence: an "actual" shows at MIN_GROUP leads, and match / partial / miss only at SCORE_CONTACTED contacted leads
- * (or SCORE_IMPRESSIONS per ad). Every new verdict publishes learning.accuracy_updated and adds a line to learning.changes.
- */
+/** What predictions are compared against reality on. */
 export const DIMENSIONS = ["top_objection", "best_segment", "winning_ad", "price_accepted", "best_market"] as const;
 /** What a prediction can be checked on, like top objection or best segment. */
 export type Dimension = (typeof DIMENSIONS)[number];

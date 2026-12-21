@@ -1,0 +1,145 @@
+# Monthly archive of old SMS messages to R2 (scripts/sms-archive/archive.ts, sms/design/data-model.md).
+#
+# Keeps the database small (the owner's lean hosting) without losing a message:
+# 1. backup:  a fresh database backup with its restore check (backup.yml), so there is a way back before rows go.
+# 2. archive: finishes an export a past run left waiting, or else writes the oldest month that ended over 90 days ago
+#             (no texts left by then) as NDJSON, one message and its route per line; compresses and encrypts it with
+#             BACKUP_PASSPHRASE (AES-256); uploads it to the private R2 bucket under the name the database gave it
+#             (month, export id, checksum), never over an existing object; downloads it back, decrypts and checks its
+#             line count and SHA-256; only then removes exactly the recorded messages that are still unchanged.
+#             One export a run; if several months are due they go one a run (dispatch it again to catch up).
+# 3. Archives older than 2 years are deleted (the owner's 2-year rule, 2026-12-11).
+#
+# Nothing is removed before the copy in R2 has been read back and checked. An export left waiting (a run that stopped
+# part-way) is picked up first: if its object is in R2 it is checked and removal resumes; if the object never landed
+# and nothing was removed yet, the export is abandoned and the month is exported again next run. Any other state stops
+# the run and alerts, so a person looks (S-094, S-096).
+#
+# Values from earlier steps reach shell scripts through env, never as ${{ }} inside `run`, so nothing read from the
+# database or R2 can become shell code (S-098). The repository is public: nothing here prints data or uses artifacts.
+# Secrets: the same as backup.yml (BACKUP_DATABASE_URL, BACKUP_PASSPHRASE, R2_*), plus ALERT_SLACK_WEBHOOK_URL.
+# The backup call passes `secrets: inherit` like deploy.yml does; backup.yml declares no secret list of its own.
+name: SMS archive
+
+on:
+  schedule:
+    - cron: "41 8 3 * *" # 08:41 UTC on the 3rd of each month, after the month's last reports are in
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sms-archive
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    uses: ./.github/workflows/backup.yml
+    secrets: inherit
+
+  archive:
+    needs: backup
+    if: needs.backup.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SMS_ARCHIVE_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      SMS_ARCHIVE_KEY_VERSION: "1" # which BACKUP_PASSPHRASE encrypted the file; bump it when the passphrase changes
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      # Archive secrets are in this job's env, so no package install script may run (S-209).
+      - run: npm ci --ignore-scripts
+      - id: plan
+        name: Finish a waiting export, or write out the oldest due month
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sms" && chmod 700 "$RUNNER_TEMP/sms"
+          w=$(npx tsx scripts/sms-archive/archive.ts waiting)
+          id=$(echo "$w" | jq -r '.id // empty')
+          if [ -n "$id" ]; then
+            key=$(echo "$w" | jq -r .key); removed=$(echo "$w" | jq -r .removed)
+            if aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$R2_ENDPOINT" >/dev/null 2>&1; then
+              echo "Export $id is waiting and its copy is in R2: checking it and resuming removal."
+              { echo "go=true"; echo "upload=false"; echo "id=$id"; echo "key=$key"
+                echo "rows=$(echo "$w" | jq -r .rows)"; echo "sha=$(echo "$w" | jq -r .sha256)"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$removed" = "0" ]; then
+              npx tsx scripts/sms-archive/archive.ts abandon "$id"
+              echo "Export $id never reached R2 and nothing was removed: abandoned; the month goes out again next run."
+              echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::Export $id removed $removed messages but its copy is not in R2. A person must look before anything else runs."
+            exit 1
+          fi
+          out=$(npx tsx scripts/sms-archive/archive.ts export "$RUNNER_TEMP/sms")
+          id=$(echo "$out" | jq -r '.id // empty')
+          if [ -z "$id" ]; then echo "Nothing is due."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          { echo "go=true"; echo "upload=true"; echo "id=$id"; echo "key=$(echo "$out" | jq -r .key)"
+            echo "rows=$(echo "$out" | jq -r .rows)"; echo "sha=$(echo "$out" | jq -r .sha256)"; echo "file=$(echo "$out" | jq -r .file)"; } >> "$GITHUB_OUTPUT"
+          echo "Exported $(echo "$out" | jq -r .month) as export $id: $(echo "$out" | jq -r .rows) messages"
+      - if: steps.plan.outputs.go == 'true' && steps.plan.outputs.upload == 'true'
+        name: Compress, encrypt and upload (never over an existing object)
+        env:
+          FILE: ${{ steps.plan.outputs.file }}
+          KEY: ${{ steps.plan.outputs.key }}
+        run: |
+          set -euo pipefail
+          gzip -n -9 "$FILE"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$FILE.gz.gpg" "$FILE.gz"
+          rm -f "$FILE.gz"
+          # If-None-Match: * makes R2 refuse the upload if anything already has this name.
+          aws s3api put-object --bucket "$R2_BUCKET" --key "$KEY" --body "$FILE.gz.gpg" --if-none-match '*' \
+            --endpoint-url "$R2_ENDPOINT" >/dev/null
+          rm -f "$FILE.gz.gpg"
+      - if: steps.plan.outputs.go == 'true'
+        name: Download it back and check it
+        env:
+          KEY: ${{ steps.plan.outputs.key }}
+          ROWS: ${{ steps.plan.outputs.rows }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/sms/check" && mkdir -p "$d"
+          aws s3api get-object --bucket "$R2_BUCKET" --key "$KEY" "$d/a.gz.gpg" --endpoint-url "$R2_ENDPOINT" >/dev/null
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output "$d/a.gz" "$d/a.gz.gpg"
+          gunzip "$d/a.gz"
+          npx tsx scripts/sms-archive/archive.ts verify "$d/a" "$ROWS" "$SHA"
+          rm -rf "$d"
+      - if: steps.plan.outputs.go == 'true'
+        name: Remove the archived messages from the database
+        env:
+          ID: ${{ steps.plan.outputs.id }}
+          ROWS: ${{ steps.plan.outputs.rows }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: npx tsx scripts/sms-archive/archive.ts remove "$ID" "$ROWS" "$SHA"
+      - name: Delete archives older than 2 years
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '24 months ago' +%Y-%m)
+          aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix sms-archive/ --endpoint-url "$R2_ENDPOINT" \
+            --query 'Contents[].Key' --output text | tr '\t' '\n' | sed -n 's#^sms-archive/##p' \
+            | npx tsx scripts/sms-archive/archive.ts expired "$cutoff" | while read -r name; do
+              aws s3api delete-object --bucket "$R2_BUCKET" --key "sms-archive/$name" --endpoint-url "$R2_ENDPOINT" >/dev/null
+              echo "Deleted $name"
+            done
+      - if: failure()
+        name: Tell Slack
+        env:
+          ALERT_SLACK_WEBHOOK_URL: ${{ secrets.ALERT_SLACK_WEBHOOK_URL }}
+        run: |
+          [ -n "$ALERT_SLACK_WEBHOOK_URL" ] || exit 0
+          curl -sS -X POST -H 'Content-Type: application/json' --data '{"text":"SMS archive stopped. Messages are removed only after their copy in R2 is checked, so none are lost, but an export may be waiting part-way. See the Actions run."}' "$ALERT_SLACK_WEBHOOK_URL" >/dev/null

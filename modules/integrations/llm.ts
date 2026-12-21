@@ -1,7 +1,3 @@
-import "server-only";
-import type { Limits } from "./ports";
-import { ProviderError, runProviderJob, type CallCtx } from "./runtime";
-
 /**
  * How every AI model call runs (AI layer map R4, docs/ai-layer-map.md). A model call is a provider call like any
  * other, so it goes through the same runtime as the data and calling providers: a job row, a deadline per try, retries
@@ -13,6 +9,9 @@ import { ProviderError, runProviderJob, type CallCtx } from "./runtime";
  * The two model providers are the rows the console already shows: "assistant_llm" (the sales assistant's writer, a
  * Worker secret) and "research_llm" (the research model, a vault key). Businesses never see either name.
  */
+import "server-only";
+import type { Limits } from "./ports";
+import { ProviderError, runProviderJob, type CallCtx } from "./runtime";
 
 /** The AI model providers, as keyed in integrations.providers. */
 export type ModelProvider = "assistant_llm" | "research_llm";

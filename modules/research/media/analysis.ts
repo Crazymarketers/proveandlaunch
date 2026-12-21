@@ -1,16 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import type { Queryable } from "@/shared/db/client";
-import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
-import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
-import { runLlm } from "../adapters/llm";
-import { Busy, Gone, RUN_ID, mediaCall, mediaConf } from "./client";
-import { ok, refuse, tx, type Result } from "../tx";
-import { readMediaParts } from "./store";
-
-export { setMediaServiceForTests } from "./client";
-
 /**
  * Sends finished uploads to the media service and keeps what comes back (the creative evidence record).
  *
@@ -25,6 +12,18 @@ export { setMediaServiceForTests } from "./client";
  * Businesses see the record without any provider or model name (mediaEvidenceFor); research adapters get the full
  * checked record through evidenceForEngine, still inside the business's own context.
  */
+import "server-only";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import type { Queryable } from "@/shared/db/client";
+import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
+import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
+import { runLlm } from "../adapters/llm";
+import { Busy, Gone, RUN_ID, mediaCall, mediaConf } from "./client";
+import { ok, refuse, tx, type Result } from "../tx";
+import { readMediaParts } from "./store";
+
+export { setMediaServiceForTests } from "./client";
 
 const POLL_SECONDS = 15;
 const MAX_ATTEMPTS = 5;

@@ -1,6 +1,14 @@
+/**
+ * Calls and texts from the sales app, the same whichever provider carries them. A rep calls or texts their own lead
+ * (the owner, anyone's). Before anything is dialled or sent: the lead's number must be revealed, the person must not be
+ * on the shared opt-out list or this business's do-not-contact list, and the integrations module checks the national
+ * Do Not Call registry, calling hours in the lead's time zone, credits and carrier registration. Results land on the
+ * lead's timeline through the consumer at the bottom.
+ */
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity/permissions";
+import { hasService } from "@/modules/identity/services";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
@@ -12,14 +20,6 @@ import * as R from "./repo";
 import { toE164 } from "./phone";
 
 export { toE164 };
-
-/**
- * Calls and texts from the sales app, the same whichever provider carries them. A rep calls or texts their own lead
- * (the owner, anyone's). Before anything is dialled or sent: the lead's number must be revealed, the person must not be
- * on the shared opt-out list or this business's do-not-contact list, and the integrations module checks the national
- * Do Not Call registry, calling hours in the lead's time zone, credits and carrier registration. Results land on the
- * lead's timeline through the consumer at the bottom.
- */
 
 /** This business's do-not-contact list holds phone numbers too (E.164). */
 async function phoneSuppressed(c: Ctx, phone: string): Promise<boolean> {
@@ -60,7 +60,8 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
     const own = await phoneLine.mine(c.q);
     const ownLine = own.connected && own.available ? (own.status === "active" ? "ready" : "reconnect") : null;
     let blocked: string | null = null;
-    if (!l.phone) blocked = "Reveal this person’s phone number first.";
+    if (!can(actor, "calls.make", { tenantId: actor.tenantId })) blocked = NO_CALLS;
+    else if (!l.phone) blocked = "Reveal this person’s phone number first.";
     else if (!phone) blocked = "This phone number isn’t in a format that can be dialled.";
     else if (await isOptedOut(c.q, { phone })) blocked = "This person asked not to be contacted.";
     else if (await phoneSuppressed(c, phone)) blocked = "This number is on your do-not-contact list.";
@@ -71,8 +72,11 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
       else if (!ownLine && !(await calling.activeNumber(c.q))) blocked = "Your business has no active phone number yet. Your owner can add one in Company settings.";
     }
     const status = await calling.textingStatus(c.q);
-    const textBlocked = !can(actor, "texting.send", { tenantId: actor.tenantId }) ? NO_SMS
-      : blocked && !/outside 8am/.test(blocked) ? blocked
+    const textBlocked = !hasService(actor.services, "sms") ? NO_SMS_FOR_YOU
+      : !can(actor, "texting.send", { tenantId: actor.tenantId }) ? NO_SMS
+      // Texts count as calls (TCPA; FCC 23-107 puts them under the Do Not Call registry), so every call block, calling
+      // hours included, blocks a text too (docs/industry/sales/RULES.md).
+      : blocked ? blocked
       : status.registration !== "approved" ? "Texting starts once your business’s carrier registration is approved."
       : !status.numberReady ? "None of your business’s numbers is registered for texting yet." : null;
     const settings = await calling.settings(c.q);
@@ -88,6 +92,8 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
 /** Click-to-call. Returns the browser phone's login (live) or plays a demo call through (no provider switched on). */
 export function startCall(actor: Actor, meta: Meta, input: { leadId: string }): Promise<Result<StartedCall>> {
   return run(actor, "sales.workspace", async (c) => {
+    // The owner can switch calls off for one person (the Calls service); the dialer says so instead of a bare 403.
+    if (!can(actor, "calls.make", { tenantId: actor.tenantId })) refuse(NO_CALLS);
     await writable(c);
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     const phone = toE164(l.phone);
@@ -143,8 +149,12 @@ export function callTranscript(actor: Actor, meta: Meta, input: { callId: string
   });
 }
 
+/** The owner switched calls off for this person (the Calls service). */
+const NO_CALLS = "Calls aren’t turned on for you. Ask your owner if you need them.";
 /** What a rep sees when the business doesn't have the SMS add-on. */
 const NO_SMS = "Texting isn’t switched on for your business. Your owner can ask for SMS in Billing.";
+/** The business has texting but the owner hasn't given it to this person (the Texting service). */
+const NO_SMS_FOR_YOU = "Texting isn’t turned on for you. Ask your owner if you need it.";
 
 const Text = z.object({ leadId: z.string(), body: z.string().trim().min(1, "Write a message first.").max(900, "Keep texts under 900 characters.") });
 
@@ -152,7 +162,9 @@ const Text = z.object({ leadId: z.string(), body: z.string().trim().min(1, "Writ
 export function sendText(actor: Actor, meta: Meta, input: z.input<typeof Text>): Promise<Result<{ segments: number }>> {
   return run(actor, "sales.workspace", async (c) => {
     await writable(c);
-    // Texting is the SMS add-on: refused on the server when the business doesn't have it.
+    // Texting is the SMS add-on: refused on the server when the business doesn't have it, or the owner didn't give it
+    // to this person (the Texting service).
+    if (!hasService(actor.services, "sms")) refuse(NO_SMS_FOR_YOU);
     if (!can(actor, "texting.send", { tenantId: actor.tenantId })) refuse(NO_SMS);
     const p = Text.parse(input);
     const l = (await ownLead(c, p.leadId, { forWrite: true }))!;

@@ -1,11 +1,10 @@
-import type { CredentialKind, CredentialStatus, KnockoutRule, Spec } from "./spec";
-
 /**
  * The hiring rules engine (Hiring pack H2). Pure and deterministic: the same template and facts always give the same
  * answer, so a business can read the rules (describeRules) and trust that is all that happens. It never rejects
  * anyone. Its strongest answer is "recommend_reject", and modules/hiring only rejects when a person approves with a
  * reason (blueprint section 18; Take2 plan: "No candidate is rejected without a person approving it").
  */
+import type { CredentialKind, CredentialStatus, KnockoutRule, Spec } from "./spec";
 
 /** A credential the checker found, as the rules see it. */
 export type CredentialFact = { kind: CredentialKind; status: CredentialStatus; state?: string | null; expiresOn?: string | null };

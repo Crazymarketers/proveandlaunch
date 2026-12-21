@@ -1,9 +1,8 @@
-"use client";
 /**
  * Console system health view: the current incident, uptime, job queues, failed jobs, the problem list behind the
  * automatic fixer, alert channels and platform email.
  */
-
+"use client";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";

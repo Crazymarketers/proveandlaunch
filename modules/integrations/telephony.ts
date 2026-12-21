@@ -1,20 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { withSystem } from "@/shared/db/tenant";
-import { publish } from "@/shared/events/outbox";
-import { callingWindow, zoneLabel } from "@/shared/compliance/calling-hours";
-import { decryptForTenant, decryptRecording, encryptForTenant, encryptRecording } from "@/shared/security/crypto";
-import * as Ledger from "@/modules/billing/ledger";
-import { hashSubject, isOptedOut, maskPhone } from "@/modules/privacy";
-import { invoke } from "./call";
-import type { NormalizedWebhook } from "./catalog";
-import { getAdapter, isSwitchedOn } from "./catalog";
-import { dncCheck } from "./dnc";
-import { activeNumber, agentLogin, priceOf, TelephonyRefused } from "./numbers";
-import { asPlatform, enqueue } from "./runtime";
-import { sipUri } from "./adapters/telnyx";
-import type { LegState } from "./ports";
-
 /**
  * Calls, provider-neutral. One row in integrations.calls per call, whichever provider carried it.
  *
@@ -27,17 +10,35 @@ import type { LegState } from "./ports";
  * A business's own phone system (RingCentral) writes the same rows through recordExternalCall / recordCallEvent /
  * saveRecording / saveTranscript. Recordings are stored encrypted with the business's own key; transcripts too.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { withSystem } from "@/shared/db/tenant";
+import { publish } from "@/shared/events/outbox";
+import { attemptCapFor, callingWindow, windowLabel, zoneLabel } from "@/shared/compliance/calling-hours";
+import { decryptForTenant, decryptRecording, encryptForTenant, encryptRecording } from "@/shared/security/crypto";
+import * as Ledger from "@/modules/billing/ledger";
+import { hashSubject, isOptedOut, maskPhone } from "@/modules/privacy";
+import { invoke } from "./call";
+import type { NormalizedWebhook } from "./catalog";
+import { getAdapter, isSwitchedOn } from "./catalog";
+import { dncCheck } from "./dnc";
+import { activeNumber, agentLogin, priceOf, TelephonyRefused } from "./numbers";
+import { asPlatform, enqueue } from "./runtime";
+import { sipUri } from "./adapters/telnyx";
+import type { LegState } from "./ports";
 
+/** Played at the start of a recorded call, before anyone speaks. */
 export const CONSENT_MESSAGE = "Hello. This call may be recorded and transcribed for quality and training.";
 
 /** Why a call can't be placed, with the message and when it next can be. */
-export type CallBlock = { code: "not_us" | "opted_out" | "dnc" | "dnc_stale" | "hours" | "no_number" | "credits"; message: string; nextAllowedAt: string | null };
+export type CallBlock = { code: "not_us" | "opted_out" | "dnc" | "dnc_stale" | "hours" | "attempts" | "no_number" | "credits"; message: string; nextAllowedAt: string | null };
 
 const isLiveVoice = (key: string) => { const d = getAdapter(key); return !!d && key !== "mock" && isSwitchedOn(d); };
 
 /**
- * Why this number can't be called right now, or null. The national registry must be fresh (31 days) when real calls
- * are placed; in demo mode an empty registry doesn't block.
+ * Why this number can't be called or texted right now, or null. Texts count as calls under the TCPA, so the same checks
+ * guard both (docs/industry/sales/RULES.md). The national registry must be fresh (31 days) when real calls or texts go
+ * out; in demo mode an empty registry doesn't block.
  */
 export async function callBlock(q: Queryable, to: string, opts: { live: boolean; at?: Date }): Promise<CallBlock | null> {
   if (!/^\+1[2-9]\d{9}$/.test(to)) return { code: "not_us", message: "Only US numbers can be called from here.", nextAllowedAt: null };
@@ -49,9 +50,24 @@ export async function callBlock(q: Queryable, to: string, opts: { live: boolean;
   if (!w.allowed) {
     // Said in the lead's own time, like "Thu 8:00 AM their time".
     const when = w.nextAllowedAt ? ` You can call from ${w.nextAllowedAt.toLocaleString("en-US", { timeZone: w.zones[0], weekday: "short", hour: "numeric", minute: "2-digit" })} their time.` : "";
-    return { code: "hours", message: `It’s outside 8am–9pm for this person (${zoneLabel(w.zones)}).${when}`, nextAllowedAt: w.nextAllowedAt?.toISOString() ?? null };
+    return { code: "hours", message: `It’s outside ${windowLabel(w)} for this person (${zoneLabel(w.zones)}).${when}`, nextAllowedAt: w.nextAllowedAt?.toISOString() ?? null };
+  }
+  const cap = attemptCapFor(to);
+  if (cap !== null && (await attemptsToday(q, to, opts.at)) >= cap) {
+    return { code: "attempts", message: `This person has already been called or texted ${cap} times in the last 24 hours, the most their state allows. Try again tomorrow.`, nextAllowedAt: null };
   }
   return null;
+}
+
+/**
+ * Outbound calls and texts this business made to the number in the 24 hours before `at`. Florida, Oklahoma, Maryland
+ * and Oregon allow 3; both tables are indexed on (tenant_id, peer_hash) and RLS limits the count to this business.
+ */
+async function attemptsToday(q: Queryable, to: string, at = new Date()): Promise<number> {
+  const r = await q.query<{ n: number }>(`select (select count(*) from integrations.calls where peer_hash = $1 and direction = 'outbound' and started_at > $2::timestamptz - interval '24 hours')
+      + (select count(*) from integrations.texts where peer_hash = $1 and direction = 'outbound' and created_at > $2::timestamptz - interval '24 hours') as n`,
+    [hashSubject("phone", to), at]);
+  return Number(r.rows[0].n);
 }
 
 const tenantOf = async (q: Queryable) => (await q.query<{ t: string }>("select app.current_tenant() t")).rows[0].t;

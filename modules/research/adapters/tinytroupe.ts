@@ -1,12 +1,3 @@
-import { runLlm } from "./llm";
-import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
-import { guardAdInputs } from "../ad-guard";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import { isAdTestInputs, type AdFormat, type AdGoal, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
-import { mapAdResult } from "./tinytroupe-map";
-import { engineMediaFacts, videoPicture } from "../media/facts";
-import type { CreativeEvidence } from "../media/analysis";
-
 /**
  * HTTP adapter for the TinyTroupe engine service (engines/tinytroupe), Ad test only. Speaks the engines contract:
  * POST /runs (start: false), PUT /runs/{id}/assets/{n} once per image or video storyboard, POST /runs/{id}/start, GET /runs/{id},
@@ -18,7 +9,16 @@ import type { CreativeEvidence } from "../media/analysis";
  * Like the mock, the adapter keeps no state between calls: the engine id it returns carries the engine's run id and
  * the few facts the result mapping needs (ad ids and names, goal, audience filters), never shown to anyone.
  */
+import { runLlm } from "./llm";
+import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
+import { guardAdInputs } from "../ad-guard";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import { isAdTestInputs, type AdFormat, type AdGoal, type ResearchResultInput, type RunPlan, type Stage, type TranscriptInput } from "../types";
+import { mapAdResult } from "./tinytroupe-map";
+import { engineMediaFacts, videoPicture } from "../media/facts";
+import type { CreativeEvidence } from "../media/analysis";
 
+/** The upstream commit the TinyTroupe service is pinned to. */
 export const TINYTROUPE_COMMIT = "a6244b3";
 const TIMEOUT_MS = 10_000;
 /** Order of the protocol stages, for progress when the engine doesn't report a percent. */

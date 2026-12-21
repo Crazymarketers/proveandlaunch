@@ -23,7 +23,7 @@ async function numbers(c: Ctx, from: Date, to: Date): Promise<WeekNumbers> {
   const args: unknown[] = [c.tenantId, from, to, ...(c.seesTeam ? [] : [c.userId])];
   const a = (await c.q.query<{ emails: number; calls: number; connects: number; replies: number }>(`select
       count(*) filter (where kind = 'email' and user_id is not null)::int emails, count(*) filter (where kind = 'call')::int calls,
-      count(*) filter (where kind = 'call' and outcome is not null)::int connects, count(*) filter (where user_id is null and notes like 'Replied%')::int replies
+      count(*) filter (where kind = 'call' and (call_result = 'reached' or (call_result is null and outcome is not null)))::int connects, count(*) filter (where user_id is null and notes like 'Replied%')::int replies
     from sales.activities where tenant_id = $1 and at >= $2 and at < $3 and lead_id in (select id from sales.leads where tenant_id = $1${mine})`, args)).rows[0];
   const l = (await c.q.query<{ n: number }>(`select count(*)::int n from sales.leads where tenant_id = $1 and created_at >= $2 and created_at < $3${mine}`, args)).rows[0];
   const m = (await c.q.query<{ n: number }>(`select count(*)::int n from sales.meetings where tenant_id = $1 and created_at >= $2 and created_at < $3 and status = 'scheduled'${mine}`, args)).rows[0];
@@ -38,7 +38,7 @@ export function weekOverview(actor: Actor): Promise<Result<WeekOverview>> {
     const today = new Date(now); today.setUTCHours(0, 0, 0, 0);
     const sellers = (await teamSellers(c)).filter((s) => c.seesTeam || s.id === c.userId);
     const acts = new Map((await c.q.query<{ user_id: string; calls: number; connects: number; last: Date | null }>(`select user_id, count(*) filter (where kind = 'call' and at >= $2)::int calls,
-        count(*) filter (where kind = 'call' and outcome is not null and at >= $2)::int connects, max(at) last
+        count(*) filter (where kind = 'call' and (call_result = 'reached' or (call_result is null and outcome is not null)) and at >= $2)::int connects, max(at) last
       from sales.activities where tenant_id = $1 and user_id is not null and at >= now() - interval '7 days' group by user_id`, [c.tenantId, today])).rows.map((r) => [r.user_id, r]));
     const meets = new Map((await c.q.query<{ owner_id: string; n: number }>(`select owner_id, count(*)::int n from sales.meetings where tenant_id = $1 and created_at >= now() - interval '7 days'
       and status = 'scheduled' group by owner_id`, [c.tenantId])).rows.map((r) => [r.owner_id, r.n]));

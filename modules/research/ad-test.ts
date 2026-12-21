@@ -1,11 +1,10 @@
-import { registerModelProfile, type PlanShape } from "./profiles";
-import type { AdDimension, AdGoal, AdRubricKey, AdTestInputs } from "./types";
-
 /**
  * Ad test scoring and cost estimate. Pure functions shared by the app, the demo engine and the tests; the engine
  * scenario (engines/tinytroupe/service/scenarios/ad_test/core.py) keeps a copy of GOAL_WEIGHTS, checked against
  * tests/research/fixtures/goal-weights.json.
  */
+import { registerModelProfile, type PlanShape } from "./profiles";
+import type { AdDimension, AdGoal, AdRubricKey, AdTestInputs } from "./types";
 
 /**
  * How much each dimension counts toward an ad's overall score, by the business's goal. Each row adds up to 1.

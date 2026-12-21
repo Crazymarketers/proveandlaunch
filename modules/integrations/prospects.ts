@@ -1,3 +1,8 @@
+/**
+ * Prospect data for feature code: company and contact search, enrichment and phone reveals. Every call is
+ * cache-first (the normalised store, then the business's routed providers), billed on the credit ledger and logged,
+ * and returns ProveAndLaunch's own models, never a provider's. The only path from feature code to a data provider.
+ */
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";

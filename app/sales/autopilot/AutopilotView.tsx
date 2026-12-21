@@ -1,10 +1,9 @@
-"use client";
 /**
  * Design: Autopilot (3.3), client part. Tabs: approval queue, autonomy matrix, guardrails, live activity and capacity,
  * plus the "AI auto follow-up presets" dialog. Every button calls a server action that checks permission again;
  * auto-send is off, so nothing reaches a prospect until a person presses Approve.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";

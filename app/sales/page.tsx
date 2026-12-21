@@ -53,7 +53,7 @@ export default async function MyDay() {
             <div className="kpi" key={l}><span className="eyebrow">{l}</span><b>{n}</b><span className={"delta" + (n < p ? " down" : "")}>{delta(n, p)}</span></div>
           ))}
         </div>
-        <span className="tiny muted">Last 7 days against the 7 before. Conversations are calls with an outcome tag.</span>
+        <span className="tiny muted">Last 7 days against the 7 before. Conversations are calls where you spoke to them, or tagged an outcome.</span>
       </section>
 
       {team && (
@@ -89,6 +89,29 @@ export default async function MyDay() {
         <div className="kpi"><span className="eyebrow">Calls this month</span><b>{d.calls}</b><span className="delta">{d.meetingsBooked} {d.meetingsBooked === 1 ? "meeting" : "meetings"} booked</span></div>
         <div className="kpi"><span className="eyebrow">Won this month</span><b>{money(d.won.valueCents)}</b><span className="delta">{d.won.count} {d.won.count === 1 ? "deal" : "deals"}</span></div>
       </div>
+
+      {d.slowToLead.length > 0 && (
+        <section className="panel" aria-labelledby="p-slow">
+          <div className="panel-h"><h2 className="h2" id="p-slow">Waiting for a first reply</h2><span className="tag alert">{d.slowToLead.length} over {S.SPEED_TO_LEAD_MINUTES} minutes</span></div>
+          <p className="small muted" style={{ margin: "0 20px" }}>These people came in from your ads and nobody has called, emailed or texted them yet. The sooner you reply, the likelier they pick up.</p>
+          <div className="list">{d.slowToLead.map((l) => (
+            <Link key={l.id} className="li btnli" href={`/sales/leads/${l.id}`} style={{ textDecoration: "none", color: "#111" }}>
+              <span className="ini" aria-hidden="true">{l.name.replace(/^Dr\.\s*/, "").split(" ").map((w) => w[0]).join("").slice(0, 2)}</span>
+              <span className="grow"><b>{l.name} · {l.company}</b><small>Waiting {l.waitingMinutes < 120 ? `${l.waitingMinutes} minutes` : ago(l.createdAt)}</small></span>
+            </Link>))}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="p-fc" className="stack s12">
+        <h2 className="h2" id="p-fc" style={{ margin: 0 }}>Forecast{team ? " · whole team" : " · you"}</h2>
+        <div className="kpis k4">
+          {(["commit", "best_case", "pipeline", "omitted"] as const).map((k) => (
+            <div className="kpi" key={k}><span className="eyebrow">{S.FORECAST_LABEL[k]}</span><b>{money(d.forecast[k].valueCents)}</b><span className="delta">{d.forecast[k].count} {d.forecast[k].count === 1 ? "deal" : "deals"}</span></div>
+          ))}
+        </div>
+        <span className="tiny muted">Open deals by the forecast set on each lead. A deal with no forecast yet counts as pipeline.</span>
+      </section>
 
       {(!empty || d.upcomingMeetings.length > 0) && (
         <section className="panel" aria-labelledby="p-meet">

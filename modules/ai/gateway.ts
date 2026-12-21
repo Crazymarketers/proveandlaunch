@@ -1,7 +1,3 @@
-import "server-only";
-import { runModelCall, type ModelProvider } from "@/modules/integrations";
-import type { AssistantModel, ModelRequest } from "./model";
-
 /**
  * The AI gateway: the one door every model call goes through (AI layer map R4, docs/ai-layer-map.md and
  * docs/products/ai-layer/GUIDELINES.md). It carries the sales assistant's writer (briefs, follow-ups, lead and call
@@ -13,6 +9,9 @@ import type { AssistantModel, ModelRequest } from "./model";
  * leaves a row in the call log naming the business and the purpose, so cost and failures can be traced per business.
  * The demo writer makes no network call, so it skips all of that and is never charged.
  */
+import "server-only";
+import { runModelCall, type ModelProvider } from "@/modules/integrations";
+import type { AssistantModel, ModelRequest } from "./model";
 
 /**
  * Why a model is being asked. Shown in the super admin's call log (never to businesses) and used to pick the model

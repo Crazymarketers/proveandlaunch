@@ -1,9 +1,8 @@
-"use client";
 /**
  * Design: Meetings (3.12), client part. The week's numbers, meetings by tab (upcoming, needs action, booking, outcomes)
  * and the prep for the selected one: why they said yes, last touch, agenda, what to watch for, and the actions.
  */
-
+"use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";

@@ -1,3 +1,7 @@
+/**
+ * Route `/api/webhooks/[provider]`: provider events for accounts the platform holds. The integrations module
+ * verifies the signature on the raw text before anything is parsed.
+ */
 import { MAX_WEBHOOK_BODY, receiveWebhook } from "@/modules/integrations";
 import { readCapped } from "@/shared/security/body";
 import { dispatchEvents } from "@/shared/events/consume";

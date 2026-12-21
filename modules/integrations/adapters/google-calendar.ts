@@ -1,11 +1,3 @@
-import "server-only";
-import { randomUUID } from "node:crypto";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import type { CalendarEventInput, CalendarEventState, CalendarProvider } from "../ports";
-import type { Http } from "./apollo";
-import { call, clean, defaultHttp, emailOrNull, idTokenClaims, iso, response, safeUrl, TokenAnswer } from "./calendar-http";
-
 /**
  * Google Calendar behind the calendar contract, for a person's own Google account (developers.google.com/workspace/calendar, read 2026-12-04).
  * Least-privilege scopes: openid + email (to label the account), calendar.freebusy (free/busy only, no event details)
@@ -17,7 +9,15 @@ import { call, clean, defaultHttp, emailOrNull, idTokenClaims, iso, response, sa
  *  - getEvent     → GET    …/events/{id} (status "cancelled" or 404/410 = gone)
  *  - watch        → POST …/events/watch (web_hook channel, our secret as the channel token); stopWatch → POST /channels/stop
  */
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import type { CalendarEventInput, CalendarEventState, CalendarProvider } from "../ports";
+import type { Http } from "./apollo";
+import { call, clean, defaultHttp, emailOrNull, idTokenClaims, iso, response, safeUrl, TokenAnswer } from "./calendar-http";
 
+/** Adapter key for a person's own Google Calendar. */
 export const GOOGLE_CALENDAR_KEY = "GoogleCalendar";
 /** Scopes requested on Google's consent screen: identity, free/busy and events the app creates. */
 export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.freebusy", "https://www.googleapis.com/auth/calendar.events.owned"];

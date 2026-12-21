@@ -1,9 +1,3 @@
-import "server-only";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import { Unsupported, type ContactWho, type DataProvider, type LiveEnriched, type Metered, type PhoneReveal } from "../ports";
-import type { Http, HttpResponse } from "./apollo";
-
 /**
  * Lusha behind the contact contract: the backup source when the first provider has no email or phone for a
  * person, or is unavailable (docs.lusha.com, API V3, read 2026-12-03):
@@ -15,7 +9,13 @@ import type { Http, HttpResponse } from "./apollo";
  * is untrusted: it is validated, trimmed and mapped into ProveAndLaunch's own shape here. Lusha's name never
  * leaves the integrations module (its terms also forbid disclosing it as the source).
  */
+import "server-only";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import { Unsupported, type ContactWho, type DataProvider, type LiveEnriched, type Metered, type PhoneReveal } from "../ports";
+import type { Http, HttpResponse } from "./apollo";
 
+/** Lusha's API address. */
 export const LUSHA_BASE = "https://api.lusha.com/v3";
 /** Source name stored with data that came from this provider. */
 export const LUSHA_SOURCE = "lusha";

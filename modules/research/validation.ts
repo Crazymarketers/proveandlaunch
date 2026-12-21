@@ -1,11 +1,11 @@
-import type { ModelType, ResearchResult } from "./types";
-
 /**
  * Cross-model validation and the calibration record. Where two models answer overlapping questions (a segment's fit, an
  * option's appeal, the top objections, price acceptance), their findings are compared and conflicts flagged, so a
  * business never acts on one model's answer when another model disagrees.
  */
+import type { ModelType, ResearchResult } from "./types";
 
+/** What a research prediction is checked against. */
 export type Dimension = "segment_fit" | "option_score" | "top_objection" | "price_acceptance" | "purchase_intent";
 /** One comparable finding from a result. */
 export type Finding = { dimension: Dimension; subject: string; value: number };

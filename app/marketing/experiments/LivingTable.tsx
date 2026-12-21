@@ -1,4 +1,3 @@
-"use client";
 /**
  * The living table (2026-12-11): while a focus group is built and while it runs, the page shows the simulated people
  * meeting around a table. Seats fill as each person is written; when the run starts they think alone first (their own
@@ -10,7 +9,7 @@
  * and objections, steps from the run's status. Nothing is invented to look busy. People who ask for less motion get the
  * same table, still (the global reduced-motion rule stops the CSS, and the turn-taking timer doesn't start).
  */
-
+"use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, FocusGroupView, Status } from "@/modules/research";
 import { experimentActivity, focusGroup } from "../research/actions";

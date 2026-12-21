@@ -1,3 +1,8 @@
+/**
+ * The integrations module's public face. Feature code imports from here only; it never touches an adapter, the
+ * registry, tokens or the job runtime. Every function takes the caller's business transaction, routes by the
+ * business's settings, and returns our own data: never a provider name, key or token.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { isOptedOut, isOptedOutHashed } from "@/modules/privacy";
@@ -19,19 +24,13 @@ import * as X from "./texting";
 import * as D from "./dnc";
 import type { CompanyHit } from "./contract";
 
-/**
- * The integrations module's public face. Feature code imports from here only; it never touches an adapter, the
- * registry, tokens or the job runtime. Every function takes the caller's business transaction, routes by the
- * business's settings, and returns our own data: never a provider name, key or token.
- */
-
 export { eraseSubjects } from "./store";
 export { receiveWebhook, MAX_BODY as MAX_WEBHOOK_BODY, linkExternal, setupWebhook, setWebhookSecret, hasWebhookSecret, type WebhookResult } from "./webhooks";
 export { ProviderUnavailable } from "./contract";
 export { ProviderError } from "./errors";
 export { TelephonyRefused, DEFAULT_PRICES, type PhoneNumber, type NumberChoice, type TelephonySettings } from "./numbers";
 export { CONSENT_MESSAGE, type CallView, type CallBlock, type StartedCall } from "./telephony";
-export { OPT_OUT_LINE, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
+export { OPT_OUT_LINE, keywordOf, REGISTRATION_COST_USD, USE_CASES, VERTICALS, RegistrationInput, segmentsOf, withOptOutLine, type TextView, type TextingStatus, type Registration, type RegistrationRow } from "./texting";
 export { REFRESH_DAYS as DNC_REFRESH_DAYS, type DncStatus } from "./dnc";
 export { usageForTenant } from "./ledger";
 export { assistantServiceToken } from "./assistant-secrets";
@@ -364,3 +363,11 @@ export const phoneLine = {
 export { OptedOutError as CallOptedOut, CallBlockedError as CallBlocked } from "./ringcentral";
 export { setCallLedger, type CallLedger } from "./call-ledger";
 export { DISCUSSION_PLACES, PLACE_LABELS, type Place, type DiscussionPost, type DiscussionAsk } from "./ports/discussions";
+export { placeVoiceCall, voiceCallStatus, voiceOn, VoiceUnavailable } from "./voice-broadcast";
+export type { VoiceAudio, VoiceCallAsk, VoiceOutcome } from "./ports/voice-broadcast";
+export { EmailRefused, EmailUnavailable, emailOn, sendBulkEmail } from "./bulk-email";
+export type { BulkEmail } from "./ports/bulk-email";
+export { BILLS_DEMO, BillRefused, BillsUnavailable, billsOn, pickBillProvider, buyBill, checkBill, verifyBillAccount, type BuyOutcome } from "./bills";
+export type { BillKind, BillPurchase, BillState } from "./ports/bills";
+export { USSD_DEMO, ussdPartner } from "./ussd";
+export type { UssdRequest, UssdProvider } from "./ports/ussd";

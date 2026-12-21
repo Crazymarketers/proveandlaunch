@@ -1,8 +1,3 @@
-import { z } from "zod";
-import { recordProblem } from "@/modules/ops/problems";
-import { readCapped, sameOrigin } from "@/shared/security/body";
-import { clientIp } from "@/shared/security/client-ip";
-
 /**
  * Error screens in people's browsers send a short report here (components/ui/ErrorState.tsx), so problems that only
  * show in the browser reach the problem list too. Our own pages only (Origin check), at most 2 KB, 10 a minute per
@@ -11,6 +6,11 @@ import { clientIp } from "@/shared/security/client-ip";
  * Anyone can send one, so these problems are marked as browser-reported and the fixer is never allowed to merge a fix
  * for them on its own (modules/ops/feed.ts): a person reviews those.
  */
+import { z } from "zod";
+import { recordProblem } from "@/modules/ops/problems";
+import { readCapped, sameOrigin } from "@/shared/security/body";
+import { clientIp } from "@/shared/security/client-ip";
+
 const Body = z.object({
   errorType: z.string().max(100).optional(),
   message: z.string().max(1000),

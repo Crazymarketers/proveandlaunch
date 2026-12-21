@@ -1,10 +1,3 @@
-import "server-only";
-import { timingSafeEqual } from "node:crypto";
-import { z } from "zod";
-import { ProviderError } from "../errors";
-import { Unsupported, type CallingProvider, type CallOpts } from "../ports";
-import type { Http } from "./apollo";
-
 /**
  * RingCentral, for businesses that already use it (developers.ringcentral.com/guide, read 2026-12-04). Each rep signs
  * in with their own RingCentral user (OAuth auth code + PKCE), so every call below runs with that rep's access token.
@@ -21,7 +14,14 @@ import type { Http } from "./apollo";
  * Access tokens last an hour, refresh tokens 7 days and are single use. Rate limits are per user and app
  * (Heavy 10/min for RingOut, Light 50/min). Everything RingCentral returns is validated and trimmed here.
  */
+import "server-only";
+import { timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { ProviderError } from "../errors";
+import { Unsupported, type CallingProvider, type CallOpts } from "../ports";
+import type { Http } from "./apollo";
 
+/** RingCentral's API address (production; the sandbox was retired). */
 export const RC_SERVER = "https://platform.ringcentral.com";
 /** The provider key for RingCentral. */
 export const RC_KEY = "RingCentral";

@@ -1,10 +1,9 @@
-"use client";
 /**
  * The design's error state: what couldn't load, that nothing was lost, Try again and Copy error details.
  * Given the error itself, it also sends a short report to the problem list (/api/ops/report) for errors that happened
  * in the browser. Server errors (they carry a digest) were already recorded on the server, so they aren't sent twice.
  */
-
+"use client";
 import { useEffect } from "react";
 import { Button } from "./Button";
 import { useToast } from "./Toast";

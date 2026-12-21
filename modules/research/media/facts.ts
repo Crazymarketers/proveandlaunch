@@ -1,6 +1,3 @@
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import type { CreativeEvidence } from "./analysis";
-
 /**
  * What was seen and heard in an uploaded file, shaped for a research engine (snake_case, matching the engines'
  * `Media` input, e.g. engines/tinytroupe/service/scenarios/ad_test/inputs.py).
@@ -10,6 +7,8 @@ import type { CreativeEvidence } from "./analysis";
  * never travel in this block (the storyboard goes as a separate asset), and neither do the names of the tools and
  * models that did the seeing and listening.
  */
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import type { CreativeEvidence } from "./analysis";
 
 /** One key frame as the engine gets it. */
 export type EngineFrame = {

@@ -1,15 +1,16 @@
-"use client";
-import { useState } from "react";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { useRun } from "@/components/console/useRun";
-import * as A from "../actions";
-
 /**
  * Settings → Branding → "Your branded app" (white-label). The owner sets the app's name and two colours; the logo is the
  * one uploaded in the Logo field above (LogoField), so there is one logo per business. The
  * custom address and the Powered by line are set by the platform, so they only show here as read-only facts.
  * Text colours on the brand colours are chosen on the server for contrast; the preview uses the same rule.
  */
+"use client";
+import { useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useRun } from "@/components/console/useRun";
+import * as A from "../actions";
+
+/** What the branded app panel shows, shaped on the server. */
 export type BrandedAppView = {
   appName: string; brandColour: string; accentColour: string; logo: string | null;
   customDomain: string | null; domainStatus: "none" | "pending" | "live"; poweredBy: boolean; platformName: string;

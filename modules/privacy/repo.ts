@@ -1,8 +1,8 @@
+/** All SQL for the privacy schema. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
-/** All SQL for the privacy schema. */
-
+/** One opt-out as the console shows it: masked, never the full address or number. */
 export type OptOutRow = { id: string; kind: "email" | "phone"; masked: string; source: "person" | "business" | "console" | "deletion"; note: string; tenantId: string | null; createdAt: Date };
 /** Opt-out rows, newest first. */
 export async function optOuts(q: Queryable, limit = 500): Promise<OptOutRow[]> {

@@ -1,11 +1,10 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-
 /**
  * Deletion on request (Integration Rulebook 2), for the privacy module. Runs in the privacy module's platform
  * transaction and matches people by their privacy fingerprints (modules/privacy/subject.ts), never by name. Kept apart
  * from ./index.ts so the privacy module can call it without importing the rest of the agents module.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
 
 /** Forgets the person's consent records and clears them from every agent task's target and input, in every business. */
 export async function eraseAgentSubjects(q: Queryable, hashes: string[]): Promise<{ tenantId: string; tasks: number; consents: number }[]> {

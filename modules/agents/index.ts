@@ -1,3 +1,11 @@
+/**
+ * Run (agents), Stage 2: the commands owners and the platform use, and the entry points for scheduled work.
+ *
+ * Every command checks the permission on the server (assertCan, which also refuses when Run is off), runs in one
+ * transaction as the person (withTenant / withPlatform) so row-level security applies, and writes the audit log in that
+ * same transaction. Commands return `{ ok, message, data }` or `{ ok: false, error }` with a message a person can act on;
+ * a missing permission throws ForbiddenError (a 403). The department head lives in ./orchestrator.ts.
+ */
 import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
@@ -17,15 +25,6 @@ import { DEFAULT_LIMITS, isLevel, Limits, type Level } from "./types";
 import { now, runIsOn, stepDown } from "./orchestrator";
 import type { PolicyCheck } from "./policy";
 import * as R from "./repo";
-
-/**
- * Run (agents), Stage 2: the commands owners and the platform use, and the entry points for scheduled work.
- *
- * Every command checks the permission on the server (assertCan, which also refuses when Run is off), runs in one
- * transaction as the person (withTenant / withPlatform) so row-level security applies, and writes the audit log in that
- * same transaction. Commands return `{ ok, message, data }` or `{ ok: false, error }` with a message a person can act on;
- * a missing permission throws ForbiddenError (a 403). The department head lives in ./orchestrator.ts.
- */
 
 export { submitTask, startPlanning, startDuePlanning, runAgentJobs, setClockForTests, setJobTenantsForTests, type TaskRequest } from "./orchestrator";
 export { registerTool, clearToolsForTests, type Tool, type ToolContext, type ToolResult } from "./tools";

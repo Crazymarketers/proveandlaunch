@@ -1,3 +1,7 @@
+/**
+ * The rep's own phone line (their RingCentral). Each action checks the sales workspace permission here and again in
+ * the module. A click-to-call only ever dials the number on a lead the rep can open, never a number from the browser.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
@@ -7,10 +11,6 @@ import { can } from "@/modules/identity/permissions";
 import { asActor } from "@/shared/security/guard";
 import { requireActor } from "@/shared/security/request-context";
 
-/**
- * The rep's own phone line (their RingCentral). Each action checks the sales workspace permission here and again in
- * the module. A click-to-call only ever dials the number on a lead the rep can open, never a number from the browser.
- */
 type Out = { ok: true; message: string } | { ok: false; error: string };
 
 async function seller() {
@@ -35,6 +35,8 @@ function friendly(e: unknown, fallback: string): Out {
 export async function callLead(i: { leadId: string }): Promise<Out> {
   const a = await seller();
   if (!a) return NOPE;
+  // The owner can switch calls off for one person (Calls service); placeCall refuses too.
+  if (!can(a, "calls.make", { tenantId: a.tenantId })) return { ok: false, error: "Calls aren’t turned on for you. Ask your owner if you need them." };
   const d = await S.leadDetail(a, String(i.leadId ?? ""));
   if (!d.ok || !d.data) return { ok: false, error: "That lead isn’t yours to call, or it no longer exists." };
   if (d.data.optedOut) return { ok: false, error: "They asked not to be contacted, so we didn’t call." };

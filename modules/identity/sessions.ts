@@ -8,8 +8,13 @@ import { withAnonymous } from "@/shared/db/tenant";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import type { Role } from "./permissions";
 import { readProducts, type Products } from "./entitlements";
+import { readServices, type Service } from "./services";
 
-/** Session limits (8 hours absolute, 30 minutes idle) and the cookie name. */
+/**
+ * Session limits (8 hours absolute, 30 minutes idle) and the cookie name. The idle figure is only the fallback: the
+ * super admin sets the real ones and an owner can set their business's (migration 0098), and session_lookup returns
+ * the one that applies.
+ */
 export const SESSION = { absoluteHours: 8, idleMinutes: 30, pendingMinutes: 10, cookie: "__Host-mf_session" } as const;
 /** Roles that must pass MFA before they get a session (brief: super admin and owners). */
 export const MFA_REQUIRED: readonly Role[] = ["super_admin", "owner"];
@@ -19,6 +24,12 @@ export type SessionUser = {
   sessionId: string; userId: string; tenantId: string | null; role: Role; name: string; email: string;
   /** The business's product switches (null for platform staff, who have no business). */
   products: Products | null;
+  /** The services the owner gave this person (migration 0090). Null means no limit: always so for owners and staff. */
+  services: readonly Service[] | null;
+  /** Platform staff: the permissions their staff role gives (null = full admin, and always null for business people). */
+  staffPerms: readonly string[] | null;
+  /** Platform staff: their role's level (null = full admin). */
+  staffLevel: 1 | 2 | null;
 };
 
 /** Starts a session and returns its token (to set as the cookie). A pending session only allows finishing MFA. */
@@ -45,6 +56,13 @@ type Row = {
   must_change_password: boolean;
   /** The business's product switches (migration 0068); null for platform staff. */
   products: unknown;
+  /** The person's services (migration 0090); null when the owner hasn't limited them. */
+  services: unknown;
+  /** Minutes idle before this person is signed out (migration 0098): staff figure, owner's choice or the default. */
+  idle_minutes: number | null;
+  /** The staff role's permissions and level (migration 0098); null for full admins and business people. */
+  staff_perms: string[] | null;
+  staff_level: number | null;
 };
 
 /** Raw row for a token, with no validity checks. Used by the MFA step on pending tokens. */
@@ -57,13 +75,14 @@ export async function lookupToken(token: string): Promise<Row | null> {
 export function isLive(s: Row, now = Date.now()): boolean {
   if (s.revoked_at) return false;
   if (new Date(s.expires_at).getTime() <= now) return false;
-  if (new Date(s.last_seen_at).getTime() < now - SESSION.idleMinutes * 60_000) return false;
+  const idle = s.idle_minutes ?? SESSION.idleMinutes;
+  if (new Date(s.last_seen_at).getTime() < now - idle * 60_000) return false;
   return true;
 }
 
 /**
  * The idle timer is refreshed at most once a minute, not on every request: a write per page view costs a round trip and
- * a row update for nothing. The 30-minute idle timeout is then exact to within a minute.
+ * a row update for nothing. The idle timeout (at least 5 minutes) is then exact to within a minute.
  */
 export const TOUCH_EVERY_MS = 60_000;
 /** Whether this session's idle timer is old enough to refresh now. */
@@ -91,7 +110,13 @@ export async function getSession(token: string | undefined | null): Promise<Sess
   });
   if (!s) return null;
   return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, role: s.role, name: s.name, email: s.email,
-    products: s.tenant_id ? readProducts(s.products) : null };
+    products: s.tenant_id ? readProducts(s.products) : null,
+    // Owners always have everything their business has (the database refuses a list on them; this ignores a stale one
+    // left from before someone was made owner).
+    services: s.tenant_id && s.role !== "owner" ? readServices(s.services) : null,
+    // A staff role only ever limits staff (the database refuses one on anyone else); repeated here for safety.
+    staffPerms: s.role === "super_admin" && s.staff_perms ? s.staff_perms : null,
+    staffLevel: s.role === "super_admin" && (s.staff_level === 1 || s.staff_level === 2) ? s.staff_level : null };
 }
 
 /** Ends one session (sign-out). */

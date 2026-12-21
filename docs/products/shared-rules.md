@@ -46,6 +46,8 @@ this file only. The AI layer (every model call, whichever product makes it) is s
 
 - One credit ledger for the whole platform (`modules/billing/ledger.ts`). A product never keeps its own balance.
 - Paid work holds credits first, then settles to the real cost, and returns what was not used.
+- Check the balance before spending with `spendableBalance()` (not `balance()`), in the same transaction as the usage
+  line: it takes the business's spend lock, so two charges can't spend the same last credits (finding S-025).
 - Prices come from the price book the super admin publishes (`modules/admin`), never from numbers in the code.
 - A business that is read-only after its grace period can see its data but cannot start paid work.
 - Stripe runs in test mode until go-live. A business's own Stripe (for invoicing its customers) is a separate
@@ -113,6 +115,9 @@ The standards every change is built to. Detail and reference repositories are in
 - **Small, reviewable pull requests**, one goal each, on a `claude/…` branch. Nothing is pushed straight to `main`.
 - **Twelve-Factor**: configuration from environment variables, no state on the web server, logs as events, the same
   build for every environment.
+- **Build to the industry's standard.** Before designing or building in an industry area (SMS, voice, sales,
+  marketing, research, agents, the platform hierarchy), read `docs/industry/<area>/RULES.md`. If it is missing or its
+  "Checked on" date is over 90 days old, run the `industry-research` skill first (`.claude/skills/industry-research/`).
 - **One way to do each thing.** Use the existing helper (`withTenant`, `assertCan`, `audit`, the ledger, the ports in
   `modules/integrations`) rather than writing a second one.
 - **Migrations** are numbered after the last one on `main`, can be undone, run inside a transaction, and are applied to

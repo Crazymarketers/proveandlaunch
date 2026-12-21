@@ -1,13 +1,17 @@
+/**
+ * Every marketing page starts here: a signed-in member of a business, then the marketing workspace permission
+ * (owner, marketing lead or marketing member). Salespeople get null and the page shows the restricted state.
+ * Pages still check their own permission on the server (for example marketing.approve or marketing.insight). A business
+ * without Prove gets a 403.
+ */
 import "server-only";
 import { can, notEntitled, type Actor } from "@/modules/identity/permissions";
 import { forbidden, redirect } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 
 /**
- * Every marketing page starts here: a signed-in member of a business, then the marketing workspace permission
- * (owner, marketing lead or marketing member). Salespeople get null and the page shows the restricted state.
- * Pages still check their own permission on the server (for example marketing.approve or marketing.insight). A business
- * without Prove gets a 403.
+ * Marketing pages call this first. Null means the person may not use the marketing workspace and the page shows
+ * the restricted state.
  */
 export async function marketingPage(): Promise<Actor | null> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });

@@ -1,3 +1,8 @@
+/**
+ * The lead page's invoice panel. The rep picks the business's products, checks the email address and sends; the
+ * customer gets an email with a page to pay by card or bank, and the rep can copy the pay link to share on the call.
+ * Paid, failed and void invoices update here and in History.
+ */
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -7,11 +12,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { sendInvoice, voidInvoice } from "../../actions";
 
-/**
- * The lead page's invoice panel. The rep picks the business's products, checks the email address and sends; the
- * customer gets an email with a page to pay by card or bank, and the rep can copy the pay link to share on the call.
- * Paid, failed and void invoices update here and in History.
- */
+/** What the invoice panel needs for one lead, shaped on the server. */
 export type InvoiceData = {
   state: "ready" | "not_connected" | "setting_up" | "no_products";
   products: { id: string; name: string; price: string; unitCents: number; currency: string }[];

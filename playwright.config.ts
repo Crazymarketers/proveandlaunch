@@ -1,3 +1,6 @@
+/**
+ * Playwright settings for the end-to-end role journeys in e2e/ (`npm run test:e2e`), at desktop and phone width (375 px).
+ */
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E runs against the local dev server by default, or against staging with E2E_BASE_URL.

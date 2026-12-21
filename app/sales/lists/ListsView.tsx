@@ -1,8 +1,7 @@
-"use client";
 /**
  * Prospect lists view (client): lists, the chosen list's people and "add this list to a sequence".
  */
-
+"use client";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { useRun } from "@/components/console/useRun";

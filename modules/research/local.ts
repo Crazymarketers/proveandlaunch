@@ -1,11 +1,3 @@
-import "server-only";
-import type { Queryable } from "@/shared/db/client";
-import { data as Data, ProviderUnavailable, ProviderError } from "@/modules/integrations";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import { keywords } from "./evidence";
-import { localeFor } from "./discussions";
-import type { UseCase } from "./use-case";
-
 /**
  * Local intelligence (2026-12-11 follow-up). Before anyone is written, we read recent local news in the business's own
  * country: news about the subject itself, about its industry there, and about the money mood people live in (prices,
@@ -16,12 +8,22 @@ import type { UseCase } from "./use-case";
  * text: it is normalised, instruction-like sentences are removed, and only titles, short snippets, dates and links are
  * kept. Nothing about the business leaves us except a few words of its offer and the country's name.
  */
+import "server-only";
+import type { Queryable } from "@/shared/db/client";
+import { data as Data, ProviderUnavailable, ProviderError } from "@/modules/integrations";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import { keywords } from "./evidence";
+import { localeFor } from "./discussions";
+import type { UseCase } from "./use-case";
 
+/** One local news headline used as research evidence. */
 export type LocalHeadline = { title: string; url: string; publishedAt: string | null; snippet: string };
 /** What we read in the business's country. `themes` are the money-mood topics the headlines keep coming back to. */
 export type LocalContext = { country: string | null; code: string | null; language: string | null; headlines: LocalHeadline[]; themes: LocalTheme[] };
 
+/** The local themes research reads news on. */
 export const LOCAL_THEMES = ["prices", "currency", "jobs", "regulation", "power", "security", "technology", "spending"] as const;
+/** One local theme. */
 export type LocalTheme = (typeof LOCAL_THEMES)[number];
 /** How each theme reads on screen and in a persona. */
 export const LOCAL_THEME_LABELS: Record<LocalTheme, string> = {

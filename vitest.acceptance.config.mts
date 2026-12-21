@@ -1,11 +1,11 @@
-import { defineConfig } from "vitest/config";
-import path from "node:path";
-
 /**
  * Real-engine acceptance runs (tests/acceptance): the app's own adapters against engine services running with a real
  * model. No database. Spends model tokens (free with a local Ollama model). Run with:
  *   ENGINE_ACCEPTANCE=1 ENGINE_SERVICE_TOKEN=... npx vitest run -c vitest.acceptance.config.mts
  */
+import { defineConfig } from "vitest/config";
+import path from "node:path";
+
 export default defineConfig({
   resolve: {
     alias: {

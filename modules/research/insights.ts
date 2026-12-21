@@ -1,7 +1,3 @@
-import { byImpact } from "./results-view";
-import type { DiscussionSummary } from "./discussions";
-import type { BusinessResult, Stance } from "./types";
-
 /**
  * Biases and improvements for the results page (2026-12-10). Pure: no database, no model, no network, so the same
  * result always gives the same answer and the screens never wait on anything.
@@ -20,7 +16,11 @@ import type { BusinessResult, Stance } from "./types";
  * The chances add up to the expected share; the range is a 95% interval around it. When earlier reruns exist, the
  * chances are scaled by how earlier estimates compared with what really happened (calibration, from step 5).
  */
+import { byImpact } from "./results-view";
+import type { DiscussionSummary } from "./discussions";
+import type { BusinessResult, Stance } from "./types";
 
+/** The buyer biases research checks for. */
 export const BIAS_KINDS = ["status_quo", "price_anchor", "loss_aversion", "social_proof", "new_vendor_distrust", "authority"] as const;
 /** One kind of bias the focus group can show. */
 export type BiasKind = (typeof BIAS_KINDS)[number];
@@ -69,7 +69,7 @@ export type Leaning = { kind: BiasKind; label: string; means: string; n: number;
  * Kinds of limit the research itself can have (thin evidence, one country, an agreeable group), each said plainly
  * with what we did about it.
  */
-export const LIMIT_KINDS = ["no_discussion", "thin", "few_voices", "complaint_skew", "online_skew", "basic_reading", "one_country", "no_country", "agreeable"] as const;
+export const LIMIT_KINDS = ["no_discussion", "thin", "few_voices", "complaint_skew", "online_skew", "basic_reading", "one_country", "no_country", "agreeable", "narrow_spread", "one_voice"] as const;
 /** A limit of the research itself, and what we did about it. */
 export type Limit = { kind: (typeof LIMIT_KINDS)[number]; text: string; didWhat: string };
 /** Calibration from earlier reruns: factor scales every chance (1 = estimates were right), runs = how many it rests on. */
@@ -178,6 +178,24 @@ export function limitsOf(d: DiscussionSummary | null): Limit[] {
   return out;
 }
 
+/**
+ * Limits read from the answers themselves (docs/industry/research/RULES.md): simulated respondents show too little
+ * spread compared with real people, and in a group one loud voice can carry the rest. Both are said plainly so a single
+ * number isn't read as more certain than it is.
+ */
+export function answerLimitsOf(r: BusinessResult): Limit[] {
+  const out: Limit[] = [];
+  const stances = new Set(r.personaReactions.map((p) => p.finalStance));
+  if (r.personaReactions.length >= 4 && stances.size === 1) {
+    out.push({ kind: "narrow_spread", text: "Everyone in the group ended up with the same answer, which real groups rarely do.", didWhat: "Run it again with a different group before you rely on it." });
+  }
+  const dominant = r.ideaTest?.challenge.dominantVoiceShare ?? null;
+  if (dominant !== null && dominant > 0.5) {
+    out.push({ kind: "one_voice", text: `One person did ${pct(dominant)}% of the talking in their group, so the discussion may follow them.`, didWhat: "The headline uses what people said on their own, before the group talked." });
+  }
+  return out;
+}
+
 /** Everything the "Biases to know about" and "Improvements to try" sections show. */
 export function insightsFrom(r: BusinessResult, c: InsightContext): Insights {
   const people = r.personaReactions;
@@ -185,5 +203,5 @@ export function insightsFrom(r: BusinessResult, c: InsightContext): Insights {
     const { answers, ...forecast } = forecastFor(people, x, c.calibration);
     return { rank: x.rank, change: x.change, why: x.why, lever: x.lever ?? null, proposal: x.proposal ?? null, answers, forecast };
   });
-  return { leanings: leaningsOf(people), limits: limitsOf(c.discussion), improvements };
+  return { leanings: leaningsOf(people), limits: [...answerLimitsOf(r), ...limitsOf(c.discussion)], improvements };
 }

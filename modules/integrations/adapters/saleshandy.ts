@@ -1,12 +1,3 @@
-import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
-import { hashSubject, isEmail, normalizeEmail } from "@/modules/privacy";
-import { ProviderError } from "../errors";
-import type { CallOpts, OutreachActivity, OutreachActivityKind, OutreachProvider, Sequence, SequenceReadiness } from "../ports";
-import type { NormalizedWebhook, WebhookKind, WebhookSpec } from "../catalog";
-import type { Http } from "./apollo";
-
 /**
  * Saleshandy behind the outreach contract (Open API reference at developer.saleshandy.com, read 2026-12-04).
  * Base https://open-api.saleshandy.com/v1, key in the `x-api-key` header. Each business connects its own key in
@@ -28,7 +19,16 @@ import type { Http } from "./apollo";
  * address and a secret token header (WEBHOOK_TOKEN_HEADER), compared in constant time. Everything it returns is
  * untrusted: validated, trimmed and mapped into our own terms here.
  */
+import "server-only";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { hashSubject, isEmail, normalizeEmail } from "@/modules/privacy";
+import { ProviderError } from "../errors";
+import type { CallOpts, OutreachActivity, OutreachActivityKind, OutreachProvider, Sequence, SequenceReadiness } from "../ports";
+import type { NormalizedWebhook, WebhookKind, WebhookSpec } from "../catalog";
+import type { Http } from "./apollo";
 
+/** Adapter key for Saleshandy email sequences. */
 export const SALESHANDY_KEY = "saleshandy";
 /** The email sequence provider's API base URL. */
 export const SALESHANDY_BASE = "https://open-api.saleshandy.com/v1";

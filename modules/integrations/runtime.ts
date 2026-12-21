@@ -1,3 +1,8 @@
+/**
+ * The job runtime every outside call goes through: per-provider rate limits, a deadline per try, retries with
+ * backoff, a circuit breaker and a call log. Keeping it in one place means one provider failing slows or stops only
+ * that provider's work, and the fix for any provider-wide problem is made once.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
@@ -96,7 +101,7 @@ async function admit(key: string, ctx: CallCtx, operation: string, payload: unkn
 }
 
 /** What the super admin's incident names as affected, from the contracts the provider serves (never a business's words). */
-const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions" };
+const AREA: Record<Port, string> = { data: "Prospect data", outreach: "Email sequences", calling: "Calls and texts", calendar: "Calendar booking", mailbox: "Mailboxes", credentials: "Hiring credential checks", discussions: "Research discussions", voice_broadcast: "Voice SMS", bulk_email: "Email newsletters", bills: "Airtime and bills", ussd: "USSD menus" };
 /** The product areas (in plain words) that a provider's outage affects, for the alert the super admin reads. */
 export const affectedBy = (key: string): string[] => {
   const def = getAdapter(key);
@@ -195,6 +200,10 @@ export async function runProviderJob<T>(key: string, ctx: CallCtx, operation: st
 
 // ---------- Background jobs (provider sync, retention) ----------
 
+/**
+ * Queues a background provider job (sync, retention) in the caller's transaction, so it only exists if the
+ * caller's work commits.
+ */
 export async function enqueue(q: Queryable, j: { providerKey: string; operation: string; payload?: unknown; runAfter?: Date; maxAttempts?: number }) {
   await q.query("insert into integrations.jobs(provider_key, operation, payload, run_after, max_attempts) values ($1,$2,$3,$4,$5)",
     [j.providerKey, j.operation, JSON.stringify(j.payload ?? {}), j.runAfter ?? new Date(now()), j.maxAttempts ?? 3]);

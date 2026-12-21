@@ -1,10 +1,3 @@
-import { runLlm } from "./llm";
-import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
-import { cleanText, neutralize } from "@/shared/security/prompt-guard";
-import { PROTOCOL, type ModelType, type RunPlan, type Stage, type TranscriptInput } from "../types";
-import { isIdeaTestInputs, type IdeaTestInputs } from "../models/idea-test/inputs";
-import { contactsIn, mapIdeaTestAnswer } from "../models/idea-test/map";
-
 /**
  * HTTP adapter for the Concordia engine service (engines/concordia). Speaks the engines' HTTP contract: POST /runs with
  * start:false, POST /runs/{id}/start, GET /runs/{id} with the business in X-Tenant-Id, POST /runs/{id}/cancel.
@@ -19,7 +12,14 @@ import { contactsIn, mapIdeaTestAnswer } from "../models/idea-test/map";
  * input facts the answer is checked against (prices sent, market, horizon, rounds, the contact details the business
  * wrote). It is never shown to anyone.
  */
+import { runLlm } from "./llm";
+import { EngineNotFound, type EngineOptions, type EngineOutput, type EngineRef, type EngineStatus, type ResearchEngine } from "../contract";
+import { cleanText, neutralize } from "@/shared/security/prompt-guard";
+import { PROTOCOL, type ModelType, type RunPlan, type Stage, type TranscriptInput } from "../types";
+import { isIdeaTestInputs, type IdeaTestInputs } from "../models/idea-test/inputs";
+import { contactsIn, mapIdeaTestAnswer } from "../models/idea-test/map";
 
+/** Which research models the Concordia service runs, and the scenario name it expects. */
 export const SCENARIOS: Partial<Record<ModelType, string>> = { idea_test: "idea_test" };
 const MAX_SECONDS = 2 * 3600;
 const TIMEOUT_MS = 10_000;

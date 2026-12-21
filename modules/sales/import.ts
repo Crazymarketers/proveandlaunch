@@ -1,12 +1,3 @@
-import "server-only";
-import { createHash } from "node:crypto";
-import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { isEmail, maskPhone, normalizeEmail, optedOutPeople } from "@/modules/privacy";
-import { publishMany } from "@/shared/events/outbox";
-import { audit } from "@/shared/security/audit";
-import { ok, refuse, run, writable, type Meta, type Result } from "./common";
-
 /**
  * Bring your own leads (gap review 2026-12-06). ProveAndLaunch is for businesses that already have revenue, so they already
  * have leads and customers: in a spreadsheet, an old CRM, a sign-up form or an ad platform's lead export. Until now the only
@@ -18,6 +9,14 @@ import { ok, refuse, run, writable, type Meta, type Result } from "./common";
  * skipped (never stored); duplicates in the paste or already in the business are skipped; nothing is charged (it's the
  * business's own data); one audit entry per import with counts only, never names or contact details.
  */
+import "server-only";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { Actor } from "@/modules/identity/permissions";
+import { isEmail, maskPhone, normalizeEmail, optedOutPeople } from "@/modules/privacy";
+import { publishMany } from "@/shared/events/outbox";
+import { audit } from "@/shared/security/audit";
+import { ok, refuse, run, writable, type Meta, type Result } from "./common";
 
 /** The most people one import may carry. */
 export const MAX_IMPORT_ROWS = 500;

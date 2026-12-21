@@ -1,10 +1,11 @@
-"use client";
-import { useState } from "react";
-
 /**
  * Shows a temporary password once, right after it was made (a new login, or an access reset for someone with no email).
  * It is never stored in clear or shown again, so the person who made it copies it and hands it over themselves.
  */
+"use client";
+import { useState } from "react";
+
+/** Shows a temporary password once, with a copy button, and never again. */
 export function OneTimePassword({ login, password, onDone, doneLabel = "Done" }: { login?: string; password: string; onDone: () => void; doneLabel?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {

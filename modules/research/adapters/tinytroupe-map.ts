@@ -1,14 +1,13 @@
-import { z } from "zod";
-import { critiqueScore, overallScore } from "../ad-test";
-import { checkRewrites } from "../ad-guard";
-import { AD_DIMENSIONS, AD_RUBRIC, CRITIQUE_EVIDENCE, type Ad, type AdCritique, type AdDimension, type AdGoal, type AdMediaFeedback, type AdRewrite, type ResearchResultInput } from "../types";
-
 /**
  * Maps the TinyTroupe ad_test scenario's answer (EngineAdResult, written by
  * engines/tinytroupe/service/scenarios/ad_test/core.py) onto the standard ResearchResult plus the adTest block.
  * The engine is outside our trust boundary: its document is checked here first, overall scores and rankings are
  * recomputed from the per-dimension scores, and rewrites go through the rewrite guard.
  */
+import { z } from "zod";
+import { critiqueScore, overallScore } from "../ad-test";
+import { checkRewrites } from "../ad-guard";
+import { AD_DIMENSIONS, AD_RUBRIC, CRITIQUE_EVIDENCE, type Ad, type AdCritique, type AdDimension, type AdGoal, type AdMediaFeedback, type AdRewrite, type ResearchResultInput } from "../types";
 
 const S = (max: number) => z.string().max(max * 4).transform((s) => s.trim().slice(0, max)).pipe(z.string().min(1));
 const P100 = z.number().min(0).max(100);

@@ -1,9 +1,8 @@
-"use client";
 /**
  * Design: Conversations → Call (3.11), client part. Plays the recording (served by /api/calls/[id]/recording, which checks
  * the person and audits each play), shows the transcript, and lets the rep approve the AI summary or set a follow-up.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

@@ -1,3 +1,7 @@
+/**
+ * Server actions for the owner screens. Each one checks the permission on the server for the actor's own
+ * business before the command runs; the command checks again and audits in the same transaction.
+ */
 "use server";
 import { revalidatePath } from "next/cache";
 import * as C from "@/modules/business/commands";
@@ -10,10 +14,6 @@ import { ZodError } from "zod";
 import { asActor } from "@/shared/security/guard";
 import * as Support from "@/modules/admin/support";
 
-/**
- * Server actions for the owner screens. Each one checks the permission on the server for the actor's own
- * business before the command runs; the command checks again and audits in the same transaction.
- */
 type Cmd<I> = (actor: Actor, meta: C.Meta, input: I) => Promise<C.Result>;
 async function action<I>(perm: Permission, cmd: Cmd<I>, input: I): Promise<C.Result> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
@@ -39,6 +39,10 @@ export async function restoreMember(i: Parameters<typeof C.restoreMember>[2]) { 
 export async function resetAccess(i: Parameters<typeof C.resetAccess>[2]) { return action("team.manage", C.resetAccess, i); }
 /** Changes someone's role. Only the owner assigns business roles, and nobody changes their own. */
 export async function changeRole(i: Parameters<typeof C.changeRole>[2]) { return action("team.manage", C.changeRole, i); }
+/** Chooses which services someone may use. Only the owner, never for themselves or another owner. */
+export async function setServices(i: Parameters<typeof C.setServices>[2]) { return action("team.manage", C.setServices, i); }
+/** Downloads the Activity list (everyone or one person) as CSV. Owner-only and audited. */
+export async function exportActivity(i: Parameters<typeof C.exportActivity>[2]) { return action("business.settings", C.exportActivity, i); }
 /** Saves the business's settings. */
 export async function saveSettings(i: Parameters<typeof C.saveSettings>[2]) { return action("business.settings", C.saveSettings, i); }
 /** Requires two-step sign-in for everyone in the business, or not. */
@@ -99,8 +103,10 @@ export async function setRecordingAnnouncement(i: { on: boolean }) {
   return phoneSetting((q, a) => I.phoneLine.setAnnouncementConfirmed(q, a, !!i?.on), i?.on ? "Thanks. Recordings and transcripts from RingCentral will now show on your leads." : "We’ll stop bringing in RingCentral recordings and transcripts.");
 }
 
-// Company settings → Connections: the business's own email sequence account. The key goes straight to the server,
-// is checked with the service, stored encrypted for this business only, and is never sent back to the browser.
+/**
+ * Company settings → Connections: the business's own email sequence account. The key goes straight to the server,
+ * is checked with the service, stored encrypted for this business only, and is never sent back to the browser.
+ */
 export async function connectSequencer(i: { providerKey: string; apiKey: string }): Promise<C.Result> {
   const actor = await requireActor("business.read_own", { signIn: "/sign-in" });
   if (!can(actor, "integrations.connect", { tenantId: actor.tenantId })) return { ok: false, error: "Only the owner can do this." };

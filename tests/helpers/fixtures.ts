@@ -31,6 +31,7 @@ export async function makeUser(tenantId: string | null, role: import("@/modules/
 
 /** Two businesses with an owner each, plus a row in every tenant table for each. */
 export async function twoTenants() {
+  const seedMessaging: [string, string, string][] = [];
   const a = await makeTenant("Alpha Dental");
   const b = await makeTenant("Bravo Freight");
   const ownerA = await makeUser(a, "owner");
@@ -110,6 +111,10 @@ export async function twoTenants() {
       await q.query("insert into marketing.budgets(tenant_id, monthly_credits, updated_by) values ($1, 500, $2)", [t, u]);
       await q.query("insert into marketing.spend(tenant_id, credits, actor_user_id) values ($1, 5, $2)", [t, u]);
       await q.query("insert into marketing.notifications(tenant_id, user_id, kind, approval_id) values ($1, $2, 'approval_waiting', $3)", [t, u, ap]);
+      await q.query("insert into messaging.sender_ids(tenant_id, sender, country) values ($1, 'TestCo', 'NG')", [t]);
+      // SMS sign-ins, API keys, messages, texts and the charge carry are written only by definer functions (the app
+      // has no insert, migrations 0085 and 0106), so the seed writes them as the owner below.
+      seedMessaging.push([t, u, tag]);
     }
     await q.query("insert into admin.security_alerts(tenant_id, kind, severity, summary) values ($1,'unusual_login','high','test')", [a]);
     await q.query("insert into privacy.opt_outs(kind, hash, masked, source) values ('email', $1, 'te•••@example.test', 'console')", [randomUUID().replace(/-/g, "").padEnd(64, "0")]);
@@ -118,6 +123,68 @@ export async function twoTenants() {
     await q.query("insert into integrations.national_dnc(hash, area_code) values ($1, '512') on conflict do nothing", [randomUUID().replace(/-/g, "").padEnd(64, "0")]);
     await q.query("insert into integrations.dnc_imports(area_codes, added, source, imported_by) values ('{512}', 1, 'test', $1)", [PLATFORM_ACTOR.userId]);
   });
+  for (const [t, owner, tag] of seedMessaging) {
+    // SMS gateway (migrations 0085, 0106): a person's sign-in, and an old business key (revoked, as 0106 left them).
+    const [{ id: login }] = await asOwner<{ id: string }>("insert into messaging.smpp_logins(tenant_id, user_id, system_id, password_hash) values ($1, $2, $3, '$argon2id$v=19$m=19456,t=2,p=1$x$y') returning id",
+      [t, owner, "pl" + tag.replace(/[^a-z0-9]/g, "").slice(0, 8)]);
+    await asOwner("insert into messaging.api_keys(tenant_id, prefix, secret_hash, label, status, revoked_at) values ($1, $2, $3, 'Test key', 'revoked', now())",
+      [t, tag.replace(/[^a-z0-9]/g, "0").padEnd(10, "0").slice(0, 10), "0".repeat(64)]);
+    const [m] = await asOwner<{ id: string }>(`insert into messaging.messages(tenant_id, ref, door, login_id, sender, msisdn, country, network, class, parts, encoding, price_ucr, expires_at)
+      values ($1, substr(md5(random()::text), 1, 16), 'smpp', $2, 'TestCo', 2348031234567, 'NG', 'mtn', 'transactional', 1, 'gsm7', 1000, now() + interval '1 day') returning id`, [t, login]);
+    await asOwner("insert into messaging.message_texts(message_id, tenant_id, text_enc) values ($1, $2, 'v1.x.y.z')", [m.id, t]);
+    await asOwner("insert into messaging.charge_carry(tenant_id, ucr) values ($1, 5)", [t]);
+    const [c] = await asOwner<{ id: string }>(`insert into messaging.campaigns(tenant_id, name, sender, class, text_enc, parts, encoding, retry)
+      values ($1, 'Retry', 'TestCo', 'transactional', 'v1.x.y.z', 1, 'gsm7', true) returning id`, [t]);
+    await asOwner("insert into messaging.message_retries(message_id, tenant_id, campaign_id) values ($1, $2, $3)", [m.id, t, c.id]);
+    // An SMS allowance for one staff member (migration 0091), so the isolation test covers it.
+    const [u] = await asOwner<{ id: string }>(`insert into identity.users(tenant_id, email, name, role, password_hash, status)
+      values ($1, $2, 'Allowance holder', 'sales', 'x', 'active') returning id::text`, [t, `allow-${randomUUID().slice(0, 8)}@example.test`]);
+    await asOwner("insert into messaging.sms_allowances(tenant_id, user_id, kind, set_by) values ($1, $2, 'unlimited', $2)", [t, u.id]);
+    // An address book group with one number (migration 0095), so the isolation test covers both tables.
+    const [g] = await asOwner<{ id: string }>("insert into messaging.contact_groups(tenant_id, name, consent_source) values ($1, 'Book', 'test fixture') returning id::text", [t]);
+    await asOwner("insert into messaging.contacts(group_id, tenant_id, msisdn, network) values ($1, $2, 2348031234567, 'mtn')", [g.id, t]);
+    // A paid top-up that used a promo, and a referral code (migration 0096), so the isolation test covers the wallet.
+    const ref = `pl_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    const [tp] = await asOwner<{ id: string }>(`insert into billing.topups(tenant_id, gateway, reference, currency, amount_minor, credits, created_by, status, paid_at)
+      values ($1, 'paystack', $2, 'NGN', 100000, 200, $1, 'paid', now()) returning id::text`, [t, ref]);
+    const [pr] = await asOwner<{ id: string }>("insert into billing.promo_codes(code, label, kind, value, currency, created_by) values ($1, 'fixture', 'credits', 5, 'NGN', $2) returning id::text",
+      [`FX-${randomUUID().slice(0, 8).toUpperCase()}`, t]);
+    await asOwner("insert into billing.promo_uses(promo_id, tenant_id, topup_id, credits) values ($1, $2, $3, 5)", [pr.id, t, tp.id]);
+    await asOwner("insert into billing.referral_codes(tenant_id, code) values ($1, $2)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
+    // A reseller row and one month's fee (migration 0097), so the isolation test covers both.
+    await asOwner("insert into billing.resellers(tenant_id, display_name, code, created_by) values ($1, 'Fixture reseller', $2, $1)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
+    await asOwner("insert into billing.reseller_fees(tenant_id, month, used_credits, fee_credits) values ($1, '2026-11-01', 0, 0)", [t]);
+    // An ID check request with one paper, a level in force and SMS feature switches (migration 0098).
+    await asOwner("insert into identity.kyc_levels(level, name) values (1, 'Fixture level') on conflict do nothing");
+    const [kr] = await asOwner<{ id: string }>("insert into identity.kyc_requests(tenant_id, level, submitted_by) values ($1, 1, $1) returning id::text", [t]);
+    await asOwner("insert into identity.kyc_documents(tenant_id, request_id, kind, file_name, mime, bytes, ciphertext) values ($1, $2, 'id_card', 'id.pdf', 'application/pdf', 1, '\\x00')", [t, kr.id]);
+    await asOwner("insert into identity.kyc_status(tenant_id, level, decided_by) values ($1, 0, $1)", [t]);
+    await asOwner("insert into messaging.business_features(tenant_id, off, updated_by) values ($1, '{}', $1)", [t]);
+    // A notice everyone in the business sees, one person's read mark, and the owner's alert levels (migration 0099).
+    const [nt] = await asOwner<{ id: string }>("insert into messaging.notices(tenant_id, audience, kind, text) values ($1, 'everyone', 'campaign_paused', 'Fixture notice') returning id::text", [t]);
+    await asOwner("insert into messaging.notice_reads(notice_id, tenant_id, user_id) select $1, $2, id from identity.users where tenant_id = $2", [nt.id, t]);
+    await asOwner("insert into messaging.owner_alerts(tenant_id, low_balance_credits) values ($1, 100)", [t]);
+    // A support conversation opened by the owner with one message, and the owner's scheduled report (migration 0100).
+    const [own] = await asOwner<{ id: string }>("select id::text from identity.users where tenant_id = $1 and role = 'owner' limit 1", [t]);
+    const [tk] = await asOwner<{ id: string }>("insert into messaging.support_tickets(tenant_id, opened_by, topic, subject) values ($1, $2, 'other', 'Fixture question') returning id::text", [t, own.id]);
+    await asOwner("insert into messaging.support_messages(ticket_id, tenant_id, from_platform, author_id, body) values ($1, $2, false, $3, 'Fixture message')", [tk.id, t, own.id]);
+    await asOwner("insert into messaging.report_schedules(tenant_id, user_id, every, hour, format, next_at) values ($1, $2, 'day', 17, 'xlsx', now() + interval '1 day')", [t, own.id]);
+    // A saved voice message, a draft voice send to one number (migration 0101).
+    const [vc] = await asOwner<{ id: string }>("insert into messaging.voice_clips(tenant_id, name, kind, tts_text, seconds, created_by) values ($1, 'Fixture voice', 'tts', 'Hello from the fixture.', 3, $2) returning id::text", [t, own.id]);
+    const [vs] = await asOwner<{ id: string }>("insert into messaging.voice_campaigns(tenant_id, name, clip_id, recipients, created_by) values ($1, 'Fixture send', $2, 1, $3) returning id::text", [t, vc.id, own.id]);
+    await asOwner("insert into messaging.voice_calls(campaign_id, tenant_id, msisdn) values ($1, $2, 2348030000001)", [vs.id, t]);
+    // A From address, a draft newsletter and one address (migration 0102).
+    const [es] = await asOwner<{ id: string }>("insert into messaging.email_senders(tenant_id, from_name, from_email, postal_address, requested_by) values ($1, 'Fixture', 'news@fixture.example', '1 Fixture Road, Lagos', $2) returning id::text", [t, own.id]);
+    const [nl] = await asOwner<{ id: string }>("insert into messaging.newsletters(tenant_id, name, sender_id, subject, body, recipients, created_by) values ($1, 'Fixture newsletter', $2, 'Hello', 'Hello there.', 1, $3) returning id::text", [t, es.id, own.id]);
+    await asOwner("insert into messaging.newsletter_recipients(newsletter_id, tenant_id, email) values ($1, $2, 'reader@fixture.example')", [nl.id, t]);
+    // An airtime purchase (migration 0103), on one shared demo product.
+    const [bp] = await asOwner<{ id: string }>("insert into messaging.bill_products(kind, biller, name, min_minor, max_minor) values ('airtime', 'mtn', 'Fixture airtime', 5000, 100000) returning id::text");
+    await asOwner("insert into messaging.bill_orders(tenant_id, product_id, kind, biller, account, amount_minor, fee_minor, credits, status, created_by) values ($1, $2, 'airtime', 'mtn', '08030000001', 10000, 0, 20, 'done', $3)", [t, bp.id, own.id]);
+    // A USSD menu, one dial and one answer (migration 0104).
+    const [um] = await asOwner<{ id: string }>("insert into messaging.ussd_menus(tenant_id, name, source, created_by, updated_by) values ($1, 'Fixture menu', '[start]\nHello', $2, $2) returning id::text", [t, own.id]);
+    const [us] = await asOwner<{ id: string }>("insert into messaging.ussd_sessions(tenant_id, menu_id, code, provider, provider_session, msisdn, price_ucr) values ($1, $2, '*1*1#', 'demo', $3, 2348030000001, 1000000) returning id::text", [t, um.id, "fx-" + t]);
+    await asOwner("insert into messaging.ussd_answers(session_id, tenant_id, screen, answer) values ($1, $2, 'start', 'Fixture answer')", [us.id, t]);
+  }
   return { a, b, ownerA, ownerB };
 }
 

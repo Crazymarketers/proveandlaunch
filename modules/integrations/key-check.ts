@@ -1,3 +1,8 @@
+/**
+ * Checks provider keys with the provider itself, for the super admin console only (it names the provider). Each check is
+ * the adapter's free sign-in or balance read: no credits, no lookups, nothing sent. The key is never logged, stored by
+ * this file or put in the answer; the answer is our own plain sentence.
+ */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { decryptVault } from "@/shared/security/crypto";
@@ -8,11 +13,7 @@ import { checkResearchModel, fetchModelIds } from "./research-model";
 import { assistantTool, checkAssistantKey } from "./assistant-tools";
 
 
-/**
- * Checks provider keys with the provider itself, for the super admin console only (it names the provider). Each check is
- * the adapter's free sign-in or balance read: no credits, no lookups, nothing sent. The key is never logged, stored by
- * this file or put in the answer; the answer is our own plain sentence.
- */
+/** A key check's answer: ok with a note, or refused/unconfirmed with a reason. */
 export type KeyCheck = { ok: true; note: string } | { ok: false; refused: boolean; reason: string };
 
 const TIMEOUT_MS = 10_000;

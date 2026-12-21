@@ -1,4 +1,3 @@
-"use client";
 /**
  * Design: the shared "AI auto follow-up" dialog (Autopilot, Meetings, Sales Floor, lead pages).
  * With a lead it starts an automatic follow-up on that lead: each message is drafted by AI into the Autopilot approval
@@ -6,7 +5,7 @@
  * owner can save the current settings as a team preset and set the most follow-ups allowed per contact.
  * The server checks everything again; this component only collects the choices.
  */
-
+"use client";
 import { useState } from "react";
 import { Modal } from "./Modal";
 import { useRun } from "@/components/console/useRun";

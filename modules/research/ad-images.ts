@@ -1,15 +1,15 @@
-import "server-only";
-import { createHash } from "node:crypto";
-import type { Queryable } from "@/shared/db/client";
-import { decryptAdImage, encryptAdImage } from "@/shared/security/crypto";
-
 /**
  * Images businesses upload for their Ad tests. Tenant data: each image is encrypted with the business's own key, then
  * stored in the private R2 bucket (binding AD_IMAGES, set up by worker.ts) or, where no bucket is bound (local
  * development and tests), in research.ad_assets itself. research.ad_assets is row-level secured, and an image is only
  * ever found through its row, so one business can't reach another's image even by guessing its id.
  */
+import "server-only";
+import { createHash } from "node:crypto";
+import type { Queryable } from "@/shared/db/client";
+import { decryptAdImage, encryptAdImage } from "@/shared/security/crypto";
 
+/** Largest ad image accepted (1.5 MB); bigger images are shrunk in the browser first. */
 export const MAX_IMAGE_BYTES = 1_572_864; // 1.5 MB
 /** Most images one ad test may hold. */
 export const MAX_IMAGES_PER_EXPERIMENT = 20;

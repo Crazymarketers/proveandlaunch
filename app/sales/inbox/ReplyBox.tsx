@@ -1,11 +1,10 @@
-"use client";
 /**
  * The reply box shared by the Inbox (3.7) and the message screen (3.8). It starts from a waiting AI draft when there is
  * one (approving it sends it, exactly as in Autopilot), or a blank reply; free times from the rep's own calendar can be
  * dropped in. Sending goes from the signed-in person's own mailbox with the business's unsubscribe footer, and only
  * when they press the button: nothing here sends on its own.
  */
-
+"use client";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { useToast } from "@/components/ui/Toast";

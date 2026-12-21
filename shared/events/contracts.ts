@@ -31,6 +31,8 @@ export type EventPayloads = {
   "user.invited": { email: string; role: Role };
   "user.joined": { userId: string; role: Role };
   "user.role_changed": { userId: string; from: string; to: string };
+  /** The owner changed which services someone may use (null: no limit). Later: the learning loop and seat reports read it. */
+  "user.services_changed": { userId: string; services: string[] | null };
   "user.removed": { userId: string; accountsTo: string | null };
   "user.restored": { userId: string };
   "user.invite_withdrawn": { email: string };
@@ -40,7 +42,9 @@ export type EventPayloads = {
   "plan.published": { planId: string; version: number };
   "plan.changed": { businessId: string; fromPlanId: string | null; toPlanId: string };
   "credits.adjusted": { businessId: string; delta: number; balance: number };
-  "credits.purchased": { businessId: string; credits: number; amountCents: number };
+  "credits.purchased": { businessId: string; credits: number; amountCents: number; /** Wallet top-ups in local money (0096): the amount in that currency's smallest unit; amountCents is 0. */ currency?: string; amountMinor?: number };
+  /** An ID check (KYC level, migration 0098) was decided in the console; the SMS area tells the owner (0099). */
+  "kyc.decided": { businessId: string; level: number; approved: boolean };
   "billing.card_updated": { businessId: string; last4: string };
   "billing.payment_failed": { businessId: string; amountCents: number };
   "billing.invoice_paid": { businessId: string; invoiceId: string; number: string | null; amountCents: number; currency: string; paidAt: string; hostedUrl: string | null };
@@ -67,7 +71,7 @@ export type EventPayloads = {
   /** A saved signal search found companies it hadn't found before. */
   "signal_search.matched": { searchId: string; matches: number };
   "lead.created": { leadId: string; source: string };
-  "call.logged": { leadId: string; outcome: string };
+  "call.logged": { leadId: string; outcome: string; result?: string };
   /** source "mailbox" = a reply to an email sent from the rep's own mailbox; absent or "sequence" = from an email sequence. */
   "email.replied": { leadId: string; threadId: string; source?: "sequence" | "mailbox" };
   /** Calls, whichever provider carried them. callId is our own id (integrations.calls), never the provider's; never a phone number. */

@@ -1,9 +1,9 @@
+/** The billing module's credit ledger as functions other modules may call, inside the caller's transaction. */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 
-/** The billing module's credit ledger as functions other modules may call, inside the caller's transaction. */
-
-export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage";
+/** Why a ledger entry was written; every credit movement has exactly one reason. */
+export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "refund" | "adjustment" | "opening" | "usage" | "transfer";
 
 /**
  * A business's credit balance: the sum of its ledger lines. Balances are never stored, so they can't drift from the
@@ -11,6 +11,16 @@ export type LedgerKind = "purchase" | "promo" | "promotion" | "correction" | "re
  */
 export async function balance(q: Queryable, tenantId: string): Promise<number> {
   return (await q.query<{ b: number }>("select coalesce(sum(delta),0)::int b from billing.credit_ledger where tenant_id = $1", [tenantId])).rows[0].b;
+}
+/**
+ * The balance to check before spending: first takes the business's spend lock for the rest of the transaction, so two
+ * charges (any product, and the SMS gateway's messaging.gw_accept, which takes the same lock through
+ * billing.sms_balance_ucr) can't both pass the check and spend the same last credits (finding S-025). Call it inside
+ * the transaction that will write the usage line. Read-only screens use {@link balance}.
+ */
+export async function spendableBalance(q: Queryable, tenantId: string): Promise<number> {
+  await q.query("select pg_advisory_xact_lock(hashtextextended('billing.spend:' || $1::text, 0))", [tenantId]);
+  return balance(q, tenantId);
 }
 /** Every business's balance, for the super admin console. */
 export async function balances(q: Queryable): Promise<Map<string, number>> {
@@ -21,10 +31,32 @@ export async function balances(q: Queryable): Promise<Map<string, number>> {
  * One ledger movement. Usage entries say which price-book operation they paid for (op) and how many units
  * (lookups, call minutes, text parts), so billing can show usage by kind without reading other modules' tables.
  */
-export async function addEntry(q: Queryable, e: { tenantId: string; delta: number; reason: string; kind: LedgerKind; actorUserId: string | null; op?: string; units?: number }): Promise<void> {
+export async function addEntry(q: Queryable, e: { tenantId: string; delta: number; reason: string; kind: LedgerKind; actorUserId: string | null; op?: string; units?: number }): Promise<string> {
   const op = e.kind === "usage" ? e.op ?? opFromReason(e.reason) : e.op ?? null;
-  await q.query("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units) values ($1,$2,$3,$4,$5,$6,$7)",
+  const r = await q.query<{ id: string }>("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id, op, units) values ($1,$2,$3,$4,$5,$6,$7) returning id::text",
     [e.tenantId, e.delta, e.reason, e.kind, e.actorUserId, op, op ? Math.max(0, Math.round(e.units ?? 1)) : null]);
+  return r.rows[0]!.id;
+}
+
+/**
+ * Takes back one console credit line within its undo window (finding S-248). The undo names the exact line, and only
+ * the person who made it, on the same business, within `windowSeconds`, can reverse it once. Before this, the undo
+ * took any amount from the browser, so anyone with console rights could move credits without a code.
+ * Returns the reversed amount, or null when the line can't be undone.
+ */
+export async function undoEntry(q: Queryable, e: { tenantId: string; entryId: string; actorUserId: string; windowSeconds: number }): Promise<number | null> {
+  // One undo at a time per business, so two clicks can't both reverse the same line.
+  await q.query("select pg_advisory_xact_lock(hashtext('billing.undo:' || $1))", [e.tenantId]);
+  const r = await q.query<{ delta: number }>(
+    `select delta from billing.credit_ledger
+      where id = $1::bigint and tenant_id = $2 and actor_user_id = $3 and kind in ('purchase','promo','correction','refund')
+        and created_at > now() - make_interval(secs => $4)
+        and not exists (select 1 from billing.credit_ledger u where u.tenant_id = $2 and u.kind = 'adjustment' and u.reason = 'Undone: line ' || $1)`,
+    [e.entryId, e.tenantId, e.actorUserId, e.windowSeconds]);
+  const line = r.rows[0];
+  if (!line) return null;
+  await addEntry(q, { tenantId: e.tenantId, delta: -line.delta, reason: `Undone: line ${e.entryId}`, kind: "adjustment", actorUserId: e.actorUserId });
+  return -line.delta;
 }
 
 /** For a usage writer that doesn't pass op yet: the same patterns migration 0028 used on older rows. */
@@ -85,6 +117,11 @@ export const USAGE_KINDS: Record<string, { label: string; unit: string; units: s
   verify: { label: "Email and phone checks", unit: "check", units: "checks" },
   minute: { label: "Call minutes", unit: "minute", units: "minutes" },
   sms: { label: "Texts", unit: "text part", units: "text parts" },
+  sms_gateway: { label: "SMS messages", unit: "text part", units: "text parts" },
+  sms_voice: { label: "Voice SMS", unit: "call", units: "calls" },
+  sms_email: { label: "Email newsletters", unit: "email", units: "emails" },
+  sms_bills: { label: "Airtime and bills", unit: "purchase", units: "purchases" },
+  sms_ussd: { label: "USSD menus", unit: "session", units: "sessions" },
   number: { label: "Phone numbers", unit: "number month", units: "number months" },
   ai: { label: "AI summaries and drafts", unit: "request", units: "requests" },
   ai_summary: { label: "AI call summaries", unit: "call", units: "calls" },

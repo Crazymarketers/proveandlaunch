@@ -1,6 +1,6 @@
+/** The ai module's own table. Every query runs inside the caller's business transaction (RLS). */
 import type { Queryable } from "@/shared/db/client";
 
-/** The ai module's own table. Every query runs inside the caller's business transaction (RLS). */
 /** What a suggestion is. reply, sms, meeting, stage and reassign are prepared by Autopilot and wait for a person (0060). */
 export type Kind = "brief" | "follow_up" | "summary" | "call_summary" | "reply" | "sms" | "meeting" | "stage" | "reassign";
 /** Where a suggestion is: being written, ready, a draft waiting for the rep, approved or rejected. */

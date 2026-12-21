@@ -1,10 +1,11 @@
-import type { DataProvider } from "../ports";
-import { mockProspects } from "./mock-prospects";
-
 /**
  * The data contract on the built-in fictional demo data (mock-prospects.ts). No keys, no network, no credits used.
  * Wraps each answer as { value, units: 0 }.
  */
+import type { DataProvider } from "../ports";
+import { mockProspects } from "./mock-prospects";
+
+/** The data contract on fictional demo data: no keys, no network, no credits. */
 export const mockData: DataProvider = {
   async findCompanies(f) { return { value: await mockProspects.findCompanies(f), units: 0 }; },
   async findContacts(ref) { return { value: await mockProspects.findContacts(ref), units: 0 }; },

@@ -1,10 +1,10 @@
+/** SQL for desired-outcome goals and persona chats (research schema only). Every query names the tenant too. */
 import type { Queryable } from "@/shared/db/client";
 import type { Lever } from "./types";
 import type { Target } from "./outcome-target";
 import { isId } from "./repo";
 
-/** SQL for desired-outcome goals and persona chats (research schema only). Every query names the tenant too. */
-
+/** Where a desired-outcome goal stands. */
 export type GoalStatus = "active" | "reached" | "flattened" | "limit" | "stopped";
 /** A stored desired-outcome goal. */
 export type Goal = { id: string; tenantId: string; experimentId: string; createdBy: string; target: Target; maxRounds: number; status: GoalStatus;

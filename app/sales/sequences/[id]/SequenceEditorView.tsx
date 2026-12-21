@@ -1,10 +1,9 @@
-"use client";
 /**
  * Design: Follow-up sequences → Edit (3.15), client part. Each step has a day, a channel and a message; the owner adds,
  * removes and reorders by day, then saves. Problems are checked again on the server before anything is written to
  * the sequencer. Salespeople see the same screen read-only.
  */
-
+"use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

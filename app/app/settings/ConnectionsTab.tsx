@@ -1,3 +1,8 @@
+/**
+ * Company settings → Connections. The owner connects the business's own email sequence account with its API key.
+ * This is the one place a business sees the service's name, because they're entering their own key for it.
+ * The key is sent once, checked, stored encrypted on the server and never shown again; only its last four characters are.
+ */
 "use client";
 import { useState, type FormEvent } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -6,9 +11,8 @@ import * as A from "../actions";
 import { cleanPartnerKey, MAX_PARTNER_KEY, partnerKeyProblem } from "@/shared/security/partner-key";
 
 /**
- * Company settings → Connections. The owner connects the business's own email sequence account with its API key.
- * This is the one place a business sees the service's name, because they're entering their own key for it.
- * The key is sent once, checked, stored encrypted on the server and never shown again; only its last four characters are.
+ * One email-sequence account as the Connections tab shows it. Provider names appear here because this is the
+ * business's own account, which they chose by name.
  */
 export type ConnectionView = { providerKey: string; providerName: string; connected: boolean; label: string; status: "active" | "needs_reconnect" | "disconnected" | "none";
   liveUpdates: boolean; lastEvent: string | null; switchedOn: boolean; lentPlatformAccount: boolean };

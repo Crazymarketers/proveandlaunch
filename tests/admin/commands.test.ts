@@ -4,6 +4,7 @@ import { ForbiddenError } from "@/modules/identity/errors";
 import { withPlatform } from "@/shared/db/tenant";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 import type { Actor } from "@/modules/identity/permissions";
+import { codeFor } from "../helpers/authenticator";
 
 const meta = { ip: "203.0.113.20", userAgent: "vitest" };
 let admin: Actor, owner: Actor, tenant: string;
@@ -45,11 +46,11 @@ describe("console commands", () => {
   });
 
   it("asks for the business name before removing credits, and never goes below zero", async () => {
-    expect(await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "fix", amount: 100, reason: "Double charge" }))
+    expect(await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "fix", amount: 100, reason: "Double charge", code: await codeFor(admin.userId) }))
       .toEqual({ ok: false, error: "Type “Commands Co” exactly to confirm." });
-    expect(await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "refund", amount: 99999, reason: "x", typed: "Commands Co" }))
+    expect(await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "refund", amount: 99999, reason: "x", typed: "Commands Co", code: await codeFor(admin.userId) }))
       .toEqual({ ok: false, error: "They have 500 credits. Enter that or less." });
-    const r = await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "add", amount: 250, reason: "Goodwill" });
+    const r = await C.adjustCredits(admin, meta, { tenantId: tenant, kind: "add", amount: 250, reason: "Goodwill", code: await codeFor(admin.userId) });
     expect(r).toMatchObject({ ok: true, message: "250 credits added" });
     const bal = await withPlatform(PLATFORM_ACTOR, async (q) => (await q.query("select sum(delta)::int b from billing.credit_ledger where tenant_id = $1", [tenant])).rows[0].b);
     expect(bal).toBe(750);

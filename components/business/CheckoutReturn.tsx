@@ -1,13 +1,14 @@
+/**
+ * Coming back from the payment partner's page with ?checkout=<session>. The server asks Stripe what
+ * happened (the webhook may already have done it), then the address is cleaned so a refresh does nothing.
+ */
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { confirmCheckout } from "@/app/app/actions";
 
-/**
- * Coming back from the payment partner's page with ?checkout=<session>. The server asks Stripe what
- * happened (the webhook may already have done it), then the address is cleaned so a refresh does nothing.
- */
+/** Finishes a return from the payment partner's checkout: asks the server what happened, then cleans the address. */
 export function CheckoutReturn({ sessionId }: { sessionId: string | null }) {
   const toast = useToast();
   const router = useRouter();

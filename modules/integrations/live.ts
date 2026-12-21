@@ -1,3 +1,7 @@
+/**
+ * Which providers are live. Each live adapter is behind its own feature flag (APOLLO_ADAPTER=live) and also needs a
+ * working key in the vault; otherwise the built-in demo data is used, so turning the flag off is the rollback.
+ */
 import "server-only";
 import { keepConnectionsAlive } from "./user-connections";
 import { rcJobHandlers, renewSubscriptions } from "./ringcentral";
@@ -20,10 +24,6 @@ import { chargeDueRegistrations, checkRegistrations } from "./texting";
 import { dncStatus } from "./dnc";
 import { openSystemIncident } from "@/modules/admin/alerts";
 
-/**
- * Which providers are live. Each live adapter is behind its own feature flag (APOLLO_ADAPTER=live) and also needs a
- * working key in the vault; otherwise the built-in demo data is used, so turning the flag off is the rollback.
- */
 /** Real (non-demo) adapters with a feature flag, from the registry. The mock adapter is never "live". */
 const realAdapters = () => listAdapters().filter((d) => d.key !== "mock" && d.flag !== null);
 const creditCents = (key: string) => getAdapter(key)?.creditCents ?? 0;

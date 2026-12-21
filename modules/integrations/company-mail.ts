@@ -1,23 +1,3 @@
-import "server-only";
-import { createHash, randomBytes } from "node:crypto";
-import type { Queryable } from "@/shared/db/client";
-import { audit } from "@/shared/security/audit";
-import { decryptConnection, encryptConnection } from "@/shared/security/crypto";
-import { publish } from "@/shared/events/outbox";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { userEmail, verifiedSendAddress } from "@/modules/identity/directory";
-import { getAdapter, getCatalogHttp, isSwitchedOn, oauthClient } from "./catalog";
-import { ProviderError } from "./errors";
-import { asPlatform } from "./runtime";
-import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV } from "./adapters/google-calendar";
-import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV } from "./adapters/microsoft-calendar";
-import { appOnlyToken } from "./adapters/outlook-mail";
-import {
-  GMAIL_SEND_SCOPE, GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY, domainOf, googleCompanyAuthorizeUrl, googleCompanyExchange, googleDelegatedToken,
-  googleIsWorkspaceAdmin, isDomain, isTenantId, microsoftAdminConsentUrl, microsoftAppToken, microsoftCompanyAuthorizeUrl, microsoftCompanyExchange,
-  serviceAccount, serviceAccountClientId,
-} from "./adapters/company-mail";
-
 /**
  * The business's company email account: the owner (with their IT admin) connects the company's Google Workspace or
  * Microsoft 365 once, and from then on every person's CRM email goes out from their own work address through it, with
@@ -43,7 +23,27 @@ import {
  *  - No token is stored. Sending tokens live in memory for under an hour. Connect, check and disconnect are audited in
  *    the same transaction; a refusal while sending marks the connection "needs reconnect" and audits it.
  */
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import type { Queryable } from "@/shared/db/client";
+import { audit } from "@/shared/security/audit";
+import { decryptConnection, encryptConnection } from "@/shared/security/crypto";
+import { publish } from "@/shared/events/outbox";
+import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { userEmail, verifiedSendAddress } from "@/modules/identity/directory";
+import { getAdapter, getCatalogHttp, isSwitchedOn, oauthClient } from "./catalog";
+import { ProviderError } from "./errors";
+import { asPlatform } from "./runtime";
+import { GOOGLE_CALENDAR_KEY, GOOGLE_CLIENT_ID_ENV } from "./adapters/google-calendar";
+import { MICROSOFT_CALENDAR_KEY, MICROSOFT_CLIENT_ID_ENV } from "./adapters/microsoft-calendar";
+import { appOnlyToken } from "./adapters/outlook-mail";
+import {
+  GMAIL_SEND_SCOPE, GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY, domainOf, googleCompanyAuthorizeUrl, googleCompanyExchange, googleDelegatedToken,
+  googleIsWorkspaceAdmin, isDomain, isTenantId, microsoftAdminConsentUrl, microsoftAppToken, microsoftCompanyAuthorizeUrl, microsoftCompanyExchange,
+  serviceAccount, serviceAccountClientId,
+} from "./adapters/company-mail";
 
+/** The adapters that can serve company mail. */
 export const COMPANY_MAIL_KEYS = [GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY] as const;
 /** A company mail account a business can connect once: Google Workspace or Microsoft 365. */
 export type CompanyMailKey = (typeof COMPANY_MAIL_KEYS)[number];

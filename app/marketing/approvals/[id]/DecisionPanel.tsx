@@ -1,9 +1,8 @@
-"use client";
 /**
  * Approval decision panel (client): approve, reject or edit and approve, with a note. Shown only to people who may
  * decide; the server checks again.
  */
-
+"use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
