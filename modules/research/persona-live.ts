@@ -97,7 +97,9 @@ export const liveWriter: PersonaWriter = {
           const p = personFrom(row, i.segment);
           if (!p) continue;
           const base = await demo(k); // same sources as the demo writer, so every person still lists its evidence
-          out.push({ ...p, evidence: [AI_NOTE, ...base.evidence].slice(0, 8) });
+          // The profile comes from the same rules as the demo writer (the business's use case, the group's part in
+          // the decision), so the "assumed" mark stays honest: the model is never asked to invent it.
+          out.push({ ...p, profile: base.profile, evidence: [AI_NOTE, ...base.evidence].slice(0, 8) });
         }
       } catch { /* the demo writer covers it below */ }
     }
