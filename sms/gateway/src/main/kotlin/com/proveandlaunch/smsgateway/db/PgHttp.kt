@@ -127,6 +127,13 @@ class PgApiReads(private val db: Db, private val clock: Clock = Clock.systemUTC(
         }
     }
 
+    override fun maySpend(keyId: String, costUcr: Long): String? = db.use { c ->
+        c.prepareStatement("select messaging.gw_may_spend(?::uuid, ?)").use { ps ->
+            ps.setString(1, keyId); ps.setLong(2, costUcr)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+        }
+    }
+
     override fun keyUsed(keyId: String) {
         val now = clock.instant()
         val prev = lastMarked[keyId]

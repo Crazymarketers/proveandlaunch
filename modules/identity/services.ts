@@ -68,7 +68,7 @@ export const PERMISSION_SERVICES: Record<Permission, readonly Service[] | null> 
   // The SMS area (/sms): sending and managing keys. Allocating allowances is owner-only, and owners are never limited.
   "sms.send": ["sms"], "sms.manage": ["sms"], "sms.allocate": null,
   // The SMS gateway console is the super admin's.
-  "platform.sms.manage": null,
+  "platform.sms.manage": null, "platform.staff.manage": null, "platform.security": null,
   // Research: experiments, personas, results, rounds and reruns.
   "research.workspace": ["research"], "research.approve": ["research"], "research.results.view": ["research"],
   "research.outcome.run": ["research"], "research.outcome.approve_round": ["research"], "research.chat": ["research"],

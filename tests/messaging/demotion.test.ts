@@ -218,7 +218,7 @@ describe("automatic demotion", () => {
       await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'ShopNG', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
       await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000)", [t]);
       await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 10, 'test top-up', 'purchase', null)", [t]);
-      const key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
+      const key = (await asOwner<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
         [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
       const items = Array.from({ length: n }, (_, i) => ({ ref: randomBytes(8).toString("hex"), msisdn: `23480314${String(i).padStart(5, "0")}`,
         country: "NG", network: "mtn", class: "marketing", sender: "ShopNG", parts: 1, encoding: "gsm7",

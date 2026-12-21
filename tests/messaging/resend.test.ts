@@ -4,6 +4,7 @@ import { ForbiddenError } from "@/modules/identity/permissions";
 import { Client } from "pg";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
+import { smsSignin } from "../helpers/sms-signins";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 
 /*
@@ -32,9 +33,8 @@ beforeAll(async () => {
   await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'BankNG', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000000)", [t]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 100, 'test top-up', 'purchase', null)", [t]);
-  // OTP is allowed per key by the platform only (classes is platform-managed); this key may send all three.
-  key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode, classes) values ($1, 'k', $2, $3, 'live', '{otp,transactional,marketing}') returning id",
-    [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
+  // OTP is allowed per sign-in by the platform only (classes is platform-managed); this owner's sign-in may send all three.
+  key = await smsSignin(t, { classes: ["otp", "transactional", "marketing"] });
 });
 
 beforeEach(async () => { await asOwner("update messaging.resend_settings set enabled = true, max_per_hour = 100000"); });

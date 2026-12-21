@@ -212,6 +212,8 @@ private fun startHttpApi(env: Map<String, String>, stage: String, config: Gatewa
         HttpApiConfig(host = host, port = port, tls = config.tls?.let(::serverSslContext)),
         PgApiKeyStore(db, clock), gw.pipeline, PgPriceBook(db, clock), InMemoryDnd(emptySet()), PgApiReads(db, clock), PgIdempotency(db),
         audit, clock, config.defaultCountry,
+        // People's SMS sign-ins (migration 0106): the same store SMPP binds use, so one username and password work on both.
+        signins = PgAccountStore(db, clock),
     ).start()
 }
 
@@ -259,4 +261,6 @@ internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
 }
 
 /** A rule's action as a level; anything unknown is the strictest. */
-internal fun ruleLevel(action: String?): RuleLevel = when (action) { "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; else -> RuleLevel.BLOCK }
+internal fun ruleLevel(action: String?): RuleLevel = when (action) {
+    "warn" -> RuleLevel.WARN; "hold" -> RuleLevel.HOLD; "spam" -> RuleLevel.SPAM; else -> RuleLevel.BLOCK
+}

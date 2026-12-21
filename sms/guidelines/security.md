@@ -9,13 +9,17 @@ the shared rules, plus the points below.
 1. **SMPP logins** are issued by us, never chosen by the customer: random 8 characters (the SMPP 3.4 maximum), shown
    once, stored only as an Argon2id hash in the app's format. Each login has a **required** IP allow-list (empty means
    nobody), a cap on open connections and a speed limit.
-2. **HTTP API keys** are random, at least 32 bytes, shown once, stored as a hash, sent only in the `Authorization`
+2. **HTTP sign-ins** (decision 0004): each person's SMS username and the owner-set SMS password, HTTP Basic over
+   TLS, never in a URL. Used only from addresses the owner listed, or from any address only when the owner chose
+   that for the person (audited), because an 8-character password is far weaker than a key. Old **HTTP API keys** are random, at least 32 bytes, shown once, stored as a hash, sent only in the `Authorization`
    header (never in a URL), with scopes (send, read reports, manage) and an optional IP allow-list. Keys can be
    rotated with an overlap period and revoked at once.
 3. **Every login failure looks the same** to the caller: the same status, the same work done. The reason goes only to
    our own log.
 4. **Lockout and caps**: failed attempts lock an address, and a login only from addresses it allows (strangers must
-   not be able to lock a business out). Connections are capped in total, per address (IPv6 per /64) and per login.
+   not be able to lock a business out). For HTTP sign-ins, failures count per address, per address and username, and per
+   username only from addresses that haven't signed in lately; unknown usernames count the same, so a lockout never
+   confirms that a name exists (S-339). Connections are capped in total, per address (IPv6 per /64) and per login.
 5. **Partner credentials** (our logins at upstream providers) live encrypted in the vault, are never logged, and are
    shown only masked (`ab••••yz`). They have their own validator because SMPP passwords are short.
 6. **TLS** is required for customer connections in production, except partners on a private tunnel. TLS 1.2 or 1.3

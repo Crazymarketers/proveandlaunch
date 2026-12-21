@@ -3,8 +3,12 @@ package com.proveandlaunch.smsgateway.policy
 
 import com.proveandlaunch.smsgateway.MessageClass
 
-/** What a rule does when it matches. Declared mildest first; the strictest match wins. */
-enum class RuleLevel { ALLOW, WARN, HOLD, BLOCK }
+/**
+ * What a rule does when it matches. Declared mildest first; the strictest match wins.
+ * SPAM (the super admin's spam words, migration 0093): the message is accepted and charged but never sent. It ranks
+ * above HOLD because it is final (there is nothing to review), and below BLOCK, which refuses the message outright.
+ */
+enum class RuleLevel { ALLOW, WARN, HOLD, SPAM, BLOCK }
 
 /**
  * One content rule set by the super admin.

@@ -67,6 +67,13 @@ carried fraction gets one high alert, repeated only if the amount changes. The s
 have looked into with `settleSmsMoney` (audited, never edited); the check subtracts it. Partner counts and invoices are
 not built yet.
 
+## Skipped numbers (migration 0094)
+
+A checked business's text to a number on the unreachable list is never sent. The super admin chooses per business:
+charged at the normal price (the partner fee is saved by us), or free, with the price it would have cost kept in
+`messages.waived_ucr` so the saving can be shown exactly (`reach_savings`). Free skips need no credit; a spam text is
+never free and never skipped.
+
 ## Later (backlog, not built now)
 
 Reseller price tiers, top-up bonuses, partial refunds by a set percentage, and not charging for DND failures that

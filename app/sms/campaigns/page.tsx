@@ -6,7 +6,7 @@
  */
 
 import type { Metadata } from "next";
-import { listCampaigns, mySenderIds, smsOverview } from "@/modules/messaging";
+import { listCampaigns, mySenderIds, myWarnWords, smsOverview } from "@/modules/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { CampaignsView } from "./CampaignsView";
@@ -16,8 +16,8 @@ export const metadata: Metadata = { title: "SMS campaigns" };
 export default async function SmsCampaigns({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const g = await smsPage();
   if (!g) return <NoSms />;
-  const [campaigns, senders, o] = [await listCampaigns(g.actor), await mySenderIds(g.actor), await smsOverview(g.actor)];
+  const [campaigns, senders, o, words] = [await listCampaigns(g.actor), await mySenderIds(g.actor), await smsOverview(g.actor), await myWarnWords(g.actor)];
   return <CampaignsView campaigns={campaigns} openNew={(await searchParams).new === "1"} transactionalOn={o.transactional}
     senders={senders.filter((s) => s.status === "approved").map((s) => ({ sender: s.sender, country: s.country, transactional: s.transactional }))}
-    manage={g.manage} />;
+    manage={g.manage} warnWords={words} />;
 }

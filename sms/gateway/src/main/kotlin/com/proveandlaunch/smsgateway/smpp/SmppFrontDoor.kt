@@ -220,6 +220,7 @@ class SmppFrontDoor(
             !passwordOk -> "wrong_password"
             !account.allowedIps.allows(s.inetAddress) -> "ip_not_allowed"
             !account.active -> "inactive"
+            !account.smppOn -> "smpp_off"
             else -> null
         }
         if (reason != null || account == null) return refuse(reason ?: "unknown_login", SmppStatus.ESME_RINVPASWD, countsAsFailure = true)

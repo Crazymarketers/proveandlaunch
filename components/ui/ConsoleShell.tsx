@@ -21,6 +21,7 @@ const NAV: { href: string; label: string; d: string; match?: RegExp }[] = [
   { href: "/console/oversight", label: "Customer data oversight", d: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" },
   { href: "/console/privacy", label: "Opt-outs & deletion", d: "M12 3a4 4 0 0 1 4 4v3H8V7a4 4 0 0 1 4-4zM6 10h12v10H6zM9 15h6" },
   { href: "/console/security", label: "Security alerts", d: "M12 4l9 16H3zM12 10v4M12 17h.01" },
+  { href: "/console/staff", label: "Staff & sign-out", d: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M17 11l2 2 4-4" },
   { href: "/console/learning", label: "Engine accuracy", d: "M4 19h16M6 16l4-5 3 3 5-7" },
   { href: "/console/health", label: "System health", d: "M3 12h4l2.5-6 5 12 2.5-6h4" },
   { href: "/console/audit", label: "Audit log", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" },
@@ -31,7 +32,7 @@ const PAGES: [string, string][] = [
   ["Create a business", "/console/businesses/new"], ["Products & partners", "/console/products"], ["Plans & pricing", "/console/plans"],
   ["Credit balances", "/console/plans/credits"], ["Integrations", "/console/integrations"], ["Keys & webhooks", "/console/integrations/keys"],
   ["Research engines", "/console/research"], ["SMS gateway", "/console/sms"], ["SMS partners", "/console/sms/partners"], ["SMS routes & prices", "/console/sms/routes"], ["SMS sender IDs", "/console/sms/senders"], ["SMS replies by country", "/console/sms/countries"], ["Provider routing", "/console/routing"], ["Customer data oversight", "/console/oversight"], ["Support access", "/console/oversight/access"], ["Opt-outs & deletion", "/console/privacy"],
-  ["Security alerts", "/console/security"], ["Engine accuracy", "/console/learning"], ["System health", "/console/health"], ["Audit log", "/console/audit"],
+  ["Security alerts", "/console/security"], ["Staff & sign-out", "/console/staff"], ["SMS feature switches", "/console/sms/features"], ["ID checks", "/console/sms/kyc"], ["Engine accuracy", "/console/learning"], ["System health", "/console/health"], ["Audit log", "/console/audit"],
 ];
 
 /** One search result. */

@@ -4,11 +4,11 @@ import { randomBytes } from "node:crypto";
 import * as M from "@/modules/messaging";
 import { normaliseCidr } from "@/modules/messaging/cidr";
 import { newApiKey, newSmppPassword, newSystemId, parseApiKey, webhookSecret, webhookUrlProblem } from "@/modules/messaging/secrets";
-import { verifyPassword } from "@/modules/identity/passwords";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
+import { oldApiKey, smsSignin } from "../helpers/sms-signins";
 import { decryptSecret } from "@/shared/security/crypto";
 
 /**
@@ -30,7 +30,7 @@ async function asGateway<T = Record<string, unknown>>(sql: string, args: unknown
   try { return (await c.query(sql, args)).rows as T[]; } finally { await c.end(); }
 }
 
-let a: string, b: string, admin: Actor, ownerA: Actor, ownerB: Actor, leadA: Actor, memberA: Actor, repA: Actor, noSms: Actor;
+let a: string, b: string, admin: Actor, ownerA: Actor, ownerB: Actor, memberA: Actor;
 async function person(t: string, role: Actor["role"], products = SMS): Promise<Actor> {
   return { userId: await makeUser(t, role), tenantId: t, role, products };
 }
@@ -45,8 +45,7 @@ beforeAll(async () => {
   await asOwner("update identity.tenants set products = $2 where id = any($1)", [[a, b], JSON.stringify(SMS)]);
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
   ownerA = await person(a, "owner"); ownerB = await person(b, "owner");
-  leadA = await person(a, "marketing_lead"); memberA = await person(a, "marketing_member"); repA = await person(a, "sales");
-  noSms = { ...(await person(a, "owner")), products: { prove: true, launch: true, run: false, sms: false } };
+  memberA = await person(a, "marketing_member");
   // 2.5 credits a part in Nigeria; MTN marketing 3 credits; a cheaper price for business B only.
   for (const [net, cls, ucr, t] of [["*", "*", 2_500_000, null], ["mtn", "marketing", 3_000_000, null], ["*", "*", 1_000_000, b]] as const)
     await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', $2, $3, $4)", [t, net, cls, ucr]);
@@ -79,31 +78,11 @@ describe("credentials", () => {
 });
 
 describe("SMPP logins (super admin)", () => {
-  it("only the super admin makes them, and the password is shown once and stored as an Argon2id hash", async () => {
-    await expect(M.createSmppLogin(ownerA, meta, { tenantId: a, allowedCidrs: ["203.0.113.7"] })).rejects.toThrow(ForbiddenError);
-    const { login, password } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.7", "198.51.100.0/24"] }));
-    expect(login.allowedCidrs).toEqual(["203.0.113.7/32", "198.51.100.0/24"]);
-    const [row] = await asOwner<{ password_hash: string }>("select password_hash from messaging.smpp_logins where id = $1", [login.id]);
-    expect(await verifyPassword(row.password_hash, password)).toBe(true);
-    const [log] = await db<{ n: number }>("select count(*)::int n from platform.audit_log where action = 'sms.smpp_login_created' and target_id = $1", [login.id]);
-    expect(log.n).toBe(1);
-  });
-  it("needs at least one allowed address and refuses the whole internet", async () => {
-    expect(no(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: [] })).field).toBe("allowedCidrs");
-    expect(no(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["0.0.0.0/0"] })).field).toBe("allowedCidrs");
-  });
   it("the app can never read a password hash back", async () => {
     await expect(withPlatform(PLATFORM_ACTOR, (q) => q.query("select password_hash from messaging.smpp_logins"))).rejects.toThrow(/permission denied/);
   });
-  it("a reset makes a new password and the old one stops working", async () => {
-    const { login, password } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.8"] }));
-    const { password: next } = ok(await M.resetSmppPassword(admin, meta, { loginId: login.id }));
-    const [row] = await asOwner<{ password_hash: string }>("select password_hash from messaging.smpp_logins where id = $1", [login.id]);
-    expect(await verifyPassword(row.password_hash, next)).toBe(true);
-    expect(await verifyPassword(row.password_hash, password)).toBe(false);
-  });
-  it("a business sees its own logins only, and a member can't see them", async () => {
-    ok(await M.createSmppLogin(admin, meta, { tenantId: b, allowedCidrs: ["192.0.2.1"] }));
+  it("a business sees its own sign-ins only, and a member can't list them", async () => {
+    await smsSignin(b, { cidrs: ["192.0.2.1/32"] });
     expect((await M.listSmppLogins(ownerA)).every((l) => l.tenantId === a)).toBe(true);
     expect((await M.listSmppLogins(ownerB)).every((l) => l.tenantId === b)).toBe(true);
     await expect(M.listSmppLogins(memberA)).rejects.toThrow(ForbiddenError);
@@ -111,29 +90,26 @@ describe("SMPP logins (super admin)", () => {
 });
 
 describe("API keys (business)", () => {
-  it("owners and marketing leads make keys; members, sales and businesses without SMS can't", async () => {
-    ok(await M.createApiKey(leadA, meta, { label: "Shop" }));
-    for (const who of [memberA, repA, noSms]) await expect(M.createApiKey(who, meta, { label: "x" })).rejects.toThrow(ForbiddenError);
-  });
-  it("shows the key once; another business can't see or revoke it", async () => {
-    const { apiKey, key } = ok(await M.createApiKey(ownerA, meta, { label: "Billing app" }));
-    expect(parseApiKey(key)?.prefix).toBe(apiKey.prefix);
-    expect((await M.listApiKeys(ownerB)).some((k) => k.id === apiKey.id)).toBe(false);
-    no(await M.revokeApiKey(ownerB, meta, { keyId: apiKey.id }));
-    ok(await M.revokeApiKey(ownerA, meta, { keyId: apiKey.id }));
-    expect((await M.listApiKeys(ownerA)).find((k) => k.id === apiKey.id)?.status).toBe("revoked");
+  it("another business can't see or revoke an old key; its own owner can", async () => {
+    const id = await oldApiKey(a);
+    expect((await M.listApiKeys(ownerB)).some((k) => k.id === id)).toBe(false);
+    no(await M.revokeApiKey(ownerB, meta, { keyId: id }));
+    ok(await M.revokeApiKey(ownerA, meta, { keyId: id }));
+    expect((await M.listApiKeys(ownerA)).find((k) => k.id === id)?.status).toBe("revoked");
   });
 });
 
 describe("a business can't do the super admin's jobs in the database (S-024)", () => {
   const ctx = () => ({ tenantId: a, userId: ownerA.userId, role: "owner" as const });
   it("can't make, widen, unlock or re-password an SMPP login", async () => {
-    const { login } = ok(await M.createSmppLogin(admin, meta, { tenantId: a, allowedCidrs: ["203.0.113.20"] }));
-    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values ($1, 'plmine123', '$argon2id$x', '{0.0.0.0/0}')", [a]))).rejects.toThrow(/row-level security/);
-    for (const set of ["allowed_cidrs = '{0.0.0.0/0}'", "status = 'active'", "tps = 1000", "password_hash = '$argon2id$x'"]) {
+    const login = { id: await smsSignin(a, { cidrs: ["203.0.113.20/32"] }) };
+    await expect(withTenant(ctx(), (q) => q.query("insert into messaging.smpp_logins(tenant_id, system_id, password_hash, allowed_cidrs) values ($1, 'plmine123', '$argon2id$x', '{0.0.0.0/0}')", [a]))).rejects.toThrow(/permission denied/);
+    for (const set of ["allowed_cidrs = '{0.0.0.0/0}'", "status = 'active'", "tps = 1000"]) {
       const r = await withTenant(ctx(), (q) => q.query(`update messaging.smpp_logins set ${set} where id = $1`, [login.id]));
       expect(r.rowCount).toBe(0);
     }
+    // Only the owner's definer function writes a password (0106): the app role has no grant at all.
+    await expect(withTenant(ctx(), (q) => q.query("update messaging.smpp_logins set password_hash = '$argon2id$x' where id = $1", [login.id]))).rejects.toThrow(/permission denied/);
   });
   it("can't approve its own sender name", async () => {
     await expect(withTenant(ctx(), (q) => q.query("insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'MTN', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [a]))).rejects.toThrow(/row-level security/);
@@ -142,7 +118,7 @@ describe("a business can't do the super admin's jobs in the database (S-024)", (
     expect(r.rowCount).toBe(0);
   });
   it("can't turn a revoked key back on or raise its speed", async () => {
-    const { apiKey } = ok(await M.createApiKey(ownerA, meta, { label: "Old app" }));
+    const apiKey = { id: await oldApiKey(a) };
     await expect(withTenant(ctx(), (q) => q.query("update messaging.api_keys set tps = 1000 where id = $1", [apiKey.id]))).rejects.toThrow(/speed/);
     ok(await M.revokeApiKey(ownerA, meta, { keyId: apiKey.id }));
     await expect(withTenant(ctx(), (q) => q.query("update messaging.api_keys set status = 'active', revoked_at = null where id = $1", [apiKey.id]))).rejects.toThrow(/stays revoked/);
@@ -182,7 +158,7 @@ describe("the gateway's database role", () => {
   beforeAll(async () => {
     t = await makeTenant();
     await asOwner("update identity.tenants set products = $2 where id = $1", [t, JSON.stringify(SMS)]);
-    login = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.9"] })).login.id;
+    login = await smsSignin(t);
     await credits(t, 10);
     const tOwner = await person(t, "owner");
     const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "TestCo" }));
@@ -238,17 +214,16 @@ describe("the gateway's database role", () => {
     expect(n1).toBe(n0);
   });
   it("refuses a locked login and a business with SMS off", async () => {
-    const { login: l2 } = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.10"] }));
+    const l2 = { id: await smsSignin(t) };
     ok(await M.updateSmppLogin(admin, meta, { loginId: l2.id, status: "locked" }));
     expect(await accept([item()], "smpp", l2.id)).toEqual({ ok: false, code: "no_login" });
     const off = await makeTenant();
-    const lOff = ok(await M.createSmppLogin(admin, meta, { tenantId: off, allowedCidrs: ["203.0.113.11"] })).login.id;
+    const lOff = await smsSignin(off);
     await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [off]);
     expect(await accept([item()], "smpp", lOff)).toEqual({ ok: false, code: "not_allowed" });
   });
   it("a test key runs every check but saves and charges nothing", async () => {
-    const tOwner = await person(t, "owner");
-    const { apiKey } = ok(await M.createApiKey(tOwner, meta, { label: "Sandbox", mode: "test" }));
+    const apiKey = { id: await oldApiKey(t, "test") };
     const before = await balance();
     expect(await accept([item()], "http", apiKey.id)).toMatchObject({ ok: true, test: true, ids: [] });
     expect(await balance()).toBe(before);
@@ -340,9 +315,9 @@ describe("the gateway's database role", () => {
     const before = await balance();
     expect(await accept([item({ ref })])).toEqual({ ok: false, code: "duplicate" });
     const [again] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [login, ref]);
-    expect(again.r).toEqual({ ok: true, ids: first.ids, prices: first.prices });
+    expect(again.r).toEqual({ ok: true, ids: first.ids, prices: first.prices, skipped: [null] }); // skipped: migration 0094 (null = sent)
     expect(await balance()).toBe(before);
-    const otherLogin = ok(await M.createSmppLogin(admin, meta, { tenantId: t, allowedCidrs: ["203.0.113.12"] })).login.id;
+    const otherLogin = await smsSignin(t);
     const [other] = await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accepted('smpp', $1, $2) r", [otherLogin, ref]);
     expect(other.r).toEqual({ ok: false, code: "not_found" });
   });
@@ -391,9 +366,9 @@ describe("the HTTP API's database functions", () => {
     const { id } = ok(await M.requestSenderId(tOwner, meta, { sender: "ApiCo" }));
     ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
     await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
-    key = ok(await M.createApiKey(tOwner, meta, { label: "Shop" })).apiKey.id;
-    testKey = ok(await M.createApiKey(tOwner, meta, { label: "Shop test", mode: "test" })).apiKey.id;
-    otherKey = ok(await M.createApiKey(ownerB, meta, { label: "Other" })).apiKey.id;
+    key = await oldApiKey(t);
+    testKey = await oldApiKey(t, "test");
+    otherKey = await oldApiKey(b);
   });
   const accept = async (items: unknown[], cred = key) =>
     (await asGateway<{ r: Record<string, unknown> }>("select messaging.gw_accept('http', $1, $2::jsonb) r", [cred, JSON.stringify(items)]))[0].r;
@@ -479,7 +454,7 @@ describe("delivery reports to the business's webhook (step 6b)", () => {
     const { id } = ok(await M.requestSenderId(owner, meta, { sender: "HookCo" }));
     ok(await M.decideSenderId(admin, meta, { senderId: id, approve: true, transactional: true, documents: ["company_registration", "sender_authorisation"] }));
     await db("insert into messaging.transactional_businesses(tenant_id) select tenant_id from messaging.sender_ids where id = $1 on conflict do nothing", [id]);
-    key = ok(await M.createApiKey(owner, meta, { label: "Hooks" })).apiKey.id;
+    key = await oldApiKey(t);
   });
   const send = async (over: Record<string, unknown> = {}) => {
     const [{ r }] = await asGateway<{ r: { ok: boolean; ids: string[] } }>("select messaging.gw_accept('http', $1, $2::jsonb) r",

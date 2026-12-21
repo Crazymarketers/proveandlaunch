@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCampaign } from "@/modules/messaging";
+import { getCampaign, listContactGroups } from "@/modules/messaging";
 import { NoSms } from "../../NoSms";
 import { smsPage } from "../../guard";
 import { CampaignView } from "./CampaignView";
@@ -22,5 +22,7 @@ export default async function SmsCampaign({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const c = await getCampaign(g.actor, id);
   if (!c) notFound();
-  return <CampaignView c={c} canTopUp={g.canTopUp} />;
+  // The address book's groups, for adding numbers to a draft (only the groups this person may see).
+  const groups = c.status === "draft" ? (await listContactGroups(g.actor)).filter((x) => x.size > 0).map((x) => ({ id: x.id, name: x.name, size: x.size })) : [];
+  return <CampaignView c={c} canTopUp={g.canTopUp} groups={groups} />;
 }

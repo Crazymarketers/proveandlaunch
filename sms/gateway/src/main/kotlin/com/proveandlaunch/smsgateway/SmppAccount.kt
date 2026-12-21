@@ -4,7 +4,7 @@ package com.proveandlaunch.smsgateway
 import com.proveandlaunch.smsgateway.auth.IpAllowList
 
 /**
- * One SMPP login (system_id) issued to a business.
+ * One person's SMS sign-in (system_id = their SMS username, migration 0106), used for SMPP binds and the HTTP API.
  *
  * SMPP 3.4 passwords are at most 8 characters, which is weak on its own, so every login also carries a required IP
  * allow-list, and TLS is offered. Limits live on the login so one noisy client cannot starve the others.
@@ -40,10 +40,19 @@ data class SmppAccount(
     val maxQueued: Int,
     /** Switched-off logins cannot bind; they get the same answer as a wrong password. */
     val active: Boolean,
-    /** How messages came in: "smpp" for a login, "http" for an API key ([id] is then the key's id). */
+    /** How messages came in: "smpp" or "http". Over HTTP [id] is the sign-in's id, or an old API key's. */
     val door: String = "smpp",
     /** A test API key: every check runs, nothing is saved, charged or sent. */
     val test: Boolean = false,
+    /** Whether the super admin left SMPP open for the business (Console → Features, migration 0098). */
+    val smppOn: Boolean = true,
+    /** Whether the super admin left the HTTP API open for the business. */
+    val apiOn: Boolean = true,
+    /**
+     * The owner chose to let the HTTP API take this sign-in from any address (an audited choice, finding S-340).
+     * Otherwise HTTP, like SMPP, accepts only [allowedIps], and an empty list allows nobody. SMPP ignores this.
+     */
+    val anyAddress: Boolean = false,
 ) {
     /** Never print the hash, even in a debugger or a stack trace. */
     override fun toString() = "SmppAccount(id=$id, systemId=$systemId, tenantId=$tenantId, active=$active)"

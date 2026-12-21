@@ -57,7 +57,8 @@ export async function authorize(
   // Products travel with the actor, so can() and every module's assertCan() refuse what the business hasn't switched on.
   // So do the services the owner gave this person (null: no limit).
   const actor: Actor = s.tenantId ? { userId: s.userId, tenantId: s.tenantId, role: s.role, products: s.products ?? NO_PRODUCTS, services: s.services ?? null }
-    : { userId: s.userId, tenantId: s.tenantId, role: s.role };
+    // Staff carry their staff role (migration 0098), so can() keeps a limited staff member to their role's permissions.
+    : { userId: s.userId, tenantId: s.tenantId, role: s.role, staffPerms: s.staffPerms, staffLevel: s.staffLevel };
   // With no explicit target, a tenant permission applies to the actor's own business (RLS pins that too).
   const allowed = can(actor, perm, target ?? { tenantId: actor.tenantId });
   // The section being opened must belong to a product the business has (a Run-only business gets 403 on /sales, for example).

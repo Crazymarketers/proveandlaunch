@@ -8,7 +8,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, mayCheck, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
 import { AccountExists } from "@/modules/identity/errors";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -28,6 +28,10 @@ import * as Brand from "@/modules/business/white-label";
 import * as Logins from "@/modules/identity/staff-logins";
 import { staffDomain } from "@/modules/identity/first-admin";
 import * as Ledger from "@/modules/billing/ledger";
+import * as Wallet from "@/modules/billing/wallet";
+import * as Resellers from "@/modules/billing/resellers";
+import { confirmMyCode } from "@/modules/identity/two-step";
+import { kycMayResell } from "@/modules/identity/kyc";
 import * as Reg from "@/modules/integrations/registry";
 import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSecret, listResearchModels, recordKeyCheck, recordServerSecretCheck, serverSecretStatus, type KeyCheck } from "@/modules/integrations/live";
@@ -294,40 +298,359 @@ export function setSeats(actor: Actor, meta: Meta, input: { tenantId: string; se
 }
 
 const CREDIT_KIND = { add: ["purchase", "Credits added", "credits.added"], promo: ["promo", "Promotional credits added", "credits.promo_added"],
-  fix: ["correction", "Credits corrected", "credits.corrected"], refund: ["refund", "Credits refunded", "credits.refunded"], undo: ["adjustment", "Undone", "action.undone"] } as const;
+  fix: ["correction", "Credits corrected", "credits.corrected"], refund: ["refund", "Credits refunded", "credits.refunded"] } as const;
 
 /**
- * Adds or takes away credits (add, promo, fix, refund, undo) as its own ledger line with a reason. Taking credits
- * away, or adding more than 10,000, needs the business name typed, because credits are money.
+ * Adds or takes away credits (add, promo, fix, refund) as its own ledger line with a reason. Taking credits away, or
+ * adding more than 10,000, needs the business name typed, because credits are money.
+ *
+ * BetaSMS spec (phase 2): every change needs a current code from the person's own authenticator app, checked before
+ * anything else (confirmMyCode). Adding credits above the wallet's second-approval amount, or adding to a business
+ * that was credited by hand in the last 24 hours (a re-credit), doesn't move money: it waits for a second platform
+ * staff member to approve it with their own code (decideCreditRequest).
  */
-export function adjustCredits(actor: Actor, meta: Meta, input: { tenantId: string; kind: keyof typeof CREDIT_KIND; amount: number; reason: string; typed?: string }) {
+export async function adjustCredits(actor: Actor, meta: Meta, input: { tenantId: string; kind: keyof typeof CREDIT_KIND; amount: number; reason: string; typed?: string; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const c = await confirmMyCode(actor, meta, input?.code);
+  if (!c.ok) return fail(c.error);
   return run(actor, "business.manage_all", async (q) => {
-    const p = z.object({ tenantId: Id, kind: z.enum(["add", "promo", "fix", "refund", "undo"]), amount: z.number().int().min(1, "Enter how many credits, like 5000.").max(10_000_000),
-      reason: Reason, typed: z.string().optional() }).parse(input);
+    const p = z.object({ tenantId: Id, kind: z.enum(["add", "promo", "fix", "refund"]), amount: z.number().int().min(1, "Enter how many credits, like 5000.").max(10_000_000),
+      reason: Reason, typed: z.string().optional(), code: z.string().optional() }).parse(input);
     const t = await tenant(q, p.tenantId);
     const neg = p.kind === "fix" || p.kind === "refund";
     const bal = await balance(q, t.id);
     if (neg && p.amount > bal) refuse(`They have ${num(bal)} credits. Enter that or less.`);
     // Large or negative changes need the business name typed (design rule).
-    if ((neg || p.amount > 10000) && p.kind !== "undo" && (p.typed ?? "").trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);
+    if ((neg || p.amount > 10000) && (p.typed ?? "").trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);
+    if (p.kind === "add" || p.kind === "promo") {
+      const why = await Wallet.needsSecondPerson(q, t.id, p.amount);
+      if (why) {
+        const id = await Wallet.requestCredit(q, { tenantId: t.id, kind: p.kind, amount: p.amount, reason: p.reason, whySecond: why, maker: actor.userId });
+        await log(q, meta, { action: "credits.approval_requested", tenantId: t.id, reason: p.reason, field: "Wallet", before: `${num(bal)} credits`, after: `+${num(p.amount)} waiting`,
+          label: why === "large" ? "Large credit waits for a second person" : "Second credit in a day waits for a second person", targetType: "credit_request", targetId: id });
+        return ok(`Waiting for another platform staff member to approve ${num(p.amount)} credits`, { pending: id });
+      }
+    }
     const delta = neg ? -p.amount : p.amount;
     const [kind, label, action] = CREDIT_KIND[p.kind];
-    await Ledger.addEntry(q, { tenantId: t.id, delta, reason: `${label} · ${p.reason}`, kind, actorUserId: actor.userId });
+    const entryId = await Ledger.addEntry(q, { tenantId: t.id, delta, reason: `${label} · ${p.reason}`, kind, actorUserId: actor.userId });
     await log(q, meta, { action, tenantId: t.id, reason: p.reason, field: "Wallet", before: `${num(bal)} credits`, after: `${num(bal + delta)} credits`, label });
     await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta, balance: bal + delta } });
-    return ok(`${num(p.amount)} credits ${neg ? "removed" : "added"}`, { delta });
+    return ok(`${num(p.amount)} credits ${neg ? "removed" : "added"}`, { delta, entryId });
   });
 }
 
-/** Undo for a credit change: the reverse movement, recorded as its own line. */
-export function reverseCredits(actor: Actor, meta: Meta, input: { tenantId: string; delta: number }) {
+/**
+ * The second person on a console credit (maker-checker): approve or refuse with their own authenticator code, or the
+ * maker cancels their own. The maker can never approve their own request (checked here and by the table).
+ */
+export async function decideCreditRequest(actor: Actor, meta: Meta, input: { id: string; decision: "approve" | "refuse" | "cancel"; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const p = z.object({ id: z.string().uuid("That request no longer exists."), decision: z.enum(["approve", "refuse", "cancel"]), code: z.string().optional() }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.");
+  if (p.data.decision === "approve") {
+    // Staff roles (migration 0098): only a level 2 role or a full admin may be the second person.
+    if (!mayCheck(actor)) return fail("Your staff role can’t approve credits. Ask a level 2 staff member or a full admin.");
+    const c = await confirmMyCode(actor, meta, p.data.code);
+    if (!c.ok) return fail(c.error);
+  }
   return run(actor, "business.manage_all", async (q) => {
-    const t = await tenant(q, input.tenantId);
-    const delta = -z.number().int().parse(input.delta);
+    const status = p.data.decision === "approve" ? "approved" : p.data.decision === "refuse" ? "refused" : "cancelled";
+    const r = await Wallet.decideCredit(q, p.data.id, actor.userId, status);
+    if (!r) refuse(p.data.decision === "cancel" ? "Only the person who asked can cancel it, and only while it waits." : "It isn’t waiting any more, or it’s your own request. Someone else has to approve it.");
+    const t = await tenant(q, r!.tenantId);
+    if (status !== "approved") {
+      await log(q, meta, { action: `credits.request_${status}`, tenantId: t.id, field: "Wallet", before: `+${num(r!.amount)} waiting`, after: status === "refused" ? "Refused" : "Cancelled",
+        label: status === "refused" ? "Credit refused by the second person" : "Credit request cancelled", targetType: "credit_request", targetId: r!.id });
+      return ok(status === "refused" ? "Refused" : "Cancelled");
+    }
     const bal = await balance(q, t.id);
-    await Ledger.addEntry(q, { tenantId: t.id, delta, reason: "Undone within 8 seconds", kind: "adjustment", actorUserId: actor.userId });
-    await log(q, meta, { action: "action.undone", tenantId: t.id, reason: "Undo within 8 seconds", field: "Wallet", before: `${num(bal)} credits`, after: `${num(bal + delta)} credits` });
-    await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta, balance: bal + delta } });
+    const [kind, label, action] = CREDIT_KIND[r!.kind];
+    await Ledger.addEntry(q, { tenantId: t.id, delta: r!.amount, reason: `${label} · ${r!.reason}`, kind, actorUserId: actor.userId });
+    await log(q, meta, { action, tenantId: t.id, reason: r!.reason, field: "Wallet", before: `${num(bal)} credits`, after: `${num(bal + r!.amount)} credits`,
+      label: `${label} (approved by a second person)`, targetType: "credit_request", targetId: r!.id });
+    await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta: r!.amount, balance: bal + r!.amount } });
+    return ok(`${num(r!.amount)} credits added for ${t.name}`);
+  });
+}
+
+const WalletSettingsInput = z.object({
+  minTopupMinor: z.number().int().min(100, "The smallest top-up must be at least 1.").max(1e11),
+  maxTopupMinor: z.number().int().min(100).max(1e11),
+  referralPct: z.number().min(0).max(50, "A referral share can be at most 50%."),
+  referralCapCredits: z.number().int().min(0).max(100_000, "A referral reward can be at most 100,000 credits."),
+  secondApprovalOver: z.number().int().min(0).max(1_000_000, "Above 1,000,000 credits every credit would skip the second person. Pick a smaller amount."),
+  // Days a referral reward waits before it is paid, so a payment reversed in that time takes nothing (S-251).
+  referralHoldDays: z.number().int().min(0).max(90, "A referral reward can be held for at most 90 days."),
+}).strict()
+  .refine((s) => s.maxTopupMinor >= s.minTopupMinor, { message: "The largest top-up must be at least the smallest." })
+  // Same rule as the table (0096): a share without a cap would let one large top-up pay an unlimited reward (S-251).
+  .refine((s) => s.referralPct === 0 || s.referralCapCredits >= 1, { message: "Set a most-per-referral amount when the share is above 0." });
+
+/**
+ * Saves the wallet settings: top-up limits, the referral share, cap and hold, and when a console credit needs a second
+ * person. Needs the person's authenticator code, like any change that moves money (finding S-248).
+ *
+ * Owner, 21 Dec 2026 (S-253): loosening any of them needs a second person. A change that only tightens applies at
+ * once; one that loosens anything (even alongside tightening) waits, whole, for another platform staff member to
+ * approve it with their own code (decideSettingsRequest). The table refuses a loosening nobody approved, too.
+ */
+export async function saveWalletSettings(actor: Actor, meta: Meta, input: z.input<typeof WalletSettingsInput> & { code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const { code, ...rest } = input ?? ({} as typeof input);
+  const c = await confirmMyCode(actor, meta, code);
+  if (!c.ok) return fail(c.error);
+  return run(actor, "business.manage_all", async (q) => {
+    const s = WalletSettingsInput.parse(rest);
+    const was = await Wallet.walletSettings(q);
+    const loosens = Wallet.looserSettings(was, s);
+    if (loosens.length) {
+      const id = await Wallet.requestSettings(q, s, actor.userId);
+      await log(q, meta, { action: "wallet.settings_requested", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(s),
+        label: `Wallet settings change waits for a second person (${loosens.join(", ")})`, targetType: "settings_request", targetId: id });
+      return ok(`Waiting for another platform staff member to approve ${loosens.join(", ")}`, { pending: id });
+    }
+    await Wallet.saveWalletSettings(q, s, actor.userId);
+    await log(q, meta, { action: "wallet.settings_changed", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(s), label: "Wallet settings changed" });
+    return ok("Wallet settings saved");
+  });
+}
+
+/**
+ * The second person on a wallet settings change that loosens a limit (S-253): approve or refuse with their own
+ * authenticator code, or the maker cancels their own. The maker can never approve their own (checked here, by the
+ * request table and by the settings table's guard). A change asked against settings that have changed since can't
+ * be approved: it has to be asked again, so nobody approves something they didn't see.
+ */
+export async function decideSettingsRequest(actor: Actor, meta: Meta, input: { id: string; decision: "approve" | "refuse" | "cancel"; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const p = z.object({ id: z.string().uuid("That request no longer exists."), decision: z.enum(["approve", "refuse", "cancel"]), code: z.string().optional() }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.");
+  if (p.data.decision === "approve") {
+    if (!mayCheck(actor)) return fail("Your staff role can’t approve settings changes. Ask a level 2 staff member or a full admin.");
+    const c = await confirmMyCode(actor, meta, p.data.code);
+    if (!c.ok) return fail(c.error);
+  }
+  return run(actor, "business.manage_all", async (q) => {
+    const status = p.data.decision === "approve" ? "approved" : p.data.decision === "refuse" ? "refused" : "cancelled";
+    const was = await Wallet.walletSettings(q);
+    const r = await Wallet.decideSettings(q, p.data.id, actor.userId, status);
+    if (r === "out_of_date") refuse("The wallet settings changed after this was asked. Refuse it and ask again with the current settings.");
+    if (r === "expired") refuse("This change waited more than 7 days. Refuse it and ask again with the current settings.");
+    if (!r) refuse(p.data.decision === "cancel" ? "Only the person who asked can cancel it, and only while it waits." : "It isn’t waiting any more, or it’s your own request. Someone else has to approve it.");
+    const req = r as Wallet.SettingsRequest;
+    if (status !== "approved") {
+      await log(q, meta, { action: `wallet.settings_request_${status}`, field: "Wallet settings", before: "Waiting", after: status === "refused" ? "Refused" : "Cancelled",
+        label: status === "refused" ? "Wallet settings change refused by the second person" : "Wallet settings change cancelled", targetType: "settings_request", targetId: req.id });
+      return ok(status === "refused" ? "Refused" : "Cancelled");
+    }
+    await log(q, meta, { action: "wallet.settings_changed", field: "Wallet settings", before: JSON.stringify(was), after: JSON.stringify(req.settings),
+      label: "Wallet settings changed (approved by a second person)", targetType: "settings_request", targetId: req.id });
+    return ok("Wallet settings saved");
+  });
+}
+
+/**
+ * Marks a paid top-up reversed (the partner told us of a chargeback or refund by email or on its dashboard, rather
+ * than through its verify answer). Its credits and bonus are taken back from the business, and the referral reward it
+ * earned is cancelled (held) or taken back (paid) (owner, 21 Dec 2026, S-251). Taking credits away, so it needs the
+ * person's code and the business name typed, like any other take-back (adjustCredits).
+ */
+export async function reverseTopup(actor: Actor, meta: Meta, input: { reference: string; reason: string; typed?: string; code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  // Takes money back from two businesses, so only a level 2 staff role or a full admin may (S-338), as for approvals.
+  if (!mayCheck(actor)) return fail("Your staff role can’t mark payments reversed. Ask a level 2 staff member or a full admin.");
+  const c = await confirmMyCode(actor, meta, input?.code);
+  if (!c.ok) return fail(c.error);
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ reference: z.string().regex(/^pl_[0-9a-f]{24}$/, "That top-up no longer exists."),
+      reason: z.string().trim().min(3, "Add a short reason, like the partner’s chargeback notice. It’s saved in the audit log.").max(300), typed: z.string().optional(), code: z.string().optional() }).parse(input);
+    const tenantId = await Wallet.topupTenant(q, p.reference);
+    if (!tenantId) refuse("That top-up no longer exists.");
+    const t = await tenant(q, tenantId!);
+    if ((p.typed ?? "").trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);
+    const r = await Wallet.reverseTopupTx(q, t.id, p.reference, p.reason, "staff");
+    if (!r) refuse("Only a paid top-up can be marked reversed.");
+    const left = await balance(q, t.id);
+    await log(q, meta, { action: "wallet.topup_reversed_by_staff", tenantId: t.id, reason: p.reason, field: "Wallet", before: "Paid", after: `-${num(r!.creditsBack)} credits (${num(left)} left)`,
+      label: "Payment marked reversed", targetType: "topup", targetId: p.reference });
+    await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta: -r!.creditsBack, balance: left } });
+    const ref = r!.referral === "cancelled" ? ` Its referral reward of ${num(r!.referralCredits)} credits was cancelled.` : r!.referral === "taken_back" ? ` Its referral reward of ${num(r!.referralCredits)} credits was taken back.` : "";
+    return ok(`Marked reversed: ${num(r!.creditsBack)} credits taken back from ${t.name}.${ref}`, { ...r! });
+  });
+}
+
+const PromoInput = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{4,24}$/, "Use 4 to 24 letters, numbers or dashes, like WELCOME10.").nullable(),
+  label: z.string().trim().min(1, "Name the promotion, like Welcome bonus.").max(80),
+  kind: z.enum(["percent", "credits"]),
+  value: z.number().int().min(1, "Enter the bonus, like 10.").max(100_000, "A bonus can be at most 100,000 credits."),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  minAmountMinor: z.number().int().min(0).max(1e11),
+  maxUses: z.number().int().min(1).max(10_000_000).nullable(),
+  auto: z.boolean(),
+  startsAt: z.coerce.date(),
+  endsAt: z.coerce.date().nullable(),
+}).strict()
+  .refine((p) => p.kind !== "percent" || p.value <= 100, { message: "A percent bonus can be at most 100." })
+  .refine((p) => p.auto || p.code, { message: "Give it a code, or switch on Apply automatically." })
+  .refine((p) => !p.endsAt || p.endsAt > p.startsAt, { message: "The end must be after the start." });
+
+/**
+ * Adds a promo code (spec rule III: each business uses a code once; XII: a promo can apply automatically). Promos give
+ * credits away, so this needs the person's authenticator code (finding S-248).
+ */
+export async function createPromo(actor: Actor, meta: Meta, input: z.input<typeof PromoInput> & { code?: string | null; authCode?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const { authCode, ...rest } = input ?? ({} as typeof input);
+  const c = await confirmMyCode(actor, meta, authCode);
+  if (!c.ok) return fail(c.error);
+  return run(actor, "business.manage_all", async (q) => {
+    const p = PromoInput.parse(rest);
+    const id = await Wallet.createPromo(q, p, actor.userId);
+    if (!id) refuse("That code is already used. Pick another.");
+    await log(q, meta, { action: "wallet.promo_created", field: "Promo", before: "—", after: `${p.code ?? "automatic"}: ${p.kind === "percent" ? `${p.value}%` : `${p.value} credits`}`,
+      label: `Promo ${p.label} added`, targetType: "promo", targetId: id! });
+    return ok("Promo added");
+  });
+}
+
+/**
+ * Switches a promo code off (or back on). Uses already made stay. Switching one back on gives credits away again, so
+ * that needs the authenticator code; switching off (the safe way) never waits for one.
+ */
+export async function setPromoActive(actor: Actor, meta: Meta, input: { id: string; active: boolean; authCode?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const { authCode, ...rest } = input ?? ({} as typeof input);
+  if (rest.active) {
+    const c = await confirmMyCode(actor, meta, authCode);
+    if (!c.ok) return fail(c.error);
+  }
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ id: z.string().uuid(), active: z.boolean() }).strict().parse(rest);
+    const name = await Wallet.setPromoActive(q, p.id, p.active);
+    if (!name) refuse("That promo no longer exists.");
+    await log(q, meta, { action: p.active ? "wallet.promo_on" : "wallet.promo_off", field: "Promo", before: p.active ? "Off" : "On", after: p.active ? "On" : "Off",
+      label: `Promo ${name} switched ${p.active ? "on" : "off"}`, targetType: "promo", targetId: p.id });
+    return ok(p.active ? "Promo switched on" : "Promo switched off");
+  });
+}
+
+// ---------- Resellers (BetaSMS spec phase 3) ----------
+
+const ResellerInput = z.object({
+  tenantId: Id,
+  name: z.string().trim().min(1, "Enter the name customers will see, like Acme SMS.").max(120),
+  level: z.enum(["reseller", "super_reseller"]),
+  maxCustomers: z.number().int("Use a whole number.").min(0).max(100_000, "At most 100,000 customers."),
+  maxOwedCredits: z.number().int("Use whole credits.").min(0).max(10_000_000, "At most 10,000,000 credits."),
+  active: z.boolean(),
+}).strict();
+
+/**
+ * Makes a business a reseller, or changes one (super admin). Letting customers owe a reseller credits is money we
+ * stand behind, so raising that ceiling needs the person's authenticator code.
+ */
+export async function saveReseller(actor: Actor, meta: Meta, input: z.input<typeof ResellerInput> & { code?: string }): Promise<Result> {
+  assertCan(actor, "business.manage_all");
+  const { code, ...rest } = input ?? ({} as typeof input);
+  const p0 = ResellerInput.safeParse(rest);
+  if (!p0.success) return fail(p0.error.issues[0]?.message ?? "Check the details and try again.");
+  const was = await withPlatform({ userId: actor.userId }, (q) => Resellers.getReseller(q, p0.data.tenantId));
+  if (p0.data.maxOwedCredits > (was?.maxOwedCredits ?? 0)) {
+    const c = await confirmMyCode(actor, meta, code);
+    if (!c.ok) return fail(c.error);
+  }
+  return run(actor, "business.manage_all", async (q) => {
+    const p = p0.data;
+    const t = await tenant(q, p.tenantId);
+    if (t.status !== "active") refuse("Only an active business can be a reseller.");
+    // ID check levels (0098): the super admin can require a level before a business may resell.
+    if (p.active && !(await kycMayResell(q, t.id))) refuse("This business’s ID check level doesn’t allow reselling. Approve a higher level under ID checks first.");
+    const before = await Resellers.getReseller(q, t.id);
+    const up = await Resellers.resellerOf(q, t.id);
+    // A reseller under a plain reseller would sell on credits it can't pass further down (only super resellers have resellers).
+    if (up && !before) {
+      const parent = await Resellers.getReseller(q, up);
+      if (parent?.level !== "super_reseller") refuse("This business buys from a reseller that isn’t a super reseller. Move it first.");
+    }
+    if (before?.level === "super_reseller" && p.level === "reseller" && await Resellers.hasResellerCustomers(q, t.id))
+      refuse("Some of its customers are resellers. Move them first, or keep it a super reseller.");
+    if (before && p.maxCustomers < before.customers) refuse(`It already has ${before.customers} customers. Set at least that many.`);
+    const code = await Resellers.saveReseller(q, { ...p, userId: actor.userId });
+    await log(q, meta, { action: before ? "reseller.changed" : "reseller.created", tenantId: t.id, field: "Reseller",
+      before: before ? `${before.level}, ${before.maxCustomers} customers, owe up to ${num(before.maxOwedCredits)}, ${before.active ? "on" : "off"}` : "—",
+      after: `${p.level}, ${p.maxCustomers} customers, owe up to ${num(p.maxOwedCredits)}, ${p.active ? "on" : "off"}`,
+      label: before ? `Reseller ${p.name} changed` : `${t.name} is now a reseller`, targetType: "business", targetId: t.id });
+    return ok(before ? "Reseller saved" : `${t.name} is now a reseller`, { code });
+  });
+}
+
+/** Puts an existing business under a reseller (super admin), after the loop, level and room checks. */
+export function addResellerCustomer(actor: Actor, meta: Meta, input: { resellerTenantId: string; customerTenantId: string; reason: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ resellerTenantId: Id, customerTenantId: Id, reason: Reason }).strict().parse(input);
+    const c = await tenant(q, p.customerTenantId);
+    const r = await tenant(q, p.resellerTenantId);
+    const why = await Resellers.addCustomer(q, { resellerTenantId: r.id, customerTenantId: c.id, customerName: c.name, customerActive: c.status === "active" });
+    if (why) refuse(why);
+    await log(q, meta, { action: "reseller.customer_added", tenantId: r.id, reason: p.reason, field: "Customers", before: "—", after: c.name,
+      label: `${c.name} now buys from ${r.name}`, targetType: "business", targetId: c.id });
+    await log(q, meta, { action: "reseller.customer_added", tenantId: c.id, reason: p.reason, field: "Buys credits from", before: "Us", after: r.name,
+      label: `Now buys credits from ${r.name}, which can see this business's credits and SMS use; it keeps its own top-up page`, targetType: "business", targetId: r.id });
+    return ok(`${c.name} now buys from ${r.name}`);
+  });
+}
+
+/** Takes a business out from under its reseller (super admin). What it owed the reseller is noted in both logs. */
+export function removeResellerCustomer(actor: Actor, meta: Meta, input: { customerTenantId: string; reason: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ customerTenantId: Id, reason: Reason }).strict().parse(input);
+    const c = await tenant(q, p.customerTenantId);
+    const left = (await Resellers.removeCustomer(q, c.id)) ?? refuse("That business doesn’t buy from a reseller.");
+    const r = await tenant(q, left.reseller);
+    for (const [t, field, before, after] of [[r.id, "Customers", c.name, "—"], [c.id, "Buys credits from", r.name, "Us"]] as const)
+      await log(q, meta, { action: "reseller.customer_removed", tenantId: t, reason: p.reason, field, before, after,
+        label: `${c.name} no longer buys from ${r.name}${left.owed ? ` (owed ${num(left.owed)} credits)` : ""}`, targetType: "business", targetId: t === r.id ? c.id : r.id });
+    return ok(`${c.name} no longer buys from ${r.name}`);
+  });
+}
+
+const FeeTiersInput = z.array(z.object({
+  upToCredits: z.number().int().min(1, "Each band needs a credit amount above 0.").max(1e12),
+  feeCredits: z.number().int().min(0).max(10_000_000),
+}).strict()).max(20, "Use at most 20 bands.")
+  .refine((t) => new Set(t.map((x) => x.upToCredits)).size === t.length, { message: "Two bands have the same amount. Make each one different." });
+
+/** Replaces the monthly reseller fee bands (spec rule XIV). Empty = no fee. */
+export function saveResellerFees(actor: Actor, meta: Meta, input: { tiers: { upToCredits: number; feeCredits: number }[] }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const tiers = FeeTiersInput.parse(input?.tiers).sort((a, b) => a.upToCredits - b.upToCredits);
+    const was = await Resellers.feeTiers(q);
+    await Resellers.saveFeeTiers(q, tiers, actor.userId);
+    const show = (t: { upToCredits: number; feeCredits: number }[]) => t.length ? t.map((x) => `≤${num(x.upToCredits)}: ${num(x.feeCredits)}`).join("; ") : "No fee";
+    await log(q, meta, { action: "reseller.fees_set", field: "Reseller fee", before: show(was), after: show(tiers), label: "Reseller fee bands changed" });
+    return ok("Fee bands saved");
+  });
+}
+
+/** How long after a console credit change its own maker may undo it (the toast shows Undo for 8 seconds). */
+const UNDO_SECONDS = 60;
+
+/**
+ * Undo for a console credit change: reverses that exact ledger line, once, only by the person who made it, on the same
+ * business, within UNDO_SECONDS (finding S-248). It takes the line's id, never an amount, so it can't be used to move
+ * credits without the authenticator code that adjustCredits asks for.
+ */
+export function reverseCredits(actor: Actor, meta: Meta, input: { tenantId: string; entryId: string }) {
+  return run(actor, "business.manage_all", async (q) => {
+    const p = z.object({ tenantId: Id, entryId: z.string().regex(/^\d{1,19}$/, "Nothing to undo.") }).strict().parse(input);
+    const t = await tenant(q, p.tenantId);
+    const bal = await balance(q, t.id);
+    const delta = await Ledger.undoEntry(q, { tenantId: t.id, entryId: p.entryId, actorUserId: actor.userId, windowSeconds: UNDO_SECONDS });
+    if (delta === null) refuse("It can’t be undone any more. Make a correction instead.");
+    await log(q, meta, { action: "action.undone", tenantId: t.id, reason: "Undo within 8 seconds", field: "Wallet", before: `${num(bal)} credits`, after: `${num(bal + delta!)} credits` });
+    await publish(q, { type: "credits.adjusted", tenantId: t.id, payload: { businessId: t.id, delta: delta!, balance: bal + delta! } });
     return ok("Undone");
   });
 }
@@ -473,9 +796,13 @@ const NewStaff = z.object({
   reason: Reason,
 });
 
-/** Another platform staff member (super admin). Staff email only; they set up two-step sign-in, then their own password. */
+/**
+ * Another platform staff member (super admin). Staff email only; they set up two-step sign-in, then their own password.
+ * Full admins only (platform.staff.manage, finding S-273): a new account starts as a full admin, so anyone else making
+ * one could give themselves every permission. The database refuses it too (identity.guard_new_staff, migration 0098).
+ */
 export async function createStaffLogin(actor: Actor, meta: Meta, input: z.input<typeof NewStaff>): Promise<Result> {
-  assertCan(actor, "platform.console");
+  assertCan(actor, "platform.staff.manage");
   const parsed = NewStaff.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
   const p = parsed.data;
@@ -484,7 +811,7 @@ export async function createStaffLogin(actor: Actor, meta: Meta, input: z.input<
   if (!login || login.kind !== "email" || !login.value.endsWith("@" + domain)) return fail(`Enter their staff email, like name@${domain}.`);
   const pw = await Logins.prepareTempPassword(p.password);
   if (!pw.ok) return fail(pw.error);
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.staff.manage", async (q) => {
     if (await Logins.loginInUse(q, login)) refuse("That email already has an account. Use a different one.");
     const id = await Logins.insertLogin(q, { tenantId: null, role: "super_admin", name: p.name, login, hash: pw.hash });
     await log(q, meta, { action: "platform.staff_created", reason: p.reason, field: "Role", after: "Platform staff", targetType: "user", targetId: id,
@@ -1039,7 +1366,7 @@ export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: 
  * transaction.
  */
 export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to: "open" | "investigating" | "closed"; reason?: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), to: z.enum(["open", "investigating", "closed"]), reason: z.string().max(1000).optional() }).parse(input);
     if (p.to === "closed") Reason.parse(p.reason ?? "");
     const a = (await q.query("select * from admin.security_alerts where id = $1", [p.id])).rows[0] ?? refuse("That alert no longer exists.");
@@ -1056,7 +1383,7 @@ export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to
 
 /** Signs a person out of every session from a security alert, when their account may be in the wrong hands. */
 export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string; reason: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ alertId: z.string().uuid(), reason: Reason }).parse(input);
     const a = (await q.query("select * from admin.security_alerts where id = $1", [p.alertId])).rows[0] ?? refuse("That alert no longer exists.");
     const userId: string | null = a.detail?.userId ?? null;
@@ -1073,7 +1400,7 @@ export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string
 const STAGES = ["investigating", "monitoring", "resolved"] as const;
 /** Adds a written update to an incident's timeline. */
 export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string; body: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), body: z.string().trim().min(1, "Write what changed first").max(2000) }).parse(input);
     const inc = (await q.query("select * from admin.incidents where id = $1", [p.id])).rows[0] ?? refuse("That incident no longer exists.");
     await q.query("insert into admin.incident_updates(incident_id, body, author_id) values ($1,$2,$3)", [inc.id, p.body, actor.userId]);
@@ -1084,7 +1411,7 @@ export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string
 }
 /** Chooses whether businesses are told about an incident's updates or they stay internal. */
 export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string; notify: boolean }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), notify: z.boolean() }).parse(input);
     await q.query("update admin.incidents set notify = $2 where id = $1", [p.id, p.notify]);
     await log(q, meta, { action: "incident.notify", field: "Notify businesses", before: p.notify ? "Off" : "On", after: p.notify ? "On" : "Off", targetType: "incident", targetId: p.id });
@@ -1096,7 +1423,7 @@ export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string;
  * reopened.
  */
 export function advanceIncident(actor: Actor, meta: Meta, input: { id: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const id = z.string().uuid().parse(input.id);
     const inc = (await q.query("select * from admin.incidents where id = $1", [id])).rows[0] ?? refuse("That incident no longer exists.");
     const i = STAGES.indexOf(inc.status === "identified" ? "investigating" : inc.status);
