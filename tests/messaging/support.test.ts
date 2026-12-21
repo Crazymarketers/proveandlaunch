@@ -75,6 +75,16 @@ describe("support conversations: who sees and writes", () => {
     expect((await db("select 1 from platform.audit_log where action = 'sms.support_answered' and target_id = $1", [id])).length).toBe(1);
   });
 
+  it("keeps the conversation in the order it was written past the ninth message (S-332)", async () => {
+    // Ids that cross a digit (9 to 10, 99 to 100) sorted as text would put a later message first.
+    await asOwner(`insert into messaging.support_messages(ticket_id, tenant_id, from_platform, author_id, body)
+      select $1, $2, false, $3, 'Filler ' || g from generate_series(1, 12) g`, [id, t, member.userId]);
+    ok(await M.answerTicket(admin, meta, { id, body: "Last word from us." }));
+    const ids = (await M.getTicket(member, id))!.messages.map((m) => Number(m.id));
+    expect(ids).toEqual([...ids].sort((a, b) => a - b));
+    expect((await M.getTicket(member, id))!.messages.at(-1)!.body).toBe("Last word from us.");
+  });
+
   it("opens it again when the business writes, and stops writing once closed", async () => {
     ok(await M.replyTicket(member, meta, { id, body: "Thanks, all good now." }));
     expect((await M.getTicket(member, id))!.status).toBe("open");

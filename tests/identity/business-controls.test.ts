@@ -119,6 +119,24 @@ describe("staff roles", () => {
     expect((await Ctl.deleteStaffRole(admin, meta, { id, code: await codeFor(admin.userId) })).ok).toBe(false);
   });
 
+  it("the console lists roles and staff; a role is renamed, a clashing name refused, and an unused role removed", async () => {
+    const code = async () => codeFor(admin.userId);
+    const id = ok(await Ctl.saveStaffRole(admin, meta, { name: "Spare role", perms: [], level: 2, code: await code() })).id;
+    expect((await Ctl.saveStaffRole(admin, meta, { name: "spare ROLE", perms: [], level: 1, code: await code() })).ok).toBe(false);
+    ok(await Ctl.saveStaffRole(admin, meta, { id, name: "Spare role renamed", perms: ["platform.sms.manage"], level: 1, code: await code() }));
+    expect((await Ctl.saveStaffRole(admin, meta, { id: randomUUID(), name: "Gone role", perms: [], level: 1, code: await code() })).ok).toBe(false);
+    expect((await Ctl.saveStaffRole(admin, meta, { name: "x", perms: [], level: 1 })).ok).toBe(false);
+    const list = await Ctl.staffRoles(admin);
+    expect(list.roles.find((r) => r.id === id)).toMatchObject({ name: "Spare role renamed", level: 1, members: 0, perms: ["platform.console", "platform.sms.manage"] });
+    expect(list.staff.find((x) => x.userId === admin.userId)?.isMe).toBe(true);
+    expect((await Ctl.deleteStaffRole(admin, meta, { id })).ok).toBe(false);
+    expect((await Ctl.deleteStaffRole(admin, meta, { id: "not-a-uuid" })).ok).toBe(false);
+    ok(await Ctl.deleteStaffRole(admin, meta, { id, code: await code() }));
+    expect((await Ctl.deleteStaffRole(admin, meta, { id, code: await code() })).ok).toBe(false);
+    expect((await Ctl.setStaffRole(admin, meta, { userId: admin2.userId, roleId: randomUUID(), code: await code() })).ok).toBe(false);
+    expect((await Ctl.setStaffRole(admin, meta, { userId: randomUUID(), roleId: null, code: await code() })).ok).toBe(false);
+  });
+
   it("only a full admin makes staff accounts, in the app and the database (S-273)", async () => {
     const limited: Actor = { ...admin2, staffPerms: ["platform.console", "business.manage_all"], staffLevel: 2 };
     await expect(C.createStaffLogin(limited, meta, { name: "Sneaky", email: "sneaky@example.test", reason: "test" })).rejects.toThrow(ForbiddenError);
@@ -169,6 +187,21 @@ describe("ID checks (KYC levels)", () => {
     expect((await Kyc.myKyc(owner)).current.level).toBe(1);
     const logged = await asOwner<{ n: number }>("select count(*)::int n from platform.audit_log where action = 'kyc.paper_opened' and target_id = $1", [req.id]);
     expect(logged[0].n).toBe(1);
+  });
+
+  it("the owner withdraws a waiting request once; the console shows waiting requests with what's missing", async () => {
+    await asOwner("update identity.kyc_requests set status = 'withdrawn', decided_at = now() where tenant_id = $1 and status = 'pending'", [other]);
+    await asOwner("update identity.kyc_levels set needs = '{id_card}' where level = 1");
+    const id = ok(await Kyc.askKycLevel(otherOwner, meta, { level: 1 })).id;
+    await expect(Kyc.kycConsole(otherOwner)).rejects.toThrow(ForbiddenError);
+    const c = await Kyc.kycConsole(admin);
+    expect(c.levels.length).toBeGreaterThan(0);
+    expect(c.waiting.find((r) => r.id === id)).toMatchObject({ business: "Other Controls Ltd", missing: ["id_card"] });
+    expect((await Kyc.withdrawKyc(otherOwner, meta, { requestId: "x" })).ok).toBe(false);
+    ok(await Kyc.withdrawKyc(otherOwner, meta, { requestId: id }));
+    expect((await Kyc.withdrawKyc(otherOwner, meta, { requestId: id })).ok).toBe(false);
+    expect((await Kyc.kycConsole(admin)).decided.find((r) => r.id === id)?.status).toBe("withdrawn");
+    await asOwner("update identity.kyc_levels set needs = '{}' where level = 1");
   });
 
   it("a business can only withdraw its request: no note, no decider, no date it picks (S-280); a level 1 role can't approve (S-279)", async () => {

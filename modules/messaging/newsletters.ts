@@ -172,7 +172,7 @@ export function getNewsletter(actor: Actor, id: string): Promise<(Newsletter & {
     const previewHtml = renderNewsletter({ subject: n.subject, preheader: k.preheader, body: k.body, fromName: k.from_name, postalAddress: k.postal_address, links: k.links,
       clickUrl: (i) => k.links[i], openUrl: null, unsubscribeUrl: `${appUrl()}/unsubscribe` }).html;
     const rows = (await q.query(`select id::text, email, status, opened_at is not null opened, clicked_at is not null clicked, unsubscribed_at is not null unsub
-      from messaging.newsletter_recipients where newsletter_id = $1 order by id limit 200`, [id])).rows
+      from messaging.newsletter_recipients r where newsletter_id = $1 order by r.id limit 200`, [id])).rows
       .map((r) => ({ id: r.id, email: r.email, status: r.status, opened: r.opened, clicked: r.clicked, unsubscribed: r.unsub }));
     return { ...n, preheader: k.preheader, body: k.body, previewHtml, rows };
   });

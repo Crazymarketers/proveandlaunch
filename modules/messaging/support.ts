@@ -70,8 +70,9 @@ export function myTickets(actor: Actor): Promise<TicketSummary[]> {
 async function readTicket(q: Queryable, id: string, staffSide: boolean): Promise<Ticket | null> {
   const t = (await q.query<TicketRow>(`select ${TICKET_COLS} from messaging.support_tickets where id = $1`, [id])).rows[0];
   if (!t) return null;
+  // Ordered by the table's number, not the text the select returns: "10" sorts before "7" as text (S-332).
   const msgs = (await q.query<{ id: string; from_platform: boolean; author_id: string | null; body: string; created_at: Date }>(
-    "select id::text, from_platform, author_id::text, body, created_at from messaging.support_messages where ticket_id = $1 order by id limit 500", [id])).rows;
+    "select m.id::text, m.from_platform, m.author_id::text, m.body, m.created_at from messaging.support_messages m where m.ticket_id = $1 order by m.id limit 500", [id])).rows;
   const names = await userNames(q, [t.opened_by, ...msgs.map((m) => m.author_id)]);
   // A business sees "Support" for our side, never a staff member's full name or account.
   const author = (m: (typeof msgs)[number]) => m.from_platform ? (staffSide ? (names.get(m.author_id ?? "") ?? "Staff") : "Support") : (names.get(m.author_id ?? "") ?? "Someone who left");

@@ -235,9 +235,9 @@ export type WalletLine = { id: string; at: Date; delta: number; kind: string; re
 /** A page of the business's wallet history, newest first (keyset on id, so pages don't shift as lines are added). */
 export async function walletHistory(q: Queryable, tenantId: string, p: { before?: string | null; limit: number; from?: Date | null; to?: Date | null }): Promise<WalletLine[]> {
   const r = await q.query<{ id: string; created_at: Date; delta: number; kind: string; reason: string }>(
-    `select id::text, created_at, delta, kind, reason from billing.credit_ledger where tenant_id = $1
-       and ($2::bigint is null or id < $2::bigint) and ($3::timestamptz is null or created_at >= $3) and ($4::timestamptz is null or created_at < $4)
-     order by id desc limit $5`, [tenantId, p.before ?? null, p.from ?? null, p.to ?? null, p.limit]);
+    `select l.id::text, created_at, delta, kind, reason from billing.credit_ledger l where tenant_id = $1
+       and ($2::bigint is null or l.id < $2::bigint) and ($3::timestamptz is null or created_at >= $3) and ($4::timestamptz is null or created_at < $4)
+     order by l.id desc limit $5`, [tenantId, p.before ?? null, p.from ?? null, p.to ?? null, p.limit]);
   return r.rows.map((x) => ({ id: x.id, at: x.created_at, delta: Number(x.delta), kind: x.kind, reason: x.reason }));
 }
 

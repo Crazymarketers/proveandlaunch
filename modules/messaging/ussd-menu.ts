@@ -21,8 +21,9 @@
 
 /** Most characters on one USSD screen (networks cut longer ones; 182 is the GSM limit). */
 export const USSD_SCREEN_MAX = 182;
-/** Most screens in a menu, and most steps one dial may take (a guard against loops). */
+/** Most screens in a menu. */
 export const USSD_SCREENS_MAX = 50;
+/** Most steps one dial may take: a guard against loops, and networks end sessions long before this anyway. */
 export const USSD_STEPS_MAX = 20;
 /** Most characters a business may write for a whole menu. */
 export const USSD_SOURCE_MAX = 10_000;
