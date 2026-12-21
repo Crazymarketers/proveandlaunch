@@ -6,7 +6,7 @@ import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /*
- * Email rules before newsletters go out at scale (finding IND-017, migration 0116): a From address needs SPF and DMARC
+ * Email rules before newsletters go out at scale (finding IND-017, migration 0117): a From address needs SPF and DMARC
  * on its domain before it is approved, and spam complaints warn the business at 0.1% and pause its newsletters at 0.3%
  * until the super admin lifts the pause.
  */

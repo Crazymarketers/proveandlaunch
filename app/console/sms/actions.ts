@@ -113,7 +113,7 @@ export async function deleteVoicePrice(i: unknown) { return act(M.deleteVoicePri
 export async function setEmailPrice(i: unknown) { return act(M.setEmailPrice, i); }
 /** Approves or refuses a business's From address. */
 export async function decideEmailSender(i: unknown) { return act(M.decideEmailSender, i); }
-/** Lifts a business's newsletter pause for spam complaints, with a reason (migration 0116). */
+/** Lifts a business's newsletter pause for spam complaints, with a reason (migration 0117). */
 export async function liftEmailPause(i: unknown) { return act(M.liftEmailPause, i); }
 /** Adds or changes an airtime or bills product (migration 0103). */
 export async function saveBillProduct(i: unknown) { return act(M.saveBillProduct, i); }
