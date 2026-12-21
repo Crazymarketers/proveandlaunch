@@ -5,7 +5,7 @@
 export type { Meta, Result } from "./common";
 export { UserError } from "./common";
 export { searchCompanies, companyDetail, revealContact, revealPhone, checkPhone, revealCost, PHONE_OP, type PhoneRevealed, addToList, lists, listMembers, REFRESH_DAYS, type CompanyRow, type CompanyDetail, type Revealed } from "./prospects";
-export { createLead, markOptedOut, logActivity, logActivityIn, moveStage, reassignLead, sellers, teamSales, pipeline, leadDetail, dashboard, OUTCOMES, STAGES, OUTCOME_LABEL, STAGE_LABEL, KIND_LABEL, CALL_RESULTS, CALL_RESULT_LABEL, type CallResult, type Outcome, type Stage } from "./leads";
+export { createLead, markOptedOut, logActivity, logActivityIn, moveStage, reassignLead, sellers, teamSales, pipeline, leadDetail, dashboard, OUTCOMES, STAGES, OUTCOME_LABEL, STAGE_LABEL, KIND_LABEL, CALL_RESULTS, CALL_RESULT_LABEL, FORECASTS, FORECAST_LABEL, SPEED_TO_LEAD_MINUTES, setForecast, type CallResult, type Forecast, type Outcome, type Stage } from "./leads";
 export { getSetup, saveSetup, setupInsights, suppressions, addSuppression, removeSuppression, SECTIONS, SECTION_LABEL, type Section, type Setup } from "./setup";
 export { INDUSTRIES, SIZE_BANDS, SIGNALS } from "@/modules/integrations/contract";
 export { reassignOpenLeads } from "./repo";

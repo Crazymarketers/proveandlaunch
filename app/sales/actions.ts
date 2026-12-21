@@ -60,6 +60,8 @@ export async function createLead(i: { contactId: string }) { return act((a, m) =
 export async function markOptedOut(i: { leadId: string }) { return act((a, m) => S.markOptedOut(a, m, i)); }
 /** Logs a call, email, meeting or note on a lead with its outcome tag (the tags feed Learning). */
 export async function logActivity(i: Parameters<typeof S.logActivity>[2]) { return act((a, m) => S.logActivity(a, m, i)); }
+/** Sets an open deal's forecast category and expected close date. */
+export async function setForecast(i: Parameters<typeof S.setForecast>[2]) { return act((a, m) => S.setForecast(a, m, i)); }
 /** Moves a lead to another pipeline stage. */
 export async function moveStage(i: Parameters<typeof S.moveStage>[2]) { return act((a, m) => S.moveStage(a, m, i)); }
 /** Sends an invoice from a lead through the business's own Stripe. */

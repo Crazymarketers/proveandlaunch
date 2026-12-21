@@ -12,10 +12,10 @@ import { isOptedOut, recordOptOut } from "@/modules/privacy/optouts";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
 import { toE164 } from "./phone";
-import { CALL_RESULTS, OUTCOMES, STAGES, type CallResult, type LeadRow, type Outcome, type Stage } from "./repo";
+import { CALL_RESULTS, FORECASTS, OUTCOMES, STAGES, type CallResult, type Forecast, type LeadRow, type Outcome, type Stage } from "./repo";
 import { bookedSince, meetingsForLead, upcoming } from "./meetings";
 
-export { CALL_RESULTS, OUTCOMES, STAGES, type CallResult, type Outcome, type Stage };
+export { CALL_RESULTS, FORECASTS, OUTCOMES, STAGES, type CallResult, type Forecast, type Outcome, type Stage };
 
 /** Labels as drawn. Outcome tags are the four from the brief. */
 export const OUTCOME_LABEL: Record<Outcome, string> = { interested: "Interested", too_expensive: "Too expensive", not_now: "Not now", wrong_fit: "Wrong fit" };
@@ -26,6 +26,13 @@ export const CALL_RESULT_LABEL: Record<CallResult, string> = {
 };
 /** Results where nobody useful was reached: an attempt, not a conversation, so the lead isn't "contacted" yet. */
 const NOT_REACHED: ReadonlySet<CallResult> = new Set(["voicemail", "no_answer", "gatekeeper", "wrong_person", "bad_number"]);
+/** How each forecast category is shown. */
+export const FORECAST_LABEL: Record<Forecast, string> = { pipeline: "Pipeline", best_case: "Best case", commit: "Commit", omitted: "Omitted" };
+/**
+ * Minutes an inbound lead may wait for a first call, email or text before the dashboard flags it. Five minutes is the
+ * figure sales teams work to (docs/industry/sales/RULES.md): the chance of reaching an inbound lead falls fast after it.
+ */
+export const SPEED_TO_LEAD_MINUTES = 5;
 /** How each pipeline stage is shown. */
 export const STAGE_LABEL: Record<Stage, string> = { new: "New", contacted: "Contacted", meeting: "Meeting booked", proposal: "Proposal sent", won: "Won", lost: "Lost" };
 /** How each activity kind is shown. */
@@ -140,6 +147,32 @@ export function moveStage(actor: Actor, meta: Meta, input: z.input<typeof Move>)
   });
 }
 
+const ForecastIn = z.object({
+  leadId: z.string(),
+  forecast: z.enum(FORECASTS, { message: "Pick a forecast category." }).nullable(),
+  closeOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable().optional(),
+});
+
+/**
+ * Sets an open deal's forecast category and expected close date (finding IND-009). The salesperson who owns the lead
+ * (or the owner) decides it; it's noted on the timeline so a change of call is visible later.
+ */
+export function setForecast(actor: Actor, meta: Meta, input: z.input<typeof ForecastIn>): Promise<Result<undefined>> {
+  return run(actor, "sales.workspace", async (c) => {
+    await writable(c);
+    const f = ForecastIn.parse(input);
+    const l = (await ownLead(c, f.leadId, { forWrite: true }))!;
+    if (l.stage === "won" || l.stage === "lost") refuse("This deal is closed, so it’s no longer forecast.");
+    const closeOn = f.closeOn ?? null;
+    // Compared as YYYY-MM-DD strings in UTC: a day's grace either side of midnight is fine for a forecast date.
+    if (closeOn && (Number.isNaN(Date.parse(closeOn)) || closeOn < new Date(Date.now() - 86400000).toISOString().slice(0, 10))) refuse("Pick today or a later date.", "closeOn");
+    await R.updateLead(c.q, c.tenantId, l.id, { forecast: f.forecast, closeOn });
+    const label = [f.forecast ? `Forecast: ${FORECAST_LABEL[f.forecast]}` : "Forecast cleared", closeOn ? `closing ${closeOn}` : ""].filter(Boolean).join(", ");
+    await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "note", outcome: null, notes: label });
+    return ok(undefined, label);
+  });
+}
+
 /** Owner only: hands one lead to someone else on the team (rep continuity). */
 export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; to: string }): Promise<Result<undefined>> {
   return run(actor, "team.manage", async (c) => {
@@ -200,7 +233,13 @@ export function dashboard(actor: Actor) {
     const counts = await R.activityCounts(c.q, c.tenantId, who, monthStart);
     const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, counts.filter((x) => x.outcome === o).reduce((a, x) => a + x.n, 0)])) as Record<Outcome, number>;
     const kinds = (k: string) => counts.filter((x) => x.kind === k).reduce((a, x) => a + x.n, 0);
+    // Open deals by forecast category; a deal nobody has forecast yet counts as pipeline, as in most CRMs.
+    const sum = (ls: LeadRow[]) => ({ count: ls.length, valueCents: ls.reduce((a, l) => a + l.valueCents, 0) });
+    const forecast = Object.fromEntries(FORECASTS.map((k) => [k, sum(open.filter((l) => (l.forecast ?? "pipeline") === k))])) as Record<Forecast, { count: number; valueCents: number }>;
+    const slow = await R.untouchedInbound(c.q, c.tenantId, who, new Date(now.getTime() - SPEED_TO_LEAD_MINUTES * 60_000));
     return {
+      forecast,
+      slowToLead: slow.map((l) => ({ ...l, waitingMinutes: Math.floor((now.getTime() - l.createdAt.getTime()) / 60_000) })),
       open: open.length,
       byStage: STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], count: all.filter((l) => l.stage === s).length })),
       won: { count: wonThisMonth.length, valueCents: wonThisMonth.reduce((a, l) => a + l.valueCents, 0) },

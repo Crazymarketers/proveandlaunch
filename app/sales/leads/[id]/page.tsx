@@ -77,12 +77,13 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
         nextStep: l.nextStep, nextAt: l.nextAt ? due(l.nextAt) : "", overdue: !!l.nextAt && l.nextAt < new Date(), owner: d.ownerName, ownerId: l.ownerId,
         lastOutcome: l.lastOutcome ? S.OUTCOME_LABEL[l.lastOutcome] : "", size: d.company ? (d.company.staff ? `${d.company.staff} staff · ${d.company.sizeBand}` : d.company.sizeBand || "—") : "—",
         signals: d.company?.signals.map((s) => `${s.text} · ${s.when}`) ?? [], website: d.company?.website ?? null,
-        insight, hot: ai?.hot ? ai.hot.reasons.join(" · ") : "", optedOut: d.optedOut }}
+        insight, hot: ai?.hot ? ai.hot.reasons.join(" · ") : "", optedOut: d.optedOut, forecast: l.forecast, closeOn: l.closeOn }}
       assistant={d.optedOut ? null : assistant}
       meeting={{ calendar, meetings, blocked, connectError }}
       history={d.activity.map((a) => ({ id: a.id, when: whenWithTime(a.at), text: [S.KIND_LABEL[a.kind] ?? a.kind, a.callResult ? S.CALL_RESULT_LABEL[a.callResult] : "", a.outcome ? S.OUTCOME_LABEL[a.outcome] : "", a.notes].filter(Boolean).join(" · "), by: a.by }))}
       outcomes={S.OUTCOMES.map((o) => [o, S.OUTCOME_LABEL[o]])}
       callResults={S.CALL_RESULTS.map((r) => [r, S.CALL_RESULT_LABEL[r]])}
+      forecasts={S.FORECASTS.map((f) => [f, S.FORECAST_LABEL[f]])}
       team={team}
       sequences={sequences}
       email={email}
