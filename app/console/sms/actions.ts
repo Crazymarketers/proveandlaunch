@@ -37,6 +37,10 @@ export async function setSenderTransactional(i: unknown) { return act(M.setSende
 export async function setBusinessTransactional(i: unknown) { return act(M.setBusinessTransactional, i); }
 /** Switches SMS features off or on for one business (migration 0098). */
 export async function setBusinessFeatures(i: unknown) { return act(M.setBusinessFeatures, i); }
+/** Sets one country's promotion hours (migration 0108). */
+export async function setPromoHours(i: unknown) { return act(M.setPromoHours, i); }
+/** Blocks or opens a country for all texts (migration 0108). */
+export async function setCountryBlocked(i: unknown) { return act(M.setCountryBlocked, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 

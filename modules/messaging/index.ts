@@ -16,6 +16,7 @@ import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
 import { HttpProfile, type HttpProfile as HttpProfileT } from "./http-partners";
+import { genericSenderProblem, lookalikeOfProtected } from "./country-rules";
 import { featureRefusal } from "./features";
 import { asBusiness, asPlatform } from "./access";
 import { webhookSecret, webhookUrlProblem } from "./secrets";
@@ -921,6 +922,10 @@ export function requestSenderId(actor: Actor, meta: Meta, input: unknown): Promi
   return asBusiness(actor, "sms.manage", async (q, tenantId) => {
     const p = SenderReq.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the sender name.", "sender");
+    // Generic names ("Info", "Customer Service") are refused by networks under Ofcom's 2026 rules and let anyone pass
+    // as anyone (IND-022), so they are refused here before anyone reviews them.
+    const generic = genericSenderProblem(p.data.sender);
+    if (generic) return fail(generic, "sender");
     const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by, wants_transactional) values ($1,$2,$3,$4,$5)
       on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId, p.data.wantsTransactional ?? false])).rows[0];
     if (!row) return fail("You've already asked for that sender name in that country.", "sender");
@@ -946,6 +951,16 @@ export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promis
     const txn = p.data.approve && p.data.transactional === true;
     const docs = p.data.documents ?? [];
     if (txn && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name before allowing transactional messages.", "documents");
+    if (p.data.approve) {
+      // A name that is (or only looks like) another business's protected name can't be approved (IND-022: MEF
+      // registry and Ofcom's look-alike rule, "0fcom" for "ofcom").
+      const req = (await q.query<{ tenant_id: string; sender: string }>("select tenant_id, sender from messaging.sender_ids where id = $1", [p.data.senderId])).rows[0];
+      // Names asked for before the generic-name rule are checked again here (S-359).
+      const generic = req && genericSenderProblem(req.sender);
+      if (generic) return fail(`Refuse this name: ${generic.charAt(0).toLowerCase()}${generic.slice(1)}`);
+      const like = req && await lookalikeOfProtected(q, req.sender, req.tenant_id);
+      if (like) return fail(`This name looks like "${like}", which another business protects. Refuse it, or ask for their letter of authorisation.`);
+    }
     const row = (await q.query<{ tenant_id: string; requested_by: string | null; sender: string }>(
       `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now(),
          transactional = $5, documents = $6, transactional_by = case when $5 then $4::uuid end, transactional_at = case when $5 then now() end
@@ -1264,6 +1279,14 @@ const Partner = z.object({
   windowSize: z.number().int().min(1).max(500),
   currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like NGN."),
   status: z.enum(["active", "paused", "demoted"]),
+  /**
+   * Which licence the partner holds for the traffic it carries (migration 0108, IND-022): Nigeria's 2025 framework lets
+   * traffic from abroad reach networks only through a licensed international aggregator, so we must know which is which.
+   */
+  licenceKind: z.enum(["unknown", "network", "domestic_aggregator", "international_aggregator", "other"]).optional(),
+  licenceRef: z.string().trim().max(100).optional(),
+  /** When the licence runs out (YYYY-MM-DD); alerted 30 days before. */
+  licenceExpires: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-06-30.").optional(),
 }).strict().superRefine((d, ctx) => {
   if (d.kind === "smpp") {
     if (d.port < 1024) ctx.addIssue({ code: "custom", path: ["port"], message: "Use the partner's SMPP port (1024 or above)." });
@@ -1338,11 +1361,17 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
           private_link, report_id_format, http_profile, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,'paused') returning id::text`, args)).rows[0];
     }
     if (!row) return fail("That partner wasn't found.");
+    // Its own statement so the gateway's partner version (updated_at) doesn't move: a licence note never rebinds.
+    // Left as stored when the caller sends no licence at all (S-360), so a save from elsewhere never wipes it.
+    if (d.licenceKind !== undefined)
+      await q.query("update messaging.partners set licence_kind = $2, licence_ref = $3, licence_expires = $4::date where id = $1",
+        [row.id, d.licenceKind, d.licenceRef || null, d.licenceExpires ?? null]);
     await audit(q, { action: d.partnerId ? "sms.partner_changed" : "sms.partner_added", targetType: "sms_partner", targetId: row.id, ...meta4(meta),
       metadata: { name: d.name, kind: d.kind,
         // Fixed-field values are logged by name only, in case one still holds something private (S-349).
         httpProfile: profile && { ...profile, extra: Object.keys(profile.extra) }, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
-        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared } });
+        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared,
+        licence: d.licenceKind === undefined ? "unchanged" : { kind: d.licenceKind, ref: d.licenceRef ?? null, expires: d.licenceExpires ?? null } } });
     if (passwordCleared) return done("Partner saved and paused: its address or login changed, so enter its password again.", { id: row.id });
     return done(d.partnerId ? "Partner saved." : "Partner added. Set its password, then turn it on.", { id: row.id });
   });
@@ -1651,6 +1680,14 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
     if (cap?.enabled && cap.max_per_hour > 0 && cap.taken >= cap.max_per_hour
       && await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-resend-cap", label: "SMS re-sends at their limit",
         summary: `${cap.taken} SMS messages were re-sent through a second partner in the last hour, the most allowed. A partner has probably stopped sending delivery reports. Check partner health; re-sends wait until the next hour.` })) raised++;
+    // A partner licence running out within 30 days (migration 0108, IND-022): carrying traffic on a lapsed licence
+    // breaks Nigeria's A2P framework. One alert per partner and expiry date.
+    const lapsing = (await q.query<{ id: string; name: string; expires: string }>(
+      `select id::text, name, to_char(licence_expires, 'YYYY-MM-DD') expires from messaging.partners
+        where status <> 'paused' and licence_expires is not null and licence_expires <= current_date + 30`)).rows;
+    for (const l of lapsing)
+      if (await raiseAlert(q, { kind: "sms", severity: "high", ref: `partner-licence:${l.id}:${l.expires}`, label: "SMS partner licence running out",
+        summary: `SMS partner ${l.name}'s licence runs out on ${l.expires}. Get the renewed licence and update the partner, or move its routes.` })) raised++;
     return raised;
   });
   // -1 when another tick holds it or it ran within the hour. Demotion runs only after a real roll-up, in the same
@@ -2066,6 +2103,7 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   }
   return { optedOut, failed };
 }
+export * from "./country-rules";
 export * from "./console";
 export * from "./business";
 export * from "./allowances";

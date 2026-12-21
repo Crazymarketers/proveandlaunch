@@ -64,6 +64,8 @@ export type PartnerView = {
   httpProfile: HttpProfile | null;
   /** Where an HTTP partner posts its delivery reports (has a secret in it; super admin only), or null until set up. */
   reportUrl: string | null;
+  /** The licence the partner holds for its traffic, its reference and when it runs out (migration 0108). */
+  licenceKind: string; licenceRef: string | null; licenceExpires: string | null;
 };
 
 /** Every partner with its live binds and the last 24 hours (super admin). */
@@ -72,8 +74,9 @@ export function listPartners(actor: Actor): Promise<PartnerView[]> {
     id: string; name: string; host: string; port: number; tls: boolean; private_link: boolean; report_id_format: string; system_id: string | null;
     binds: number; tps: number; window_size: number; currency: string; status: PartnerView["status"]; has_credentials: boolean;
     demoted_at: Date | null; demoted_by_hand: boolean; binds_up: number | null; down_since: Date | null; reported_at: Date | null;
-    sent: string; delivered: string; failed: string; kind: "smpp" | "http"; http_profile: HttpProfile | null }>(`
-    select p.id::text, p.kind, p.http_profile, p.name, p.host, p.port, p.tls, p.private_link, p.report_id_format, p.system_id, p.binds, p.tps, p.window_size,
+    sent: string; delivered: string; failed: string; kind: "smpp" | "http"; http_profile: HttpProfile | null;
+    licence_kind: string; licence_ref: string | null; licence_expires: string | null }>(`
+    select p.id::text, p.kind, p.http_profile, p.licence_kind, p.licence_ref, to_char(p.licence_expires, 'YYYY-MM-DD') licence_expires, p.name, p.host, p.port, p.tls, p.private_link, p.report_id_format, p.system_id, p.binds, p.tps, p.window_size,
            p.currency, p.status, p.has_credentials, p.demoted_at, p.demoted_by_hand, s.binds_up, s.down_since, s.reported_at,
            coalesce(h.sent, 0)::text sent, coalesce(h.delivered, 0)::text delivered, coalesce(h.failed, 0)::text failed
     from messaging.partners p
@@ -87,6 +90,7 @@ export function listPartners(actor: Actor): Promise<PartnerView[]> {
     bindsUp: r.binds_up, downSince: r.down_since, statusAt: r.reported_at,
     sent24: Number(r.sent), delivered24: Number(r.delivered), failed24: Number(r.failed),
     kind: r.kind, httpProfile: r.http_profile, reportUrl: r.kind === "http" ? partnerReportUrlFromEnv(r.id) : null,
+    licenceKind: r.licence_kind, licenceRef: r.licence_ref, licenceExpires: r.licence_expires,
   })));
 }
 

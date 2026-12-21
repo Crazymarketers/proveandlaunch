@@ -107,8 +107,9 @@ class CampaignFeeder(
 
     private fun feed(c: Campaign, allowance: Int): Int {
         if (!c.canText) return pause(c, "not_allowed")
-        // Promotions wait for promo hours and pause overnight (owner's 08:00-20:00 Lagos rule): numbers stay waiting,
-        // rather than being accepted and charged now and held until morning.
+        // Promotions wait for promo hours and pause overnight (Nigeria's hours, migration 0108): numbers stay waiting,
+        // rather than being accepted and charged now and held until morning. Campaigns go to Nigerian numbers today;
+        // a number in another country with hours is still held by the pipeline until its own opening time.
         val now = clock.instant()
         if (c.cls == MessageClass.MARKETING && promoHours.releaseAt(now, "NG") != now) return 0
         val text = texts.getOrPut(c.id) { openText(c.tenantId, "campaign:${c.id}", c.textEnc) }

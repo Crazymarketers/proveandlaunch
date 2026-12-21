@@ -199,6 +199,8 @@ const PLATFORM_ONLY = [
   // Numbers that never receive texts and which businesses are checked against them (migration 0093): super admin only.
   "messaging.number_reach",
   "messaging.reach_settings",
+  // Promotion hours and blocked countries (migration 0108): platform rows, no business.
+  "messaging.promo_hours", "messaging.country_blocks",
   "messaging.reach_businesses",
 ];
 
@@ -414,6 +416,8 @@ describe("database roles and RLS coverage", () => {
             -- Numbers that never receive texts (no business's data: delivery results only) and the rules that list
             -- them: platform-only (listed in PLATFORM_ONLY).
             'messaging.number_reach','messaging.reach_settings',
+            -- Promotion hours and blocked countries (migration 0108): platform rows (listed in PLATFORM_ONLY).
+            'messaging.promo_hours','messaging.country_blocks',
             -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
             'billing.wallet_settings','billing.promo_codes','billing.wallet_settings_requests',
             -- Reseller fee bands (migration 0097): platform rows (listed in PLATFORM_ONLY).

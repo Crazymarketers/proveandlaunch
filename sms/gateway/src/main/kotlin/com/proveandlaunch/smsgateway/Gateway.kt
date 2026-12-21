@@ -90,6 +90,10 @@ class Gateway private constructor(
             status: StatusSink? = null,
             /** Production: the database side of sending (claims, restart recovery, the sweep). Null in development. */
             durable: Durable? = null,
+            /** Promotion hours per country (migration 0108); database mode reloads them every minute. */
+            promoHours: com.proveandlaunch.smsgateway.policy.PromoHours = com.proveandlaunch.smsgateway.policy.PromoHours(),
+            /** Countries we don't send to (migration 0108); database mode reloads them every minute. */
+            blocked: com.proveandlaunch.smsgateway.policy.BlockedCountries = com.proveandlaunch.smsgateway.policy.BlockedCountries(),
         ): Gateway {
             val workers = Executors.newCachedThreadPool(Thread.ofPlatform().name("smsgw-worker-", 0).daemon(true).factory())
             val queue = LaneQueue(config.maxQueuedTotal)
@@ -129,7 +133,8 @@ class Gateway private constructor(
                 }
             }
             val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
-                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped)
+                promoHours = promoHours, maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped,
+                blocked = blocked)
             // Messages accepted before a restart go back in the queue before any new traffic.
             durable?.scan(null, known::contains, enqueue)
             val front = SmppFrontDoor(

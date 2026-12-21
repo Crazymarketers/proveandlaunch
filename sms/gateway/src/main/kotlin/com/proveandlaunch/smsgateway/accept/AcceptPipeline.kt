@@ -9,6 +9,7 @@ import com.proveandlaunch.smsgateway.billing.Money
 import com.proveandlaunch.smsgateway.billing.PriceBook
 import com.proveandlaunch.smsgateway.policy.ContentFilter
 import com.proveandlaunch.smsgateway.policy.DndRegistry
+import com.proveandlaunch.smsgateway.policy.BlockedCountries
 import com.proveandlaunch.smsgateway.policy.PromoHours
 import com.proveandlaunch.smsgateway.policy.RuleLevel
 import com.proveandlaunch.smsgateway.queue.LaneQueue
@@ -81,6 +82,8 @@ class AcceptPipeline(
      * where its customer is told, after the submit answer (the gateway delays the receipt so it never arrives first).
      */
     private val onSkipped: (QueuedMessage, String) -> Unit = { _, _ -> },
+    /** Countries the super admin doesn't send to (migration 0108): refused before anything is charged. */
+    private val blocked: BlockedCountries = BlockedCountries(),
 ) {
     /** The in-memory form used by development mode and tests: charges [ledger] and saves nothing. */
     constructor(
@@ -119,6 +122,7 @@ class AcceptPipeline(
         val msisdn = Msisdn.normalise(req.destination, defaultCountry) ?: return reject(SmppStatus.ESME_RINVDSTADR, "not a phone number")
         val country = Countries.of(msisdn) ?: return reject(SmppStatus.ESME_RINVDSTADR, "unknown country")
         if (account.countries != null && country.iso !in account.countries) return reject(SmppStatus.ESME_RINVDSTADR, "country not allowed for this login")
+        if (blocked.isBlocked(country.iso)) return reject(SmppStatus.ESME_RINVDSTADR, "we don't send to this country")
         val network = if (country.iso == "NG") NigeriaNetworks.of(msisdn) else null
         val price = prices.pricePerPart(account.tenantId, country.iso, network, cls, account.currency)
             ?: return reject(SmppStatus.ESME_RINVDSTADR, "no price for this destination")

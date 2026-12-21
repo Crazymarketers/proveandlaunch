@@ -106,6 +106,10 @@ private fun runDb(env: Map<String, String>) {
     val crypto = TenantCrypto(java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))
     val status = StatusWriter(statusDb, audit)
     val filter = ContentFilter(loadContentRules(db))
+    // Promotion hours and blocked countries (migration 0108): loaded before the first message, then every minute.
+    val promoHours = com.proveandlaunch.smsgateway.policy.PromoHours()
+    val blocked = com.proveandlaunch.smsgateway.policy.BlockedCountries()
+    loadCountryRules(db, promoHours, blocked, audit)
     // Partner reports reach the gateway once it exists; until then (start-up) they are looked up again shortly.
     var gwRef: Gateway? = null
     // Replies from phones get their own connection (PgInbound), so they never wait behind the accept path.
@@ -135,13 +139,14 @@ private fun runDb(env: Map<String, String>) {
     }
     val gw = Gateway.start(config, PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(), InMemoryDnd(emptySet()),
         filter, sender, audit, clock, store = PgMessageStore(db, crypto), status = status,
-        durable = PgDurable(db, crypto, status, audit, clock))
+        durable = PgDurable(db, crypto, status, audit, clock), promoHours = promoHours, blocked = blocked)
     gwRef = gw
     // The super admin's rules are reloaded every minute, like prices (finding S-040); a failed reload keeps the last.
     Thread.ofPlatform().daemon(true).name("smsgw-rules").start {
         while (true) {
             try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@start }
             try { filter.replace(loadContentRules(db)) } catch (e: Exception) { audit.record("rules.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
+            try { loadCountryRules(db, promoHours, blocked, audit) } catch (e: Exception) { audit.record("countries.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
             // Partners and routes on the same timer: new partners bind, paused ones unbind.
             try { pool?.reload() } catch (e: Exception) { audit.record("partners.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
         }
@@ -189,7 +194,7 @@ private fun runDb(env: Map<String, String>) {
     // full, so SMPP and API traffic (and codes above all) still get in (sms/design/queuing.md, back-pressure).
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
-        { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
+        { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, promoHours = promoHours, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
     serve(env, gw) { resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
@@ -269,6 +274,30 @@ internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
             add(ContentRule(rs.getString(1), ruleLevel(rs.getString(2)), forSender = rs.getString(3) == "sender"))
         } } }
     }
+}
+
+/**
+ * The super admin's promotion hours and blocked countries (migration 0108), each swapped in whole. Blocks load first
+ * and alone; a promotion-hours row Java can't read is skipped and audited (S-355).
+ */
+internal fun loadCountryRules(db: Db, hours: com.proveandlaunch.smsgateway.policy.PromoHours, blocked: com.proveandlaunch.smsgateway.policy.BlockedCountries,
+                               audit: com.proveandlaunch.smsgateway.ops.AuditSink? = null) = db.use { c ->
+    // Blocks first and on their own (S-355): a bad hours row must never stop a new block from taking effect.
+    val countries = c.prepareStatement("select jsonb_array_elements_text(messaging.gw_config()->'blocked_countries')").use { ps ->
+        ps.executeQuery().use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+    }
+    blocked.replace(countries)
+    // A row Java can't read is skipped and recorded, not the whole set: other countries keep their hours.
+    val windows = c.prepareStatement("select e->>'country', e->>'zone', (e->>'day')::int, e->>'opens', e->>'closes' from jsonb_array_elements(messaging.gw_config()->'promo_hours') e").use { ps ->
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) {
+            val country = rs.getString(1)
+            try {
+                add(com.proveandlaunch.smsgateway.policy.PromoHours.Window(country, java.time.ZoneId.of(rs.getString(2)), rs.getInt(3),
+                    java.time.LocalTime.parse(rs.getString(4)), java.time.LocalTime.parse(rs.getString(5))))
+            } catch (e: Exception) { audit?.record("promo_hours.bad_row", mapOf("country" to country, "error" to e.javaClass.simpleName)) }
+        } } }
+    }
+    hours.replace(windows)
 }
 
 /** A rule's action as a level; anything unknown is the strictest. */

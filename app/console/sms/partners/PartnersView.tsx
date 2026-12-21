@@ -17,17 +17,23 @@ import { ago, minorDigits, n, pct } from "../format";
 type HttpForm = { path: string; body: "json" | "form"; auth: "bearer" | "basic" | "header" | "body"; authName: string; to: string; from: string; text: string;
   number: "digits" | "plus"; reportUrl: string; ref: string; extra: string; id: string; reportList: string; reportId: string; reportStatus: string; reportError: string; states: string };
 type Form = { partnerId?: string; kind: "smpp" | "http"; name: string; host: string; port: string; tls: boolean; privateLink: boolean; reportIdFormat: "same" | "dec_to_hex" | "hex_to_dec";
-  systemId: string; binds: string; tps: string; windowSize: string; currency: string; status: PartnerView["status"]; http: HttpForm };
+  systemId: string; binds: string; tps: string; windowSize: string; currency: string; status: PartnerView["status"]; http: HttpForm;
+  licenceKind: Licence; licenceRef: string; licenceExpires: string };
+type Licence = "unknown" | "network" | "domestic_aggregator" | "international_aggregator" | "other";
+// Nigeria's 2025 framework: traffic from abroad reaches networks only through a licensed international aggregator.
+const LICENCES: Record<Licence, string> = { unknown: "Not recorded yet", network: "Mobile network", domestic_aggregator: "Licensed aggregator (local traffic)",
+  international_aggregator: "Licensed international A2P aggregator", other: "Other licence" };
 const BLANK_HTTP: HttpForm = { path: "/", body: "json", auth: "bearer", authName: "", to: "to", from: "from", text: "text", number: "digits", reportUrl: "", ref: "",
   extra: "", id: "id", reportList: "", reportId: "id", reportStatus: "status", reportError: "", states: "DELIVERED=DELIVRD\nFAILED=UNDELIV\nEXPIRED=EXPIRED\nREJECTED=REJECTD" };
-const BLANK: Form = { kind: "smpp", name: "", host: "", port: "2775", tls: true, privateLink: false, reportIdFormat: "same", systemId: "", binds: "1", tps: "10", windowSize: "10", currency: "NGN", status: "paused", http: BLANK_HTTP };
+const BLANK: Form = { kind: "smpp", name: "", host: "", port: "2775", tls: true, privateLink: false, reportIdFormat: "same", systemId: "", binds: "1", tps: "10", windowSize: "10", currency: "NGN", status: "paused", http: BLANK_HTTP,
+  licenceKind: "unknown", licenceRef: "", licenceExpires: "" };
 const lines = (r: Record<string, string>) => Object.entries(r).map(([k, v]) => `${k}=${v}`).join("\n");
 const toHttp = (h: PartnerView["httpProfile"]): HttpForm => !h ? BLANK_HTTP : ({ path: h.path, body: h.body, auth: h.auth, authName: h.auth_name ?? "", to: h.to, from: h.from,
   text: h.text, number: h.number, reportUrl: h.report_url ?? "", ref: h.ref ?? "", extra: lines(h.extra), id: h.id, reportList: h.report.list ?? "",
   reportId: h.report.id, reportStatus: h.report.status, reportError: h.report.error ?? "", states: lines(h.report.states) });
 const toForm = (p: PartnerView): Form => ({ partnerId: p.id, kind: p.kind, name: p.name, host: p.host, port: String(p.port), tls: p.tls, privateLink: p.privateLink,
   reportIdFormat: p.reportIdFormat as Form["reportIdFormat"], systemId: p.systemId ?? "", binds: String(p.binds), tps: String(p.tps), windowSize: String(p.windowSize), currency: p.currency, status: p.status,
-  http: toHttp(p.httpProfile) });
+  http: toHttp(p.httpProfile), licenceKind: p.licenceKind as Licence, licenceRef: p.licenceRef ?? "", licenceExpires: p.licenceExpires ?? "" });
 const STATUS: Record<PartnerView["status"], string> = { active: "Sending", paused: "Paused", demoted: "Moved back" };
 
 /** Renders the partners page. */
@@ -48,7 +54,8 @@ export function PartnersView({ partners, openAdd, tabs }: { partners: PartnerVie
           <th>Partner</th><th className="r">Connections</th><th className="r">Sent (24h)</th><th className="r">Delivered</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {partners.map((p) => (
             <tr key={p.id}>
-              <td><b className="small">{p.name}</b><small className="muted">{p.kind === "http" ? "HTTP API · " : ""}<span className="num">{p.host}:{p.port}</span> · {p.currency} · {p.tls ? "TLS" : p.privateLink ? "Private line" : "No TLS"}</small></td>
+              <td><b className="small">{p.name}</b><small className="muted">{p.kind === "http" ? "HTTP API · " : ""}<span className="num">{p.host}:{p.port}</span> · {p.currency} · {p.tls ? "TLS" : p.privateLink ? "Private line" : "No TLS"}
+                {p.licenceKind === "unknown" ? " · licence not recorded" : p.licenceExpires ? ` · licence to ${p.licenceExpires}` : ""}</small></td>
               <td className="r num">{p.bindsUp ?? 0}/{p.binds}<small className="muted">{p.tps}/s</small></td>
               <td className="r num">{n(p.sent24)}</td>
               <td className="r num">{pct(p.delivered24, p.sent24)}</td>
@@ -99,7 +106,8 @@ function numbers(f: Form) {
   const http = f.kind === "http";
   return { ...(f.partnerId ? { partnerId: f.partnerId } : {}), name: f.name.trim(), kind: f.kind, host: f.host.trim(), port: Number(f.port), tls: f.tls,
     privateLink: f.privateLink, reportIdFormat: f.reportIdFormat, systemId: f.systemId.trim(), binds: http ? 1 : Number(f.binds), tps: Number(f.tps),
-    windowSize: Number(f.windowSize), currency: f.currency.trim().toUpperCase(), status: f.status, ...(http ? { httpProfile: profile(f.http) } : {}) };
+    windowSize: Number(f.windowSize), currency: f.currency.trim().toUpperCase(), status: f.status, ...(http ? { httpProfile: profile(f.http) } : {}),
+    licenceKind: f.licenceKind, ...(f.licenceRef.trim() ? { licenceRef: f.licenceRef.trim() } : {}), ...(f.licenceExpires ? { licenceExpires: f.licenceExpires } : {}) };
 }
 
 function PartnerDialog({ form, reportUrl, onClose, onPassword, submit }: { form: Form; reportUrl: string | null; onClose: () => void; onPassword?: () => void; submit: (f: Form) => Promise<FormError> }) {
@@ -175,6 +183,17 @@ function PartnerDialog({ form, reportUrl, onClose, onPassword, submit }: { form:
           <textarea id="ph-states" name="http.states" className="input num" rows={4} spellCheck={false} value={f.http.states} onChange={(e) => setH("states")(e.target.value)} />
           <small className="muted">One per line: the partner&apos;s word = DELIVRD, UNDELIV, EXPIRED, REJECTD, DELETED or UNKNOWN. Words not listed count as still on the way.</small></div>
       </fieldset>}
+      <fieldset className="field"><legend className="small">Licence</legend>
+        <div style={FIELDS_GRID}>
+          <div className="field"><label htmlFor="pf-lk">Licence held</label>
+            <select id="pf-lk" name="licenceKind" className="select" value={f.licenceKind} onChange={(e) => set("licenceKind")(e.target.value as Licence)}>
+              {(Object.keys(LICENCES) as Licence[]).map((k) => <option key={k} value={k}>{LICENCES[k]}</option>)}</select></div>
+          <div className="field"><label htmlFor="pf-lr">Licence number (optional)</label>
+            <input id="pf-lr" name="licenceRef" className="input" maxLength={100} value={f.licenceRef} onChange={(e) => set("licenceRef")(e.target.value)} /></div>
+          <div className="field"><label htmlFor="pf-le">Runs out on (optional)</label>
+            <input id="pf-le" name="licenceExpires" type="date" className="input" value={f.licenceExpires} onChange={(e) => set("licenceExpires")(e.target.value)} />
+            <small className="muted">We alert you 30 days before.</small></div>
+        </div></fieldset>
       <label className="check small"><input type="checkbox" checked={f.tls} onChange={(e) => set("tls")(e.target.checked)} /> Connect with TLS</label>
       <label className="check small"><input type="checkbox" checked={f.privateLink} onChange={(e) => set("privateLink")(e.target.checked)} /> Reached over a private line or VPN</label>
       {onPassword && <div className="row" style={{ gap: 12, flexWrap: "wrap" }}><span className="small">{http ? "The API key is never shown. To change it, set a new one." : "The password is never shown. To change it, set a new one."}</span>

@@ -52,6 +52,7 @@ export const HttpProfile = z.object({
   if (!Object.values(p.report.states).includes("DELIVRD"))
     ctx.addIssue({ code: "custom", path: ["report", "states"], message: "Say which status word means delivered, or no message will ever show as delivered." });
 });
+/** A checked HTTP partner profile, as the gateway reads it. */
 export type HttpProfile = z.infer<typeof HttpProfile>;
 
 /**
