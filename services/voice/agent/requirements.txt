@@ -1,0 +1,2 @@
+# Pinned. Apache-2.0 OR BSD-3-Clause. Only for AES-GCM (the standard library has none).
+cryptography==50.0.1
