@@ -106,6 +106,10 @@ private fun runDb(env: Map<String, String>) {
     val crypto = TenantCrypto(java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))
     val status = StatusWriter(statusDb, audit)
     val filter = ContentFilter(loadContentRules(db))
+    // Promotion hours and blocked countries (migration 0108): loaded before the first message, then every minute.
+    val promoHours = com.proveandlaunch.smsgateway.policy.PromoHours()
+    val blocked = com.proveandlaunch.smsgateway.policy.BlockedCountries()
+    loadCountryRules(db, promoHours, blocked, audit)
     // Partner reports reach the gateway once it exists; until then (start-up) they are looked up again shortly.
     var gwRef: Gateway? = null
     // Replies from phones get their own connection (PgInbound), so they never wait behind the accept path.
@@ -113,6 +117,12 @@ private fun runDb(env: Map<String, String>) {
     // The resend fingerprint's key comes from the text key, so no new secret is needed and it differs per install.
     val inbound = inboundDb?.let { com.proveandlaunch.smsgateway.db.PgInbound(it, crypto, audit,
         java.security.MessageDigest.getInstance("SHA-256").digest("sms-inbound-dedupe:".toByteArray() + java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))) }
+    // HTTP-only partners post their delivery reports to SMSGW_PUBLIC_URL/v1/partner-reports/<partner>/<secret>
+    // (migration 0107). The address must be https outside local development, as the reports reach us over the internet.
+    val reportTokens = if (loopback) null else com.proveandlaunch.smsgateway.partners.PartnerReportTokens(java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY")))
+    val publicUrl = env["SMSGW_PUBLIC_URL"]?.takeIf { it.isNotBlank() }?.also {
+        if (stage != "local" && !it.startsWith("https://")) { System.err.println("SMSGW_PUBLIC_URL must start with https://."); exitProcess(2) }
+    }
     val pool = if (loopback) null else PartnerPool(
         PgPartnerSource(db, java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY"))),
         onReceipt = { r -> gwRef?.receipt(r) ?: audit.record("receipt.early", mapOf("partner" to r.partnerId)) },
@@ -120,6 +130,7 @@ private fun runDb(env: Map<String, String>) {
         // Production: TLS or a private line for every partner (finding S-044).
         requireSecure = stage == "production",
         onInbound = { m -> inbound!!.save(m) },
+        reportUrl = { id -> reportTokens?.url(publicUrl, id) },
     ).also { it.reload() }
     val routing = pool?.let { RoutingSender(it, audit) }
     val sender: MessageSender = routing ?: run {
@@ -128,13 +139,14 @@ private fun runDb(env: Map<String, String>) {
     }
     val gw = Gateway.start(config, PgAccountStore(db, clock), PgPriceBook(db, clock), InMemoryLedger(), InMemoryDnd(emptySet()),
         filter, sender, audit, clock, store = PgMessageStore(db, crypto), status = status,
-        durable = PgDurable(db, crypto, status, audit, clock))
+        durable = PgDurable(db, crypto, status, audit, clock), promoHours = promoHours, blocked = blocked)
     gwRef = gw
     // The super admin's rules are reloaded every minute, like prices (finding S-040); a failed reload keeps the last.
     Thread.ofPlatform().daemon(true).name("smsgw-rules").start {
         while (true) {
             try { Thread.sleep(60_000) } catch (_: InterruptedException) { return@start }
             try { filter.replace(loadContentRules(db)) } catch (e: Exception) { audit.record("rules.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
+            try { loadCountryRules(db, promoHours, blocked, audit) } catch (e: Exception) { audit.record("countries.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
             // Partners and routes on the same timer: new partners bind, paused ones unbind.
             try { pool?.reload() } catch (e: Exception) { audit.record("partners.reload_failed", mapOf("error" to e.javaClass.simpleName)) }
         }
@@ -166,7 +178,9 @@ private fun runDb(env: Map<String, String>) {
             onTaken = { p, r -> gw.forgetInFlight(p, r) }).start()
     else null
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
-    val api = startHttpApi(env, stage, config, gw, db, clock, audit)
+    val intake = if (pool != null && reportTokens != null) com.proveandlaunch.smsgateway.partners.PartnerReportIntake(pool, reportTokens,
+        { r -> gw.receipt(r) }, audit) else null
+    val api = startHttpApi(env, stage, config, gw, db, clock, audit, intake)
     // Delivery reports to businesses' webhooks: on whenever SMSGW_WEBHOOK_KEY is set (reports wait in the database
     // until then). Its own connection, so slow receivers never hold the accept path's pool.
     val hooksDb = env["SMSGW_WEBHOOK_KEY"]?.takeIf { it.isNotBlank() }?.let { Db(url, user, password, 1) }
@@ -180,7 +194,7 @@ private fun runDb(env: Map<String, String>) {
     // full, so SMPP and API traffic (and codes above all) still get in (sms/design/queuing.md, back-pressure).
     val campaignsDb = Db(url, user, password, 1)
     val feeder = com.proveandlaunch.smsgateway.campaign.CampaignFeeder(com.proveandlaunch.smsgateway.db.PgCampaignStore(campaignsDb), gw.pipeline,
-        { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
+        { t, ref, enc -> crypto.decrypt(t, ref, enc) }, audit, clock, promoHours = promoHours, queueRoom = { gw.queue.size() < config.maxQueuedTotal * 3 / 4 })
     serve(env, gw) { resender?.close(); resendDb?.close(); inboundDb?.close(); statusReportDb?.close(); feeder.close(); campaignsDb.close(); hooks?.close(); hooksDb?.close(); api?.close(); pool?.close(); status.close(); db.close(); statusDb.close(); lease.close() }
 }
 
@@ -189,7 +203,8 @@ private fun runDb(env: Map<String, String>) {
  * keystore as the SMPP port; in production it is required, so keys never cross the internet in the clear.
  */
 private fun startHttpApi(env: Map<String, String>, stage: String, config: GatewayConfig, gw: Gateway, db: Db, clock: java.time.Clock,
-                         audit: com.proveandlaunch.smsgateway.ops.AuditSink): HttpApi? {
+                         audit: com.proveandlaunch.smsgateway.ops.AuditSink,
+                         partnerReports: com.proveandlaunch.smsgateway.partners.PartnerReportIntake? = null): HttpApi? {
     val port = env["SMSGW_HTTP_PORT"]?.toIntOrNull() ?: 0
     if (port == 0) return null
     val host = env["SMSGW_HTTP_HOST"] ?: "0.0.0.0"
@@ -214,6 +229,7 @@ private fun startHttpApi(env: Map<String, String>, stage: String, config: Gatewa
         audit, clock, config.defaultCountry,
         // People's SMS sign-ins (migration 0106): the same store SMPP binds use, so one username and password work on both.
         signins = PgAccountStore(db, clock),
+        partnerReports = partnerReports,
     ).start()
 }
 
@@ -258,6 +274,30 @@ internal fun loadContentRules(db: Db): List<ContentRule> = db.use { c ->
             add(ContentRule(rs.getString(1), ruleLevel(rs.getString(2)), forSender = rs.getString(3) == "sender"))
         } } }
     }
+}
+
+/**
+ * The super admin's promotion hours and blocked countries (migration 0108), each swapped in whole. Blocks load first
+ * and alone; a promotion-hours row Java can't read is skipped and audited (S-355).
+ */
+internal fun loadCountryRules(db: Db, hours: com.proveandlaunch.smsgateway.policy.PromoHours, blocked: com.proveandlaunch.smsgateway.policy.BlockedCountries,
+                               audit: com.proveandlaunch.smsgateway.ops.AuditSink? = null) = db.use { c ->
+    // Blocks first and on their own (S-355): a bad hours row must never stop a new block from taking effect.
+    val countries = c.prepareStatement("select jsonb_array_elements_text(messaging.gw_config()->'blocked_countries')").use { ps ->
+        ps.executeQuery().use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+    }
+    blocked.replace(countries)
+    // A row Java can't read is skipped and recorded, not the whole set: other countries keep their hours.
+    val windows = c.prepareStatement("select e->>'country', e->>'zone', (e->>'day')::int, e->>'opens', e->>'closes' from jsonb_array_elements(messaging.gw_config()->'promo_hours') e").use { ps ->
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) {
+            val country = rs.getString(1)
+            try {
+                add(com.proveandlaunch.smsgateway.policy.PromoHours.Window(country, java.time.ZoneId.of(rs.getString(2)), rs.getInt(3),
+                    java.time.LocalTime.parse(rs.getString(4)), java.time.LocalTime.parse(rs.getString(5))))
+            } catch (e: Exception) { audit?.record("promo_hours.bad_row", mapOf("country" to country, "error" to e.javaClass.simpleName)) }
+        } } }
+    }
+    hours.replace(windows)
 }
 
 /** A rule's action as a level; anything unknown is the strictest. */

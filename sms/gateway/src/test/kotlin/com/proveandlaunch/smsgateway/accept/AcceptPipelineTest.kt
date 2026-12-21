@@ -84,6 +84,15 @@ class AcceptPipelineTest {
         assertEquals(SmppStatus.VENDOR_BLOCKED_CONTENT, (r as AcceptResult.Rejected).status)
     }
 
+    @Test fun `a blocked country is refused before anything is charged (migration 0108)`() {
+        val anywhere = TestAccounts.acme(countries = setOf("NG", "US"))
+        val r = assertIs<AcceptResult.Rejected>(pipeline.accept(anywhere, SubmitRequest(source = "ACME", destination = "+12025550123", serviceType = "",
+            message = SmsText.fromString("Hi"), wantsReceipt = false)))
+        assertEquals("we don't send to this country", r.reason)
+        assertEquals(10_000, ledger.balance("tenant-1", "NGN"))
+        assertEquals(0, queue.size())
+    }
+
     @Test fun `message ids are unpredictable and unique`() {
         val ids = (1..20).map { (submit() as AcceptResult.Accepted).messageId }.toSet()
         assertEquals(20, ids.size)

@@ -94,6 +94,32 @@ business reads its replies with `listReplies`. Review S-087 to S-093. Not yet: p
 over SMPP or webhooks, STOP/HELP confirmation texts (owner to decide), a STOP nobody could be matched to (no business
 to record it as), and erasing a person's SMS data on a deletion request (S-090).
 
+## Partners with only an HTTP API (migration 0107, 21 Dec 2026)
+
+Owner, 21 Dec 2026: "We need to get SMS through third party who provide HTTP as their connection request ... when
+we're buying SMS from them." Every HTTP SMS API names its fields differently, so the super admin describes each one
+once as a profile (Console → SMS → Partners, "How we connect: HTTP API"): the path to post to (`{system_id}` fills in
+the login), JSON or form body, where the key goes (bearer, Basic with the login, a named header or a named body field),
+which field takes the number (digits or with +), sender, text, our reference and the report address, up to 20 fixed
+fields (never secrets: names like key or password are refused, S-349), where the partner's message id comes back, and
+how its reports read (list, id, status, error, and which of its status words mean delivered, failed and so on).
+
+- **Sending.** One request per message; the partner splits long texts. A yes with a usable id is sent. 429 or a request
+  that never left (address refused, no connection, TLS failed, a key that can't go in a header) tries the next partner,
+  and five in a row rest the partner for 30 s. Anything that may have been taken (5xx, 3xx, a timeout, a body cut short)
+  ends unknown and is never sent elsewhere (S-351). Other 4xx is a refusal (our code 1043). 401/403 rests the partner
+  and alerts. TLS (1.2 or 1.3, host name checked) or a private line always, even outside production; port 443 allowed.
+  The address is resolved and checked on every request and the socket pinned to it (`PartnerAddress`); no redirects;
+  answers capped at 64 KB and 15 s.
+- **Reports.** Each partner gets its own report address with a secret in it,
+  `<SMSGW_PUBLIC_URL>/v1/partner-reports/<partner>/<HMAC of the id under SMS_PARTNER_KEY>`, shown only to the super admin
+  (needs `SMS_GATEWAY_PUBLIC_URL` in the app). Checked before the body is read; wrong guesses lock the address out;
+  8 at once; one rate token per report. Reports are matched by partner and id, exactly as SMPP reports.
+- **Key changes.** A new host, port, login, path, auth mode or body type clears the stored key and pauses the partner
+  (S-049, S-348). A partner never changes between SMPP and HTTP (database trigger).
+- **Still open:** per-partner report secret that can be rotated (S-347), a second sealed secret for partners that need
+  two (S-349), an allow-list for private-line HTTP partners (S-350; don't mark HTTP partners private until it exists).
+
 ## Testing partners
 
 A fake partner (SMSC simulator) in the test suite can accept, throttle, refuse, go silent, report late, report twice,

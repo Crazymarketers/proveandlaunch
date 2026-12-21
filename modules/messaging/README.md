@@ -23,6 +23,8 @@ Rules: `sms/guidelines/`.
 | `access.ts` | `asPlatform` / `asBusiness`: the permission check and transaction every read and write goes through |
 | `business.ts` | Read views for the Marketing SMS pages (sms.send): the business's overview figures and its sender names |
 | `parts.ts` | SMS part counting with no imports, so the browser's message box counts parts exactly as the gateway charges them |
+| `http-partners.ts` | Partners with only an HTTP API (0107): the profile schema (the gateway's `HttpProfile` rules) and each partner's secret report address |
+| `country-rules.ts` | Promotion hours per country, blocked countries, generic and look-alike sender names (0108, industry rules) |
 | `console.ts` | Read views for the console's SMS gateway pages (platform only): overview counts, partners, routes, sender names, exchange rates |
 | `allowances.ts` | Staff SMS allowances (owner sets them, sms.allocate): what each person has spent and holds, the check at Send and at resume |
 | `reports.ts` | Delivery reports for every department (who sees what is row-level security, migration 0091), the CSV download (10 an hour), and the super admin's traffic view (masked numbers, no text) |

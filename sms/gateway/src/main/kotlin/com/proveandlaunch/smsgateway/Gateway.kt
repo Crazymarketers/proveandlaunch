@@ -70,6 +70,8 @@ class Gateway private constructor(
          * is dropped by many clients, so it goes a second later.
          */
         const val SKIPPED_RECEIPT_DELAY_MS = 1_000L
+        /** The error code for a message whose country was blocked after it was accepted (S-356, gw_error_meaning). */
+        const val COUNTRY_BLOCKED = "country_blocked"
 
         /** The network error code in a skipped message's receipt ("err:001", unknown subscriber, as most networks use it). */
         const val SKIPPED_RECEIPT_ERROR = 1
@@ -90,6 +92,10 @@ class Gateway private constructor(
             status: StatusSink? = null,
             /** Production: the database side of sending (claims, restart recovery, the sweep). Null in development. */
             durable: Durable? = null,
+            /** Promotion hours per country (migration 0108); database mode reloads them every minute. */
+            promoHours: com.proveandlaunch.smsgateway.policy.PromoHours = com.proveandlaunch.smsgateway.policy.PromoHours(),
+            /** Countries we don't send to (migration 0108); database mode reloads them every minute. */
+            blocked: com.proveandlaunch.smsgateway.policy.BlockedCountries = com.proveandlaunch.smsgateway.policy.BlockedCountries(),
         ): Gateway {
             val workers = Executors.newCachedThreadPool(Thread.ofPlatform().name("smsgw-worker-", 0).daemon(true).factory())
             val queue = LaneQueue(config.maxQueuedTotal)
@@ -129,7 +135,8 @@ class Gateway private constructor(
                 }
             }
             val pipeline = AcceptPipeline(prices, store ?: com.proveandlaunch.smsgateway.accept.LedgerMessageStore(ledger), dnd, filter, queue, clock,
-                maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped)
+                promoHours = promoHours, maxParts = config.maxParts, defaultCountry = config.defaultCountry, onAccepted = track, onSkipped = onSkipped,
+                blocked = blocked)
             // Messages accepted before a restart go back in the queue before any new traffic.
             durable?.scan(null, known::contains, enqueue)
             val front = SmppFrontDoor(
@@ -160,6 +167,25 @@ class Gateway private constructor(
                         id?.let { status?.record(it, "expired", null); known.remove(it) }
                         reports.report(msg.messageId, ReportState.EXPIRED, 0)
                         continue
+                    }
+                    // Checked again just before sending (S-356): a country blocked after this message was accepted, a
+                    // restart scan or a held message released later. Never handed to a partner; it was charged at
+                    // acceptance and refunds are manual (owner's rule, sms/design/money.md).
+                    if (blocked.isBlocked(msg.countryIso)) {
+                        id?.let { status?.record(it, "rejected", COUNTRY_BLOCKED); known.remove(it) }
+                        reports.report(msg.messageId, ReportState.REJECTD, SmppStatus.ESME_RINVDSTADR)
+                        continue
+                    }
+                    // Marketing outside its country's hours (a retry after a partner was down, a restart, a release or
+                    // hours changed since acceptance): back in the queue until the next opening time (S-356).
+                    if (msg.messageClass == MessageClass.MARKETING) {
+                        val now = clock.instant()
+                        val opens = promoHours.releaseAt(now, msg.countryIso)
+                        if (opens.isAfter(now)) {
+                            if (queue.tryReserve(msg.accountId, Int.MAX_VALUE)) queue.add(msg.copy(releaseAt = opens), hold = false)
+                            else id?.let(known::remove) // queue full: the sweep brings it back
+                            continue
+                        }
                     }
                     // No partner for it is up: wait (still queued in the database, nothing claimed) and look again in
                     // ten seconds, rather than fail a message the customer has paid for.

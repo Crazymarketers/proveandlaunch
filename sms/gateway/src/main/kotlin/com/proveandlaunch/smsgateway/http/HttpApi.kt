@@ -71,6 +71,8 @@ class HttpApi(
     private val defaultCountry: String = "234",
     /** People's SMS sign-ins (migration 0106), for HTTP Basic. Null only in tests that cover old keys alone. */
     private val signins: AccountStore? = null,
+    /** Delivery reports from HTTP-only partners (migration 0107); null when no partners are loaded. */
+    private val partnerReports: com.proveandlaunch.smsgateway.partners.PartnerReportIntake? = null,
 ) : AutoCloseable {
     private val server: HttpServer = if (config.tls != null) HttpsServer.create(InetSocketAddress(InetAddress.getByName(config.host), config.port), 200).apply {
         httpsConfigurator = object : HttpsConfigurator(config.tls) {
@@ -90,6 +92,10 @@ class HttpApi(
     // untrusted addresses, so strangers can't lock a real client out and a lockout doesn't confirm a name (S-339).
     private val guard = BindGuard(config.maxFailures, config.lockout, clock)
     private val signinGuard = SigninGuard(config.maxFailures, config.lockout, clock)
+    // Partner reports have their own guard and slots (S-346): guessing report addresses locks out only that address
+    // on this route, and a flood of reports can't take the request slots customers send with.
+    private val reportGuard = SigninGuard(config.maxFailures, config.lockout, clock)
+    private val reportSlots = Semaphore(8)
     // Two limits per key (finding S-057): requests a second, and numbers a second with room for one full request, so
     // a request with up to maxNumbers numbers can pass while the long-run rate stays the key's tps.
     private val requestBuckets = ConcurrentHashMap<String, TokenBucket>()
@@ -136,6 +142,8 @@ class HttpApi(
         val path = ex.requestURI.rawPath
         val method = ex.requestMethod
         val ip = ex.remoteAddress.address
+        // A partner's delivery report: its own secret address, no customer sign-in (PartnerReports).
+        PARTNER_REPORT.matchEntire(path)?.let { m -> return partnerReport(ex, method, m.groupValues[1], m.groupValues[2]) }
         val known = path == "/v1/messages" || path == "/v1/messages/estimate" || path == "/v1/balance" || path.matches(MESSAGE_PATH)
         if (!known) return send(ex, 404, error("not_found", "No such endpoint."))
         // Credentials never go in a web address (they end up in logs and browser history): refused before anything
@@ -391,6 +399,40 @@ class HttpApi(
 
     // ---------- reading requests ----------
 
+    /**
+     * POST /v1/partner-reports/{partner}/{secret}: a report from an HTTP-only partner. Answers only a status and an
+     * empty JSON object, so a wrong address learns nothing; bodies over 256 KB are refused unread.
+     */
+    private fun partnerReport(ex: HttpExchange, method: String, partnerId: String, token: String) {
+        val intake = partnerReports ?: return send(ex, 404, "{}")
+        if (method != "POST") return send(ex, 405, "{}")
+        val ipKey = addressKey(ex.remoteAddress.address)
+        if (reportGuard.isLocked(ipKey, REPORT_GUARD_NAME)) return send(ex, 429, "{}", retryAfter = 60)
+        // The address is checked before the body is read (S-346), so a wrong one costs us no reading.
+        if (!intake.knows(partnerId, token)) {
+            reportGuard.recordFailure(ipKey, null)
+            ex.responseHeaders.set("Connection", "close")
+            return send(ex, 404, "{}")
+        }
+        val declared = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull()
+        if (declared != null && declared > PARTNER_REPORT_MAX) { ex.responseHeaders.set("Connection", "close"); return send(ex, 413, "{}") }
+        if (!reportSlots.tryAcquire()) return send(ex, 429, "{}", retryAfter = 5)
+        try {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            ex.requestBody.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > PARTNER_REPORT_MAX) return send(ex, 413, "{}")
+                }
+            }
+            val status = intake.accept(partnerId, token, ex.requestHeaders.getFirst("Content-Type"), out.toString(Charsets.UTF_8))
+            send(ex, status, "{}")
+        } finally { reportSlots.release() }
+    }
+
     /** The body as text, refused when larger than the cap (checked before and while reading, never trusted). */
     private fun readBody(ex: HttpExchange): String? {
         val type = ex.requestHeaders.getFirst("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
@@ -460,6 +502,10 @@ class HttpApi(
         private val IDEM = Regex("^[A-Za-z0-9._:-]{1,100}$")
         private val REF = Regex("^[0-9a-f]{16}$")
         private val MESSAGE_PATH = Regex("^/v1/messages/[0-9a-f]{16}$")
+        /** The name partner-report guessing is counted under in its own guard (never a customer's username). */
+        private const val REPORT_GUARD_NAME = "partner-report"
+        private val PARTNER_REPORT = Regex("^/v1/partner-reports/([0-9a-f-]{36})/([A-Za-z0-9_-]{43})$")
+        private const val PARTNER_REPORT_MAX = 256 * 1024
         private val STATUSES = setOf("held", "scheduled", "queued", "submitting", "submitted", "delivered", "failed", "expired", "rejected", "unknown", "cancelled")
 
         fun sha256Hex(s: String): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)))

@@ -15,6 +15,8 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
+import { HttpProfile, type HttpProfile as HttpProfileT } from "./http-partners";
+import { genericSenderProblem, lookalikeOfProtected } from "./country-rules";
 import { featureRefusal } from "./features";
 import { asBusiness, asPlatform } from "./access";
 import { webhookSecret, webhookUrlProblem } from "./secrets";
@@ -920,6 +922,10 @@ export function requestSenderId(actor: Actor, meta: Meta, input: unknown): Promi
   return asBusiness(actor, "sms.manage", async (q, tenantId) => {
     const p = SenderReq.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the sender name.", "sender");
+    // Generic names ("Info", "Customer Service") are refused by networks under Ofcom's 2026 rules and let anyone pass
+    // as anyone (IND-022), so they are refused here before anyone reviews them.
+    const generic = genericSenderProblem(p.data.sender);
+    if (generic) return fail(generic, "sender");
     const row = (await q.query<{ id: string }>(`insert into messaging.sender_ids(tenant_id, sender, country, requested_by, wants_transactional) values ($1,$2,$3,$4,$5)
       on conflict (tenant_id, country, sender) do nothing returning id`, [tenantId, p.data.sender, p.data.country, actor.userId, p.data.wantsTransactional ?? false])).rows[0];
     if (!row) return fail("You've already asked for that sender name in that country.", "sender");
@@ -945,6 +951,16 @@ export function decideSenderId(actor: Actor, meta: Meta, input: unknown): Promis
     const txn = p.data.approve && p.data.transactional === true;
     const docs = p.data.documents ?? [];
     if (txn && missingDocs(docs).length) return fail("Check the company registration and the letter authorising the name before allowing transactional messages.", "documents");
+    if (p.data.approve) {
+      // A name that is (or only looks like) another business's protected name can't be approved (IND-022: MEF
+      // registry and Ofcom's look-alike rule, "0fcom" for "ofcom").
+      const req = (await q.query<{ tenant_id: string; sender: string }>("select tenant_id, sender from messaging.sender_ids where id = $1", [p.data.senderId])).rows[0];
+      // Names asked for before the generic-name rule are checked again here (S-359).
+      const generic = req && genericSenderProblem(req.sender);
+      if (generic) return fail(`Refuse this name: ${generic.charAt(0).toLowerCase()}${generic.slice(1)}`);
+      const like = req && await lookalikeOfProtected(q, req.sender, req.tenant_id);
+      if (like) return fail(`This name looks like "${like}", which another business protects. Refuse it, or ask for their letter of authorisation.`);
+    }
     const row = (await q.query<{ tenant_id: string; requested_by: string | null; sender: string }>(
       `update messaging.sender_ids set status = $2, note = $3, decided_by = $4, decided_at = now(),
          transactional = $5, documents = $6, transactional_by = case when $5 then $4::uuid end, transactional_at = case when $5 then now() end
@@ -1243,22 +1259,46 @@ function partnerKey(): Buffer {
 const Partner = z.object({
   partnerId: uuid.optional(),
   name: z.string().trim().min(1, "Give the partner a name.").max(60),
-  kind: z.literal("smpp"),
+  /** smpp, or http for a partner that only offers an HTTP API (migration 0107, http-partners.ts). */
+  kind: z.enum(["smpp", "http"]).default("smpp"),
   host: z.string().trim().regex(/^[A-Za-z0-9.-]{1,253}$/, "Use a host name or IPv4 address, without a port."),
-  // Ports below 1024 are other services (mail, web, databases); no partner uses them for SMPP (finding S-045).
-  port: z.number().int().min(1024, "Use the partner's SMPP port (1024 or above).").max(65535),
+  // Ports below 1024 are other services (mail, web, databases); no partner uses them for SMPP (finding S-045). HTTPS
+  // partners use 443, the one exception, checked below and in the database.
+  port: z.number().int().min(1, "Use the partner's port.").max(65535),
   tls: z.boolean(),
   /** Reached over a private line or VPN instead of TLS (finding S-044). Defaults to off. */
   privateLink: z.boolean().default(false),
   /** How report ids relate to submit ids at this partner (finding S-042). Ask the partner; most are "same". */
   reportIdFormat: z.enum(["same", "dec_to_hex", "hex_to_dec"]).default("same"),
-  systemId: z.string().trim().min(1).max(15, "SMPP system ids are at most 15 characters."),
+  /** SMPP system id (up to 15), or an HTTP partner's account or username (up to 100, may be empty). */
+  systemId: z.string().trim().max(100).default(""),
+  /** How to talk to an HTTP partner (HttpProfile); required for kind http, refused for SMPP. */
+  httpProfile: z.unknown().optional(),
   binds: z.number().int().min(1).max(20),
   tps: z.number().int().min(1).max(5000),
   windowSize: z.number().int().min(1).max(500),
   currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, like NGN."),
   status: z.enum(["active", "paused", "demoted"]),
-}).strict();
+  /**
+   * Which licence the partner holds for the traffic it carries (migration 0108, IND-022): Nigeria's 2025 framework lets
+   * traffic from abroad reach networks only through a licensed international aggregator, so we must know which is which.
+   */
+  licenceKind: z.enum(["unknown", "network", "domestic_aggregator", "international_aggregator", "other"]).optional(),
+  licenceRef: z.string().trim().max(100).optional(),
+  /** When the licence runs out (YYYY-MM-DD); alerted 30 days before. */
+  licenceExpires: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-06-30.").optional(),
+}).strict().superRefine((d, ctx) => {
+  if (d.kind === "smpp") {
+    if (d.port < 1024) ctx.addIssue({ code: "custom", path: ["port"], message: "Use the partner's SMPP port (1024 or above)." });
+    if (!d.systemId) ctx.addIssue({ code: "custom", path: ["systemId"], message: "Enter the SMPP system id the partner gave you." });
+    if (d.systemId.length > 15) ctx.addIssue({ code: "custom", path: ["systemId"], message: "SMPP system ids are at most 15 characters." });
+    if (d.httpProfile !== undefined) ctx.addIssue({ code: "custom", path: ["httpProfile"], message: "SMPP partners have no HTTP settings." });
+  } else {
+    if (d.port !== 443 && d.port < 1024) ctx.addIssue({ code: "custom", path: ["port"], message: "Use 443, or the partner's own port of 1024 or above." });
+    // API keys travel in every request, so an HTTP partner always needs TLS or a private line (S-044).
+    if (!d.tls && !d.privateLink) ctx.addIssue({ code: "custom", path: ["tls"], message: "HTTP partners need TLS (https), or a private line." });
+  }
+});
 
 /**
  * Adds or changes a partner we send through (super admin). The password is set separately with setPartnerPassword,
@@ -1269,34 +1309,47 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
     const p = Partner.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the partner's details.", p.error.issues[0]?.path.join("."));
     const d = p.data;
-    const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat];
+    let profile: HttpProfileT | null = null;
+    if (d.kind === "http") {
+      const h = HttpProfile.safeParse(d.httpProfile ?? {});
+      if (!h.success) return fail(h.error.issues[0]?.message ?? "Check the HTTP settings.", ["httpProfile", ...(h.error.issues[0]?.path ?? [])].join("."));
+      profile = h.data;
+    }
+    const args = [d.name, d.kind, d.host, d.port, d.tls, d.systemId || null, d.binds, d.tps, d.windowSize, d.currency, d.privateLink, d.reportIdFormat,
+      profile ? JSON.stringify(profile) : null];
     let row: { id: string } | undefined;
     let passwordCleared = false;
     // The status before this save, in the audit entry: a form opened before an automatic demotion and saved after it
     // puts the partner back, and the log must show that (S-104).
     let wasStatus: string | null = null;
     if (d.partnerId) {
-      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null; status: string }>(
-        "select host, port, tls, private_link, system_id, status from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
+      const was = (await q.query<{ host: string; port: number; tls: boolean; private_link: boolean; system_id: string | null; status: string; kind: string;
+        http_profile: HttpProfileT | null }>(
+        "select host, port, tls, private_link, system_id, status, kind, http_profile from messaging.partners where id = $1 for update", [d.partnerId])).rows[0];
       if (!was) return fail("That partner wasn't found.");
+      // A partner's kind is fixed: its password or key means something else on the other kind.
+      if (was.kind !== d.kind) return fail("A partner can't change between SMPP and HTTP. Add it again as a new partner.", "kind");
       wasStatus = was.status;
       // A new address, login or weaker transport must not take the stored password with it (finding S-049): the
       // password is cleared and the partner paused until it is entered again for the new place.
-      passwordCleared = was.host !== d.host || was.port !== d.port || was.system_id !== d.systemId || (was.tls && !d.tls)
-        || (!was.private_link && d.privateLink);
+      passwordCleared = was.host !== d.host || was.port !== d.port || (was.system_id ?? "") !== d.systemId || (was.tls && !d.tls)
+        || (!was.private_link && d.privateLink)
+        // For an HTTP partner the key also goes to a path, in a header or field: moving it there is a new place (S-348).
+        || (profile !== null && was.http_profile !== null && (["path", "auth", "auth_name", "body"] as const)
+          .some((k) => (was.http_profile![k] ?? null) !== (profile![k] ?? null)));
       row = (await q.query<{ id: string }>(`update messaging.partners set name=$2, kind=$3, host=$4, port=$5, tls=$6, system_id=$7, binds=$8, tps=$9,
-          window_size=$10, currency=$11, private_link=$12, report_id_format=$13,
-          status = case when has_credentials and not $15 then $14 else 'paused' end,
+          window_size=$10, currency=$11, private_link=$12, report_id_format=$13, http_profile=$14::jsonb,
+          status = case when has_credentials and not $16 then $15 else 'paused' end,
           -- Demoted (by hand or not) keeps the first demotion time, and so does a pause, so a partner demoted, paused
           -- and then turned on again still counts as put back (S-104). Back to active clears it and starts its figures
           -- afresh, so the hours that demoted it can't demote it again at once.
-          demoted_at = case when (case when has_credentials and not $15 then $14 else 'paused' end) = 'demoted' then coalesce(demoted_at, now())
-                            when (case when has_credentials and not $15 then $14 else 'paused' end) = 'paused' then demoted_at
+          demoted_at = case when (case when has_credentials and not $16 then $15 else 'paused' end) = 'demoted' then coalesce(demoted_at, now())
+                            when (case when has_credentials and not $16 then $15 else 'paused' end) = 'paused' then demoted_at
                             else null end,
-          restored_at = case when demoted_at is not null and $14 = 'active' and has_credentials and not $15 then now() else restored_at end,
+          restored_at = case when demoted_at is not null and $15 = 'active' and has_credentials and not $16 then now() else restored_at end,
           -- Demoted here is by hand (no recovery trickle, S-105) unless it was already demoted automatically; a pause
           -- keeps the flag, anything else clears it. Column names on the right are the values before this update.
-          demoted_by_hand = case (case when has_credentials and not $15 then $14 else 'paused' end)
+          demoted_by_hand = case (case when has_credentials and not $16 then $15 else 'paused' end)
                               when 'demoted' then (status <> 'demoted' or demoted_by_hand)
                               when 'paused' then demoted_by_hand else false end,
           updated_at=now()
@@ -1305,12 +1358,20 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
       if (passwordCleared) await q.query("update messaging.partners set credentials_enc = null where id = $1", [d.partnerId]);
     } else {
       row = (await q.query<{ id: string }>(`insert into messaging.partners(name, kind, host, port, tls, system_id, binds, tps, window_size, currency,
-          private_link, report_id_format, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'paused') returning id::text`, args)).rows[0];
+          private_link, report_id_format, http_profile, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,'paused') returning id::text`, args)).rows[0];
     }
     if (!row) return fail("That partner wasn't found.");
+    // Its own statement so the gateway's partner version (updated_at) doesn't move: a licence note never rebinds.
+    // Left as stored when the caller sends no licence at all (S-360), so a save from elsewhere never wipes it.
+    if (d.licenceKind !== undefined)
+      await q.query("update messaging.partners set licence_kind = $2, licence_ref = $3, licence_expires = $4::date where id = $1",
+        [row.id, d.licenceKind, d.licenceRef || null, d.licenceExpires ?? null]);
     await audit(q, { action: d.partnerId ? "sms.partner_changed" : "sms.partner_added", targetType: "sms_partner", targetId: row.id, ...meta4(meta),
-      metadata: { name: d.name, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
-        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared } });
+      metadata: { name: d.name, kind: d.kind,
+        // Fixed-field values are logged by name only, in case one still holds something private (S-349).
+        httpProfile: profile && { ...profile, extra: Object.keys(profile.extra) }, host: d.host, port: d.port, tls: d.tls, privateLink: d.privateLink, reportIdFormat: d.reportIdFormat,
+        binds: d.binds, tps: d.tps, status: d.status, wasStatus, passwordCleared,
+        licence: d.licenceKind === undefined ? "unchanged" : { kind: d.licenceKind, ref: d.licenceRef ?? null, expires: d.licenceExpires ?? null } } });
     if (passwordCleared) return done("Partner saved and paused: its address or login changed, so enter its password again.", { id: row.id });
     return done(d.partnerId ? "Partner saved." : "Partner added. Set its password, then turn it on.", { id: row.id });
   });
@@ -1319,8 +1380,12 @@ export function savePartner(actor: Actor, meta: Meta, input: unknown): Promise<R
 /** Sets a partner's SMPP password (super admin). Stored encrypted for the gateway only; never shown again. */
 export function setPartnerPassword(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
   return asPlatform(actor, async (q) => {
-    const p = z.object({ partnerId: uuid, password: z.string().min(1).max(64) }).strict().safeParse(input);
-    if (!p.success) return fail("Enter the password the partner gave you (up to 64 characters).", "password");
+    // HTTP partners' API keys can be long (some are JWTs); SMPP passwords are checked for 8 below.
+    const p = z.object({ partnerId: uuid, password: z.string().min(1).max(2048) }).strict().safeParse(input);
+    if (!p.success) return fail("Enter the password or API key the partner gave you.", "password");
+    // Printable ASCII only, as the gateway checks it (S-352): a line break would let a key add HTTP headers of its
+    // own, and anything else can't go in a header, so every message would end unclear. No real key has either.
+    if (!/^[\x20-\x7e]+$/.test(p.data.password)) return fail("Paste the key on one line, using only the letters, digits and symbols the partner gave you.", "password");
     // The password alone, so the gateway needs no JSON reader to open it.
     const kind = (await q.query<{ kind: string }>("select kind from messaging.partners where id = $1", [p.data.partnerId])).rows[0]?.kind;
     if (!kind) return fail("That partner wasn't found.");
@@ -1615,6 +1680,14 @@ export async function checkSmsPartners(): Promise<{ rolled: number; alerts: numb
     if (cap?.enabled && cap.max_per_hour > 0 && cap.taken >= cap.max_per_hour
       && await raiseAlert(q, { kind: "sms", severity: "high", again: true, ref: "sms-resend-cap", label: "SMS re-sends at their limit",
         summary: `${cap.taken} SMS messages were re-sent through a second partner in the last hour, the most allowed. A partner has probably stopped sending delivery reports. Check partner health; re-sends wait until the next hour.` })) raised++;
+    // A partner licence running out within 30 days (migration 0108, IND-022): carrying traffic on a lapsed licence
+    // breaks Nigeria's A2P framework. One alert per partner and expiry date.
+    const lapsing = (await q.query<{ id: string; name: string; expires: string }>(
+      `select id::text, name, to_char(licence_expires, 'YYYY-MM-DD') expires from messaging.partners
+        where status <> 'paused' and licence_expires is not null and licence_expires <= current_date + 30`)).rows;
+    for (const l of lapsing)
+      if (await raiseAlert(q, { kind: "sms", severity: "high", ref: `partner-licence:${l.id}:${l.expires}`, label: "SMS partner licence running out",
+        summary: `SMS partner ${l.name}'s licence runs out on ${l.expires}. Get the renewed licence and update the partner, or move its routes.` })) raised++;
     return raised;
   });
   // -1 when another tick holds it or it ran within the hour. Demotion runs only after a real roll-up, in the same
@@ -2030,6 +2103,7 @@ export async function processSmsReplies(): Promise<{ optedOut: number; failed: n
   }
   return { optedOut, failed };
 }
+export * from "./country-rules";
 export * from "./console";
 export * from "./business";
 export * from "./allowances";
