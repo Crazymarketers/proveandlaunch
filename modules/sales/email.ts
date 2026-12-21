@@ -15,6 +15,7 @@ import type { Actor } from "@/modules/identity/permissions";
 import { userNames } from "@/modules/identity/directory";
 import { mySignature } from "@/modules/identity/profile";
 import { isOptedOut } from "@/modules/privacy";
+import { ukOrEu } from "@/shared/compliance/regions";
 import { companyMailbox, myMailbox, MailboxRefused, outreach, type CompanyMail, type MyMailbox } from "@/modules/integrations";
 import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
 import { ownLead } from "./leads";
@@ -28,12 +29,15 @@ export const DAILY_LIMITS = [25, 50, 100, 200] as const;
  */
 export const DEFAULT_DAILY_LIMIT = 50;
 
-type EmailSettings = { footer: string; dailyLimit: number; holdUnverified: boolean };
+type EmailSettings = { footer: string; dailyLimit: number; holdUnverified: boolean; privacyUrl: string | null };
 async function settings(c: Ctx): Promise<EmailSettings> {
   const s = (await R.getSetup(c.q, c.tenantId)) as Record<string, Record<string, unknown> | undefined>;
   const footer = typeof s.email?.footer === "string" ? s.email.footer.trim().slice(0, 600) : "";
   const n = Number(s.email?.dailyLimit);
-  return { footer, dailyLimit: (DAILY_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_DAILY_LIMIT, holdUnverified: s.review?.holdUnverified !== false };
+  // Only a real https link counts: the notice points people at it, so a typo would leave them nowhere to go.
+  const url = typeof s.email?.privacyUrl === "string" ? s.email.privacyUrl.trim().slice(0, 300) : "";
+  const privacyUrl = /^https:\/\/[^\s/]+\.[^\s]+$/i.test(url) ? url : null;
+  return { footer, dailyLimit: (DAILY_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_DAILY_LIMIT, holdUnverified: s.review?.holdUnverified !== false, privacyUrl };
 }
 
 const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
@@ -92,6 +96,22 @@ const Send = z.object({
 
 /** The sender's own signature (My profile) goes under their words, above the footer. */
 export const withSignature = (body: string, signature: string) => (signature.trim() ? `${body.replace(/\s+$/, "")}\n\n${signature.trim()}` : body);
+/**
+ * The "where we got your details" notice (UK and EU GDPR Article 14, finding IND-007). It goes on the first email to a
+ * person in the UK or EU whose details came from a data provider, never naming the provider (businesses never see it).
+ */
+export const SOURCE_NOTICE = "Why you’re hearing from us: we found your work contact details in a business contact database. We use them only to contact you about our services. To see what we hold, or to have it deleted, just reply.";
+
+/**
+ * Whether this email needs the notice: the contact came from a data provider (not the business's own import), the person
+ * looks to be in the UK or EU, and nobody here has emailed them before (a sequence email counts as contact too).
+ */
+async function needsSourceNotice(c: Ctx, l: { id: string; email: string | null; phone: string | null; contactId: string }): Promise<boolean> {
+  if (!ukOrEu({ email: l.email, phone: l.phone })) return false;
+  if ((await R.contactSource(c.q, c.tenantId, l.contactId)) === "own") return false;
+  return !(await R.contactedByEmail(c.q, c.tenantId, l.id));
+}
+
 /** The footer goes under every prospecting email, separated the usual way. */
 export const withFooter = (body: string, footer: string) => `${body.replace(/\s+$/, "")}\n\n--\n${footer}`;
 
@@ -112,9 +132,13 @@ export function sendLeadEmail(actor: Actor, meta: Meta, input: z.input<typeof Se
     if (why) refuse(why);
     if (!set.footer) refuse(c.isOwner ? "Add your compliance footer (postal address and opt-out) in Sales setup → Email & deliverability first."
       : "Your owner needs to add the compliance footer in Sales setup before anyone can email from here.");
+    const notice = await needsSourceNotice(c, l);
+    if (notice && !set.privacyUrl) refuse(c.isOwner ? "This person is in the UK or EU, so the first email must say where their details came from. Add your privacy notice link in Sales setup → Email & deliverability first."
+      : "This person is in the UK or EU, so the first email must say where their details came from. Your owner needs to add a privacy notice link in Sales setup first.");
+    const footer = notice ? `${SOURCE_NOTICE} Privacy notice: ${set.privacyUrl}\n\n${set.footer}` : set.footer;
     if ((await myMailbox.sentToday(c.q)) >= set.dailyLimit) refuse(`You’ve reached today’s limit of ${set.dailyLimit} emails from your mailbox. It resets at midnight UTC.`);
     const thread = s.asReply ? await myMailbox.lastThreadFor(c.q, l.id) : null;
-    const r = await myMailbox.send(c.q, actor, { to: l.email!, subject: s.subject, text: withFooter(withSignature(s.body, await mySignature(c.q)), set.footer), fromName: await senderName(c), leadId: l.id,
+    const r = await myMailbox.send(c.q, actor, { to: l.email!, subject: s.subject, text: withFooter(withSignature(s.body, await mySignature(c.q)), footer), fromName: await senderName(c), leadId: l.id,
       threadKey: thread?.threadKey ?? null }).catch(refusal);
     await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "email", outcome: null, notes: `Emailed from your mailbox: “${s.subject.slice(0, 120)}”${r.demo ? " (demo, not sent)" : ""}` });
     await log(c, meta, { action: "lead.emailed", targetType: "lead", targetId: l.id, label: `Emailed ${l.name} from their own mailbox` });
