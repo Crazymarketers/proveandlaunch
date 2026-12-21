@@ -27,6 +27,8 @@ import { asBusiness, asPlatform } from "./access";
 import { allowanceRefusal } from "./allowances";
 import { featureRefusal } from "./features";
 import { NEWSLETTER_MAX_LINKS, newsletterLinks, renderNewsletter } from "./newsletter-render";
+import { checkDomain, type DomainCheck } from "@/shared/net/domain-check";
+import { addNotice } from "./notices";
 import type { Meta, Result } from "./index";
 
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });
@@ -94,15 +96,34 @@ export function consoleEmailSenders(actor: Actor): Promise<(EmailSender & { tena
     .map((r) => ({ ...senderRow(r), tenantId: r.tenant_id })));
 }
 
-/** Approves or refuses a From address (platform.sms.manage), with a note the business sees. Audited. */
-export function decideEmailSender(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+/**
+ * Approves or refuses a From address (platform.sms.manage), with a note the business sees. Audited.
+ *
+ * Approval first reads the From domain's public DNS: without SPF and DMARC, Gmail, Yahoo and Outlook send bulk mail to
+ * spam or refuse it (finding IND-017), so the address can't be approved until the business adds them. DKIM depends on
+ * the email partner's selector, so the super admin checks it on the partner's dashboard (the console says so).
+ * `dns` is for tests.
+ */
+export async function decideEmailSender(actor: Actor, meta: Meta, input: unknown, dns: (domain: string) => Promise<DomainCheck> = checkDomain): Promise<Result> {
   const p = z.object({ id: z.string().uuid(), approve: z.boolean(), note: z.string().trim().max(300).optional() }).strict().safeParse(input);
-  if (!p.success) return Promise.resolve(fail("We couldn’t find that address."));
+  if (!p.success) return fail("We couldn’t find that address.");
+  let records: { spf: boolean; dmarc: boolean } | null = null;
+  if (p.data.approve) {
+    const from = await asPlatform(actor, async (q) => (await q.query<{ from_email: string }>("select from_email from messaging.email_senders where id = $1", [p.data.id])).rows[0]?.from_email);
+    if (!from) return fail("We couldn’t find that address.");
+    const domain = from.split("@")[1];
+    const d = await dns(domain);
+    if (d.error) return fail(d.error);
+    const missing = [!d.spf && "SPF", !d.dmarc && "DMARC"].filter(Boolean);
+    if (missing.length) return fail(`${domain} has no ${missing.join(" or ")} record yet. Mailbox providers send bulk email without them to spam, so ask the business to add ${missing.length > 1 ? "them" : "it"} before approving.`);
+    records = { spf: true, dmarc: true };
+  }
   return asPlatform(actor, async (q) => {
     const r = await q.query<{ tenant_id: string }>(`update messaging.email_senders set status = $2, note = $3, decided_by = app.current_user_id(), decided_at = now()
       where id = $1 returning tenant_id::text`, [p.data.id, p.data.approve ? "approved" : "refused", p.data.note || null]);
     if (!r.rows[0]) return fail("We couldn’t find that address.");
-    await audit(q, { action: p.data.approve ? "sms.email_sender_approved" : "sms.email_sender_refused", targetType: "email_sender", targetId: p.data.id, ...meta4(meta), tenantId: r.rows[0].tenant_id });
+    await audit(q, { action: p.data.approve ? "sms.email_sender_approved" : "sms.email_sender_refused", targetType: "email_sender", targetId: p.data.id, ...meta4(meta), tenantId: r.rows[0].tenant_id,
+      ...(records ? { metadata: records } : {}) });
     return { ok: true, message: p.data.approve ? "Approved. The business can send from it now." : "Refused. The business sees your note.", data: undefined };
   });
 }
@@ -329,6 +350,7 @@ export function startNewsletter(actor: Actor, meta: Meta, input: unknown): Promi
     catch (e) { if (e instanceof ReadOnlyAccount) return fail(e.message); throw e; }
     const cost = await costIn(q, p.data.id);
     if (!cost) return fail("We couldn’t find that newsletter. Open your list again.");
+    if (await pausedIn(q, tenantId)) return fail(PAUSED_MESSAGE);
     const refusal = await allowanceRefusal(q, tenantId, actor, cost.totalCredits * UCR);
     if (refusal) return fail(refusal.replace("This campaign", "This newsletter"));
     await q.query("savepoint newsletter_start");
@@ -429,6 +451,77 @@ export async function newsletterEvent(token: string, kind: "open" | "click" | "u
     for (const email of new Set([r.email, ...(await canonicalOf(q, [r.email]))])) await recordOptOut(q, { email, note: "Unsubscribed from an email newsletter" });
   });
   return { link: r.link, found: true };
+}
+
+// ---------- Spam complaints (finding IND-017) ----------
+
+/** Where the mailbox providers draw their lines: warn under 0.1%, stop at 0.3% (Gmail and Yahoo bulk sender rules). */
+export const COMPLAINT_WARN = 0.001;
+/** The complaint rate at which newsletters stop. migration 0116 holds the same figure. */
+export const COMPLAINT_STOP = 0.003;
+/** Fewer complaints than this never stop a business, so one unhappy person on a small list doesn't. */
+export const COMPLAINT_MIN = 3;
+/** What a business is told while its newsletters are paused. */
+export const PAUSED_MESSAGE = "Your newsletters are paused because too many people marked them as spam. Contact support to talk it through; we lift the pause once the list is cleaned.";
+
+/** How a business stands on spam complaints over 30 days. */
+export function complaintLevel(sent: number, complaints: number): "ok" | "warn" | "stop" {
+  if (complaints >= COMPLAINT_MIN && complaints >= sent * COMPLAINT_STOP) return "stop";
+  return complaints > 0 && complaints >= sent * COMPLAINT_WARN ? "warn" : "ok";
+}
+
+async function pausedIn(q: Queryable, tenantId: string): Promise<boolean> {
+  return !!(await q.query("select 1 from messaging.email_pauses where tenant_id = $1 and lifted_at is null", [tenantId])).rowCount;
+}
+
+/** Whether this business's newsletters are paused for complaints (sms.send), for the email page. */
+export function myEmailPaused(actor: Actor): Promise<boolean> {
+  return asBusiness(actor, "sms.send", (q, tenantId) => pausedIn(q, tenantId));
+}
+
+/**
+ * Records a spam complaint the email partner reported for one email (its id at that partner). The address is
+ * unsubscribed from the business, the owner is warned at 0.1% over 30 days, and at 0.3% (and 3 complaints) the
+ * business's newsletters stop until the super admin lifts the pause. Called by the partner's feedback webhook, which
+ * comes with the first real email partner; nothing here trusts the caller beyond the partner's own id for the email.
+ */
+export async function recordEmailComplaint(via: string, providerRef: string): Promise<{ found: boolean; level?: "ok" | "warn" | "stop"; paused?: boolean }> {
+  if (!via || !providerRef || via.length > 60 || providerRef.length > 200) return { found: false };
+  const r = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await q.query<{ tenant_id: string; email: string; sent: number; complaints: number; paused: boolean }>(
+    "select tenant_id::text, email, sent, complaints, paused from messaging.email_complaint($1, $2)", [via, providerRef])).rows[0]);
+  if (!r) return { found: false };
+  const level = complaintLevel(r.sent, r.complaints);
+  await withSystem(r.tenant_id, async (q) => {
+    for (const email of new Set([r.email, ...(await canonicalOf(q, [r.email]))])) await recordOptOut(q, { email, note: "Marked a newsletter as spam" });
+    const rate = `${r.complaints.toLocaleString("en-GB")} of ${r.sent.toLocaleString("en-GB")} emails in 30 days were marked as spam`;
+    if (r.paused) await addNotice(q, { tenantId: r.tenant_id, audience: "managers", kind: "email_complaints", link: "/sms/email",
+      text: `Newsletters paused: ${rate}. Mailbox providers block senders at 0.3%. Contact support to lift the pause.`, dedupe: `email-paused-${new Date().toISOString().slice(0, 10)}` });
+    else if (level === "warn") await addNotice(q, { tenantId: r.tenant_id, audience: "managers", kind: "email_complaints", link: "/sms/email",
+      text: `Watch your list: ${rate}. Newsletters pause at 0.3%. Send only to people who asked for them.`, dedupe: `email-warn-${new Date().toISOString().slice(0, 10)}` });
+  });
+  return { found: true, level, paused: r.paused };
+}
+
+/** A pause for complaints, for the console. */
+export type EmailPause = { id: string; tenantId: string; pausedAt: Date; sent: number; complaints: number; liftedAt: Date | null; liftNote: string | null };
+
+/** Pauses in force first, then the last lifted ones (platform.sms.manage). */
+export function consoleEmailPauses(actor: Actor): Promise<EmailPause[]> {
+  return asPlatform(actor, async (q) => (await q.query(`select id::text, tenant_id::text, paused_at, sent, complaints, lifted_at, lift_note from messaging.email_pauses
+    order by (lifted_at is null) desc, paused_at desc limit 100`)).rows.map((r) => ({ id: r.id, tenantId: r.tenant_id, pausedAt: r.paused_at, sent: r.sent, complaints: r.complaints, liftedAt: r.lifted_at, liftNote: r.lift_note })));
+}
+
+/** Lifts a pause once the super admin has talked it through with the business (platform.sms.manage). A note is required. Audited. */
+export function liftEmailPause(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  const p = z.object({ id: z.string().regex(/^\d{1,18}$/), note: z.string().trim().min(5, "Say what the business changed, so the record shows why.").max(300) }).strict().safeParse(input);
+  if (!p.success) return Promise.resolve(fail(p.error.issues[0].path[0] === "note" ? p.error.issues[0].message : "We couldn’t find that pause.", p.error.issues[0].path[0] === "note" ? "note" : undefined));
+  return asPlatform(actor, async (q) => {
+    const r = await q.query<{ tenant_id: string }>(`update messaging.email_pauses set lifted_at = now(), lifted_by = app.current_user_id(), lift_note = $2
+      where id = $1 and lifted_at is null returning tenant_id::text`, [p.data.id, p.data.note]);
+    if (!r.rows[0]) return fail("That pause is already lifted.");
+    await audit(q, { action: "sms.email_pause_lifted", targetType: "email_pause", targetId: p.data.id, ...meta4(meta), tenantId: r.rows[0].tenant_id, metadata: { note: p.data.note } });
+    return { ok: true, message: "Lifted. Its newsletters go out again.", data: undefined };
+  });
 }
 
 /** Newsletters for the console (platform.sms.manage): the last 30 days per business, counts only, never addresses. */
