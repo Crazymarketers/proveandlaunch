@@ -62,6 +62,8 @@ export async function setAllowance(i: unknown) { return act("sms.allocate", (a, 
 export async function createContactGroup(i: unknown) { return act("sms.send", (a, m) => M.createContactGroup(a, m, i)); }
 /** Saves up to 50,000 numbers to a group (consent confirmed). */
 export async function addGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.addGroupNumbers(a, m, i)); }
+/** Shows when and how one number agreed to texts, across the caller's groups (migration 0116, IND-024 G12). */
+export async function contactConsent(i: unknown) { return act("sms.send", (a, m) => M.contactConsent(a, m, i), false); }
 /** Removes chosen numbers from a group. */
 export async function removeGroupNumbers(i: unknown) { return act("sms.send", (a, m) => M.removeGroupNumbers(a, m, i)); }
 /** Makes one group per network from a group (free). */

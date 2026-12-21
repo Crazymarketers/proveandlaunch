@@ -47,6 +47,10 @@ export async function setAutoReplySettings(i: unknown) { return act(M.setAutoRep
 export async function setTrafficGuard(i: unknown) { return act(M.setTrafficGuard, i); }
 /** Opens or closes a country for one business (migration 0114). */
 export async function setBusinessCountry(i: unknown) { return act(M.setBusinessCountry, i); }
+/** Records one network's answer about a sender name (migration 0116, IND-024 G11). */
+export async function setSenderNetwork(i: unknown) { return act(M.setSenderNetwork, i); }
+/** Saves a sender name's letter of authorisation date and registry reference (migration 0116). */
+export async function setSenderRegistry(i: unknown) { return act(M.setSenderRegistry, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 
