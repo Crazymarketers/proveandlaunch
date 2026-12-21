@@ -26,6 +26,9 @@ Permissions: `sales.*`, `payments.invoice`, `texting.send` / `texting.manage`.
 
 ## Rules for Launch
 
+Industry rules (laws, carrier and regulator codes, standards, user complaints to design against), loaded with these
+guidelines and re-checked every 90 days by the `industry-research` skill: [`docs/industry/sales/RULES.md`](../../industry/sales/RULES.md), [`docs/industry/voice/RULES.md`](../../industry/voice/RULES.md).
+
 1. **A rep works their own leads.** Reps see only their leads, calls and texts (rep-level RLS); the owner and sales
    managers see the team. Marketing roles are blocked from sales data by a restrictive policy.
 2. **Contact rules come before every call, text or email:** the shared opt-out list, do-not-contact, the Do Not Call

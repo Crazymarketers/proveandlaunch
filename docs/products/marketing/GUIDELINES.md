@@ -29,6 +29,9 @@ it be separate"); it follows the rules in this file. Permissions: `marketing.*`,
 
 ## Rules for Marketing
 
+Industry rules (laws, carrier and regulator codes, standards, user complaints to design against), loaded with these
+guidelines and re-checked every 90 days by the `industry-research` skill: [`docs/industry/marketing/RULES.md`](../../industry/marketing/RULES.md), [`docs/industry/sms/RULES.md`](../../industry/sms/RULES.md).
+
 1. **Nobody approves their own work.** A member's submission needs a lead or the owner; a lead's own work needs
    another lead or the owner. Enforced in code and by the database trigger `marketing.guard_approval_update`.
 2. **Everything that leaves marketing goes through the one approvals inbox**: ad copy, buyer profiles, campaigns.

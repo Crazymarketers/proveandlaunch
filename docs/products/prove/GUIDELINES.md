@@ -41,6 +41,9 @@ switches to demo data.
 
 ## Rules for Prove
 
+Industry rules (laws, carrier and regulator codes, standards, user complaints to design against), loaded with these
+guidelines and re-checked every 90 days by the `industry-research` skill: [`docs/industry/research/RULES.md`](../../industry/research/RULES.md).
+
 1. **Results are simulated research, not facts.** Never present simulated intent as a conversion rate, never promise
    a commercial outcome, never invent a confidence percentage, respondent, source or sales figure. Confidence is
    never "high" for a pure simulation.

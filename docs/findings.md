@@ -1,6 +1,6 @@
 # Findings
 
-Statuses: `needs-approval`, `approved`, `auto-fix`, `fixed-awaiting-retest`, `verified`, `blocked`, `cannot-reproduce`, `rejected`. Prefixes: F- (QA), D- (design), UX- (usage), S- (security).
+Statuses: `needs-approval`, `approved`, `auto-fix`, `fixed-awaiting-retest`, `verified`, `blocked`, `cannot-reproduce`, `rejected`. Prefixes: F- (QA), D- (design), UX- (usage), S- (security), IND- (industry research, `docs/industry/`).
 
 | ID | Found by | Severity | Status | Area / role | Summary | Date |
 |---|---|---|---|---|---|---|
@@ -229,3 +229,32 @@ Statuses: `needs-approval`, `approved`, `auto-fix`, `fixed-awaiting-retest`, `ve
 | F-102 | review (2026-12-20) | Minor | needs-approval | research, admin | modules/research/index.ts (1,463 lines) and modules/admin/commands.ts (1,130) mix many features. Fix: split by feature behind the same exports (I4). | 2026-12-20 |
 | F-103 | review (2026-12-20) | Minor | open | Database / migrations | 69 migrations before 0082 don't say how to undo them. Fix: one undo register; new migrations are now guarded by tests/architecture/docs-coverage.test.ts (D5). | 2026-12-20 |
 | F-104 | review (2026-12-20) | Minor | open | Engines / docs | 81 public Python functions without a docstring, engine folders without their own README, 218 test files without a header (D6–D8). | 2026-12-20 |
+| IND-001 | industry-research | Major | needs-approval | Sales / texts | Texts skip the US Do Not Call check on the server (FCC 23-107 applies the registry to texts). modules/integrations/texting.ts. docs/industry/sales/2026-12-21-brief.md G1. | 2026-12-21 |
+| IND-002 | industry-research | Major | needs-approval | Sales / texts | Texts can go out at any hour; the panel exempts texts from the 8am-9pm window. modules/sales/calls.ts, modules/integrations/texting.ts. Sales G2. | 2026-12-21 |
+| IND-003 | industry-research | Major | needs-approval | Sales, voice / calls | Florida, Oklahoma, Maryland (and Oregon) allow 8am-8pm and 3 attempts per 24h; we use one US window and count no attempts. shared/compliance/calling-hours.ts. Sales G3, voice G5. | 2026-12-21 |
+| IND-004 | industry-research | Major | needs-approval | Sales / consent | No recorded consent (source, time, wording) before marketing texts. Sales G4. | 2026-12-21 |
+| IND-005 | industry-research | Major | needs-approval | Sales / opt-outs | Plain-words opt-outs ("stop texting me") aren't caught; the Unclear opt-outs tab is a placeholder. Sales G5. | 2026-12-21 |
+| IND-006 | industry-research | Major | needs-approval | Sales / owner setup | Rules-by-region table says legitimate interest for all UK/EU email and has no Nigeria row; UK sole traders, Germany and Nigeria (GAID 2025) need consent. Sales G6. | 2026-12-21 |
+| IND-007 | industry-research | Major | needs-approval | Sales / email | No GDPR Art. 14 "where we got your details" line on first email to provider-sourced contacts. Sales G7. | 2026-12-21 |
+| IND-008 | industry-research | Minor | needs-approval | Sales / calls | Only provider status + 4 outcome tags; industry uses 8-12 result codes (voicemail, gatekeeper, bad number, meeting booked, do not call). Sales G9. | 2026-12-21 |
+| IND-009 | industry-research | Minor | needs-approval | Sales / pipeline | No forecast category or expected close date on leads; no lead routing (round robin); speed-to-lead has no alert. Sales G10-G12. | 2026-12-21 |
+| IND-010 | industry-research | Major | needs-approval | Research, marketing / ads | Nothing stops simulated persona quotes or "X% of buyers" figures being used as testimonials or claims in ads and outreach (FTC 16 CFR 465, CAP Code 3.7). Research G1, marketing 1. | 2026-12-21 |
+| IND-011 | industry-research | Minor | needs-approval | Research / results | Headline demand figure is taken after discussion (groupthink); should be the alone-first share. Research G3. | 2026-12-21 |
+| IND-012 | industry-research | Minor | needs-approval | Research / focus group | Fixed speaking order every round and no dominance measure. Research G5. | 2026-12-21 |
+| IND-013 | industry-research | Minor | needs-approval | Research / approval | Owner approves the people but never sees the discussion guide. Research G6. | 2026-12-21 |
+| IND-014 | industry-research | Minor | needs-approval | Research / personas | Personas lack buying role, goals, trigger, decision criteria, current solution, channels, a quote, and a data-vs-assumed mark. Research G7. | 2026-12-21 |
+| IND-015 | industry-research | Minor | needs-approval | Research / results | No answer-spread check and no method statement on results/exports (ICC/ESOMAR Art. 4). Research G8, G9. | 2026-12-21 |
+| IND-016 | industry-research | Major | needs-approval | Marketing / ads | No ARCON vetting reference for Nigerian ads; no special ad category on drafts (Meta), EU political ads not refused. Marketing 2, 6. | 2026-12-21 |
+| IND-017 | industry-research | Major | needs-approval | Marketing / email | Email campaign rules incomplete before email ships: postal address, RFC 8058 one-click unsubscribe, 2-day unsubscribe, SPF/DKIM/DMARC alignment, 0.3% spam stop. Marketing 3. | 2026-12-21 |
+| IND-018 | industry-research | Minor | needs-approval | Marketing / campaigns | Campaign drafts lack brief fields; no ad budget pacing; approvals have no needed-by date or reminders; utm_source=meta and no utm_id. Marketing 7, 8, 10, 11. | 2026-12-21 |
+| IND-019 | industry-research | Major | needs-approval | SMS / gateway | Promo quiet hours only for Lagos; no per-country hours (US, South Africa). SMS G1. | 2026-12-21 |
+| IND-020 | industry-research | Major | needs-approval | SMS / gateway | Opt-out line optional in marketing texts (S-159) conflicts with UK PECR reg 23, EU, US, Kenya, South Africa. Needs owner decision per country. SMS G2, marketing 5. | 2026-12-21 |
+| IND-021 | industry-research | Major | needs-approval | SMS / gateway | Gateway can send to US/Canada without 10DLC/toll-free registration; block by default. SMS G3. | 2026-12-21 |
+| IND-022 | industry-research | Major | needs-approval | SMS / partners | No licence fields on partners for Nigeria's 2025 international-traffic rules; no generic sender-name deny list for Ofcom 2026 rules. SMS G4, G5. | 2026-12-21 |
+| IND-023 | industry-research | Major | needs-approval | SMS / spam words | Spam-word texts are charged and reported undelivered though never attempted; conflicts with decision 0002. Lawyer + owner decision. SMS G6. | 2026-12-21 |
+| IND-024 | industry-research | Minor | needs-approval | SMS / gateway | No HELP reply; weak SMS pumping guard; no test-SIM delivery checks; no HLR lookup; sender status not per network; consent per group only; resellers can't set prices. SMS G7-G13. | 2026-12-21 |
+| IND-025 | industry-research | Major | needs-approval | Voice / dialer | Abandoned-call rate not measured or capped (3%, pause at 2.5%), no 2-second message, no 15s minimum ring, no UK 72-hour rule. Voice G1-G4. | 2026-12-21 |
+| IND-026 | industry-research | Major | needs-approval | Voice / calls | UK (TPS/CTPS) and Nigeria checks missing; callBlock is US-only. Voice G6, G7. | 2026-12-21 |
+| IND-027 | industry-research | Major | needs-approval | Voice / recording | Planned setting lets the owner turn off the recording announcement (breaks all-party consent states). Remove it. Voice G9. | 2026-12-21 |
+| IND-028 | industry-research | Major | needs-approval | Voice / network | Before carrying US calls ourselves: STIR/SHAKEN certificate, RMD filing, 499-A; verified caller IDs at the edge; emergency calls exempt from fraud/balance blocks; 5-year dialer record retention. Voice G11-G14. | 2026-12-21 |
+| IND-029 | industry-research | Minor | needs-approval | Voice / call centre | Stop-calling button, per-minute rate limit, richer route quality (PDD, ACD, short-call flag), fraud patterns, number health, KPI definitions, Erlang C, call reviews, monitoring scope. Voice G8, G15-G23. | 2026-12-21 |
