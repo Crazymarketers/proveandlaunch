@@ -33,6 +33,8 @@ const OPERATIONAL = new Set([
   "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
   // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
   "messaging.email_senders",
+  // Newsletter pauses for spam complaints (0118): counts and the staff's own note, set and lifted by the platform.
+  "messaging.email_pauses",
   // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
   "messaging.bill_businesses",
   // The USSD codes we hold and who each is given to (0104): a platform list, no business content (menus carry the gate).

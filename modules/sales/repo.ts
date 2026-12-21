@@ -92,6 +92,14 @@ export async function getContact(q: Queryable, tenantId: string, id: string, opt
   const r = await q.query<ContactDb & { source: string; verified_at: Date | null }>(`select * from sales.contacts where tenant_id = $1 and id = $2${opts.lock ? " for update" : ""}`, [tenantId, id]);
   return r.rows[0] ? { ...toContact(r.rows[0]), source: r.rows[0].source, verifiedAt: r.rows[0].verified_at } : null;
 }
+/** Where a contact came from: "own" for the business's own import, otherwise the data source (never shown to businesses). */
+export async function contactSource(q: Queryable, tenantId: string, contactId: string): Promise<string | null> {
+  return (await q.query<{ source: string }>("select source from sales.contacts where tenant_id = $1 and id = $2", [tenantId, contactId])).rows[0]?.source ?? null;
+}
+/** Whether anyone here has emailed this lead before, by hand or in a sequence (the first contact is what counts for notices). */
+export async function contactedByEmail(q: Queryable, tenantId: string, leadId: string): Promise<boolean> {
+  return (await q.query("select 1 from sales.activities where tenant_id = $1 and lead_id = $2 and kind in ('email','sequence') limit 1", [tenantId, leadId])).rowCount! > 0;
+}
 /** Stores a revealed email or phone, with its source and when it was checked. */
 export async function saveReveal(q: Queryable, tenantId: string, id: string, v: { email: string | null; phone: string | null; verified: boolean; by: string; name?: string | null;
   source?: string; retrievedAt?: string; verifiedAt?: string | null }) {
