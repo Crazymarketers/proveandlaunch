@@ -60,7 +60,7 @@ sealed interface Attempt {
  * (at most [Partner.window] waiting per bind) and the partner's messages per second. Never logs the password.
  */
 class PartnerLink(
-    val partner: Partner,
+    override val partner: Partner,
     private val password: String,
     private val onReceipt: (PartnerReceipt) -> Unit,
     private val audit: AuditSink,
@@ -73,7 +73,7 @@ class PartnerLink(
     private val partRetryMs: LongArray = longArrayOf(200, 500, 1_000),
     /** Replies from phones (MO). It throws when the reply wasn't stored, and the partner is told to send it again. */
     private val onInbound: (PartnerInbound) -> Unit = {},
-) : AutoCloseable {
+) : PartnerConnection {
     private inner class Bind(val index: Int) {
         @Volatile var session: SMPPSession? = null
         val window = Semaphore(partner.window)
@@ -114,10 +114,10 @@ class PartnerLink(
     fun start(): PartnerLink { binds.forEach { it.watcher.start() }; return this }
 
     /** At least one bind is up. */
-    fun isUp(): Boolean = binds.any { it.session?.sessionState?.isBound == true }
+    override fun isUp(): Boolean = binds.any { it.session?.sessionState?.isBound == true }
 
     /** How many binds are up now, for the health report the gateway sends every 30 seconds. */
-    fun bindsUp(): Int = binds.count { it.session?.sessionState?.isBound == true }
+    override fun bindsUp(): Int = binds.count { it.session?.sessionState?.isBound == true }
 
     /**
      * One bind. The partner's name is resolved and checked again at every connect, and the socket goes to exactly the
@@ -153,7 +153,7 @@ class PartnerLink(
      * times; if it still can't go, the message is reported as only partly sent. Parts are never moved to another
      * partner once the first is out, which could send the text twice.
      */
-    fun submit(msg: QueuedMessage): Attempt {
+    override fun submit(msg: QueuedMessage): Attempt {
         if (!open) return Attempt.Temporary(0x08, "closed")
         // The partner's speed limit: wait up to a second for room, then let the router try someone else.
         if (!take(1_000)) return Attempt.Temporary(0x58, "our limit for this partner")

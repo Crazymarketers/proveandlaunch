@@ -113,6 +113,12 @@ private fun runDb(env: Map<String, String>) {
     // The resend fingerprint's key comes from the text key, so no new secret is needed and it differs per install.
     val inbound = inboundDb?.let { com.proveandlaunch.smsgateway.db.PgInbound(it, crypto, audit,
         java.security.MessageDigest.getInstance("SHA-256").digest("sms-inbound-dedupe:".toByteArray() + java.util.Base64.getDecoder().decode(need("SMSGW_TEXT_KEY")))) }
+    // HTTP-only partners post their delivery reports to SMSGW_PUBLIC_URL/v1/partner-reports/<partner>/<secret>
+    // (migration 0107). The address must be https outside local development, as the reports reach us over the internet.
+    val reportTokens = if (loopback) null else com.proveandlaunch.smsgateway.partners.PartnerReportTokens(java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY")))
+    val publicUrl = env["SMSGW_PUBLIC_URL"]?.takeIf { it.isNotBlank() }?.also {
+        if (stage != "local" && !it.startsWith("https://")) { System.err.println("SMSGW_PUBLIC_URL must start with https://."); exitProcess(2) }
+    }
     val pool = if (loopback) null else PartnerPool(
         PgPartnerSource(db, java.util.Base64.getDecoder().decode(need("SMSGW_PARTNER_KEY"))),
         onReceipt = { r -> gwRef?.receipt(r) ?: audit.record("receipt.early", mapOf("partner" to r.partnerId)) },
@@ -120,6 +126,7 @@ private fun runDb(env: Map<String, String>) {
         // Production: TLS or a private line for every partner (finding S-044).
         requireSecure = stage == "production",
         onInbound = { m -> inbound!!.save(m) },
+        reportUrl = { id -> reportTokens?.url(publicUrl, id) },
     ).also { it.reload() }
     val routing = pool?.let { RoutingSender(it, audit) }
     val sender: MessageSender = routing ?: run {
@@ -166,7 +173,9 @@ private fun runDb(env: Map<String, String>) {
             onTaken = { p, r -> gw.forgetInFlight(p, r) }).start()
     else null
     lease.watch { audit.record("gateway.lease_lost", emptyMap()); Runtime.getRuntime().halt(4) }
-    val api = startHttpApi(env, stage, config, gw, db, clock, audit)
+    val intake = if (pool != null && reportTokens != null) com.proveandlaunch.smsgateway.partners.PartnerReportIntake(pool, reportTokens,
+        { r -> gw.receipt(r) }, audit) else null
+    val api = startHttpApi(env, stage, config, gw, db, clock, audit, intake)
     // Delivery reports to businesses' webhooks: on whenever SMSGW_WEBHOOK_KEY is set (reports wait in the database
     // until then). Its own connection, so slow receivers never hold the accept path's pool.
     val hooksDb = env["SMSGW_WEBHOOK_KEY"]?.takeIf { it.isNotBlank() }?.let { Db(url, user, password, 1) }
@@ -189,7 +198,8 @@ private fun runDb(env: Map<String, String>) {
  * keystore as the SMPP port; in production it is required, so keys never cross the internet in the clear.
  */
 private fun startHttpApi(env: Map<String, String>, stage: String, config: GatewayConfig, gw: Gateway, db: Db, clock: java.time.Clock,
-                         audit: com.proveandlaunch.smsgateway.ops.AuditSink): HttpApi? {
+                         audit: com.proveandlaunch.smsgateway.ops.AuditSink,
+                         partnerReports: com.proveandlaunch.smsgateway.partners.PartnerReportIntake? = null): HttpApi? {
     val port = env["SMSGW_HTTP_PORT"]?.toIntOrNull() ?: 0
     if (port == 0) return null
     val host = env["SMSGW_HTTP_HOST"] ?: "0.0.0.0"
@@ -214,6 +224,7 @@ private fun startHttpApi(env: Map<String, String>, stage: String, config: Gatewa
         audit, clock, config.defaultCountry,
         // People's SMS sign-ins (migration 0106): the same store SMPP binds use, so one username and password work on both.
         signins = PgAccountStore(db, clock),
+        partnerReports = partnerReports,
     ).start()
 }
 
