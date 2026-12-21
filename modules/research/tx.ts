@@ -2,8 +2,8 @@
 import "server-only";
 import { recordingsKeyReady } from "@/shared/security/crypto";
 import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { ReadOnlyAccount } from "@/modules/billing/standing";
+import { assertCan, type Actor, type Permission } from "@/modules/identity";
+import { ReadOnlyAccount } from "@/modules/billing";
 import { withTenant } from "@/shared/db/tenant";
 import { ConsentRequired } from "@/modules/disclaimer";
 import type { Queryable } from "@/shared/db/client";

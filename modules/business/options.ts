@@ -9,4 +9,4 @@ export const KEEP_RECORDINGS = ["90 days", "1 year", "2 years"] as const;
 /** Credit pack sizes an owner can buy. */
 export const CREDIT_PACKS = [1000, 5000, 20000] as const;
 /** Days selling keeps going after a failed payment, while the card is updated (the design's notice). Billing owns it. */
-export { PAYMENT_GRACE_DAYS } from "@/modules/billing/standing";
+export { PAYMENT_GRACE_DAYS } from "@/modules/billing";

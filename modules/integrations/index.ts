@@ -266,17 +266,17 @@ export { listUserConnections, myConnection, disconnectUserConnection, teamConnec
  * Provider-side setup that has to wait until a person's connection is saved (e.g. a webhook subscription the provider
  * validates straight away). Each provider that needs one registers it here. "pending" = it will be retried later.
  */
-const AFTER_CONNECT: Record<string, (actor: import("@/modules/identity/permissions").Actor) => Promise<"ok" | "pending">> = {};
+const AFTER_CONNECT: Record<string, (actor: import("@/modules/identity").Actor) => Promise<"ok" | "pending">> = {};
 /**
  * Lets a module run its own step right after a person connects an account (for example: keep one mailbox per
  * person), without this module importing that module.
  */
-export function registerAfterConnect(providerKey: string, fn: (actor: import("@/modules/identity/permissions").Actor) => Promise<"ok" | "pending">) { AFTER_CONNECT[providerKey] = fn; }
+export function registerAfterConnect(providerKey: string, fn: (actor: import("@/modules/identity").Actor) => Promise<"ok" | "pending">) { AFTER_CONNECT[providerKey] = fn; }
 /**
  * Runs the step registered for this provider after a person connects it. 'pending' means the screen should say the
  * connection is still finishing.
  */
-export async function afterUserConnect(actor: import("@/modules/identity/permissions").Actor, providerKey: string): Promise<"ok" | "pending"> {
+export async function afterUserConnect(actor: import("@/modules/identity").Actor, providerKey: string): Promise<"ok" | "pending"> {
   const fn = AFTER_CONNECT[providerKey];
   return fn ? fn(actor) : "ok";
 }

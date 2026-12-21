@@ -10,10 +10,10 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, can, type Actor } from "@/modules/identity/permissions";
-import { listTenants, listOwners } from "@/modules/identity/directory";
+import { assertCan, can, type Actor } from "@/modules/identity";
+import { listTenants, listOwners } from "@/modules/identity";
 import * as S from "@/modules/sales";
-import { assertWritable } from "@/modules/billing/standing";
+import { assertWritable } from "@/modules/billing";
 import type { Queryable } from "@/shared/db/client";
 import { withPlatform, withSystem, withTenant, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";

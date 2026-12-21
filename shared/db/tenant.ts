@@ -9,7 +9,7 @@
 
 import { createHmac } from "node:crypto";
 import { acquire, type Queryable } from "./client";
-import type { Role } from "@/modules/identity/permissions";
+import type { Role } from "@/modules/identity";
 
 /** Who is acting inside a business: the business id, the user id and their business role. */
 export type TenantContext = { tenantId: string; userId: string; role: Exclude<Role, "super_admin"> };

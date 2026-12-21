@@ -14,11 +14,11 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { asBusiness, asPlatform } from "./access";
-import { getTenant } from "@/modules/identity/directory";
+import { getTenant } from "@/modules/identity";
 import { normaliseMsisdn } from "./text";
 import type { Meta, Result } from "./index";
 

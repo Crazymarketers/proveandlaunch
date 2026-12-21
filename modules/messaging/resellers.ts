@@ -9,12 +9,12 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { confirmMyCode } from "@/modules/identity/two-step";
+import type { Actor } from "@/modules/identity";
+import { confirmMyCode } from "@/modules/identity/accounts";
 import { appUrl } from "@/shared/config";
 import { audit } from "@/shared/security/audit";
-import * as R from "@/modules/billing/resellers";
-import * as Ledger from "@/modules/billing/ledger";
+import * as R from "@/modules/billing";
+import * as Ledger from "@/modules/billing";
 import { asBusiness } from "./access";
 import type { Meta, Result } from "./index";
 

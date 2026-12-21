@@ -12,8 +12,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { assertCan, type Actor, type Permission } from "@/modules/identity";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";

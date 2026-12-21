@@ -11,9 +11,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import * as Data from "@/modules/integrations/prospects";
-import { priceBook } from "@/modules/admin/price-book";
+import { priceBook } from "@/modules/admin";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 import { publish } from "@/shared/events/outbox";

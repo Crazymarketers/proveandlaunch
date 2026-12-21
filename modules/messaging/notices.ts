@@ -16,9 +16,9 @@
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
-import type { Actor } from "@/modules/identity/permissions";
-import { balance } from "@/modules/billing/ledger";
-import { raiseAlert } from "@/modules/admin/alerts";
+import type { Actor } from "@/modules/identity";
+import { balance } from "@/modules/billing";
+import { raiseAlert } from "@/modules/admin";
 import { registerConsumer, type Consumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";

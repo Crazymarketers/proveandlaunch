@@ -10,8 +10,8 @@
 import "server-only";
 import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
-import type { Actor } from "@/modules/identity/permissions";
-import { getTenant, listTenants } from "@/modules/identity/directory";
+import type { Actor } from "@/modules/identity";
+import { getTenant, listTenants } from "@/modules/identity";
 import { audit } from "@/shared/security/audit";
 import { asBusiness, asPlatform } from "./access";
 import type { Meta, Result } from "./index";

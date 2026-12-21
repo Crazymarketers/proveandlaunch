@@ -3,7 +3,7 @@
  * SQL and never sees more than those calls return: aggregates only, no lead, rep, call, email or note.
  */
 import "server-only";
-import { assertCan, can, ForbiddenError, type Actor } from "@/modules/identity/permissions";
+import { assertCan, can, ForbiddenError, type Actor } from "@/modules/identity";
 import { listExperiments, MODEL_LABELS, MODEL_TYPES, type ModelType } from "@/modules/research";
 import { withTenant } from "@/shared/db/tenant";
 import {

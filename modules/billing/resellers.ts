@@ -13,8 +13,8 @@ import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import * as Ledger from "./ledger";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { listTenants } from "@/modules/identity/directory";
+import { assertCan, type Actor } from "@/modules/identity";
+import { listTenants } from "@/modules/identity";
 
 /** Letters and digits without look-alikes (0/O, 1/I), for codes people type from a link or a message. */
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

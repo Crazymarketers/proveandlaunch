@@ -11,7 +11,7 @@ import { withTenant, type TenantContext } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { decryptConnection, encryptConnection, hashToken, newToken } from "@/shared/security/crypto";
 import { publish } from "@/shared/events/outbox";
-import { assertCan, BUSINESS_ROLES, type Actor, type BusinessRole } from "@/modules/identity/permissions";
+import { assertCan, BUSINESS_ROLES, type Actor, type BusinessRole } from "@/modules/identity";
 import { getAdapter, type OAuthTokens } from "./catalog";
 import { ProviderError, type FailureKind } from "./errors";
 import { asPlatform } from "./runtime";

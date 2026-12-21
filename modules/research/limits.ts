@@ -4,10 +4,10 @@
  * are the shared research layer's plan caps (admin research settings), which the layer enforces at approval and estimate.
  */
 import type { Queryable } from "@/shared/db/client";
-import { getTenant } from "@/modules/identity/directory";
+import { getTenant } from "@/modules/identity";
 import type { ModelType } from "./types";
 import { engineKeyFor } from "./engine";
-import { capFor, type ResearchSettings } from "@/modules/admin/research-settings";
+import { capFor, type ResearchSettings } from "@/modules/admin";
 
 /** What a plan allows in research per month and per test. */
 export type PlanLimits = { maxExperimentsMonth: number; maxPersonas: number; maxRounds: number; maxAdsPerTest: number };

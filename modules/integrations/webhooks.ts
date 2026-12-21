@@ -11,7 +11,7 @@ import { withSystem } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { decryptConnection, decryptVault, encryptConnection, encryptVault, hashToken, newToken } from "@/shared/security/crypto";
 import { publish } from "@/shared/events/outbox";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { hashSubject, recordOptOut } from "@/modules/privacy";
 import { getAdapter, type NormalizedWebhook } from "./catalog";
 import { asPlatform } from "./runtime";

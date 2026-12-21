@@ -5,6 +5,8 @@ invoices and checkouts, the credit ledger, payment standing (active, grace, read
 
 ## Public surface
 
+Other modules import billing from `index.ts` (ledger, standing, accounts, AI cap, gateways, resellers, wallet, Stripe). `receipts.ts` is left off on purpose: loading it registers the receipt email consumer, which only the job runner should do. Checked by `tests/architecture/module-front-doors.test.ts`.
+
 | File | Purpose |
 | --- | --- |
 | `stripe.ts` | The only Stripe adapter. Key from `STRIPE_SECRET_KEY` on the server; with no key billing says "not connected" and nothing is faked |

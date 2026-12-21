@@ -143,3 +143,29 @@ Each step is its own pull request with tests first, so any one can be undone alo
   keep doing so. If the lookup were missing, the webhook fails and is retried instead of filing calls without a lead.
 - **What the loop list still holds:** platform mail (`shared/mail` and the integrations catalog), owed by step 4.
 
+## What step 4 changed
+
+- **Front doors.** identity, admin, billing and business now have an `index.ts`, so every module has one. 268
+  imports in other modules that reached into these modules' inner files (and into privacy and the disclaimer) now go
+  through the front door. Each door's header says what is on it and what is left off and why: admin and business keep
+  their console and owner-screen files off the door because those read other modules; billing leaves the receipt
+  consumer off so only the job runner starts it.
+- **Identity has a second door, `accounts.ts`,** for the flows that send email (sign-up, invitations, password resets,
+  two-step changes). Email goes out through integrations, and integrations uses identity, so a single door made a loop.
+  To keep the main door free of email, the "confirm it's you" code check moved to `code-check.ts` and the email shape
+  check to `email-format.ts`; `writeResearchSettings` moved from admin's commands into `research-settings.ts` so the
+  research module doesn't load the console's commands.
+- **Platform email loop fixed.** The email provider flag moved to `shared/mail/flag.ts`, a file with no imports, so
+  the integrations catalog no longer imports the mailer. **No import loop crosses modules any more**; the loop test's
+  list of owed loops is empty.
+- **New guard: `tests/architecture/module-front-doors.test.ts`.** Every module must have an `index.ts`, and code in
+  `modules/` and `shared/` must use it. Its owed list holds 26 deep imports with their reasons: the console and sales
+  reaching behind the integrations front door (provider status, routing, prospect search types), research calling the
+  AI gateway directly, and the request guards in `shared/security` reading identity (identity's own code uses those
+  guards, so they move into identity later). The list may only shrink.
+- **Test fix.** `tests/loop/ai-feedback.test.ts` failed only in a full run: earlier files could leave more than one
+  batch of events waiting, and one `dispatchEvents` call never reached this file's events. It now delivers until
+  nothing is waiting.
+- Pages still import modules' inner files (I3). They are the top layer, so this doesn't tie modules together; it is
+  left as is.
+

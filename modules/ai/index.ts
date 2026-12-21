@@ -7,12 +7,12 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, can, type Actor } from "@/modules/identity/permissions";
+import { assertCan, can, type Actor } from "@/modules/identity";
 import * as S from "@/modules/sales";
-import { priceBook } from "@/modules/admin/price-book";
-import * as Ledger from "@/modules/billing/ledger";
-import { aiCapAllows } from "@/modules/billing/ai-cap";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { priceBook } from "@/modules/admin";
+import * as Ledger from "@/modules/billing";
+import { aiCapAllows } from "@/modules/billing";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import { withPlatform, withSystem, withTenant, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";

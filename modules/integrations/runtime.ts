@@ -7,7 +7,7 @@ import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { publish } from "@/shared/events/outbox";
-import { openSystemIncident } from "@/modules/admin/alerts";
+import { openSystemIncident } from "@/modules/admin";
 import { DEFAULT_LIMITS, getAdapter } from "./catalog";
 import { ProviderError, type FailureKind } from "./errors";
 import type { Limits, Port } from "./ports";

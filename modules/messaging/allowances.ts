@@ -11,8 +11,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { listPeople } from "@/modules/identity/directory";
+import type { Actor } from "@/modules/identity";
+import { listPeople } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { asBusiness } from "./access";

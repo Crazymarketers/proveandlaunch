@@ -5,17 +5,17 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
-import { tenantNames } from "@/modules/identity/directory";
-import { researchCreditsByTenant } from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/price-book";
+import { tenantNames } from "@/modules/identity";
+import { researchCreditsByTenant } from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 import { modelsByEngine } from "./engine";
 import { allPlanLimits, monthStart, type PlanLimits } from "./limits";
-import { researchSettings } from "@/modules/admin/research-settings";
-import { writeResearchSettings } from "@/modules/admin/commands";
+import { researchSettings } from "@/modules/admin";
+import { writeResearchSettings } from "@/modules/admin";
 import { modelName } from "./models";
 
 /** What every research console command returns. */

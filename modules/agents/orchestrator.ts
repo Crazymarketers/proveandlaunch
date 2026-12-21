@@ -19,7 +19,7 @@
  * if it waits for a person, a hand-off.
  */
 
-import { getTenant } from "@/modules/identity/directory";
+import { getTenant } from "@/modules/identity";
 import { assistantServiceToken } from "@/modules/integrations";
 import { hashSubject, isOptedOut } from "@/modules/privacy";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";

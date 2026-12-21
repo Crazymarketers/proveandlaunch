@@ -7,8 +7,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { can, type Actor } from "@/modules/identity/permissions";
-import { hasService } from "@/modules/identity/services";
+import { can, type Actor } from "@/modules/identity";
+import { hasService } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";
 import type { DeliveredEvent } from "@/shared/events/contracts";

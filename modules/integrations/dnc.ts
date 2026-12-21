@@ -7,7 +7,7 @@ import "server-only";
 import { TelephonyRefused } from "./numbers";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { hashSubject } from "@/modules/privacy";
 
 /** Days before a Do Not Call list must be refreshed (telemarketers must refresh at least every 31 days). */

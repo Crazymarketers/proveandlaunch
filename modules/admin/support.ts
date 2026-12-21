@@ -8,8 +8,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { ForbiddenError } from "@/modules/identity/errors";
+import { assertCan, type Actor } from "@/modules/identity";
+import { ForbiddenError } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";

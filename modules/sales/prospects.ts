@@ -6,15 +6,15 @@
 
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import * as Data from "@/modules/integrations/prospects";
 import { data as Integrations } from "@/modules/integrations";
 import type { CompanyFilters, CompanyHit } from "@/modules/integrations/prospects";
-import * as Ledger from "@/modules/billing/ledger";
-import { ReadOnlyAccount } from "@/modules/billing/standing";
-import { priceBook } from "@/modules/admin/price-book";
+import * as Ledger from "@/modules/billing";
+import { ReadOnlyAccount } from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 import { publish } from "@/shared/events/outbox";
-import { isOptedOut } from "@/modules/privacy/optouts";
+import { isOptedOut } from "@/modules/privacy";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
 import { chargeSignalHits, markSignalsCharged } from "./signal-billing";

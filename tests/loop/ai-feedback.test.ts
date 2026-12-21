@@ -35,6 +35,17 @@ async function makeLead(tenant: string, ownerId: string) {
   await db("insert into sales.activities(tenant_id, lead_id, user_id, kind, outcome, notes) values ($1,$2,$3,'call','interested','Wants a quote')", [tenant, id, ownerId]);
   return id;
 }
+/**
+ * Delivers every waiting event, not just the next batch. In a full run earlier test files can leave more than one
+ * batch (1000 per consumer) waiting, and a single dispatchEvents call then never reached this file's events, so these
+ * tests failed only in the full suite.
+ */
+async function drain() {
+  for (let i = 0; i < 100; i++) {
+    const r = await dispatchEvents(1000);
+    if (!r.applied && !r.failed && !r.skipped) return;
+  }
+}
 const row = (rows: Learning.AiFeedbackRow[], source: string, purpose: string) => rows.find((r) => r.source === source && r.purpose === purpose);
 
 beforeAll(async () => {
@@ -45,7 +56,7 @@ beforeAll(async () => {
   mkt = { userId: await makeUser(t, "marketing_lead"), tenantId: t, role: "marketing_lead" };
   other = await business("Other Feedback");
   otherOwner = { userId: await makeUser(other, "owner"), tenantId: other, role: "owner" };
-  await dispatchEvents(1000); // start from a clean cursor for this file's events
+  await drain(); // start from a clean cursor for this file's events
 
   const lead = await makeLead(t, rep.userId);
   // Assistant: one approved as written, one edited before approval, one rejected.
@@ -65,7 +76,7 @@ beforeAll(async () => {
     await publish(q, { type: "marketing.approval_decided", payload: { approvalId: randomUUID(), kind: "over_budget_run", sourceRef: null, decision: "approved", experimentId: null, note: null, editedPayload: null } });
     await publish(q, { type: "approval.decided", payload: { module: "agents", handoffId: randomUUID(), agentId: randomUUID(), decision: "declined" } });
   });
-  await dispatchEvents(1000);
+  await drain();
   await dispatchEvents(1000); // a second run must change nothing (receipts per event)
 });
 

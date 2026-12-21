@@ -5,11 +5,11 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { publish } from "@/shared/events/outbox";
-import { isOptedOut } from "@/modules/privacy/optouts";
+import { isOptedOut } from "@/modules/privacy";
 import * as I from "@/modules/integrations";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result } from "./common";
 import { ownLead } from "./leads";

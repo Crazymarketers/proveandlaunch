@@ -32,7 +32,7 @@ import { SALESHANDY_KEY, saleshandyAdapter, saleshandyWebhook } from "./adapters
 import { TELNYX_KEY, telnyxAdapter, telnyxCheckKey, telnyxWebhook } from "./adapters/telnyx";
 import { RESEND_KEY, resendCheckKey, resendMailer, resendWebhook, type PlatformMailer } from "./adapters/resend";
 import { checkOAuthClient } from "./adapters/oauth-check";
-import { MAIL_FLAG } from "@/shared/mail/mailer";
+import { MAIL_FLAG } from "@/shared/mail/flag";
 import { GMAIL_KEY, gmail, gmailRequired, gmailScopes } from "./adapters/gmail";
 import { OUTLOOK_KEY, OUTLOOK_REQUIRED, OUTLOOK_SCOPES, outlookMail } from "./adapters/outlook-mail";
 import { GOOGLE_WORKSPACE_MAIL_KEY, MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";

@@ -7,8 +7,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
+import { assertCan, type Actor } from "@/modules/identity";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import { resultForTenant } from "@/modules/research";
 import { registerApprovalSource } from "@/modules/marketing";
 import { withTenant } from "@/shared/db/tenant";

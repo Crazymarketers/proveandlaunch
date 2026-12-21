@@ -5,7 +5,7 @@
  * Still a stand-in: the plan's limit on desired-outcome rounds (no plan setting exists yet, so every plan gets 3).
  */
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import * as Marketing from "@/modules/marketing";
 import { DEFAULT_MAX_ROUNDS } from "./outcome-target";

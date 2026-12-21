@@ -1,9 +1,9 @@
 /** The owner's sales setup screens, as drawn: one saved section each. */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { publish } from "@/shared/events/outbox";
-import { recordOptOut } from "@/modules/privacy/optouts";
+import { recordOptOut } from "@/modules/privacy";
 import { Id, log, ok, read, refuse, run, type Meta, type Result, writable } from "./common";
 import * as R from "./repo";
 import { toE164 } from "./phone";

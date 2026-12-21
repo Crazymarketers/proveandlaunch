@@ -5,14 +5,14 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor, type Role } from "@/modules/identity/permissions";
+import { assertCan, type Actor, type Role } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { DISCLAIMER } from "./text";
 import { fingerprint } from "./fingerprint";
 
-export { DISCLAIMER } from "./text";
+export { DISCLAIMER, disclaimerText } from "./text";
 /** What every disclaimer action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
 /** The caller's IP and user agent, for the audit log. */

@@ -11,8 +11,8 @@
  */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
-import * as Ledger from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/price-book";
+import * as Ledger from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 
 /** Emails per `sequence_emails` charge on the lent platform account (pricing review 2026-12-05). */
 export const EMAILS_PER_CHARGE = 10;

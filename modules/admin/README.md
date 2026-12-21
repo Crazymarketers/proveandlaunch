@@ -5,6 +5,8 @@ incidents, support access, platform settings and alerts sent outside the console
 
 ## Public surface
 
+Other modules import admin from `index.ts`: price book, alerts, audit labels and filters, pricing maths, research settings (including `writeResearchSettings`, moved out of `commands.ts`) and storage. The console's read models and commands are for console pages only: they read identity, billing, business and integrations, so a module importing them would close an import loop. Checked by `tests/architecture/module-front-doors.test.ts`.
+
 | File | Purpose |
 | --- | --- |
 | `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Re-exports `priceBook()` and `actionLabel()` for console pages only. |

@@ -21,7 +21,7 @@ import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { decryptConnection, decryptVaultBound, encryptConnection, encryptVaultBound } from "@/shared/security/crypto";
 import { publish } from "@/shared/events/outbox";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { ProviderError } from "./errors";
 import { getAdapter, getCatalogHttp } from "./catalog";
 import type { Http } from "./adapters/apollo";

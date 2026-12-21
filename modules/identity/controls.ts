@@ -19,7 +19,7 @@ import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { assertCan, STAFF_ROLE_PERMS, type Actor, type StaffRolePerm } from "./permissions";
-import { confirmMyCode } from "./two-step";
+import { confirmMyCode } from "./code-check";
 
 /** Caller's IP and browser, for the audit entry. */
 export type Meta = { ip: string; userAgent: string };

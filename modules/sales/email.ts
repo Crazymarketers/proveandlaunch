@@ -11,9 +11,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { userNames } from "@/modules/identity/directory";
-import { mySignature } from "@/modules/identity/profile";
+import type { Actor } from "@/modules/identity";
+import { userNames } from "@/modules/identity";
+import { mySignature } from "@/modules/identity";
 import { isOptedOut } from "@/modules/privacy";
 import { companyMailbox, myMailbox, MailboxRefused, outreach, type CompanyMail, type MyMailbox } from "@/modules/integrations";
 import { log, ok, read, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";

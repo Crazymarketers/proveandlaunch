@@ -5,6 +5,8 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 
 ## Public surface
 
+Other modules import identity from `index.ts` (sign-in, sessions, roles, directory, products, checks), or from `accounts.ts` for the flows that send email (sign-up, invitations, password resets, two-step changes). Those are kept off the main door because email goes out through integrations, which uses the main door; one door for both made a loop. Pages and client components may import the browser-safe `permissions.ts` and `entitlements.ts` directly. `code-check.ts` ("confirm it's you" before a money action) and `email-format.ts` were split out so the main door sends no email. Checked by `tests/architecture/module-front-doors.test.ts`.
+
 | File | What other code uses it for |
 | --- | --- |
 | `permissions.ts` | Roles, `can()`/`assertCan()` (the only permission checks), role-assignment rules |

@@ -10,7 +10,7 @@ import "server-only";
 import { z } from "zod";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
-import { raiseAlert } from "@/modules/admin/alerts";
+import { raiseAlert } from "@/modules/admin";
 import { cleanMessage } from "./clean";
 
 /** Most automatic fixes that may go live in 24 hours. More than that and something bigger is wrong: a person looks. */

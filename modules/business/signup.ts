@@ -8,19 +8,19 @@ import { randomUUID } from "node:crypto";
 import { withAnonymous, actAs } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
-import { createBusinessFromSignup, okEmail, signupState, SIGNUP } from "@/modules/identity/signup";
-import { mailInvitation } from "@/modules/identity/invitations";
-import { createSession } from "@/modules/identity/sessions";
-import * as Dir from "@/modules/identity/directory";
-import * as Ledger from "@/modules/billing/ledger";
-import * as Billing from "@/modules/billing/accounts";
-import { recordReferral } from "@/modules/billing/wallet";
-import { joinReseller, resellerCodeOk } from "@/modules/billing/resellers";
-import { priceBook } from "@/modules/admin/price-book";
+import { createBusinessFromSignup, okEmail, signupState, SIGNUP } from "@/modules/identity/accounts";
+import { mailInvitation } from "@/modules/identity/accounts";
+import { createSession } from "@/modules/identity";
+import * as Dir from "@/modules/identity";
+import * as Ledger from "@/modules/billing";
+import * as Billing from "@/modules/billing";
+import { recordReferral } from "@/modules/billing";
+import { joinReseller, resellerCodeOk } from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 import { createSettings } from "./settings";
 import { INDUSTRIES, TEAM_SIZES } from "./options";
-import { DEFAULT_PRODUCTS, hasAnyProduct, productList, type Product, type Products } from "@/modules/identity/entitlements";
-import { checkRunIntake } from "@/modules/identity/run-intake";
+import { DEFAULT_PRODUCTS, hasAnyProduct, productList, type Product, type Products } from "@/modules/identity";
+import { checkRunIntake } from "@/modules/identity";
 
 /**
  * What the onboarding form sends. `hereFor` is the answer to "What are you here for?" (Research, Sales, Agents; one or

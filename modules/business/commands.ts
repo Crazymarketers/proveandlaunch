@@ -1,31 +1,31 @@
 /** Commands an owner runs on their own business. Each one checks permission on the server and audits in the same transaction. */
 import "server-only";
-import * as AiCap from "@/modules/billing/ai-cap";
+import * as AiCap from "@/modules/billing";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, servicesForRole, type Actor, type Permission } from "@/modules/identity/permissions";
-import { SERVICES, serviceList, type Service } from "@/modules/identity/services";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, servicesForRole, type Actor, type Permission } from "@/modules/identity";
+import { SERVICES, serviceList, type Service } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit, countMine } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
 import { hashToken, newToken } from "@/shared/security/crypto";
 import { num } from "@/shared/format";
-import { revokeAllSessions } from "@/modules/identity/sessions";
-import { INVITE_DAYS, mailInvitation } from "@/modules/identity/invitations";
-import { requestPasswordReset } from "@/modules/identity/password-reset";
-import { okEmail } from "@/modules/identity/signup";
-import { AccountExists } from "@/modules/identity/errors";
-import * as Dir from "@/modules/identity/directory";
-import * as Logins from "@/modules/identity/staff-logins";
-import * as Billing from "@/modules/billing/accounts";
-import * as Pay from "@/modules/billing/stripe";
-import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
-import { priceBook } from "@/modules/admin/price-book";
+import { revokeAllSessions } from "@/modules/identity";
+import { INVITE_DAYS, mailInvitation } from "@/modules/identity/accounts";
+import { requestPasswordReset } from "@/modules/identity/accounts";
+import { okEmail } from "@/modules/identity/accounts";
+import { AccountExists } from "@/modules/identity";
+import * as Dir from "@/modules/identity";
+import * as Logins from "@/modules/identity";
+import * as Billing from "@/modules/billing";
+import * as Pay from "@/modules/billing";
+import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
 import { activity } from "./overview";
 import * as WL from "./white-label";
-import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO, smsHome, type Product } from "@/modules/identity";
 import { CREDIT_PACKS, INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "./options";
 
 /** Who made the request (client address and browser), copied onto every audit entry. */

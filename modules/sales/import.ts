@@ -12,7 +12,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { isEmail, maskPhone, normalizeEmail, optedOutPeople } from "@/modules/privacy";
 import { publishMany } from "@/shared/events/outbox";
 import { audit } from "@/shared/security/audit";

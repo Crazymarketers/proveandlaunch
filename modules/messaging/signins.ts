@@ -12,9 +12,9 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity/permissions";
-import { hashPassword } from "@/modules/identity/passwords";
-import { listPeople, smsNameSource } from "@/modules/identity/directory";
+import type { Actor } from "@/modules/identity";
+import { hashPassword } from "@/modules/identity";
+import { listPeople, smsNameSource } from "@/modules/identity";
 import type { Queryable } from "@/shared/db/client";
 import { asBusiness } from "./access";
 import { normaliseCidr } from "./cidr";

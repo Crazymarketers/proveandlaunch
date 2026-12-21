@@ -17,8 +17,9 @@ import type { RunIntake } from "./run-intake";
 /** Self sign-up: an email code proves the address before the business exists. */
 export const SIGNUP = { codeMinutes: 15, flowHours: 2, maxAttempts: 5, maxSends: 5, cooldownSeconds: 30, maxPerIpHour: 10, trialDays: 14 } as const;
 
-/** A light shape check for an email address (and at most 320 characters). */
-export const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim()) && e.trim().length <= 320;
+// The check is in email-format.ts so staff logins can use it without loading sign-up (which sends email).
+import { okEmail } from "./email-format";
+export { okEmail };
 
 const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 // The code is hashed with the browser's token, so a code is useless without the cookie it belongs to.

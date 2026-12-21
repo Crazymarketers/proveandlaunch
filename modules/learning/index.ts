@@ -8,10 +8,10 @@
  * - Salespeople can't call any of this (server check) and can't read learning tables (RLS).
  */
 import "server-only";
-import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
+import { assertCan, type Actor, type Permission } from "@/modules/identity";
 import { adCreatives, predictionFor, enginesForConsole } from "@/modules/research";
-import { usageByOp } from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/price-book";
+import { usageByOp } from "@/modules/billing";
+import { priceBook } from "@/modules/admin";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { registerConsumer } from "@/shared/events/consume";

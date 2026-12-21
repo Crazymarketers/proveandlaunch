@@ -4,7 +4,7 @@
  * targets set on it, and what the signed-in person may do. Checked on the server with research.results.view.
  */
 import "server-only";
-import { can, type Actor } from "@/modules/identity/permissions";
+import { can, type Actor } from "@/modules/identity";
 import * as R from "./repo";
 import * as O from "./repo-outcomes";
 import * as L from "./layer-repo";

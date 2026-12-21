@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { withPlatform } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import type { RequestMeta } from "@/shared/security/guard";

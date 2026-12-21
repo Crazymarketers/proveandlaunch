@@ -9,7 +9,7 @@
  */
 import "server-only";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
+import { assertCan, type Actor } from "@/modules/identity";
 import { predictionFor } from "@/modules/research";
 import { withTenant } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";

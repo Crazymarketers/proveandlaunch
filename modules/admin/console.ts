@@ -4,9 +4,9 @@
  */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
-import type { Product, Products } from "@/modules/identity/entitlements";
-import type { RunIntake } from "@/modules/identity/run-intake";
-import { getAppBrand, type AppBrand, type DomainState } from "@/modules/business/white-label";
+import type { Product, Products } from "@/modules/identity";
+import type { RunIntake } from "@/modules/identity";
+import { getAppBrand, type AppBrand, type DomainState } from "@/modules/business";
 import { effectiveRoute, overridesOf, platformDefault, type Capability, type RouteChoices } from "@/modules/integrations/routing";
 import { appClientSetup, failingProviders, headerHealth, needsKey, partnerStatus, providerHealthMany, serverSecretStatus, storedServerSecretCheck, takesAppSecret, takesConsoleKey, type PartnerStatus, type ServerSecretStatus } from "@/modules/integrations/live";
 import type { ProviderHealth } from "@/modules/integrations/contract";
@@ -18,10 +18,10 @@ import { priceBook } from "./price-book";
 // Re-exported so console pages keep one import; other modules import the leaf files directly (module-cycles test).
 export { priceBook, type Plan, type PriceBook } from "./price-book";
 export { actionLabel } from "./audit-labels";
-import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantIdsByName, tenantNames, userIdsByName, userNames } from "@/modules/identity/directory";
-import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing/ledger";
-import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
-import { standingOf } from "@/modules/billing/standing";
+import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantIdsByName, tenantNames, userIdsByName, userNames } from "@/modules/identity";
+import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing";
+import { collectedCents, paymentProblems } from "@/modules/billing";
+import { standingOf } from "@/modules/billing";
 import { dailyUsage, defaultRoute, listProviders, routes, usageByOperation, usageByTenant } from "@/modules/integrations/registry";
 import { platformSignIns, signInClient, signInRedirectUri, signInSpec, type SignInSummary } from "@/modules/integrations";
 

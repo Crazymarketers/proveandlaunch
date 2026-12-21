@@ -3,9 +3,9 @@
  * simulation disclaimer: the full text is returned here so whatever renders the export can't leave it out.
  */
 import "server-only";
-import type { Actor } from "@/modules/identity/permissions";
+import type { Actor } from "@/modules/identity";
 import { audit } from "@/shared/security/audit";
-import { disclaimerText } from "@/modules/disclaimer/text";
+import { disclaimerText } from "@/modules/disclaimer";
 import * as R from "./repo";
 import { tx, refuse, ok, type Result } from "./tx";
 

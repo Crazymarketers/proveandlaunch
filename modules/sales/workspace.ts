@@ -6,9 +6,9 @@
 
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity/permissions";
-import { listPeople } from "@/modules/identity/directory";
-import { isOptedOut } from "@/modules/privacy/optouts";
+import { sellsHere, type Actor } from "@/modules/identity";
+import { listPeople } from "@/modules/identity";
+import { isOptedOut } from "@/modules/privacy";
 import { log, ok, refuse, run, type Meta, type Result, writable } from "./common";
 import type { Who } from "./assistant";
 import { ownLead } from "./leads";
