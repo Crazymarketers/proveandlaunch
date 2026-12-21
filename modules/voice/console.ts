@@ -4,7 +4,7 @@
  */
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
-import * as Dir from "@/modules/identity/directory";
+import * as Dir from "@/modules/identity";
 import { formatMoney } from "./money";
 import * as N from "./network";
 
