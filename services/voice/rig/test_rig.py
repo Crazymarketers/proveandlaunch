@@ -105,7 +105,9 @@ class Edge:
             extra = ["-A", "WITH_RTPENGINE"]
         self.log = open(self.tmp / "kamailio.log", "w")
         self.procs.append(subprocess.Popen(["kamailio", "-DD", "-E", *extra, "-f", str(self.tmp / "kamailio.cfg"), "-w", str(self.tmp),
-                                            "-P", str(self.tmp / "k.pid")], env=env, stdout=self.log, stderr=subprocess.STDOUT))
+                                            "-P", str(self.tmp / "k.pid"),
+                                            # Its own runtime dir: the default /var/run/kamailio may not exist or be writable.
+                                            "-Y", str(self.tmp)], env=env, stdout=self.log, stderr=subprocess.STDOUT))
         time.sleep(2.5)
         if self.procs[-1].poll() is not None:
             raise RuntimeError("kamailio did not start:\n" + (self.tmp / "kamailio.log").read_text()[-3000:])
