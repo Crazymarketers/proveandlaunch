@@ -6,25 +6,31 @@
  * whether STOP and HELP are answered for us. A STOP that arrives is honoured whatever is set here.
  *
  * Also (migration 0108, industry rules IND-019 and IND-021): each country's promotion hours, and the countries we
- * don't send to at all.
+ * don't send to at all. Migration 0113 (IND-024, SMS pumping): the countries every business may send to, the ones
+ * opened for one business, and the hourly traffic spike rule. Migration 0109: answers to HELP and STOP on or off for
+ * everyone, and their daily total.
  */
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { countryReplies, countryRules, smsTabCounts } from "@/modules/messaging";
+import { autoReplySettings, countryReplies, countryRules, smsTabCounts, trafficGuard } from "@/modules/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { CountriesView } from "./CountriesView";
 import { CountryRulesView } from "./CountryRulesView";
+import { TrafficGuardView } from "./TrafficGuardView";
+import { AutoReplySettingsView } from "./AutoReplySettingsView";
 
 export const metadata: Metadata = { title: "SMS countries" };
 
 export default async function SmsCountries() {
   const actor = await requireActor("platform.sms.manage");
-  const [rows, rules, counts] = [await countryReplies(actor), await countryRules(actor), await smsTabCounts(actor)];
+  const [rows, rules, guard, answers, counts] = [await countryReplies(actor), await countryRules(actor), await trafficGuard(actor), await autoReplySettings(actor), await smsTabCounts(actor)];
   return (
     <>
       <CountriesView rows={rows} tabs={<SmsTabs on="countries" counts={{ partners: counts.partners, routes: counts.routes, senders: counts.senderRequests }} />} />
       <CountryRulesView hours={rules.hours} blocked={rules.blocked} />
+      <TrafficGuardView g={guard} />
+      <AutoReplySettingsView s={answers} />
     </>
   );
 }

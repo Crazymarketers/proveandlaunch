@@ -205,6 +205,8 @@ describe("the gateway's database role", () => {
   it("refuses a message with no price, a class the login may not send, and bad items, all or nothing", async () => {
     const n0 = (await asOwner<{ n: number }>("select count(*)::int n from messaging.messages where tenant_id = $1", [t]))[0].n;
     await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo', 'GH', 'approved', true, '{company_registration,sender_authorisation}') on conflict do nothing", [t]);
+    // Ghana is opened for this business (migration 0113), so the refusal is about the missing price.
+    await db("insert into messaging.business_countries(tenant_id, country, reason) values ($1, 'GH', 'test business sends to Ghana') on conflict do nothing", [t]);
     expect(await accept([item(), item({ country: "GH" })])).toMatchObject({ ok: false, code: "no_price", index: 1 });
     expect(await accept([item({ class: "otp" })])).toMatchObject({ ok: false, code: "not_allowed" });
     expect(await accept([item({ msisdn: "not a number" })])).toMatchObject({ ok: false, code: "bad_item" });

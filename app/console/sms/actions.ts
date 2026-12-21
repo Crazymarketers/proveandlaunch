@@ -41,6 +41,12 @@ export async function setBusinessFeatures(i: unknown) { return act(M.setBusiness
 export async function setPromoHours(i: unknown) { return act(M.setPromoHours, i); }
 /** Blocks or opens a country for all texts (migration 0108). */
 export async function setCountryBlocked(i: unknown) { return act(M.setCountryBlocked, i); }
+/** Turns answers to HELP and STOP on or off for everyone and sets their daily total (migration 0109). */
+export async function setAutoReplySettings(i: unknown) { return act(M.setAutoReplySettings, i); }
+/** Changes the countries every business may send to and the traffic spike rule (migration 0113). */
+export async function setTrafficGuard(i: unknown) { return act(M.setTrafficGuard, i); }
+/** Opens or closes a country for one business (migration 0113). */
+export async function setBusinessCountry(i: unknown) { return act(M.setBusinessCountry, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 

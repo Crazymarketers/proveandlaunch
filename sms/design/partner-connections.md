@@ -91,8 +91,21 @@ carry the number is nobody's. The text is sealed for that business and kept 90 d
 replies keep no text and go after 30 days, at most 10,000 a partner a day. A whole-reply STOP goes on the shared
 opt-out list within one scheduled tick (recorded as the business it answered); START and HELP are marked. The
 business reads its replies with `listReplies`. Review S-087 to S-093. Not yet: passing replies on to the business
-over SMPP or webhooks, STOP/HELP confirmation texts (owner to decide), a STOP nobody could be matched to (no business
+over SMPP or webhooks, a STOP nobody could be matched to (no business
 to record it as), and erasing a person's SMS data on a deletion request (S-090).
+
+Automatic answers to HELP and STOP (migration 0109, IND-024): right after storing a whole-reply HELP or STOP that is
+one business's, the gateway asks `messaging.gw_auto_reply` with the phone's country (from its calling code). An
+answer is due only to a phone in the reply number's own country and never to a blocked one (S-362), only while the
+business may text and sends from the site and the super admin has answers on (S-363), within the platform's daily
+total (S-364), where the country has replies and
+"answer STOP and HELP" on (`country_replies.stop_help`), to the kind of number the country carries, from a partner
+that carries the number; once per stored reply (a resend finds the same row), once a day per phone, number and word,
+at most 500 a day per business. It goes back on the same partner, from the number the phone texted, as one
+transactional text in the business's own words (`messaging.auto_replies`, set by the owner or a marketing lead on
+SMS → Inbox; no links, S-365) or the standard ones, after the gateway runs the spam, blocked and held words over it.
+Not charged to the business; each send is in the gateway's audit log. One thread
+and a backlog of 200 in the gateway (`AutoReplies.kt`): past that an answer is dropped and logged.
 
 ## Partners with only an HTTP API (migration 0107, 21 Dec 2026)
 
