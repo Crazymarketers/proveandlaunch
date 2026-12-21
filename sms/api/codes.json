@@ -1,0 +1,312 @@
+{
+  "about": "The one list of SMS API answer codes. Each code has a stable number (grouped: 1000s sign-in and access, 2000s the request, 3000s money, 4000s a number refused, 5000s our side) and a word. The public page /developers/sms-api and the gateway's answers both read this file, so they can't drift apart. Never reuse or renumber a code: add new ones at the end of their group. See sms/api/README.md.",
+  "groups": [
+    {
+      "from": 1000,
+      "title": "Sign-in and access",
+      "about": "The request was refused before anything was checked or sent. Nothing was charged."
+    },
+    {
+      "from": 2000,
+      "title": "The request",
+      "about": "Something in the request needs changing. Nothing was sent or charged."
+    },
+    {
+      "from": 3000,
+      "title": "Money",
+      "about": "Credit or pricing stopped the send. Nothing was charged."
+    },
+    {
+      "from": 4000,
+      "title": "A number was refused",
+      "about": "Given per number in a send. Other numbers in the same request may still have been accepted. A refused number is never charged."
+    },
+    {
+      "from": 5000,
+      "title": "Our side",
+      "about": "A problem on our side or a busy moment. Retry with the same Idempotency-Key so nothing is sent twice."
+    }
+  ],
+  "codes": [
+    {
+      "number": 1001,
+      "code": "unauthorized",
+      "http": 401,
+      "live": true,
+      "meaning": "The username or SMS password is wrong, or the account isn't active.",
+      "fix": "Check the username and the SMS password your owner set for you. We don't say which one was wrong, to keep accounts safe."
+    },
+    {
+      "number": 1002,
+      "code": "locked",
+      "http": 429,
+      "live": true,
+      "meaning": "Too many wrong sign-ins from your address.",
+      "fix": "Wait 15 minutes (the Retry-After header gives the seconds), then sign in with the right details."
+    },
+    {
+      "number": 1003,
+      "code": "sms_password_off",
+      "http": 403,
+      "live": false,
+      "meaning": "Your owner has switched off your SMS password.",
+      "fix": "Ask your owner to turn it back on or set you a new one."
+    },
+    {
+      "number": 1004,
+      "code": "ip_not_allowed",
+      "http": 403,
+      "live": true,
+      "meaning": "Sending isn't allowed from this internet address.",
+      "fix": "Send from an allowed address, or ask your owner to add this one."
+    },
+    {
+      "number": 1005,
+      "code": "key_inactive",
+      "http": 403,
+      "live": true,
+      "meaning": "Your account can't send right now (switched off, or SMS isn't on for your business).",
+      "fix": "Ask your owner to check your account and that SMS is switched on."
+    },
+    {
+      "number": 1006,
+      "code": "class_not_allowed",
+      "http": 403,
+      "live": true,
+      "meaning": "You can't send this kind of message (otp, transactional or marketing).",
+      "fix": "Use a class you're allowed, or ask us to allow transactional messages for your business."
+    },
+    {
+      "number": 1007,
+      "code": "allowance_used",
+      "http": 403,
+      "live": false,
+      "meaning": "Your personal sending allowance for this period is used up.",
+      "fix": "Ask your owner to raise your allowance, or wait for it to renew."
+    },
+    {
+      "number": 1008,
+      "code": "not_allowed_by_owner",
+      "http": 403,
+      "live": false,
+      "meaning": "Your owner's rules don't allow this send (for example this sender name or department).",
+      "fix": "Use a sender name you're allowed, or ask your owner to change the rule."
+    },
+    {
+      "number": 1009,
+      "code": "credentials_in_url",
+      "http": 400,
+      "live": false,
+      "meaning": "A username or password was put in the web address. Addresses are kept in logs, so we never accept that.",
+      "fix": "Send them only in the Authorization header (HTTP Basic). Change your SMS password if it was ever sent in an address."
+    },
+    {
+      "number": 2001,
+      "code": "bad_request",
+      "http": 400,
+      "live": true,
+      "meaning": "A field is missing or not in the right form. The message says which.",
+      "fix": "Correct the field named in the message and send again."
+    },
+    {
+      "number": 2002,
+      "code": "bad_json",
+      "http": 400,
+      "live": true,
+      "meaning": "The body isn't valid JSON, or isn't a JSON object.",
+      "fix": "Send a JSON object, for example {\"from\":\"MyShop\",\"to\":\"2348031234567\",\"text\":\"Hello\"}."
+    },
+    {
+      "number": 2003,
+      "code": "unsupported_media_type",
+      "http": 415,
+      "live": true,
+      "meaning": "The body wasn't marked as JSON.",
+      "fix": "Add the header Content-Type: application/json."
+    },
+    {
+      "number": 2004,
+      "code": "too_large",
+      "http": 413,
+      "live": true,
+      "meaning": "The request is bigger than 512 KB.",
+      "fix": "Send at most 1,000 numbers per request and split bigger lists."
+    },
+    {
+      "number": 2005,
+      "code": "not_found",
+      "http": 404,
+      "live": true,
+      "meaning": "No such address, or no message with that id in your account.",
+      "fix": "Check the path and the message id."
+    },
+    {
+      "number": 2006,
+      "code": "method_not_allowed",
+      "http": 405,
+      "live": true,
+      "meaning": "That method isn't used at this address.",
+      "fix": "Check the method in the endpoint list (GET or POST)."
+    },
+    {
+      "number": 2007,
+      "code": "bad_idempotency_key",
+      "http": 400,
+      "live": true,
+      "meaning": "The Idempotency-Key header isn't in the right form.",
+      "fix": "Use 1 to 100 letters, digits, dashes, dots, colons or underscores, for example order-123."
+    },
+    {
+      "number": 2008,
+      "code": "idempotency_clash",
+      "http": 409,
+      "live": true,
+      "meaning": "This Idempotency-Key was already used for a different request.",
+      "fix": "Use a new key for a new message. Reuse a key only to retry the same request."
+    },
+    {
+      "number": 2009,
+      "code": "idempotency_pending",
+      "http": 409,
+      "live": true,
+      "meaning": "A request with this Idempotency-Key is still running, or stopped part way.",
+      "fix": "Wait a moment, then look the message up by your reference with GET /v1/messages. It is never run twice."
+    },
+    {
+      "number": 2010,
+      "code": "too_fast",
+      "http": 429,
+      "live": true,
+      "meaning": "Too many requests or numbers per second for your account.",
+      "fix": "Slow down and retry after the seconds in the Retry-After header."
+    },
+    {
+      "number": 3001,
+      "code": "no_credit",
+      "http": 402,
+      "live": true,
+      "meaning": "There aren't enough credits for this message.",
+      "fix": "Top up your SMS wallet, then send again."
+    },
+    {
+      "number": 3002,
+      "code": "no_price",
+      "http": 400,
+      "live": true,
+      "meaning": "There's no price for this country or network on your account yet.",
+      "fix": "Contact support to switch on sending to that country."
+    },
+    {
+      "number": 4001,
+      "code": "invalid_number",
+      "http": 400,
+      "live": true,
+      "meaning": "This isn't a phone number we can send to.",
+      "fix": "Use the full international form, for example 2348031234567."
+    },
+    {
+      "number": 4002,
+      "code": "country_not_allowed",
+      "http": 400,
+      "live": true,
+      "meaning": "Your account can't send to this country.",
+      "fix": "Contact support to add the country."
+    },
+    {
+      "number": 4003,
+      "code": "dnd",
+      "http": 400,
+      "live": true,
+      "meaning": "The number is on the Do-Not-Disturb list, which blocks marketing texts.",
+      "fix": "Send only if the message really is transactional. Not charged."
+    },
+    {
+      "number": 4004,
+      "code": "blocked_content",
+      "http": 400,
+      "live": true,
+      "meaning": "The text or sender name matched a blocked word or link.",
+      "fix": "Change the wording and send again."
+    },
+    {
+      "number": 4005,
+      "code": "sender_not_registered",
+      "http": 400,
+      "live": true,
+      "meaning": "This sender name isn't approved for your account.",
+      "fix": "Use an approved sender name, or register this one in SMS, Sender IDs."
+    },
+    {
+      "number": 4006,
+      "code": "sender_not_transactional",
+      "http": 400,
+      "live": true,
+      "meaning": "This sender name isn't approved for transactional messages.",
+      "fix": "Send as marketing, or ask us to approve the sender name for transactional use."
+    },
+    {
+      "number": 4007,
+      "code": "sender_not_allowed_here",
+      "http": 400,
+      "live": true,
+      "meaning": "The network for this number only carries listed sender names, and this isn't one.",
+      "fix": "Use a sender name listed for that network, or contact support."
+    },
+    {
+      "number": 4008,
+      "code": "empty_text",
+      "http": 400,
+      "live": true,
+      "meaning": "The text is empty.",
+      "fix": "Add the message text."
+    },
+    {
+      "number": 4009,
+      "code": "too_long",
+      "http": 400,
+      "live": true,
+      "meaning": "The text is longer than 10 parts.",
+      "fix": "Shorten it. One part is 160 plain characters, or 70 with emoji or non-Latin letters."
+    },
+    {
+      "number": 4010,
+      "code": "bad_send_at",
+      "http": 400,
+      "live": true,
+      "meaning": "The send time is more than 30 days ahead, or isn't in the right form.",
+      "fix": "Use a time within 30 days, with its offset, like 2026-12-20T09:00:00+01:00."
+    },
+    {
+      "number": 5001,
+      "code": "busy",
+      "http": 503,
+      "live": true,
+      "meaning": "The service is busy.",
+      "fix": "Retry in a moment with the same Idempotency-Key."
+    },
+    {
+      "number": 5002,
+      "code": "internal",
+      "http": 500,
+      "live": true,
+      "meaning": "Something went wrong on our side.",
+      "fix": "Check GET /v1/messages for your reference first; if you sent an Idempotency-Key, retrying with it never sends twice."
+    },
+    {
+      "number": 5003,
+      "code": "queue_full",
+      "http": 503,
+      "live": true,
+      "meaning": "Your sending queue is full.",
+      "fix": "Retry in a few minutes."
+    },
+    {
+      "number": 5004,
+      "code": "temporary",
+      "http": 503,
+      "live": true,
+      "meaning": "This number wasn't sent because of a short problem on our side, or it wasn't reached in time.",
+      "fix": "Send this number again."
+    }
+  ]
+}

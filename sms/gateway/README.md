@@ -129,6 +129,9 @@ addresses, client-split parts).
 
 ## For customers: what the server answers
 
+The HTTP API's codes (a word and a number for each) are in `sms/api/codes.json` and on the public reference page
+`/developers/sms-api`; this table is the SMPP side.
+
 `service_type` picks the message class: blank = the login's default, `OTP`, `TXN` (transactional) or `MKT`
 (marketing). Anything else is refused, so a typo never sends a promotion down the transactional route.
 
