@@ -231,6 +231,33 @@ describe("texting", () => {
     expect(ok(await S.sendText({ ...rep, products: { ...noSms, sms: true } }, meta, { leadId: lead, body: "Hi again" })).segments).toBe(1);
   });
 
+  it("checks every text like a call on the server: Do Not Call, calling hours and the stricter states' 3 a day", async () => {
+    // Texts count as calls (TCPA; FCC 23-107 puts texts under the registry): refused on the server, not only in the panel.
+    expect(await S.sendText(rep, meta, { leadId: dncLead, body: "Hi Paul" })).toEqual({ ok: false, error: "This number is on the National Do Not Call Registry." });
+    expect(ok(await S.callPanel(rep, dncLead))!.textBlocked).toMatch(/Do Not Call/);
+    vi.setSystemTime(new Date("2026-12-04T03:30:00Z")); // 9:30pm in Austin
+    const late = await S.sendText(rep, meta, { leadId: lead, body: "Still up?" });
+    expect(!late.ok && late.error).toMatch(/outside 8am–9pm/);
+    expect(ok(await S.callPanel(rep, lead))!.textBlocked).toMatch(/outside 8am–9pm/);
+    vi.setSystemTime(new Date("2026-12-04T00:30:00Z")); // 7:30pm Eastern: Miami (FL) is open until 8pm, not 9pm
+    const miami = await makeLead(t, rep.userId, "Ana Silva", "+13055550199");
+    for (let i = 0; i < 3; i++) ok(await S.sendText(rep, meta, { leadId: miami, body: `Note ${i + 1}` }));
+    const fourth = await S.sendText(rep, meta, { leadId: miami, body: "Note 4" });
+    expect(!fourth.ok && fourth.error).toMatch(/3 times in the last 24 hours/);
+    expect(await S.startCall(rep, meta, { leadId: miami })).toMatchObject({ ok: false });
+    vi.setSystemTime(new Date("2026-12-04T01:10:00Z")); // 8:10pm in Miami
+    const afterEight = await S.sendText(rep, meta, { leadId: await makeLead(t, rep.userId, "Luis Diaz", "+13055550198"), body: "Hi Luis" });
+    expect(!afterEight.ok && afterEight.error).toMatch(/outside 8am–8pm/);
+    vi.setSystemTime(new Date("2026-12-03T19:10:00Z"));
+  });
+
+  it("treats a plain-words opt-out as STOP, and leaves ordinary replies alone", () => {
+    for (const t of ["Please stop texting me", "don't text me again", "Remove me from your list", "take me off this list", "leave me alone", "STOP"])
+      expect(I.keywordOf(t), t).toBe("stop");
+    for (const t of ["Can you stop by tomorrow?", "Call me at 3", "Take me to the pricing page", "Not right now", "Yes please"])
+      expect(I.keywordOf(t), t).not.toBe("stop");
+  });
+
   it("takes a signed STOP reply from the provider and blocks texts and calls to that person everywhere", async () => {
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const pub = (publicKey.export({ format: "der", type: "spki" }) as Buffer).subarray(12).toString("base64");

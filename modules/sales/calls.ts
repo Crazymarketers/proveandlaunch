@@ -74,7 +74,9 @@ export function callPanel(actor: Actor, leadId: string): Promise<Result<CallPane
     const status = await calling.textingStatus(c.q);
     const textBlocked = !hasService(actor.services, "sms") ? NO_SMS_FOR_YOU
       : !can(actor, "texting.send", { tenantId: actor.tenantId }) ? NO_SMS
-      : blocked && !/outside 8am/.test(blocked) ? blocked
+      // Texts count as calls (TCPA; FCC 23-107 puts them under the Do Not Call registry), so every call block, calling
+      // hours included, blocks a text too (docs/industry/sales/RULES.md).
+      : blocked ? blocked
       : status.registration !== "approved" ? "Texting starts once your business’s carrier registration is approved."
       : !status.numberReady ? "None of your business’s numbers is registered for texting yet." : null;
     const settings = await calling.settings(c.q);

@@ -16,7 +16,7 @@
  * Any block wins over a deferral. A block is never silent: the orchestrator hands the task to a person with the reason.
  */
 
-import { callingWindow } from "@/shared/compliance/calling-hours";
+import { callingWindow, windowLabel } from "@/shared/compliance/calling-hours";
 import { CONSENT_CHANNELS, PROTECTED_CLASSES, QUIET_HOUR_CHANNELS, type Destination, type Limits, type Sensitivity } from "./types";
 import type { SkillAction } from "./skills";
 
@@ -60,7 +60,7 @@ function quietHours(r: PolicyRequest): { check: PolicyCheck; retryAt: Date | nul
   if (!r.action.sends || !r.action.channel || !QUIET_HOUR_CHANNELS.includes(r.action.channel) || !e164) return { check: pass("quiet_hours"), retryAt: null };
   const w = callingWindow(e164, r.at);
   if (w.allowed) return { check: pass("quiet_hours"), retryAt: null };
-  return { check: fail("quiet_hours", "Outside 8am–9pm in the recipient's time zone"), retryAt: w.nextAllowedAt ?? new Date(r.at.getTime() + 12 * 3600_000) };
+  return { check: fail("quiet_hours", `Outside ${windowLabel(w)} in the recipient's time zone`), retryAt: w.nextAllowedAt ?? new Date(r.at.getTime() + 12 * 3600_000) };
 }
 
 function jurisdiction(r: PolicyRequest): PolicyCheck {
