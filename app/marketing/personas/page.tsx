@@ -11,6 +11,16 @@ import { data, researchPage } from "../page-guard";
 
 export const metadata: Metadata = { title: "Personas" };
 
+/**
+ * The profile rows to show (finding IND-014): only fields that have a value, each marked "Assumed" when it was a
+ * reasonable guess rather than taken from the business or from data, so nobody reads a guess as a finding.
+ */
+function profileRows(p: Research.Persona) {
+  const f = p.profile;
+  const value = { buyingRole: f.buyingRole ? Research.BUYING_ROLE_LABEL[f.buyingRole] : "", trigger: f.trigger, criteria: f.criteria.join(" · "), currentSolution: f.currentSolution, channels: f.channels.join(" · ") };
+  return Research.PERSONA_PROFILE_FIELDS.filter((k) => value[k]).map((k) => ({ key: k, label: Research.PROFILE_LABEL[k], value: value[k], assumed: f.assumed.includes(k) }));
+}
+
 const ORIGIN = { built: "Built from evidence", edited: "Edited by your team", added: "Added by your team" } as const;
 
 /**
@@ -69,6 +79,11 @@ export default async function Personas({ searchParams }: { searchParams: Promise
                       <dt className="muted">Habits</dt><dd style={{ margin: "0 0 6px" }}>{p.habits}</dd>
                       <dt className="muted">Objections</dt><dd style={{ margin: 0 }}>{p.objections}</dd>
                     </dl>
+                    {profileRows(p).length > 0 && (
+                      <dl className="small" style={{ margin: 0 }} aria-label="How they buy">
+                        {profileRows(p).map((r) => <div key={r.key}><dt className="muted">{r.label}{r.assumed && <span className="tag ghost" style={{ marginLeft: 6 }}>Assumed</span>}</dt><dd style={{ margin: "0 0 6px" }}>{r.value}</dd></div>)}
+                      </dl>
+                    )}
                     {p.evidence.length > 0 && (
                       <details className="small"><summary>Evidence ({p.evidence.length})</summary>
                         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
