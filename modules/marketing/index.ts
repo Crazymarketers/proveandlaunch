@@ -31,6 +31,7 @@ export class UserError extends Error { constructor(msg: string, public field?: s
 const refuse = (msg: string, field?: string): never => { throw new UserError(msg, field); };
 
 /** How each approval kind is shown. */
+export { waiting, OVERDUE_HOURS, ESCALATE_HOURS, type Waiting } from "./waiting";
 export const KIND_LABEL: Record<ApprovalKind, string> = {
   ad_copy: "Ad copy", buyer_profile: "Buyer profile for sales", campaign_draft: "Campaign draft", extra_paid_round: "Extra paid round", over_budget_run: "Run over budget",
 };
