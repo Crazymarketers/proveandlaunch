@@ -77,7 +77,7 @@ describe("retrying failed messages", () => {
 
     const r = ok(await M.retryFailedMessages(owner, meta, {
       ids: [a1, a2, a3, b1, barred, absent, fine, gone, stopped, randomBytes(8).toString("hex"), a1], consent: true }));
-    expect(r.skipped).toEqual({ notFound: 1, notFailed: 1, alreadyRetried: 0, needsManage: 0, wontHelp: 2, textGone: 1, tooManyGroups: 0 });
+    expect(r.skipped).toEqual({ notFound: 1, notFailed: 1, alreadyRetried: 0, needsManage: 0, wontHelp: 2, textGone: 1, tooManyGroups: 0, sensitive: 0 });
     expect(r.drafts).toHaveLength(2);
     const sale = r.drafts.find((d) => d.numbers === 3)!;
     expect(sale).toMatchObject({ numbers: 3, optedOut: 1 });

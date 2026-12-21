@@ -89,3 +89,11 @@ export async function setReachRules(i: unknown) { return act(M.setReachRules, i)
 export async function addWordRule(i: unknown) { return act(M.addWordRule, i); }
 /** Takes a word off the list. */
 export async function removeWordRule(i: unknown) { return act(M.removeWordRule, i); }
+
+// Banners and alert levels (BetaSMS spec phase 4a, migration 0099).
+/** Posts a banner for every business with SMS, or chosen ones. */
+export async function saveBanner(i: unknown) { return act(M.saveBanner, i); }
+/** Takes a banner down now. */
+export async function endBanner(i: unknown) { return act(M.endBanner, i); }
+/** Sets our alert levels: big campaign, big day, standard low balance. */
+export async function setNoticeSettings(i: unknown) { return act(M.setNoticeSettings, i); }

@@ -91,6 +91,10 @@ const TENANT_TABLES = [
   "messaging.sms_allowances",
   "messaging.contact_groups",
   "messaging.contacts",
+  // Notices, read marks and the owner's alert levels (migration 0099).
+  "messaging.notices",
+  "messaging.notice_reads",
+  "messaging.owner_alerts",
 ];
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
@@ -100,6 +104,9 @@ const PLATFORM_ONLY = [
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
+  // Banners (who else they went to) and the platform's alert levels (migration 0099).
+  "messaging.banners",
+  "messaging.notice_settings",
   "billing.promo_codes",
   "billing.credit_requests",
   // Platform default routing (migration 0076).
@@ -379,7 +386,7 @@ describe("database roles and RLS coverage", () => {
             'billing.reseller_fee_tiers',
             -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every
             -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
-            'identity.session_settings','identity.kyc_levels','identity.staff_roles')
+            'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

@@ -17,6 +17,7 @@ import { z } from "zod";
 import { SYSTEM_USER_ID, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
+import { publish } from "@/shared/events/outbox";
 import { decryptKycPaper, encryptKycPaper, recordingsKeyReady } from "@/shared/security/crypto";
 import { assertCan, mayCheck, type Actor } from "./permissions";
 import { confirmMyCode } from "./two-step";
@@ -238,6 +239,8 @@ export async function decideKyc(actor: Actor, meta: Meta, input: unknown): Promi
     const label = p.data.approve ? `ID check approved: level ${r.level}` : "ID check refused";
     await audit(q, { action: p.data.approve ? "kyc.approved" : "kyc.refused", targetType: "kyc_request", targetId: r.id, ...m4(meta), metadata: { label, level: r.level } });
     await audit(q, { action: p.data.approve ? "kyc.approved" : "kyc.refused", tenantId: r.tenantId, targetType: "kyc_request", targetId: r.id, ...m4(meta), metadata: { label, level: r.level } });
+    // The business hears about it in its SMS notices (0099) through the outbox, in this same transaction.
+    await publish(q, { type: "kyc.decided", tenantId: r.tenantId, payload: { businessId: r.tenantId, level: r.level, approved: p.data.approve } });
     return done(p.data.approve ? `Approved: now at level ${r.level}` : "Refused. The business sees your note.", undefined);
   });
 }

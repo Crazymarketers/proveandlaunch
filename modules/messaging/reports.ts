@@ -21,6 +21,7 @@ import { z } from "zod";
 import type { Actor } from "@/modules/identity/permissions";
 import { userNames, tenantNames } from "@/modules/identity/directory";
 import { decryptSmsText } from "./text";
+import { SENSITIVE_HIDDEN } from "./sensitive";
 import { asBusiness, asPlatform } from "./access";
 
 /** Every message status, in the order a message moves through them. "failed" is shown as "Undelivered". */
@@ -178,7 +179,7 @@ export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: stri
     const f = p.success ? p.data : {};
     const w = window(f);
     const { sql, args } = where(f, w, tenantId);
-    const raw = (await q.query<RawRow & { text_enc: string | null }>(`select ${ROW_COLS}, t.text_enc
+    const raw = (await q.query<RawRow & { text_enc: string | null; hidden: boolean }>(`select ${ROW_COLS}, t.text_enc, ${SENSITIVE_HIDDEN} hidden
       from messaging.messages m left join messaging.campaigns c on c.id = m.campaign_id left join messaging.message_texts t on t.message_id = m.id
       where ${sql} order by m.id desc limit ${REPORT_EXPORT_MAX}`, args)).rows;
     const names = await userNames(q, raw.map((r) => r.started_by));
@@ -190,7 +191,9 @@ export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: stri
       const x = toRow(r, names);
       let text = "";
       // A campaign message's text is sealed per message; one that can't be opened is left blank rather than failing the download.
-      if (r.text_enc) { try { text = decryptSmsText(tenantId, r.ref, r.text_enc); } catch { text = ""; } }
+      // A sensitive campaign's text (0099) is left out for anyone but the owner and the person who made it.
+      if (r.hidden) text = "(sensitive: hidden)";
+      else if (r.text_enc) { try { text = decryptSmsText(tenantId, r.ref, r.text_enc); } catch { text = ""; } }
       return [x.ref, x.to, x.network, x.sender, DOOR_WORDS[x.door], x.campaign ?? "", x.department ?? "", x.sentBy ?? "", iso(x.sentAt), iso(x.collectedAt),
         iso(x.submittedAt), iso(x.reportAt), STATUS_WORDS[x.status], x.errorMeaning ?? "", String(x.parts), (x.costUcr / 1_000_000).toString(), text];
     });

@@ -22,6 +22,8 @@ import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProbl
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
 import { optedOutPeople, recordOptOut } from "@/modules/privacy";
 import { raiseAlert } from "@/modules/admin/alerts";
+import { alertBigCampaign, noteBigCampaign } from "./notices";
+import { SENSITIVE_HIDDEN, sensitiveRefusal } from "./sensitive";
 import { allowanceRefusal, resumeRefusal } from "./allowances";
 
 /** What every messaging action returns. */
@@ -286,17 +288,19 @@ export type CampaignView = { id: string; name: string; sender: string; class: st
   statusReason: string | null; perMinute: number; startAt: Date | null; recipients: number; accepted: number; refused: number;
   /** Left out at send time because they opted out after the upload (part of refused). */
   optedOut: number; createdAt: Date;
+  /** Text hidden from everyone but the owner and its maker (0099). */
+  sensitive: boolean;
   /** A repeating campaign's plan (the first send holds it): how often, how many sends, how many made, when the next is made. */
   repeatEvery: "day" | "week" | "month" | null; repeatTotal: number | null; repeatMade: number | null; repeatNextAt: Date | null;
   /** A later send of a repeating campaign: the first send's id and which send this is. */
   repeatOf: string | null; repeatNo: number | null };
-const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at, repeat_every, repeat_total, repeat_made, repeat_next_at, repeat_of, repeat_no";
+const CAMPAIGN_COLS = "id, name, sender, class, parts, encoding, status, status_reason, per_minute, start_at, recipients, accepted, refused, opted_out, created_at, repeat_every, repeat_total, repeat_made, repeat_next_at, repeat_of, repeat_no, sensitive";
 const toCampaign = (r: Record<string, unknown>): CampaignView => ({ id: r.id as string, name: r.name as string, sender: r.sender as string,
   class: r.class as string, parts: r.parts as number, encoding: r.encoding as string, status: r.status as string,
   statusReason: (r.status_reason as string) ?? null, perMinute: r.per_minute as number, startAt: (r.start_at as Date) ?? null,
   recipients: r.recipients as number, accepted: r.accepted as number, refused: r.refused as number, optedOut: r.opted_out as number, createdAt: r.created_at as Date,
   repeatEvery: (r.repeat_every as CampaignView["repeatEvery"]) ?? null, repeatTotal: (r.repeat_total as number) ?? null, repeatMade: (r.repeat_made as number) ?? null,
-  repeatNextAt: (r.repeat_next_at as Date) ?? null, repeatOf: (r.repeat_of as string) ?? null, repeatNo: (r.repeat_no as number) ?? null });
+  repeatNextAt: (r.repeat_next_at as Date) ?? null, repeatOf: (r.repeat_of as string) ?? null, repeatNo: (r.repeat_no as number) ?? null, sensitive: r.sensitive === true });
 
 /**
  * The database's per-business campaign limits (campaign_limits, findings S-070 and S-071) are raised as errors with a
@@ -346,7 +350,7 @@ class RetryRefused extends Error { constructor(readonly result: { ok: false; err
  */
 export async function retryFailedMessages(actor: Actor, meta: Meta, input: unknown): Promise<Result<{
   drafts: { campaignId: string; numbers: number; optedOut: number }[];
-  skipped: { notFound: number; notFailed: number; alreadyRetried: number; needsManage: number; wontHelp: number; textGone: number; tooManyGroups: number };
+  skipped: { notFound: number; notFailed: number; alreadyRetried: number; needsManage: number; wontHelp: number; textGone: number; tooManyGroups: number; sensitive: number };
 }>> {
   const p = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1, "Choose at least one message.").max(1000, "Choose up to 1,000 messages at a time."),
     consent: z.boolean().optional() }).strict().safeParse(input);
@@ -360,13 +364,15 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
       // check (the primary key on message_retries would refuse the second anyway, with a less helpful error).
       await q.query("select pg_advisory_xact_lock(hashtextextended('sms-retry:' || $1, 0))", [tenantId]);
       const rows = (await q.query<{ id: string; ref: string; status: string; class: string; sender: string; door: string; error_code: string | null;
-        msisdn: string; text_enc: string | null; done_at: Date | null; accepted_at: Date; retried: boolean }>(
+        msisdn: string; text_enc: string | null; done_at: Date | null; accepted_at: Date; retried: boolean; hidden: boolean; sensitive: boolean }>(
         `select m.id::text, m.ref, m.status, m.class, m.sender, m.door, m.error_code, m.msisdn::text, t.text_enc, m.done_at, m.accepted_at,
-                exists (select 1 from messaging.message_retries r where r.message_id = m.id) retried
+                exists (select 1 from messaging.message_retries r where r.message_id = m.id) retried,
+                ${SENSITIVE_HIDDEN} hidden, coalesce(c.sensitive, false) sensitive
            from messaging.messages m left join messaging.message_texts t on t.message_id = m.id
+           left join messaging.campaigns c on c.id = m.campaign_id
           where m.ref = any($1::text[]) order by m.id`, [ids])).rows;
-      const skipped = { notFound: ids.length - rows.length, notFailed: 0, alreadyRetried: 0, needsManage: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0 };
-      const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; numbers: Set<string>; messages: string[]; refs: string[] }>();
+      const skipped = { notFound: ids.length - rows.length, notFailed: 0, alreadyRetried: 0, needsManage: 0, wontHelp: 0, textGone: 0, tooManyGroups: 0, sensitive: 0 };
+      const groups = new Map<string, { sender: string; cls: "transactional" | "marketing"; text: string; sensitive: boolean; numbers: Set<string>; messages: string[]; refs: string[] }>();
       const now = Date.now();
       for (const r of rows) {
         const settled = r.status !== "unknown" || now - (r.done_at ?? r.accepted_at).getTime() >= RETRY_UNKNOWN_AFTER_MS;
@@ -374,12 +380,15 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
         if (!["failed", "expired", "unknown"].includes(r.status) || r.class === "otp" || !settled) { skipped.notFailed++; continue; }
         if (r.retried) { skipped.alreadyRetried++; continue; }
         if (r.door !== "web" && !manage) { skipped.needsManage++; continue; }
+        // A sensitive campaign's text is only for the owner and its maker (0099); a retry would show it to whoever retries.
+        if (r.hidden) { skipped.sensitive++; continue; }
         if (r.error_code && NO_RETRY_CODES.has(r.error_code)) { skipped.wontHelp++; continue; }
         let text: string | null = null;
         try { text = r.text_enc ? decryptSmsText(tenantId, r.ref, r.text_enc) : null; } catch { text = null; }
         if (text === null) { skipped.textGone++; continue; }
-        const k = JSON.stringify([r.sender, r.class, text]);
-        const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, numbers: new Set<string>(), messages: [], refs: [] };
+        // Sensitive messages (0099) go into their own sensitive draft, so a retry never strips the protection (S-283).
+        const k = JSON.stringify([r.sender, r.class, text, r.sensitive]);
+        const g = groups.get(k) ?? { sender: r.sender, cls: r.class as "transactional" | "marketing", text, sensitive: r.sensitive, numbers: new Set<string>(), messages: [], refs: [] };
         g.numbers.add(r.msisdn); g.messages.push(r.id); g.refs.push(r.ref);
         groups.set(k, g);
       }
@@ -391,7 +400,7 @@ export async function retryFailedMessages(actor: Actor, meta: Meta, input: unkno
       const drafts: { campaignId: string; numbers: number; optedOut: number }[] = [];
       for (const g of chosen) {
         // The usual steps in this transaction, so the sender check, draft limits, opt-outs and audit entries all apply.
-        const made = await newCampaign(q, tenantId, actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text }, true);
+        const made = await newCampaign(q, tenantId, actor, meta, { name: `Retry of failed messages ${day}`, sender: g.sender, class: g.cls, text: g.text, sensitive: g.sensitive }, true);
         if (!made.ok) throw new RetryRefused(made);
         const id = made.data.campaign.id;
         const added = await putNumbers(q, tenantId, meta, id, [...g.numbers]);
@@ -422,6 +431,11 @@ const NewCampaign = z.object({
   sender: z.string().trim().min(1, "Choose an approved sender name.").max(15),
   class: z.enum(["transactional", "marketing"]),
   text: z.string().min(1, "Write the message.").max(1530, "Keep the message to 10 parts (about 1,530 characters)."),
+  /**
+   * Sensitive (BetaSMS spec phase 4a, 0099): the text is hidden from everyone in the business except the owner and the
+   * person who made it (downloads leave it blank; a retry needs one of them). Platform staff never see texts anyway.
+   */
+  sensitive: z.boolean().optional(),
 }).strict();
 
 /** Makes a draft campaign: a text from one of the business's approved sender names. Numbers are added next. */
@@ -453,11 +467,11 @@ async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: M
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
-    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by, retry)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning ${CAMPAIGN_COLS}`,
-      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId, retry])).rows[0];
+    const row = (await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, created_by, retry, sensitive)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${CAMPAIGN_COLS}`,
+      [id, tenantId, p.data.name, p.data.sender, p.data.class, encryptSmsText(tenantId, `campaign:${id}`, p.data.text), parts, encoding, actor.userId, retry, p.data.sensitive === true])).rows[0];
     await audit(q, { action: "sms.campaign_created", targetType: "sms_campaign", targetId: id, ...meta4(meta),
-      metadata: { class: p.data.class, parts, retry } });
+      metadata: { class: p.data.class, parts, retry, sensitive: p.data.sensitive === true } });
     return done("Campaign saved as a draft. Add the numbers next.", { campaign: toCampaign(row) });
   }
 }
@@ -473,6 +487,8 @@ export function addCampaignNumbers(actor: Actor, meta: Meta, input: unknown): Pr
     const p = z.object({ campaignId: uuid, numbers: z.array(z.string().max(30)).min(1).max(CAMPAIGN_UPLOAD_CHUNK), consent: z.boolean().optional() }).strict().safeParse(input);
     if (!p.success) return fail(`Send 1 to ${CAMPAIGN_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
     if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
     return putNumbers(q, tenantId, meta, p.data.campaignId, p.data.numbers);
   }));
 }
@@ -574,6 +590,7 @@ const StartCampaign = z.object({
  * then and each send can be paused or stopped on its own.
  */
 export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
+  let bigUcr = 0;
   return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = StartCampaign.safeParse(input);
     if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
@@ -583,6 +600,8 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
       ?? (p.data.repeat ? await featureRefusal(q, tenantId, "repeats") : null);
     if (off) return fail(off, p.data.repeat ? "repeat" : "startAt");
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
     if (p.data.repeat) {
       // Checked before anything changes, so a refusal leaves the draft as it was.
       const kind = (await q.query<{ repeat_of: string | null; retry: boolean }>("select repeat_of, retry from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
@@ -610,11 +629,24 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
       await q.query("update messaging.campaigns set repeat_every = $2, repeat_total = $3, repeat_made = 1, repeat_next_at = $4 where id = $1",
         [p.data.campaignId, rp.every, rp.times, nextRepeat(first.start_at, rp.every, 1)]);
     }
+    // Spending alerts (0099): the owner hears when someone else starts a campaign over their level.
+    const named = (await q.query<{ name: string }>("select name from messaging.campaigns where id = $1", [p.data.campaignId])).rows[0];
+    await noteBigCampaign(q, actor, { id: p.data.campaignId, name: named?.name ?? "", totalUcr: e?.totalUcr ?? 0 });
+    bigUcr = e?.totalUcr ?? 0;
     await audit(q, { action: "sms.campaign_started", targetType: "sms_campaign", targetId: p.data.campaignId, ...meta4(meta),
       metadata: { perMinute: p.data.perMinute, startAt: p.data.startAt?.toISOString() ?? null, estimateUcr: e?.totalUcr ?? 0, unpriced: e?.unpriced ?? 0,
         repeat: rp ?? null } });
     return done(rp ? `Campaign started. It will be sent ${rp.times} times in all, every ${rp.every}.` : "Campaign started. Messages go out at the speed you chose.", undefined);
-  })).then(async (r) => { if (r.ok && actor.tenantId) await screenNow(actor.tenantId, (input as { campaignId: string }).campaignId); return r; });
+  })).then(async (r) => {
+    if (r.ok && actor.tenantId) {
+      const id = (input as { campaignId: string }).campaignId;
+      await screenNow(actor.tenantId, id);
+      // Our own alert for a campaign over the platform's level, once the start is committed (its own transaction).
+      // A failure is logged without personal data (finding S-288) rather than failing a Send that already committed.
+      await alertBigCampaign(actor.tenantId, id, bigUcr).catch((e: unknown) => console.error(JSON.stringify({ level: "error", msg: "big campaign alert failed", error: String((e as Error)?.message ?? e).slice(0, 200) })));
+    }
+    return r;
+  });
 }
 
 /** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
@@ -624,7 +656,7 @@ export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Prom
     if (!p.success) return fail("That campaign wasn't found.");
     if (p.data.action === "resume") {
       // Sending from the site switched off (0098, finding S-275): pausing and stopping stay allowed, resuming doesn't.
-      const off = await featureRefusal(q, tenantId, "web");
+      const off = (await featureRefusal(q, tenantId, "web")) ?? (await sensitiveRefusal(q, p.data.campaignId));
       if (off) return fail(off);
       const refusal = await resumeRefusal(q, actor.tenantId!, actor, p.data.campaignId);
       if (refusal) return fail(refusal);
@@ -657,6 +689,8 @@ export function addGroupsToCampaign(actor: Actor, meta: Meta, input: unknown): P
     const off = await featureRefusal(q, tenantId, "address_book");
     if (off) return fail(off, "groupIds");
     if (p.data.consent !== true) return fail("Confirm that everyone in these groups agreed to get texts from you.", "consent");
+    const hidden = await sensitiveRefusal(q, p.data.campaignId);
+    if (hidden) return fail(hidden);
     const ids = [...new Set(p.data.groupIds)];
     const seen = (await q.query<{ id: string }>("select id::text from messaging.contact_groups where id = any($1::uuid[]) and deleted_at is null", [ids])).rows;
     if (seen.length !== ids.length) return fail("One of those groups wasn't found. It may have been deleted, or it belongs to another department.", "groupIds");
@@ -744,8 +778,8 @@ async function makeRepeat(tenantId: string, rootId: string, startedBy: string | 
   if (await withSystem(tenantId, (q) => featureRefusal(q, tenantId, "repeats"))) return end("repeats_switched_off");
   const out = await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, async (q): Promise<"made" | string> => {
     const c = (await q.query<{ name: string; sender: string; class: string; text_enc: string; per_minute: number; start_at: Date; status: string;
-      repeat_every: "day" | "week" | "month"; repeat_total: number; repeat_made: number; repeat_next_at: Date | null }>(
-      `select name, sender, class, text_enc, per_minute, start_at, status, repeat_every, repeat_total, repeat_made, repeat_next_at
+      repeat_every: "day" | "week" | "month"; repeat_total: number; repeat_made: number; repeat_next_at: Date | null; sensitive: boolean }>(
+      `select name, sender, class, text_enc, per_minute, start_at, status, repeat_every, repeat_total, repeat_made, repeat_next_at, sensitive
          from messaging.campaigns where id = $1 for update`, [rootId])).rows[0];
     if (!c) return "not_visible";
     if (!c.repeat_next_at) return "made";   // another tick got here first
@@ -759,10 +793,11 @@ async function makeRepeat(tenantId: string, rootId: string, startedBy: string | 
     const text = decryptSmsText(tenantId, `campaign:${rootId}`, c.text_enc);
     const id = (await q.query<{ id: string }>("select gen_random_uuid()::text id")).rows[0].id;
     const { parts, encoding } = smsParts(text);
-    await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, created_by, retry, repeat_of, repeat_no)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,$11,$12)`,
+    // A later send of a sensitive campaign stays sensitive (0099).
+    await q.query(`insert into messaging.campaigns(id, tenant_id, name, sender, class, text_enc, parts, encoding, per_minute, created_by, retry, repeat_of, repeat_no, sensitive)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,$11,$12,$13)`,
       [id, tenantId, `${c.name.replace(/ \(\d+ of \d+\)$/, "").slice(0, 66)} (${no} of ${c.repeat_total})`, c.sender, c.class,
-        encryptSmsText(tenantId, `campaign:${id}`, text), parts, encoding, c.per_minute, actor.userId, rootId, no]);
+        encryptSmsText(tenantId, `campaign:${id}`, text), parts, encoding, c.per_minute, actor.userId, rootId, no, c.sensitive === true]);
     const n = (await q.query(`insert into messaging.campaign_recipients(campaign_id, seq, tenant_id, msisdn)
       select $1, seq, tenant_id, msisdn from messaging.campaign_recipients where campaign_id = $2`, [id, rootId])).rowCount ?? 0;
     await q.query("update messaging.campaigns set recipients = $2 where id = $1", [id, n]);
@@ -2069,4 +2104,5 @@ export * from "./words";
 export * from "./contacts";
 export * from "./wallet";
 export * from "./resellers";
+export * from "./notices";
 export * from "./features";

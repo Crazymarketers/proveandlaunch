@@ -2,7 +2,7 @@
  * Route `/api/jobs/run`. Scheduled background work: live provider key checks and credit sync, due job retries, cache retention, saved signal
  * searches that are due (new matches notify the salesperson who saved them), calendar sync, replies to emails sent from
  * people's own mailboxes, alerts for
- * deletion requests close to their 30-day deadline, SMS wallet top-up checks and resellers' monthly fees, the daily SMS money check (prices against charges), then sending new alerts and incidents to Slack/email, and handing new
+ * deletion requests close to their 30-day deadline, SMS wallet top-up checks and resellers' monthly fees, SMS spending alerts and low-balance notices, the daily SMS money check (prices against charges), then sending new alerts and incidents to Slack/email, and handing new
  * events to the modules that consume them (sequence activity and calls onto lead timelines), writing call summaries, Autopilot's
  * approval queue (it prepares work for a person; it never sends), and moving
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
@@ -32,7 +32,7 @@ import { recordProblem } from "@/modules/ops";
 import { expireTopups, recheckTopups } from "@/modules/billing/wallet";
 import { chargeResellerFees } from "@/modules/billing/resellers";
 import { purgeKycPapers } from "@/modules/identity/kyc";
-import { checkSmsFailures, checkSmsMoney, checkSmsPartners, processSmsReplies, purgeDeletedContactGroups, releaseRepeats, rollNumberReach, screenCampaignOptOuts } from "@/modules/messaging";
+import { checkSmsSpending, checkSmsFailures, checkSmsMoney, checkSmsPartners, processSmsReplies, purgeDeletedContactGroups, releaseRepeats, rollNumberReach, screenCampaignOptOuts } from "@/modules/messaging";
 
 /** Logs a failed step (without personal data) and puts it on the problem list for the automatic fixer. */
 async function jobFailed(step: string, e: unknown) {
@@ -78,6 +78,8 @@ export async function POST(req: Request) {
     const resellerFees = await chargeResellerFees().catch(async (e: Error) => { await jobFailed("reseller fees failed", e); return -1; });
     // ID check papers of refused or withdrawn requests go 30 days after the decision (migration 0098).
     const kycPurged = await purgeKycPapers().catch(async (e: Error) => { await jobFailed("ID check paper purge failed", e); return -1; });
+    // SMS spending (hourly): our alert for a big day, owners' low-balance notices, notices over 90 days deleted (0099).
+    const smsSpending = await checkSmsSpending().catch(async (e: Error) => { await jobFailed("SMS spending check failed", e); return { ran: false, alerts: 0, lowBalance: 0, purged: 0 }; });
     // Then running campaigns' next numbers are checked against the opt-out list again before the gateway may take
     // them (S-180), so those STOPs count straight away.
     const smsScreen = await screenCampaignOptOuts().catch(async (e: Error) => { await jobFailed("sms campaign opt-out check failed", e); return { campaigns: 0, optedOut: 0, failed: 1 }; });
@@ -102,7 +104,7 @@ export async function POST(req: Request) {
     const memoryPurged = await purgeExpiredMemory().catch(async (e: Error) => { await jobFailed("agent memory purge failed", e); return 0; });
     // Finished runs tell learning (and later the research layer) straight away rather than on the next tick.
     if (research.done) await dispatchEvents(50);
-    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, smsMoneyChecked: smsMoney.ran, smsMoneyMismatched: smsMoney.mismatched, smsPartnerAlerts: smsPartners.alerts, smsPartnersDemoted: smsPartners.demoted, smsRouteFailureAlerts: smsFailures.bursts, smsFailureSummary: smsFailures.summary, smsNumbersRead: smsReach, smsRepliesOptedOut: smsReplies.optedOut, smsCampaignsScreened: smsScreen.campaigns, smsCampaignOptOuts: smsScreen.optedOut, smsRepeatsMade: smsRepeats.made, smsRepeatsEnded: smsRepeats.ended, smsGroupsPurged, topupsChecked: topups.checked, topupsPaid: topups.paid, topupsExpired, resellerFees, kycPurged, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
+    return Response.json({ agentRunsStarted: planned, agentJobs: agents.done, agentJobsFailed: agents.failed, agentMemoryPurged: memoryPurged, adImagesPurged, mediaPurged, discussionsPurged, mediaStarted: media.started, mediaFinished: media.finished, mediaRefused: media.refused, briefTurns: briefs.turns, briefsSuggested: briefs.briefs, briefsFailed: briefs.failed, ...jobs, subscriptionsSynced: subs.synced, signInsRenewed: signIns.renewed, signInsFailed: signIns.failed, searchesRefreshed: searches.ran, searchMatches: searches.matches, callSummaries: summaries.written, autopilotQueued: autopilot.queued, researchJobs: research.done, researchJobsFailed: research.failed, meetingsSynced: meetings.people, meetingsChanged: meetings.changed, mailboxesChecked: mail.people, mailboxReplies: mail.replies, privacyAlerts: privacy.alerts, smsMoneyChecked: smsMoney.ran, smsMoneyMismatched: smsMoney.mismatched, smsPartnerAlerts: smsPartners.alerts, smsPartnersDemoted: smsPartners.demoted, smsRouteFailureAlerts: smsFailures.bursts, smsFailureSummary: smsFailures.summary, smsNumbersRead: smsReach, smsRepliesOptedOut: smsReplies.optedOut, smsCampaignsScreened: smsScreen.campaigns, smsCampaignOptOuts: smsScreen.optedOut, smsRepeatsMade: smsRepeats.made, smsRepeatsEnded: smsRepeats.ended, smsGroupsPurged, topupsChecked: topups.checked, topupsPaid: topups.paid, topupsExpired, resellerFees, kycPurged, smsBigDayAlerts: smsSpending.alerts, smsLowBalanceNotices: smsSpending.lowBalance, smsNoticesPurged: smsSpending.purged, alertsSent: delivered.sent, alertsFailed: delivered.failed, eventsApplied: events.applied, eventsFailed: events.failed });
   } catch (e) {
     await jobFailed("scheduled jobs failed", e);
     return new Response("Try again", { status: 500 });

@@ -14,6 +14,8 @@ import { shell } from "@/modules/business/overview";
 import { can, roleLabel } from "@/modules/identity/permissions";
 import { myReseller } from "@/modules/billing/resellers";
 import { myOff } from "@/modules/messaging/features";
+import { myBanners, unreadNotices } from "@/modules/messaging/notices";
+import { Banners } from "@/components/sms/Banners";
 import { withTenant } from "@/shared/db/tenant";
 import { initials } from "@/shared/format";
 import { smsPage } from "./guard";
@@ -33,6 +35,7 @@ const ICONS = {
   developers: "M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12",
   wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V6a2 2 0 012-2h10M15 13.5h2",
   customers: "M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6M2 20a6 6 0 0112 0M14 14.5a6 6 0 018 5.5",
+  notices: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
   account: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4",
 };
 
@@ -42,8 +45,9 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><NoSms /></main></div>;
   }
   const { actor } = g;
-  const [s, reseller, off] = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" },
-    async (q) => [await shell(q, actor.tenantId!, actor.userId), g.canTopUp ? (await myReseller(q)).isReseller : false, await myOff(q)] as const);
+  const [s, reseller, off, unread, banners] = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" },
+    async (q) => [await shell(q, actor.tenantId!, actor.userId), g.canTopUp ? (await myReseller(q)).isReseller : false, await myOff(q),
+      await unreadNotices(q), await myBanners(q)] as const);
   const items = [
     { key: "send", label: "Send SMS", href: "/sms/send", icon: ICONS.send },
     { key: "campaigns", label: "Campaigns", href: "/sms/campaigns", icon: ICONS.campaigns },
@@ -53,6 +57,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     { key: "replies", label: "Inbox", href: "/sms/replies", icon: ICONS.replies },
     { key: "senders", label: "Sender IDs", href: "/sms/senders", icon: ICONS.senders },
     { key: "wallet", label: "Wallet", href: "/sms/wallet", icon: ICONS.wallet },
+    // Notices (0099): the unread count from the last 30 days rides in the label, so a screen reader hears it too.
+    { key: "notices", label: unread ? `Notices (${unread > 99 ? "99+" : unread})` : "Notices", href: "/sms/notices", icon: ICONS.notices },
     // Resellers (BetaSMS spec phase 3): only the owner of a business the super admin made a reseller sees Customers.
     ...(reseller ? [{ key: "customers", label: "Customers", href: "/sms/customers", icon: ICONS.customers }] : []),
     ...(g.allocate ? [{ key: "allowances", label: "Allowances", href: "/sms/allowances", icon: ICONS.allowances }] : []),
@@ -64,6 +70,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
       items={items} waiting={0} readOnly={s.readOnly} brand={s.brand} area={{ label: SPACES[g.department].name, home: "/sms" }} paused="sending is paused"
       accountHref={can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? "/marketing/account" : null}>
+      {/* Banners from us (0099): a delivery problem, news or an offer, above every SMS page. */}
+      {banners.length > 0 && <Banners banners={banners} />}
       {children}
     </MarketingShell>
   );

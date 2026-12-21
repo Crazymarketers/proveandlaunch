@@ -112,3 +112,9 @@ export async function addKycPaper(fd: FormData) {
     return Kyc.addKycPaper(a, m, { requestId: fd.get("requestId"), kind: fd.get("kind"), fileName: f.name, bytes });
   });
 }
+
+// Notices and the owner's alert levels (BetaSMS spec phase 4a, migration 0099).
+/** Marks every notice the person can see as read. */
+export async function markNoticesRead() { return act("sms.send", (a) => M.markNoticesRead(a)); }
+/** Saves the owner's low-balance and big-campaign levels (owner: sms.allocate). */
+export async function setOwnerAlerts(i: unknown) { return act("sms.allocate", (a, m) => M.setOwnerAlerts(a, m, i)); }

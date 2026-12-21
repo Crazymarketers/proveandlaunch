@@ -15,6 +15,7 @@ const TABS = [
   ["resellers", "/console/sms/resellers", "Resellers"],
   ["features", "/console/sms/features", "Feature switches"],
   ["kyc", "/console/sms/kyc", "ID checks"],
+  ["notices", "/console/sms/notices", "Banners & alerts"],
 ] as const;
 
 /** Which tab is open. */

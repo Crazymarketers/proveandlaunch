@@ -26,6 +26,8 @@ const OPERATIONAL = new Set([
   // them without a support session; every opening is audited), the level in force and the SMS feature switches the
   // super admin sets. Not business content kept for the business.
   "identity.kyc_status", "identity.kyc_requests", "identity.kyc_documents", "messaging.business_features",
+  // The owner's alert levels are settings, not business content (0099). Notices carry the support gate (S-286).
+  "messaging.owner_alerts",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

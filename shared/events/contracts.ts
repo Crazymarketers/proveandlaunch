@@ -43,6 +43,8 @@ export type EventPayloads = {
   "plan.changed": { businessId: string; fromPlanId: string | null; toPlanId: string };
   "credits.adjusted": { businessId: string; delta: number; balance: number };
   "credits.purchased": { businessId: string; credits: number; amountCents: number; /** Wallet top-ups in local money (0096): the amount in that currency's smallest unit; amountCents is 0. */ currency?: string; amountMinor?: number };
+  /** An ID check (KYC level, migration 0098) was decided in the console; the SMS area tells the owner (0099). */
+  "kyc.decided": { businessId: string; level: number; approved: boolean };
   "billing.card_updated": { businessId: string; last4: string };
   "billing.payment_failed": { businessId: string; amountCents: number };
   "billing.invoice_paid": { businessId: string; invoiceId: string; number: string | null; amountCents: number; currency: string; paidAt: string; hostedUrl: string | null };

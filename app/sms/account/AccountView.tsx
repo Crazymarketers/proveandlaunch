@@ -4,7 +4,7 @@
  * size and type from its bytes before it is encrypted and stored.
  */
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import type { MySignOut } from "@/modules/identity/controls";
@@ -26,7 +26,7 @@ const whole = (v: string) => v.replace(/[^0-9]/g, "");
 const MB = (b: number) => `${(b / 1_000_000).toFixed(1)} MB`;
 
 /** Renders the page. */
-export function AccountView({ signOut, kyc, space }: { signOut: MySignOut; kyc: MyKyc; space: string }) {
+export function AccountView({ signOut, kyc, space, alerts }: { signOut: MySignOut; kyc: MyKyc; space: string; alerts?: ReactNode }) {
   const { run, fire } = useRun();
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -38,7 +38,7 @@ export function AccountView({ signOut, kyc, space }: { signOut: MySignOut; kyc: 
   return (
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">{space}</span><h1 className="display d-m">Account</h1>
-        <p className="lede">How long your team stays signed in, and your business’s ID checks.</p></div>
+        <p className="lede">How long your team stays signed in, your alerts, and your business’s ID checks.</p></div>
         {!waiting && higher.length > 0 && <div className="ph-r"><button type="button" className="btn lime" onClick={() => setAsking(true)}>Raise your level</button></div>}</div>
 
       <section className="panel" aria-labelledby="so-h"><div className="panel-h"><h2 className="h2" id="so-h">Sign-out time</h2>
@@ -46,6 +46,8 @@ export function AccountView({ signOut, kyc, space }: { signOut: MySignOut; kyc: 
         <div className="pad small">Anyone in your business who sits idle for <b className="num">{signOut.minutes ?? signOut.defaultMinutes} minutes</b> is signed out
           {signOut.minutes === null ? " (the standard time)." : "."} A shorter time is safer on shared computers.</div>
       </section>
+
+      {alerts}
 
       <section className="panel" aria-labelledby="kyc-h"><div className="panel-h"><h2 className="h2" id="kyc-h">ID checks</h2>
         <span className="st ok">Level {kyc.current.level}: {kyc.current.name}</span></div>

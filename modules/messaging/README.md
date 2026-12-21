@@ -33,6 +33,8 @@ Rules: `sms/guidelines/`.
 | `wallet.ts` | The business Wallet page (BetaSMS spec phase 2): balance for everyone with sms.send; top-up, history, CSV and the referral link for the owner (billing.manage). Credits per payment come from the SMS credit value; wrong promo codes are rate-limited |
 | `resellers.ts` | A reseller's Customers page (BetaSMS spec phase 3, owner only): sign-up link, customers' credits and SMS use, moving and taking back credits (authenticator code), credit given on credit, payments, limits, customers' own top-ups |
 | `features.ts` | Per-business SMS switches (BetaSMS spec phase 3b, migration 0098): the super admin turns off web sending, API, SMPP, address book, repeats, scheduling, webhooks, downloads or top-ups for one business, with a note. The gateway refuses switched-off doors (`gw_accept` answers `not_allowed`, SMPP logins and API keys read as disabled) and the app checks `assertFeature` before each action |
+| `notices.ts` | Notices, banners and spending alerts (BetaSMS spec phase 4a, migration 0099): the business's notices (audience by row-level security, read marks, the consumer for `credits.purchased` and `kyc.decided`), banners the super admin posts, the platform's and the owner's alert levels, and the hourly spending check |
+| `sensitive.ts` | The one rule for who may not read or fill a sensitive campaign (only the owner and its maker may), shared by the download, retries and the campaign actions |
 | `numbers.ts` | Number tools with no imports (browser and server): normalise, network, check a list (valid, invalid, repeats, per network), split by network |
 | `word-match.ts` | Matches a text against the super admin's warn words the same way the gateway matches spam words, so the red warning before Send agrees with the gateway |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
@@ -83,6 +85,8 @@ context only, from the jobs route) learns the list from finished messages a part
 
 Address book (0095): `contact_groups` and `contacts` (tenant_id, forced RLS, support gate, department scope like campaigns; the group's department and maker come from the session). Campaigns gained `repeat_every`, `repeat_total`, `repeat_made`, `repeat_next_at`, `repeat_of`, `repeat_no`: `releaseRepeats` (jobs route) makes each copy a day ahead as the person who started the series, and ends it if the first send was paused, stopped or held, or the person lost `sms.send`. `my_warn_words()` returns only the super admin's warn words; `my_credit_value()` the value of a credit.
 
+Notices (0099): `notices` (audience owner, managers, everyone or one person; staff only in a support session; a business writes only its own big-campaign notice), `notice_reads`, `owner_alerts` (owner writes); platform-only `banners` and `notice_settings`. Definer functions `my_banners()`, `my_alert_rules()`, `big_spenders()` and `purge_notices()` (scheduled job only); triggers `notice_sender` and `notice_campaign`. `campaigns.sensitive` is set at creation and can't be changed; `may_fill()` backs the restrictive `sensitive_fill` policy on `campaign_recipients`.
+
 Business switches (0098): `business_features` (platform only); `feature_on(tenant, feature)` and `my_features_off()` are definer functions so the gateway and the business screens can read them. `queue_webhook` skips businesses with webhooks off.
 
 ## Permissions
@@ -106,6 +110,8 @@ and the marketing lead.
 
 Address book and repeats: `sms.contacts_group_created`, `sms.contacts_added`, `sms.contacts_removed`, `sms.contacts_split`, `sms.contacts_group_renamed`, `sms.contacts_group_deleted`, `sms.contacts_group_restored`, `sms.contacts_purged` (by: scheduled_job), `sms.campaign_groups_added`, `sms.campaign_repeat_made` and `sms.campaign_repeat_ended` (by: scheduled_job, with the reason), `sms.campaign_repeat_stopped`. Word rules can now be `warn` (shown in red before Send, still sent).
 
+Notices and alerts: `sms.banner_posted`, `sms.banner_ended`, `sms.alert_levels_set` (platform), `sms.owner_alerts_set` (owner); `sms.campaign_created` records `sensitive`.
+
 Business switches: `sms.features_changed` (in the platform log and the business's, with what was off before and after and the note).
 
 Unreachable numbers: `sms.numbers_blocked` (count and masked numbers), `sms.number_unblocked`,
@@ -114,7 +120,7 @@ charged or free).
 
 ## Events
 
-None yet. Delivery results and opt-outs will be published for Learning and the shared opt-out list in a later step.
+Consumes `credits.purchased` and `kyc.decided` (consumer `messaging.notices`) to tell the owner. Otherwise none yet. Delivery results and opt-outs will be published for Learning and the shared opt-out list in a later step.
 
 ## Tests
 
