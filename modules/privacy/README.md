@@ -7,7 +7,17 @@ One opt-out list for every business, and deletion of a person's data within 30 d
 
 `index.ts` (the public surface), `commands.ts` (opt-out list, deletion requests, public opt-out page, deadline checks),
 `optouts.ts` (`isOptedOut`, `optedOutAmong`, `recordOptOut`, called by sales and integrations before any contact),
-`subject.ts` (normalise, hash, mask), `repo.ts` (all SQL for the schema).
+`subject.ts` (normalise, hash, mask), `repo.ts` (all SQL for the schema), `erasers.ts` (where other modules plug in
+their part of a deletion).
+
+## How a deletion reaches other modules
+
+Privacy imports none of the modules it deletes from; that made an import loop (finding F-100). Each module that keeps
+personal data registers an eraser: `modules/sales/erase.ts`, `modules/integrations/erase.ts`, `modules/agents/erase.ts`.
+`REQUIRED_ERASERS` lists them, and `app/console/privacy/erasers.ts` loads them for the console. Every eraser runs in the
+one platform transaction of `completeDeletion`, so a person is removed everywhere or nowhere; if one is missing the
+deletion throws before anything is deleted. A new module that keeps personal data adds its name to `REQUIRED_ERASERS`,
+registers an eraser and is loaded in `app/console/privacy/erasers.ts` (`tests/privacy/erasers.test.ts` checks this).
 
 ## How phone numbers match (migration 0084)
 

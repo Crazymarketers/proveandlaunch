@@ -113,6 +113,8 @@ const TENANT_TABLES = [
   "messaging.ussd_menus",
   "messaging.ussd_sessions",
   "messaging.ussd_answers",
+  // Each business's voice limits (migration 0115): readable by the business, written only by the super admin.
+  "voice.limits",
 ];
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).
@@ -211,6 +213,8 @@ const PLATFORM_ONLY = [
   // Answers to HELP and STOP on or off, and their daily total (migration 0109): one platform row.
   "messaging.auto_reply_settings",
   "messaging.reach_businesses",
+  // Our own voice network (migration 0115): carriers, their costs and our routes, so the super admin only.
+  "voice.trunks", "voice.rate_decks", "voice.rates", "voice.route_rules", "voice.price_lists", "voice.prices", "voice.fx_rates", "voice.numbers",
 ];
 
 let f: Awaited<ReturnType<typeof twoTenants>>;
@@ -355,7 +359,7 @@ describe("database roles and RLS coverage", () => {
       const r = await c.query(`
         select n.nspname || '.' || c.relname as t, c.relrowsecurity as on, c.relforcerowsecurity as forced
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops','messaging')`);
+        where c.relkind = 'r' and n.nspname in ('identity','platform','admin','billing','integrations','business','sales','ai','privacy','research','ads','learning','ops','messaging','voice')`);
       expect(r.rowCount).toBeGreaterThan(10);
       const bad = r.rows.filter((x) => !x.on || !x.forced).map((x) => x.t);
       expect(bad).toEqual([]);

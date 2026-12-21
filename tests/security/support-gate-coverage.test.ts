@@ -64,6 +64,8 @@ const OPERATIONAL = new Set([
   "privacy.deletion_requests", "privacy.opt_outs",
   "research.jobs",
   "sales.event_receipts",
+  // Voice network (0115): limits and number assignments the super admin sets; no text a business wrote.
+  "voice.limits", "voice.numbers",
 ]);
 
 const staffUser = () => makeUser(null, "super_admin");

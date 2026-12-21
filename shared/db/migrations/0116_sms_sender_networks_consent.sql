@@ -14,7 +14,7 @@
 -- agreed. Consent was kept per group only (consent_source, 0095). Each number now keeps when it was confirmed
 -- (consent_at), how (consent_how) and the wording the person agreed to (consent_words). Numbers saved before this
 -- migration keep null and are shown as "recorded for the group". How long proof is kept once a number is deleted is
--- the owner's decision (finding S-370); until then it goes with the number.
+-- the owner's decision (finding S-373); until then it goes with the number.
 --
 -- Numbered 0116, after 0114 (main ends at 0114).
 -- New nullable columns and a new table: catalog-only, no rewrite of messaging.contacts (the new index is built once).
@@ -27,14 +27,14 @@
 --   alter table messaging.contacts drop constraint contacts_consent_valid, drop column consent_at,
 --     drop column consent_how, drop column consent_words;
 
--- A sender name keeps its business for good (S-375): the composite key lets each network row carry the same business,
+-- A sender name keeps its business for good (S-378): the composite key lets each network row carry the same business,
 -- and on update cascade keeps them equal even if the platform ever moved a name.
 alter table messaging.sender_ids add constraint sender_ids_id_tenant unique (id, tenant_id);
 
 create table messaging.sender_networks (
   sender_id uuid not null,
   tenant_id uuid not null references identity.tenants(id),
-  -- One of the networks the super admin routes to in the name's country (checked by the app, S-372); never a partner.
+  -- One of the networks the super admin routes to in the name's country (checked by the app, S-375); never a partner.
   network text not null check (network ~ '^[a-z0-9_]{1,20}$'),
   status text not null check (status in ('submitted','approved','refused')),
   -- Read by the business word for word, so the app refuses a partner's name or code in it (rule 4, S-183).
@@ -46,7 +46,7 @@ create table messaging.sender_networks (
 );
 create index on messaging.sender_networks(tenant_id);
 
--- Who changed a row and when come from the signed session, never from the caller (accountability rule, S-376).
+-- Who changed a row and when come from the signed session, never from the caller (accountability rule, S-379).
 create or replace function messaging.stamp_sender_network() returns trigger
 language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
@@ -69,7 +69,7 @@ alter table messaging.sender_ids
   add column loa_signed_on date,
   add column registry text,
   add column registry_ref text;
--- A business's own request can't claim a letter date or a registry listing: only the super admin records them (S-371,
+-- A business's own request can't claim a letter date or a registry listing: only the super admin records them (S-374,
 -- the same rule as S-138 for the other decision fields).
 drop policy tenant_request on messaging.sender_ids;
 create policy tenant_request on messaging.sender_ids for insert

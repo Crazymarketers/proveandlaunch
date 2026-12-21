@@ -7,7 +7,9 @@ incidents, support access, platform settings and alerts sent outside the console
 
 | File | Purpose |
 | --- | --- |
-| `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Also `priceBook()`, which business, billing and sales read. |
+| `console.ts` | Read models for every console screen (businesses, totals, partners, audit rows, alerts, incidents). Re-exports `priceBook()` and `actionLabel()` for console pages only. |
+| `price-book.ts` | `priceBook()`: the live unit price, plans and priced operations. Every paid feature in other modules reads prices from here. Imports no other module, so it can't tie admin into a loop (`tests/architecture/module-cycles.test.ts`). |
+| `audit-labels.ts` | Readable names for audit action keys, shared by the console audit log and the owner's activity feed. No imports. |
 | `commands.ts` | Every console command: permission check, one platform transaction, audit entry |
 | `audit-filter.ts` | Audit log filters: reading and writing them in the page address; `console.ts` `auditQuery`/`auditPage` apply them in the database (10 entries a page) for the screen and the CSV export |
 | `research-settings.ts` | Platform-wide research settings (prepare fee, focus group caps per plan) |

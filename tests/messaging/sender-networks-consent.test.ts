@@ -25,7 +25,7 @@ beforeAll(async () => {
   owner = { userId: await makeUser(t, "owner"), tenantId: t, role: "owner", products: SMS };
   otherOwner = { userId: await makeUser(other, "owner"), tenantId: other, role: "owner", products: SMS };
   admin = { userId: await makeUser(null, "super_admin"), tenantId: null, role: "super_admin" };
-  // Mozambique keeps these routes apart from other test files' Nigerian ones. Networks must be ones we route to (S-372).
+  // Mozambique keeps these routes apart from other test files' Nigerian ones. Networks must be ones we route to (S-375).
   const partner = (await asOwner<{ id: string }>("insert into messaging.partners(name, kind, host, port, currency) values ('Carrierco Mz', 'smpp', 'smsc.example.test', 2775, 'NGN') returning id::text"))[0].id;
   for (const net of ["mz_vodacom", "mz_movitel", "mz_tmcel"])
     await asOwner("insert into messaging.routes(country, network, class, partner_ids) values ('MZ', $1, 'marketing', $2) on conflict do nothing", [net, [partner]]);
@@ -52,7 +52,7 @@ describe("sender status per network: isolation and permissions first", () => {
     await expect(asOwner("insert into messaging.sender_networks(sender_id, tenant_id, network, status) values ($1, $2, 'mz_tmcel', 'approved')", [sender, other]))
       .rejects.toThrow(/foreign key/);
   });
-  it("never lets a business's own request claim a registry listing or a letter date (S-371)", async () => {
+  it("never lets a business's own request claim a registry listing or a letter date (S-374)", async () => {
     await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) =>
       q.query("insert into messaging.sender_ids(tenant_id, sender, country, requested_by, registry, registry_ref) values ($1, 'SneakMZ', 'MZ', $2, 'mef', 'X1')", [t, owner.userId])))
       .rejects.toThrow(/row-level security/);
@@ -117,7 +117,7 @@ describe("consent kept per number", () => {
     const proof = ok(await M.contactConsent(owner, meta, { number: "08051110003" }));
     expect(proof[0]).toMatchObject({ at: null, how: null, groupSource: "Signed up at the till" });
   });
-  it("follows the department rule: a salesperson can't see marketing's numbers, the owner can (S-373)", async () => {
+  it("follows the department rule: a salesperson can't see marketing's numbers, the owner can (S-376)", async () => {
     const member: Actor = { userId: await makeUser(t, "marketing_member"), tenantId: t, role: "marketing_member", products: SMS };
     const sales: Actor = { userId: await makeUser(t, "sales"), tenantId: t, role: "sales", products: SMS };
     const mg = ok(await M.createContactGroup(member, meta, { name: "Marketing only", consentSource: "Signed up online" })).id;

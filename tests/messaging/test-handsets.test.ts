@@ -67,7 +67,7 @@ describe("test handsets: platform only", () => {
 });
 
 describe("test handsets: the loop", () => {
-  // The first test text goes to a random partner (S-379); the second partner's text plays the faker below.
+  // The first test text goes to a random partner (S-382); the second partner's text plays the faker below.
   let g: Due, f: Due;
   it("sends nothing while switched off, one a day until the handset proves it is ours, then one per partner per window", async () => {
     expect(await due()).toEqual([]);

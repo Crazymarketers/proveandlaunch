@@ -126,7 +126,7 @@ export function setProbeSettings(actor: Actor, meta: Meta, input: unknown): Prom
 /**
  * The forwarding app's report that a handset received a text, with the sender it showed when the app can read it.
  * True when it matched one of our test texts. The key is hashed before it reaches the database; a wrong key and an
- * unrelated text look the same from outside. Malformed keys are refused before any database work (S-381).
+ * unrelated text look the same from outside. Malformed keys are refused before any database work (S-384).
  */
 export async function recordHandsetText(key: string, text: string, from?: string | null): Promise<boolean> {
   if (!/^th_[A-Za-z0-9_-]{43}$/.test(key) || typeof text !== "string" || text.length > 1600) return false;
@@ -135,7 +135,7 @@ export async function recordHandsetText(key: string, text: string, from?: string
     (await q.query<{ ok: boolean }>("select messaging.probe_received($1, $2, $3) ok", [keyHash(key), text, sender])).rows[0].ok);
 }
 
-/** Wrong keys in a day at the handsets' address that raise an alert (S-381): the apps never send one, so many is someone guessing. */
+/** Wrong keys in a day at the handsets' address that raise an alert (S-384): the apps never send one, so many is someone guessing. */
 export const HANDSET_KEY_MISS_ALERT = 50;
 
 /**

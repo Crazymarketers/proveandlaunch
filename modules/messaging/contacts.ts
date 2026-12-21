@@ -238,7 +238,7 @@ export function splitContactGroup(actor: Actor, meta: Meta, input: unknown): Pro
   });
 }
 
-/** Consent lookups one person may make a minute and a day (S-374). */
+/** Consent lookups one person may make a minute and a day (S-377). */
 export const CONSENT_LOOKUPS_PER_MINUTE = 30;
 /** See [CONSENT_LOOKUPS_PER_MINUTE]. */
 export const CONSENT_LOOKUPS_PER_DAY = 500;
@@ -254,7 +254,7 @@ export type ConsentProof = { groupName: string; groupSource: string; at: Date | 
 export function contactConsent(actor: Actor, meta: Meta, input: unknown): Promise<Result<ConsentProof[]>> {
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     // Each lookup says whether a number is on the business's lists, so a person gets a few a minute and a day's worth,
-    // counted in the audit log and taken one at a time (S-374, the report download pattern).
+    // counted in the audit log and taken one at a time (S-377, the report download pattern).
     await q.query("select pg_advisory_xact_lock(hashtextextended('sms.consent_lookup:' || app.current_user_id()::text, 0))");
     const { countMine } = await import("@/shared/security/audit");
     if (await countMine(q, "sms.consent_looked_up", 1) >= CONSENT_LOOKUPS_PER_MINUTE || await countMine(q, "sms.consent_looked_up", 1440) >= CONSENT_LOOKUPS_PER_DAY)

@@ -20,7 +20,7 @@ import * as Logins from "@/modules/identity/staff-logins";
 import * as Billing from "@/modules/billing/accounts";
 import * as Pay from "@/modules/billing/stripe";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { reassignOpenLeads } from "@/modules/sales";
 import { getBranding, saveBranding } from "./settings";
 import { activity } from "./overview";

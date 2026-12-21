@@ -47,7 +47,7 @@ class Gateway private constructor(
     /** Set once at start-up when test texts are on (Main): claims the reports for test texts still in memory. */
     @Volatile var probeReports: ((PartnerReceipt) -> Boolean)? = null
 
-    /** Set with [probeReports]: a report no business message matched goes here, in case it is a test text's (S-380). */
+    /** Set with [probeReports]: a report no business message matched goes here, in case it is a test text's (S-383). */
     var probeUnmatched: ((PartnerReceipt) -> Unit)?
         get() = intake.unmatched
         set(v) { intake.unmatched = v }

@@ -11,7 +11,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { tenantNames } from "@/modules/identity/directory";
 import { researchCreditsByTenant } from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { modelsByEngine } from "./engine";
 import { allPlanLimits, monthStart, type PlanLimits } from "./limits";
 import { researchSettings } from "@/modules/admin/research-settings";

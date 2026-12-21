@@ -30,7 +30,7 @@ create table messaging.test_handsets (
   -- sha256 of the key the forwarding app sends; the key itself is shown once when made and never stored.
   key_hash bytea not null unique,
   active boolean not null default true,
-  -- Set when one of our test texts comes back through this handset's app (S-382): until then the handset gets at most
+  -- Set when one of our test texts comes back through this handset's app (S-385): until then the handset gets at most
   -- one test text a day, so a number that isn't ours can't be sent a stream of texts at our cost.
   verified_at timestamptz,
   last_seen_at timestamptz,
@@ -48,7 +48,7 @@ create table messaging.probe_settings (
   wait_minutes int not null default 30 check (wait_minutes between 5 and 240),
   -- Fakes from one partner on one network in a day that raise an alert.
   alert_fakes int not null default 2 check (alert_fakes between 1 and 50),
-  -- Sender names for test texts, one picked at random each time so a partner can't spot ours by a fixed name (S-379).
+  -- Sender names for test texts, one picked at random each time so a partner can't spot ours by a fixed name (S-382).
   -- Ones the partners carry for us (networks drop unregistered names, which reads as "lost", not as a fake). One to
   -- five names of 2 to 11 letters, digits or spaces, like any alphanumeric sender.
   senders text[] not null default '{Test}'
@@ -71,12 +71,12 @@ create table messaging.probes (
   reported text check (reported in ('delivered','failed','unknown')),
   reported_at timestamptz,
   received_at timestamptz,
-  -- The sender the handset saw, when its app says (S-379): a different one means the text went another way, for
+  -- The sender the handset saw, when its app says (S-382): a different one means the text went another way, for
   -- example through a SIM box that swaps the name.
   received_from text check (char_length(received_from) <= 20),
   -- ok: arrived (whatever the report said); fake: reported delivered, never arrived; lost: failed or no report, never
   -- arrived; not_sent: the gateway couldn't hand it to the partner; wrong_sender: arrived under another sender name;
-  -- late: judged fake, then arrived within two days (a slow partner, not a cheat; S-384).
+  -- late: judged fake, then arrived within two days (a slow partner, not a cheat; S-387).
   verdict text check (verdict in ('ok','fake','lost','not_sent','wrong_sender','late')),
   judged_at timestamptz
 );
@@ -95,7 +95,7 @@ begin
       using ((select app.is_platform())) with check ((select app.is_platform()))$p$, t);
   end loop;
 end $$;
--- Wrong keys sent to the handsets' public address, per day (S-381): counted, never stored, and alerted on.
+-- Wrong keys sent to the handsets' public address, per day (S-384): counted, never stored, and alerted on.
 create table messaging.handset_key_misses (
   day date primary key,
   n int not null default 0
@@ -140,7 +140,7 @@ begin
     where h.active
       and not exists (select 1 from messaging.probes x where x.handset_id = h.id and x.partner_id = p.id
                       and x.created_at > now() - make_interval(hours => s.every_hours))
-      -- Not yet shown to be ours: one test text a day at most, whichever partner (S-382).
+      -- Not yet shown to be ours: one test text a day at most, whichever partner (S-385).
       and (h.verified_at is not null or not exists (select 1 from messaging.probes x where x.handset_id = h.id and x.created_at > now() - interval '1 day'))
   ), pairs as (
     select c.handset_id, c.partner_id from (
@@ -185,8 +185,8 @@ revoke all on function messaging.gw_probe_report(uuid, text, text) from public;
 
 -- The forwarding app on a handset says it received a text, and from which sender when it can tell. Checked by the
 -- handset's key; the text's code names the probe (any 8-character word of the code's letters, so the wording around it
--- can vary, S-379). Answers true when a probe was matched. Runs for the public endpoint, so it reveals nothing else: a
--- wrong key and an unknown code both answer false. A wrong key is counted for the day (S-381).
+-- can vary, S-382). Answers true when a probe was matched. Runs for the public endpoint, so it reveals nothing else: a
+-- wrong key and an unknown code both answer false. A wrong key is counted for the day (S-384).
 create or replace function messaging.probe_received(p_key_hash text, p_text text, p_from text) returns boolean
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare v_handset uuid; v_tokens text[]; v_id bigint;
@@ -222,7 +222,7 @@ begin
     raise exception 'judge_probes runs as scheduled work only' using errcode = 'insufficient_privilege';
   end if;
   select * into s from messaging.probe_settings;
-  -- Arrived after it was judged fake, within the two days a receipt is matched: slow, not a cheat (S-384).
+  -- Arrived after it was judged fake, within the two days a receipt is matched: slow, not a cheat (S-387).
   update messaging.probes set verdict = 'late' where verdict = 'fake' and received_at is not null;
   update messaging.probes p set judged_at = now(), verdict = case
       when p.received_at is not null and p.received_from is not null

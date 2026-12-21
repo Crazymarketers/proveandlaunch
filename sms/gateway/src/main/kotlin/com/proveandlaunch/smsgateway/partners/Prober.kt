@@ -29,7 +29,7 @@ interface ProbeStore {
  * Every [intervalMs], sends the due test texts, each through exactly the partner it is testing (never failing over:
  * another partner's answer would test the wrong one). The partner's later report is claimed by [claimReport] before
  * the gateway looks for a business message, so a test text never touches a business's records or charges. References
- * are kept in memory for [keepRefs] texts. Two reports would otherwise slip past (S-380), and a faking partner sends
+ * are kept in memory for [keepRefs] texts. Two reports would otherwise slip past (S-383), and a faking partner sends
  * exactly those: one that arrives before the submit's answer (kept by [notice] while we wait on that partner and
  * matched once the reference is known), and one for a reference no longer in memory, after a restart (passed to the
  * database by [unmatchedReport] when no business message claimed it either). Logs ids only.
@@ -80,7 +80,7 @@ class Prober(
 
     /**
      * True when [r] is the report for one of our test texts; it is then recorded and goes no further. Otherwise, while a
-     * test text is being handed to that partner, the report is kept briefly in case it is that text's (S-380); it still
+     * test text is being handed to that partner, the report is kept briefly in case it is that text's (S-383); it still
      * goes on to the gateway, since it may be a business's.
      */
     fun claimReport(r: PartnerReceipt): Boolean {
@@ -110,7 +110,7 @@ class Prober(
 
     /**
      * The test text: an everyday message with the code in it, varied so a partner can't pick ours out by a fixed
-     * wording (S-379). The handset matches any 8-character word of the code's letters, so none of these words may be
+     * wording (S-382). The handset matches any 8-character word of the code's letters, so none of these words may be
      * 8 letters long from that alphabet.
      */
     internal fun wording(p: DueProbe): String = WORDINGS[Math.floorMod(p.probeId * 31 + p.token.hashCode(), WORDINGS.size)].replace("{c}", p.token)

@@ -70,7 +70,7 @@ export function senderRegistryDetails(actor: Actor, senderIds: string[]): Promis
   });
 }
 
-/** True when text names a partner or carries its login code, which the business must never see (rule 4, S-183, S-372). */
+/** True when text names a partner or carries its login code, which the business must never see (rule 4, S-183, S-375). */
 async function namesPartner(q: Queryable, text: string): Promise<boolean> {
   return !!(await q.query(`select 1 from messaging.partners
     where (length(name) >= 3 and strpos(lower($1), lower(name)) > 0) or (length(system_id) >= 3 and strpos(lower($1), lower(system_id)) > 0) limit 1`,
@@ -101,7 +101,7 @@ export function setSenderNetwork(actor: Actor, meta: Meta, input: unknown): Prom
     const s = (await q.query<{ tenant_id: string; sender: string; country: string }>("select tenant_id::text, sender, country from messaging.sender_ids where id = $1", [d.senderId])).rows[0];
     if (!s) return fail("That sender name wasn't found.");
     // The business sees the network as written, so it must be one we route to in that country, never free text that
-    // could carry a partner's name (S-372). Removing an old row is always allowed.
+    // could carry a partner's name (S-375). Removing an old row is always allowed.
     if (d.status !== null) {
       const known = (await q.query("select 1 from messaging.routes where country = $1 and network = $2 limit 1", [s.country, d.network])).rowCount;
       if (!known || await namesPartner(q, d.network)) return fail("Choose a network we route to in this country.", "network");
@@ -110,7 +110,7 @@ export function setSenderNetwork(actor: Actor, meta: Meta, input: unknown): Prom
       const r = await q.query("delete from messaging.sender_networks where sender_id = $1 and network = $2", [d.senderId, d.network]);
       if (!r.rowCount) return fail("That network wasn't listed for this name.");
     } else {
-      // Who and when are stamped by the database from the signed session (S-376).
+      // Who and when are stamped by the database from the signed session (S-379).
       await q.query(`insert into messaging.sender_networks(sender_id, tenant_id, network, status, note)
         values ($1, $2, $3, $4, $5)
         on conflict (sender_id, network) do update set status = excluded.status, note = excluded.note`,
@@ -124,7 +124,7 @@ export function setSenderNetwork(actor: Actor, meta: Meta, input: unknown): Prom
 
 const RegistryInput = z.object({
   senderId: z.string().uuid(),
-  // z.string().date() refuses impossible days (31 February) that Postgres would reject with an error (S-377).
+  // z.string().date() refuses impossible days (31 February) that Postgres would reject with an error (S-380).
   loaSignedOn: z.string().date("Give the letter's date.").nullable(),
   registry: z.enum(SENDER_REGISTRIES).nullable(),
   registryRef: z.string().trim().regex(/^[A-Za-z0-9 ./-]{1,40}$/, "Use the registry's reference: letters, numbers, spaces, dots, slashes or dashes.").nullable(),
