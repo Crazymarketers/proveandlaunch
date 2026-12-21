@@ -10,6 +10,9 @@ import type { Http } from "@/modules/integrations/adapters/apollo";
 import { ProviderError } from "@/modules/integrations/errors";
 import * as C from "@/modules/admin/commands";
 import { recordOptOut } from "@/modules/privacy";
+import "@/modules/sales"; // registers the lead lookup for calls, as the webhook routes do
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ForbiddenError } from "@/modules/identity/errors";
 import type { Actor } from "@/modules/identity/permissions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
@@ -175,6 +178,13 @@ afterAll(async () => {
   setLiveHttp(); setRuntimeClock(); setCallLedger(); vi.useRealTimers();
 });
 beforeEach(() => { reqs = []; seen = []; override = null; validationAnswers = []; });
+
+describe("finding a call's lead without integrations importing sales", () => {
+  it("both webhook routes load sales, which registers the lead lookup", () => {
+    for (const f of ["app/api/webhooks/[provider]/route.ts", "app/api/webhooks/[provider]/[connection]/route.ts"])
+      expect(readFileSync(join(__dirname, "../..", f), "utf8")).toContain('import "@/modules/sales";');
+  });
+});
 
 describe("RingCentral adapter (recorded responses)", () => {
   const deps = (): RCA.RcDeps => ({ http, client: async () => ({ clientId: "cid", clientSecret: "secret" }) });

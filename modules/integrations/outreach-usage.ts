@@ -12,6 +12,7 @@
 import "server-only";
 import type { Queryable } from "@/shared/db/client";
 import * as Ledger from "@/modules/billing/ledger";
+import { priceBook } from "@/modules/admin/price-book";
 
 /** Emails per `sequence_emails` charge on the lent platform account (pricing review 2026-12-05). */
 export const EMAILS_PER_CHARGE = 10;
@@ -33,7 +34,6 @@ export async function countLentEmail(q: Queryable, providerKey: string, tenantId
     returning emails_unbilled`, [tenantId, providerKey])).rows[0];
   const blocks = Math.floor(row.emails_unbilled / EMAILS_PER_CHARGE);
   if (!blocks) return 0;
-  const { priceBook } = await import("@/modules/admin/console"); // loaded when needed: the console reads the integrations registry
   const each = Math.max(0, Math.ceil((await priceBook(q)).ops.find((o) => o.key === "sequence_emails")?.credits ?? DEFAULT_CREDITS));
   const affordable = each ? Math.min(blocks, Math.floor((await Ledger.balance(q, tenantId)) / each)) : blocks;
   if (!affordable) return 0;

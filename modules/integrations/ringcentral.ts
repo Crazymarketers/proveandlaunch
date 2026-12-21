@@ -22,6 +22,7 @@ import { asPlatform, enqueue, runProviderJob, type Handler } from "./runtime";
 import { connectionAccessToken, disconnectUserConnection, myConnection, setupUserWebhook, setupUserWebhookFor, userAccessToken, type UserConnectionSummary } from "./user-connections";
 import { linkExternal, type WebhookResult } from "./webhooks";
 import { callLedger, type CallLedger } from "./call-ledger";
+import { findLeadByPhone } from "./lead-lookup";
 import { callBlock } from "./telephony";
 
 /** How long after a click-to-call a call-log entry is matched to it. */
@@ -267,7 +268,6 @@ async function callFor(q: Queryable, t: Target, e: RcCallEvent, ledger: CallLedg
         order by created_at desc limit 1) returning id, lead_id, call_id`, [t.userId, hashSubject("phone", e.otherNumber), DIAL_MATCH_MS / 1000])).rows[0] : undefined;
   let leadId = dial?.lead_id ?? null;
   if (!leadId) {
-    const { findLeadByPhone } = await import("@/modules/sales");
     leadId = (await findLeadByPhone(q, e.otherNumber, t.userId))?.leadId ?? null;
   }
   const callRef = await ledger.recordExternalCall(q, { providerKey: RC_KEY, externalId: e.telephonySessionId, direction: e.direction ?? "outbound", leadId, userId: t.userId,

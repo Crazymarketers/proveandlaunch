@@ -13,6 +13,11 @@ import type { ProviderHealth } from "@/modules/integrations/contract";
 import { monthShort, shortDate } from "@/shared/format";
 import { waterfallCost, type WaterfallStep } from "./pricing-math";
 import { badRange, type AuditFilter } from "./audit-filter";
+import { ACTION_LABEL, actionLabel } from "./audit-labels";
+import { priceBook } from "./price-book";
+// Re-exported so console pages keep one import; other modules import the leaf files directly (module-cycles test).
+export { priceBook, type Plan, type PriceBook } from "./price-book";
+export { actionLabel } from "./audit-labels";
 import { getRunIntake, listTenants, listPeople, ownerNames, pendingProductRequests, tenantIdsByName, tenantNames, userIdsByName, userNames } from "@/modules/identity/directory";
 import { balances, movements, totalsFor, usageByOpAll, usageKind } from "@/modules/billing/ledger";
 import { collectedCents, paymentProblems } from "@/modules/billing/accounts";
@@ -34,29 +39,6 @@ export type Biz = {
   overrides: Capability[];
   initials: string;
 };
-
-/** A plan in the price book. */
-export type Plan = { id: string; key: string; name: string; fee: number; seats: number; credits: number; version: number };
-/** The live price book: unit price, plans, priced operations and every version. */
-export type PriceBook = { version: number; unit: number; plans: Plan[]; ops: { key: string; name: string; description: string; credits: number; cost: number }[];
-  versions: { version: number; note: string; starts: string; live: boolean }[] };
-
-/** Reads the price book, newest version first. */
-export async function priceBook(q: Queryable): Promise<PriceBook> {
-  const v = await q.query<{ version: number; unit_price_cents: string; note: string; starts: string }>("select * from admin.price_book order by version desc");
-  const live = v.rows[0];
-  const plans = await q.query<{ id: string; key: string; name: string; price_cents: number; seats_included: number; credits_included: number; version: number }>(
-    `select distinct on (key) id, key, name, price_cents, seats_included, credits_included, version, sort from admin.plans order by key, version desc`);
-  const ops = await q.query<{ key: string; name: string; description: string; credits: string; partner_cost_cents: string }>(
-    "select * from admin.operation_prices where version = (select max(version) from admin.operation_prices) order by sort");
-  return {
-    version: live?.version ?? 0,
-    unit: live ? Number(live.unit_price_cents) / 100 : 0.1,
-    plans: plans.rows.sort((a, b) => a.price_cents - b.price_cents).map((p) => ({ id: p.id, key: p.key, name: p.name, fee: p.price_cents / 100, seats: p.seats_included, credits: p.credits_included, version: p.version })),
-    ops: ops.rows.map((o) => ({ key: o.key, name: o.name, description: o.description, credits: Number(o.credits), cost: Number(o.partner_cost_cents) / 100 })),
-    versions: v.rows.map((r, i) => ({ version: r.version, note: r.note, starts: r.starts, live: i === 0 })),
-  };
-}
 
 /** One provider price line on the console's cost page: expected and worst cost, and whether a miss is still charged. */
 export type ProviderCostRow = { provider: string; item: string; label: string; unit: string; expected: number; worst: number; chargedOnMiss: boolean; source: string; checked: string };
@@ -328,26 +310,6 @@ export async function alerts(q: Queryable): Promise<Alert[]> {
 /** An audit log row prepared for the console: who, kind of actor, business, field changes and IP. */
 export type AuditRow = { id: string; at: Date; who: string; kind: "Staff" | "Business" | "System"; action: string; business: string; tenantId: string | null;
   reason: string; field: string; before: string; after: string; ip: string };
-
-const ACTION_LABEL: Record<string, string> = {
-  "routing.changed": "Routing changed", "campaign.approved": "Campaign approved", "routing.failover_started": "Failover started",
-  "credits.promo_added": "Promotional credits added", "support_access.requested": "Support access requested", "billing.payment_failed": "Payment failed", "billing.subscription_changed": "Subscription changed", "billing.portal_opened": "Billing portal opened", "billing.payment_recovered": "Overdue payment collected",
-  "business.suspended": "Business suspended", "business.reactivated": "Business reactivated", "pricing.published": "Pricing version published", "pricing.losses_accepted": "Prices published below cost",
-  "business.created": "Business created", "business.deletion_started": "Business deletion started", "business.restored": "Business restored",
-  "plan.changed": "Plan changed", "seats.changed": "Seat limit changed", "credits.added": "Credits added", "credits.corrected": "Credits corrected",
-  "credits.refunded": "Credits refunded", "owner.changed": "Owner changed", "product.turned_on": "Product turned on", "product.turned_off": "Product turned off",
-  "price.changed": "Price changed", "provider.paused": "Provider paused", "provider.resumed": "Provider resumed", "key.rotated": "Key rotated",
-  "key.revoked": "Key revoked", "key.restored": "Key restored", "cap.set": "Spending cap set", "delivery.resent": "Delivery sent again",
-  "deliveries.resent": "Deliveries sent again", "job.retried": "Job retried", "jobs.retried": "Jobs retried", "queue.paused": "Queue paused", "queue.resumed": "Queue resumed",
-  "routing.default_applied": "Default routing applied", "routing.default_changed": "Platform default routing changed", "routing.rule_changed": "Routing rule changed", "support_access.cancelled": "Access request cancelled",
-  "support_access.approved": "Access approved by owner", "support_access.refused": "Access refused by owner", "support_access.opened": "Support session opened", "support_access.ended": "Support session ended",
-  "security.alert_taken": "Security alert taken", "security.alert_closed": "Security alert closed", "security.alert_reopened": "Security alert reopened",
-  "security.signed_out": "Person signed out", "incident.update": "Incident update", "incident.status": "Incident status changed", "incident.notify": "Incident notices changed",
-  "audit.exported": "Audit log exported", "security.permission_denied": "Permission refused", "auth.signed_in": "Signed in", "auth.signed_out": "Signed out",
-  "auth.mfa_enabled": "Sign-in codes set up", "action.undone": "Undone",
-};
-/** A readable label for an audit action key. */
-export const actionLabel = (a: string) => ACTION_LABEL[a] ?? a.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 /** Audit rows, newest first, optionally for one business or one row. */
 export async function auditRows(q: Queryable, limit = 500, opts: { tenantId?: string; id?: string } = {}): Promise<AuditRow[]> {

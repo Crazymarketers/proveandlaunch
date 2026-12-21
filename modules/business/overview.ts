@@ -13,7 +13,8 @@ import * as Ledger from "@/modules/billing/ledger";
 import * as Billing from "@/modules/billing/accounts";
 import { stripeConnected } from "@/modules/billing/stripe";
 import { standing } from "@/modules/billing/standing";
-import { actionLabel, priceBook, type PriceBook } from "@/modules/admin/console";
+import { priceBook, type PriceBook } from "@/modules/admin/price-book";
+import { actionLabel } from "@/modules/admin/audit-labels";
 import { getBranding } from "./settings";
 import { CREDIT_PACKS } from "./options";
 

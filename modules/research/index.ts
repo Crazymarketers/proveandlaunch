@@ -22,7 +22,7 @@ import { assertCan, type Actor } from "@/modules/identity/permissions";
 import { checkRunBudget, onApproved, recordResearchSpend, submitForApproval } from "@/modules/marketing";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing/standing";
 import * as Ledger from "@/modules/billing/ledger";
-import { priceBook } from "@/modules/admin/console";
+import { priceBook } from "@/modules/admin/price-book";
 import { capFor, researchSettings, type ResearchSettings } from "@/modules/admin/research-settings";
 import { getTenant } from "@/modules/identity/directory";
 import { audienceFacts } from "@/modules/sales";
