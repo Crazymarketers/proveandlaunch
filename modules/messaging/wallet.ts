@@ -20,6 +20,8 @@ import * as W from "@/modules/billing/wallet";
 import { myReseller } from "@/modules/billing/resellers";
 import { GATEWAYS, GATEWAY_LABEL, GatewayUnavailable, connectedGateways, type GatewayKey } from "@/modules/billing/gateways";
 import { asBusiness } from "./access";
+import { assertFeature, featureRefusal } from "./features";
+import { kycLimit } from "@/modules/identity/kyc";
 import type { Meta, Result } from "./index";
 
 const fail = (error: string, field?: string): { ok: false; error: string; field?: string } => ({ ok: false, error, ...(field ? { field } : {}) });
@@ -135,6 +137,20 @@ export async function startSmsTopup(actor: Actor, meta: Meta, input: unknown): P
     // A reseller's customer buys credits from its reseller unless the reseller allows this page (also enforced by the table).
     const rs = await myReseller(q);
     if (!rs.mayTopUp) return fail(`You buy credits from ${rs.buysFrom}. Ask them to move credits to you.`);
+    const off = await featureRefusal(q, tenantId, "top_up");
+    if (off) return fail(off);
+    // ID check level (0098): the most credits this business may buy here in 30 days. Waiting and paid top-ups count,
+    // so opening several payment pages at once can't pass the limit.
+    const limit = await kycLimit(q, tenantId);
+    if (limit !== null) {
+      // One top-up page at a time per business while the limit is checked (finding S-274), so parallel requests
+      // can't all see the old total. Held until this transaction (which records the new top-up) ends.
+      await q.query("select pg_advisory_xact_lock(hashtextextended('billing.topup_limit:' || $1::text, 0))", [tenantId]);
+      const bought = await W.creditsBoughtSince(q, tenantId, new Date(Date.now() - 30 * 86_400_000));
+      if (bought + p.credits > limit) return fail(bought >= limit
+        ? `Your business can buy ${limit.toLocaleString("en-GB")} credits in 30 days at its ID check level. Send your papers under Settings → ID checks to raise it.`
+        : `You can buy ${(limit - bought).toLocaleString("en-GB")} more credits in the next 30 days at your ID check level. Choose a smaller amount, or send your papers under Settings → ID checks.`, "amount");
+    }
     if (!connectedGateways().includes(gateway)) return fail("That way to pay isn’t open right now. Choose another, or try again later.", "gateway");
     if (p.promoCode) {
       const promo = await promoRefusal(q, tenantId, meta, p);
@@ -183,6 +199,7 @@ export async function confirmSmsTopup(actor: Actor, reference: unknown): Promise
 /** The wallet history as CSV for a date range (owner only), audited because it is the business's money record. */
 export function walletCsv(actor: Actor, meta: Meta, from: Date | null, to: Date | null): Promise<string> {
   return asBusiness(actor, "billing.manage", async (q, tenantId) => {
+    await assertFeature(q, tenantId, "exports");
     const lines = await W.walletHistory(q, tenantId, { limit: HISTORY_DOWNLOAD_MAX, from, to });
     await audit(q, { action: "wallet.history_exported", targetType: "business", targetId: tenantId, ip: meta.ip.slice(0, 100), userAgent: meta.userAgent.slice(0, 400),
       metadata: { label: `Downloaded ${lines.length} wallet lines`, from: from?.toISOString() ?? null, to: to?.toISOString() ?? null } });

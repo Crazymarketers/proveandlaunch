@@ -15,7 +15,7 @@ invoices and checkouts, the credit ledger, payment standing (active, grace, read
 | `receipts.ts` | Emails a receipt to each owner when an invoice is paid (once per invoice and owner) |
 | `gateways.ts` | SMS wallet payment partners (BetaSMS spec phase 2): one adapter each for Paystack and Flutterwave hosted checkout (we never see a card, PIN or code), test keys only until go-live, 15 s timeout, checkout host pinned, webhook signature check |
 | `resellers.ts` | SMS resellers (migration 0097, decision 0003): reseller rows, customers, unit transfers and take-backs, credit given on credit and payments, the sign-up join, the console's Resellers page and the monthly fee by SMS traffic |
-| `wallet.ts` | SMS wallet (migration 0096): top-ups (credits fixed when the page opens, added once when the partner confirms the exact amount, late payments still credited, mismatches set aside), promo codes (once per business, total cap, automatic promos), referrals (share with a cap, paid once after the first top-up), console credits with a second person (large or repeated), wallet settings and history |
+| `wallet.ts` | SMS wallet (migration 0096): top-ups (credits fixed when the page opens, added once when the partner confirms the exact amount, late payments still credited, mismatches set aside), promo codes (once per business, total cap, automatic promos), referrals (share with a cap, paid once after the first top-up), console credits with a second person (large or repeated), wallet settings and history; `creditsBoughtSince` counts credits bought in a window for the ID-check top-up limit (0098), and a late payment that would pass that limit is set aside as a mismatch |
 
 ## Tables (`billing` schema)
 

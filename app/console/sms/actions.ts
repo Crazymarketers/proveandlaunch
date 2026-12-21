@@ -35,6 +35,8 @@ export async function decideSenderId(i: unknown) { return act(M.decideSenderId, 
 export async function setSenderTransactional(i: unknown) { return act(M.setSenderTransactional, i); }
 /** Turns transactional messages on or off for one business. */
 export async function setBusinessTransactional(i: unknown) { return act(M.setBusinessTransactional, i); }
+/** Switches SMS features off or on for one business (migration 0098). */
+export async function setBusinessFeatures(i: unknown) { return act(M.setBusinessFeatures, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 

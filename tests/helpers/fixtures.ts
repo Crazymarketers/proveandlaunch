@@ -153,6 +153,12 @@ export async function twoTenants() {
     // A reseller row and one month's fee (migration 0097), so the isolation test covers both.
     await asOwner("insert into billing.resellers(tenant_id, display_name, code, created_by) values ($1, 'Fixture reseller', $2, $1)", [t, randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()]);
     await asOwner("insert into billing.reseller_fees(tenant_id, month, used_credits, fee_credits) values ($1, '2026-11-01', 0, 0)", [t]);
+    // An ID check request with one paper, a level in force and SMS feature switches (migration 0098).
+    await asOwner("insert into identity.kyc_levels(level, name) values (1, 'Fixture level') on conflict do nothing");
+    const [kr] = await asOwner<{ id: string }>("insert into identity.kyc_requests(tenant_id, level, submitted_by) values ($1, 1, $1) returning id::text", [t]);
+    await asOwner("insert into identity.kyc_documents(tenant_id, request_id, kind, file_name, mime, bytes, ciphertext) values ($1, $2, 'id_card', 'id.pdf', 'application/pdf', 1, '\\x00')", [t, kr.id]);
+    await asOwner("insert into identity.kyc_status(tenant_id, level, decided_by) values ($1, 0, $1)", [t]);
+    await asOwner("insert into messaging.business_features(tenant_id, off, updated_by) values ($1, '{}', $1)", [t]);
   }
   return { a, b, ownerA, ownerB };
 }

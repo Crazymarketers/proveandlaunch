@@ -24,6 +24,10 @@ const TENANT_TABLES = [
   // tests/messaging/resellers.test.ts checks them instead.
   "billing.resellers",
   "billing.reseller_fees",
+  // Business controls (migration 0098): ID check level, requests and papers.
+  "identity.kyc_status",
+  "identity.kyc_requests",
+  "identity.kyc_documents",
   "sales.companies",
   "sales.contacts",
   "sales.suppressions",
@@ -93,6 +97,9 @@ const PLATFORM_ONLY = [
   "billing.wallet_settings",
   // Reseller fee bands (migration 0097).
   "billing.reseller_fee_tiers",
+  // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
+  "identity.staff_roles",
+  "messaging.business_features",
   "billing.promo_codes",
   "billing.credit_requests",
   // Platform default routing (migration 0076).
@@ -369,7 +376,10 @@ describe("database roles and RLS coverage", () => {
             -- Wallet settings and promo codes (migration 0096): platform rows, no business (listed in PLATFORM_ONLY).
             'billing.wallet_settings','billing.promo_codes',
             -- Reseller fee bands (migration 0097): platform rows (listed in PLATFORM_ONLY).
-            'billing.reseller_fee_tiers')
+            'billing.reseller_fee_tiers',
+            -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every
+            -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
+            'identity.session_settings','identity.kyc_levels','identity.staff_roles')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

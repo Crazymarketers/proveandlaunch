@@ -134,3 +134,7 @@ export const decryptAdImage = (enc: Uint8Array, tenantId: string, assetId: strin
 export const encryptMediaPart = (bytes: Uint8Array, tenantId: string, assetId: string, n: number) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);
 /** Opens a part made by encryptMediaPart. Throws if it was changed or belongs to another file, part or business. */
 export const decryptMediaPart = (enc: Uint8Array, tenantId: string, assetId: string, n: number) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${assetId}:${n}:media`);
+/** ID-check papers a business sends (migration 0098): the business's own key, bound to the business and the paper's id. */
+export const encryptKycPaper = (bytes: Uint8Array, tenantId: string, docId: string) => encryptBytes(bytes, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);
+/** Opens a paper made by encryptKycPaper. Throws if it was changed or belongs to another paper or business. */
+export const decryptKycPaper = (enc: Uint8Array, tenantId: string, docId: string) => decryptBytes(enc, recordingsKey(tenantId), `${tenantId}:${docId}:kyc`);

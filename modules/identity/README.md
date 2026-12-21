@@ -17,10 +17,13 @@ password resets, self-serve sign-up and the role/permission rules. Every other m
 | `invitations.ts`, `signup.ts`, `password-reset.ts`, `staff-logins.ts`, `first-admin.ts` | The account flows |
 | `services.ts` | Each person's services (Sales, Calls, Texting, Research, Marketing, AI agents) and the checks `can()` and the guard use |
 | `errors.ts` | `ForbiddenError`, `UnauthenticatedError` |
+| `controls.ts` | Sign-out time (BetaSMS spec phase 3b, migration 0098): platform idle minutes for businesses and staff, each owner's own time up to the platform's maximum; staff roles (which console areas a staff account may use, level 1 or 2) |
+| `kyc.ts` | ID checks (KYC levels, migration 0098): levels the super admin defines with the papers each needs, a top-up limit and whether a business may resell; a business asks for a level and uploads papers (encrypted, PDF/JPEG/PNG, checked by their first bytes); level-2 staff decide with their authenticator code; refused or withdrawn papers are deleted 30 days after the decision |
 
 ## Tables (`identity` schema)
 
 `tenants`, `users`, `sessions`, `invitations`, `login_attempts`, `password_resets`, `recovery_codes`, `signups`.
+Business controls (0098): `session_settings` (singleton), `tenants.idle_minutes` (owner only, never above the platform maximum), `staff_roles` and `users.staff_role_id` (only full admins assign, never their own; a new super admin account needs a full admin), `kyc_levels`, `kyc_status`, `kyc_requests` (one waiting per business), `kyc_documents` (encrypted with aad `<tenant>:<doc>:kyc`).
 Pre-login lookups go through `security definer` functions (for example `identity.login_lookup`, `identity.invitation_lookup`)
 so the anonymous context never reads the tables directly.
 
@@ -61,6 +64,12 @@ products and the person's role still apply, and a service never widens a role (`
   service is on, the list is stored as null, so a product added later reaches the person.
 
 On a business's own address (white-label), `signIn({ onlyTenant })` and the guard accept only that business's people.
+
+## Staff roles (0098)
+
+A super admin account with no staff role is a full admin. With a role, `can()` allows only the platform permissions the role lists (`STAFF_ROLE_PERMS`), and `mayCheck()` is false for level 1: level-1 staff prepare, level-2 staff approve ID checks and console credits. `platform.staff.manage` (staff accounts, roles, sign-out time) and `platform.security` (alerts, incidents, problems, signing people out) are full-admin only unless a role lists the second. Finding S-277 is partly open: the overview, health and security pages are still readable by any staff role.
+
+Audit actions (0098): `sessions.settings_changed`, `sessions.business_time_changed`, `staff_role.created|changed|removed|given`, `kyc.requested`, `kyc.paper_added`, `kyc.withdrawn`, `kyc.paper_opened`, `kyc.approved|refused` (in both logs), `kyc.level_saved`, `kyc.papers_purged` (by: scheduled_job).
 
 ## Events
 

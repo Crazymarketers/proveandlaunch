@@ -16,6 +16,7 @@ import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { encryptSecret } from "@/shared/security/crypto";
 import { normaliseCidr } from "./cidr";
+import { featureRefusal } from "./features";
 import { asBusiness, asPlatform } from "./access";
 import { newApiKey, newSmppPassword, newSystemId, webhookSecret, webhookUrlProblem } from "./secrets";
 import { decryptSmsText, encryptSmsText, normaliseMsisdn, numberPlace, smsParts } from "./text";
@@ -171,6 +172,8 @@ export function createApiKey(actor: Actor, meta: Meta, input: unknown): Promise<
   return asBusiness(actor, "sms.manage", async (q, tenantId) => {
     const p = CreateKey.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const off = await featureRefusal(q, tenantId, "api");
+    if (off) return fail(off);
     const r = ranges(p.data.allowedCidrs);
     if (!r.ok) return fail(`"${r.bad}" isn't an address we can allow. ${RANGE_HELP}`, "allowedCidrs");
     const count = (await q.query<{ n: number }>("select count(*)::int n from messaging.api_keys where status = 'active'")).rows[0].n;
@@ -241,6 +244,8 @@ export function setWebhook(actor: Actor, meta: Meta, input: unknown): Promise<Re
     const p = z.object({ url: z.string().trim().nullable() }).strict().safeParse(input);
     if (!p.success) return fail("Enter the address reports should go to.", "url");
     const url = p.data.url || null;
+    // Clearing the address is always allowed; setting one needs the webhook feature on (0098).
+    if (url) { const off = await featureRefusal(q, tenantId, "webhooks"); if (off) return fail(off, "url"); }
     if (url) { const problem = webhookUrlProblem(url); if (problem) return fail(problem, "url"); }
     const before = (await q.query<{ url: string | null; secret_version: number }>(
       "select url, secret_version from messaging.webhook_settings for update")).rows[0];
@@ -424,6 +429,8 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
   return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = NewCampaign.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const off = await featureRefusal(q, tenantId, "web");
+    if (off) return fail(off);
     return newCampaign(q, tenantId, actor, meta, p.data, false);
   }));
 }
@@ -567,9 +574,14 @@ const StartCampaign = z.object({
  * then and each send can be paused or stopped on its own.
  */
 export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return withLimits(asBusiness(actor, "sms.send", async (q) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = StartCampaign.safeParse(input);
     if (!p.success) return fail("Choose a speed of 1 to 60,000 messages a minute.", "perMinute");
+    // Feature switches (0098): sending from the site, a later start (more than 5 minutes ahead) and repeats.
+    const off = await featureRefusal(q, tenantId, "web")
+      ?? (p.data.startAt && p.data.startAt.getTime() > Date.now() + 5 * 60_000 ? await featureRefusal(q, tenantId, "scheduling") : null)
+      ?? (p.data.repeat ? await featureRefusal(q, tenantId, "repeats") : null);
+    if (off) return fail(off, p.data.repeat ? "repeat" : "startAt");
     if (p.data.startAt && p.data.startAt.getTime() > Date.now() + 30 * 86_400_000) return fail("Choose a start within the next 30 days.", "startAt");
     if (p.data.repeat) {
       // Checked before anything changes, so a refusal leaves the draft as it was.
@@ -607,10 +619,13 @@ export function startCampaign(actor: Actor, meta: Meta, input: unknown): Promise
 
 /** Pauses, resumes or stops a campaign. Stopping cancels its messages not yet sent; charges stand (refunds are manual). */
 export function setCampaignState(actor: Actor, meta: Meta, input: unknown): Promise<Result> {
-  return withLimits(asBusiness(actor, "sms.send", async (q) => {
+  return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = z.object({ campaignId: uuid, action: z.enum(["pause", "resume", "stop"]) }).strict().safeParse(input);
     if (!p.success) return fail("That campaign wasn't found.");
     if (p.data.action === "resume") {
+      // Sending from the site switched off (0098, finding S-275): pausing and stopping stay allowed, resuming doesn't.
+      const off = await featureRefusal(q, tenantId, "web");
+      if (off) return fail(off);
       const refusal = await resumeRefusal(q, actor.tenantId!, actor, p.data.campaignId);
       if (refusal) return fail(refusal);
     }
@@ -639,6 +654,8 @@ export function addGroupsToCampaign(actor: Actor, meta: Meta, input: unknown): P
   return withLimits(asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = z.object({ campaignId: uuid, groupIds: z.array(uuid).min(1).max(20), consent: z.boolean().optional() }).strict().safeParse(input);
     if (!p.success) return fail("Choose 1 to 20 groups.", "groupIds");
+    const off = await featureRefusal(q, tenantId, "address_book");
+    if (off) return fail(off, "groupIds");
     if (p.data.consent !== true) return fail("Confirm that everyone in these groups agreed to get texts from you.", "consent");
     const ids = [...new Set(p.data.groupIds)];
     const seen = (await q.query<{ id: string }>("select id::text from messaging.contact_groups where id = any($1::uuid[]) and deleted_at is null", [ids])).rows;
@@ -723,6 +740,8 @@ async function makeRepeat(tenantId: string, rootId: string, startedBy: string | 
   if (!who.user || who.user.status !== "active" || !who.tenant || who.tenant.status !== "active") return end("sender_or_business_inactive");
   const actor: Actor = { userId: who.user.id, tenantId, role: who.user.role as Actor["role"], products: who.tenant.products, services: who.user.services ?? undefined };
   if (!can(actor, "sms.send", { tenantId })) return end("sender_cannot_send");
+  // The super admin switched repeat sends off for this business (0098): the series ends rather than waiting.
+  if (await withSystem(tenantId, (q) => featureRefusal(q, tenantId, "repeats"))) return end("repeats_switched_off");
   const out = await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, async (q): Promise<"made" | string> => {
     const c = (await q.query<{ name: string; sender: string; class: string; text_enc: string; per_minute: number; start_at: Date; status: string;
       repeat_every: "day" | "week" | "month"; repeat_total: number; repeat_made: number; repeat_next_at: Date | null }>(
@@ -2050,3 +2069,4 @@ export * from "./words";
 export * from "./contacts";
 export * from "./wallet";
 export * from "./resellers";
+export * from "./features";

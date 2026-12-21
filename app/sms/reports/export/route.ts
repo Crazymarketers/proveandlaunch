@@ -10,7 +10,7 @@
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { smsReportCsv } from "@/modules/messaging";
+import { FeatureOff, smsReportCsv } from "@/modules/messaging";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,10 @@ export async function GET(req: Request): Promise<Response> {
     throw e;
   }
   const filters = Object.fromEntries(new URL(req.url).searchParams.entries());
-  const csv = await smsReportCsv(actor, filters, meta);
+  let csv: string | null;
+  // The super admin can switch downloads off for a business (migration 0098).
+  try { csv = await smsReportCsv(actor, filters, meta); }
+  catch (e) { if (e instanceof FeatureOff) return new Response(e.message, { status: 403 }); throw e; }
   if (csv === null) return new Response("You’ve downloaded 10 reports in the last hour. Try again in a little while, or narrow the dates on the Reports page.", { status: 429, headers: { "Retry-After": "600" } });
   const day = new Date().toISOString().slice(0, 10);
   return new Response(csv, { headers: {

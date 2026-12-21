@@ -5,6 +5,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import * as C from "@/modules/admin/commands";
+import * as Ctl from "@/modules/identity/controls";
+import * as Kyc from "@/modules/identity/kyc";
 import type { Permission } from "@/modules/identity/permissions";
 import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
@@ -58,8 +60,8 @@ export async function setPromoActive(i: Parameters<typeof C.setPromoActive>[2]) 
 export async function reverseCredits(i: Parameters<typeof C.reverseCredits>[2]) { return action("business.manage_all", C.reverseCredits)(i); }
 /** Creates a login for someone in a business, owners included, with a temporary password shown once. */
 export async function createBusinessLogin(i: Parameters<typeof C.createBusinessLogin>[2]) { return action("business.manage_all", C.createBusinessLogin)(i); }
-/** Creates another platform staff (super admin) login. Needs platform.console, not business management. */
-export async function createStaffLogin(i: Parameters<typeof C.createStaffLogin>[2]) { return action("platform.console", C.createStaffLogin)(i); }
+/** Creates another platform staff (super admin) login. Full admins only (platform.staff.manage, finding S-273). */
+export async function createStaffLogin(i: Parameters<typeof C.createStaffLogin>[2]) { return action("platform.staff.manage", C.createStaffLogin)(i); }
 /** Makes another person a business's owner (only platform staff assign owners). */
 export async function changeOwner(i: Parameters<typeof C.changeOwner>[2]) { return action("business.manage_all", C.changeOwner)(i); }
 /** Creates a business and its owner from the console. */
@@ -135,17 +137,17 @@ export async function requestAccess(i: Parameters<typeof C.requestAccess>[2]) { 
 /** Moves a support access request to its next allowed step. */
 export async function updateAccess(i: Parameters<typeof C.updateAccess>[2]) { return action("business.manage_all", C.updateAccess)(i); }
 /** Changes a security alert's status (open, investigating, closed). */
-export async function setAlertStatus(i: Parameters<typeof C.setAlertStatus>[2]) { return action("platform.console", C.setAlertStatus)(i); }
+export async function setAlertStatus(i: Parameters<typeof C.setAlertStatus>[2]) { return action("platform.security", C.setAlertStatus)(i); }
 /** Signs a person out of every session from a security alert. */
-export async function signOutPerson(i: Parameters<typeof C.signOutPerson>[2]) { return action("platform.console", C.signOutPerson)(i); }
+export async function signOutPerson(i: Parameters<typeof C.signOutPerson>[2]) { return action("platform.security", C.signOutPerson)(i); }
 /** Adds a written update to an incident. */
-export async function postIncidentUpdate(i: Parameters<typeof C.postIncidentUpdate>[2]) { return action("platform.console", C.postIncidentUpdate)(i); }
+export async function postIncidentUpdate(i: Parameters<typeof C.postIncidentUpdate>[2]) { return action("platform.security", C.postIncidentUpdate)(i); }
 /** Chooses whether businesses are told about an incident's updates. */
-export async function setIncidentNotify(i: Parameters<typeof C.setIncidentNotify>[2]) { return action("platform.console", C.setIncidentNotify)(i); }
+export async function setIncidentNotify(i: Parameters<typeof C.setIncidentNotify>[2]) { return action("platform.security", C.setIncidentNotify)(i); }
 /** Moves an incident to its next stage. */
-export async function advanceIncident(i: Parameters<typeof C.advanceIncident>[2]) { return action("platform.console", C.advanceIncident)(i); }
+export async function advanceIncident(i: Parameters<typeof C.advanceIncident>[2]) { return action("platform.security", C.advanceIncident)(i); }
 /** Stops automatic fixing for one problem (with a reason) or hands it back to the fixer. Audited. */
-export async function setProblemStatus(i: Parameters<typeof Ops.setProblemStatus>[2]) { return action("platform.console", Ops.setProblemStatus)(i); }
+export async function setProblemStatus(i: Parameters<typeof Ops.setProblemStatus>[2]) { return action("platform.security", Ops.setProblemStatus)(i); }
 /** Exports the audit log as CSV, built on the server from the filter (audit.read_all), and audits the export itself. */
 export async function exportAudit(i: Parameters<typeof C.exportAudit>[2]) { return action("audit.read_all", C.exportAudit)(i); }
 
@@ -225,3 +227,18 @@ export async function addResellerCustomer(i: Parameters<typeof C.addResellerCust
 export async function removeResellerCustomer(i: Parameters<typeof C.removeResellerCustomer>[2]) { return action("business.manage_all", C.removeResellerCustomer)(i); }
 /** Replaces the monthly reseller fee bands. See C.saveResellerFees. */
 export async function saveResellerFees(i: Parameters<typeof C.saveResellerFees>[2]) { return action("business.manage_all", C.saveResellerFees)(i); }
+
+// ---------- Business controls (BetaSMS spec phase 3b, migration 0098) ----------
+
+/** Saves the platform's sign-out times (needs the person's code). See Ctl.saveSessionSettings. */
+export async function saveSessionSettings(i: unknown) { return action("business.manage_all", Ctl.saveSessionSettings)(i); }
+/** Makes or changes a staff role (full admins, with a code). See Ctl.saveStaffRole. */
+export async function saveStaffRole(i: unknown) { return action("platform.staff.manage", Ctl.saveStaffRole)(i); }
+/** Removes a staff role nobody holds. See Ctl.deleteStaffRole. */
+export async function deleteStaffRole(i: unknown) { return action("platform.staff.manage", Ctl.deleteStaffRole)(i); }
+/** Gives a staff member a role, or makes them a full admin. See Ctl.setStaffRole. */
+export async function setStaffRole(i: unknown) { return action("platform.staff.manage", Ctl.setStaffRole)(i); }
+/** Makes or changes an ID check level. See Kyc.saveKycLevel. */
+export async function saveKycLevel(i: unknown) { return action("business.manage_all", Kyc.saveKycLevel)(i); }
+/** Approves or refuses a business's ID check request. See Kyc.decideKyc. */
+export async function decideKyc(i: unknown) { return action("business.manage_all", Kyc.decideKyc)(i); }

@@ -16,6 +16,7 @@ import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
 import { asBusiness } from "./access";
+import { featureRefusal } from "./features";
 import { normaliseMsisdn, numberPlace } from "./numbers";
 import type { WarnWord } from "./word-match";
 import type { Meta, Result } from "./index";
@@ -73,6 +74,8 @@ export function createContactGroup(actor: Actor, meta: Meta, input: unknown): Pr
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = NewGroup.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.", p.error.issues[0]?.path.join("."));
+    const off = await featureRefusal(q, tenantId, "address_book");
+    if (off) return fail(off);
     return makeGroup(q, tenantId, meta, p.data.name, p.data.consentSource);
   });
 }
@@ -119,6 +122,8 @@ export function addGroupNumbers(actor: Actor, meta: Meta, input: unknown): Promi
     const p = AddNumbers.safeParse(input);
     if (!p.success) return fail(`Send 1 to ${GROUP_UPLOAD_CHUNK.toLocaleString("en")} numbers at a time.`, "numbers");
     if (p.data.consent !== true) return fail("Confirm that everyone on this list agreed to get texts from you.", "consent");
+    const off = await featureRefusal(q, tenantId, "address_book");
+    if (off) return fail(off);
     // The row lock keeps two uploads to the same group from both passing the size check.
     const g = (await q.query<{ size: number }>("select size from messaging.contact_groups where id = $1 and deleted_at is null for update", [p.data.groupId])).rows[0];
     if (!g) return fail("That group wasn't found. It may have been deleted, or it belongs to another department.");
@@ -178,6 +183,8 @@ export function splitContactGroup(actor: Actor, meta: Meta, input: unknown): Pro
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     const p = z.object({ groupId: uuid }).strict().safeParse(input);
     if (!p.success) return fail("That group wasn't found.");
+    const off = await featureRefusal(q, tenantId, "address_book");
+    if (off) return fail(off);
     const g = (await q.query<{ name: string; consent_source: string }>("select name, consent_source from messaging.contact_groups where id = $1 and deleted_at is null",
       [p.data.groupId])).rows[0];
     if (!g) return fail("That group wasn't found.");

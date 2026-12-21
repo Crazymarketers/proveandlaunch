@@ -172,6 +172,8 @@ export function smsReportCsv(actor: Actor, input: ReportFilter, meta: { ip: stri
     // One person's downloads wait for each other, so a burst of parallel requests can't all see the old count (S-207).
     await q.query("select pg_advisory_xact_lock(hashtextextended('sms.report_export:' || app.current_user_id()::text, 0))");
     if (await countMine(q, "sms.report_exported", 60) >= EXPORTS_PER_HOUR) return null;
+    const { assertFeature } = await import("./features");
+    await assertFeature(q, tenantId, "exports");
     const p = Filter.safeParse(input);
     const f = p.success ? p.data : {};
     const w = window(f);

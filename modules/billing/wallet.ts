@@ -17,6 +17,7 @@ import { openSystemIncident } from "@/modules/admin/alerts";
 import * as Ledger from "./ledger";
 import { assertCan, type Actor } from "@/modules/identity/permissions";
 import { tenantNames, userNames } from "@/modules/identity/directory";
+import { kycLimit } from "@/modules/identity/kyc";
 import { GATEWAY_LABEL, GatewayUnavailable, connectedGateways, topupGateway, type GatewayKey, type Verified } from "./gateways";
 
 
@@ -53,6 +54,15 @@ const toTopup = (r: Record<string, unknown>): TopupRow => ({ id: String(r.id), r
 /** A business's recent top-ups (RLS keeps them to the caller's business). */
 export async function recentTopups(q: Queryable, tenantId: string, limit = 20): Promise<TopupRow[]> {
   return (await q.query(`select ${TOPUP_COLS} from billing.topups where tenant_id = $1 order by created_at desc limit $2`, [tenantId, limit])).rows.map(toTopup);
+}
+
+/**
+ * Credits a business bought or is paying for on the top-up page since a time: paid top-ups and ones still waiting for
+ * the partner (so several payment pages opened at once all count). For the ID check level's 30-day limit (0098).
+ */
+export async function creditsBoughtSince(q: Queryable, tenantId: string, since: Date): Promise<number> {
+  return Number((await q.query<{ n: string }>(`select coalesce(sum(credits), 0)::bigint n from billing.topups
+    where tenant_id = $1 and created_at >= $2 and status in ('paid','pending','mismatch')`, [tenantId, since])).rows[0].n);
 }
 
 /**
@@ -132,6 +142,19 @@ async function applyVerified(q: Queryable, tenantId: string, reference: string, 
     return { ...none("mismatch"), fresh: true };
   }
   const late = t.status !== "pending";
+  // A late payment (marked failed or expired) no longer counted towards the ID check limit, so check it again now
+  // (finding S-274): over the limit, it is set aside for a person instead of credited.
+  if (late) {
+    const limit = await kycLimit(q, tenantId);
+    if (limit !== null && (await creditsBoughtSince(q, tenantId, new Date(Date.now() - 30 * 86_400_000))) + t.credits > limit) {
+      await q.query("update billing.topups set status = 'mismatch', provider_ref = $2 where id = $1", [t.id, v.providerRef]);
+      await audit(q, { action: "wallet.topup_over_limit", targetType: "topup", targetId: reference,
+        metadata: { field: "Wallet", before: "Not paid", after: "Being checked", label: "Late payment over the ID check limit; no credits added yet" } });
+      await withPlatform({ userId: SYSTEM_USER_ID }, (pq) => openSystemIncident(pq, { title: "A late top-up passed the ID check limit", affected: ["Payments"],
+        summary: `Top-up ${reference} was paid after it was marked not paid, and crediting it would pass the business's 30-day ID check limit. No credits were added.` }));
+      return { ...none("mismatch"), fresh: true };
+    }
+  }
   await q.query("update billing.topups set status = 'paid', paid_at = now(), provider_ref = $2 where id = $1", [t.id, v.providerRef]);
   const added = await Ledger.addPurchase(q, { tenantId, credits: t.credits, ref: `topup:${reference}`, reason: `Wallet top-up (${GATEWAY_LABEL[t.gateway]})`, actorUserId: null });
   if (!added) return { status: "paid", credits: t.credits, bonus: 0, fresh: false };

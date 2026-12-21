@@ -73,7 +73,7 @@ export const productList = (p: Products): string => productsOn(p).map((k) => PRO
  */
 export const PERMISSION_PRODUCTS: Record<Permission, readonly Product[] | null> = {
   "platform.console": null, "business.manage_all": null, "integrations.manage": null, "plans.manage": null, "audit.read_all": null,
-  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null,
+  "privacy.manage": null, "platform.research": null, "platform.agents": null, "platform.sms.manage": null, "platform.staff.manage": null, "platform.security": null,
   "business.read_own": null, "business.settings": null, "billing.manage": null, "team.manage": null, "audit.read_own": null,
   "integrations.connect": null, "payments.manage": null,
   // Launch (sales)

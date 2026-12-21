@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Revenue & margin" };
 
 /** Design: flow-sa-03-revenue */
 export default async function Revenue() {
-  const actor = await requireActor("platform.console");
+  const actor = await requireActor("plans.manage");
   const periods = await withPlatform({ userId: actor.userId }, async (q) => {
     const pb = await priceBook(q);
     const [m0a, m0b] = monthRange(0), [m1a, m1b] = monthRange(1), [qa] = monthRange(3), [, qb] = monthRange(1);

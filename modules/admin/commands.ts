@@ -8,7 +8,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cleanPartnerKey, MAX_PARTNER_KEY, PartnerKey } from "@/shared/security/partner-key";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, mayCheck, type Actor, type Permission, type BusinessRole } from "@/modules/identity/permissions";
 import { AccountExists } from "@/modules/identity/errors";
 import { withPlatform } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -31,6 +31,7 @@ import * as Ledger from "@/modules/billing/ledger";
 import * as Wallet from "@/modules/billing/wallet";
 import * as Resellers from "@/modules/billing/resellers";
 import { confirmMyCode } from "@/modules/identity/two-step";
+import { kycMayResell } from "@/modules/identity/kyc";
 import * as Reg from "@/modules/integrations/registry";
 import { RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY, ResearchModelSettings, getResearchModelSettings, saveResearchModelSettings, setWebhookSecret } from "@/modules/integrations";
 import { checkProviderKey, checkResearchModelKey, checkServerSecret, isServerSecret, listResearchModels, recordKeyCheck, recordServerSecretCheck, serverSecretStatus, type KeyCheck } from "@/modules/integrations/live";
@@ -348,6 +349,8 @@ export async function decideCreditRequest(actor: Actor, meta: Meta, input: { id:
   const p = z.object({ id: z.string().uuid("That request no longer exists."), decision: z.enum(["approve", "refuse", "cancel"]), code: z.string().optional() }).safeParse(input);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.");
   if (p.data.decision === "approve") {
+    // Staff roles (migration 0098): only a level 2 role or a full admin may be the second person.
+    if (!mayCheck(actor)) return fail("Your staff role can’t approve credits. Ask a level 2 staff member or a full admin.");
     const c = await confirmMyCode(actor, meta, p.data.code);
     if (!c.ok) return fail(c.error);
   }
@@ -485,6 +488,8 @@ export async function saveReseller(actor: Actor, meta: Meta, input: z.input<type
     const p = p0.data;
     const t = await tenant(q, p.tenantId);
     if (t.status !== "active") refuse("Only an active business can be a reseller.");
+    // ID check levels (0098): the super admin can require a level before a business may resell.
+    if (p.active && !(await kycMayResell(q, t.id))) refuse("This business’s ID check level doesn’t allow reselling. Approve a higher level under ID checks first.");
     const before = await Resellers.getReseller(q, t.id);
     const up = await Resellers.resellerOf(q, t.id);
     // A reseller under a plain reseller would sell on credits it can't pass further down (only super resellers have resellers).
@@ -714,9 +719,13 @@ const NewStaff = z.object({
   reason: Reason,
 });
 
-/** Another platform staff member (super admin). Staff email only; they set up two-step sign-in, then their own password. */
+/**
+ * Another platform staff member (super admin). Staff email only; they set up two-step sign-in, then their own password.
+ * Full admins only (platform.staff.manage, finding S-273): a new account starts as a full admin, so anyone else making
+ * one could give themselves every permission. The database refuses it too (identity.guard_new_staff, migration 0098).
+ */
 export async function createStaffLogin(actor: Actor, meta: Meta, input: z.input<typeof NewStaff>): Promise<Result> {
-  assertCan(actor, "platform.console");
+  assertCan(actor, "platform.staff.manage");
   const parsed = NewStaff.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the details and try again.");
   const p = parsed.data;
@@ -725,7 +734,7 @@ export async function createStaffLogin(actor: Actor, meta: Meta, input: z.input<
   if (!login || login.kind !== "email" || !login.value.endsWith("@" + domain)) return fail(`Enter their staff email, like name@${domain}.`);
   const pw = await Logins.prepareTempPassword(p.password);
   if (!pw.ok) return fail(pw.error);
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.staff.manage", async (q) => {
     if (await Logins.loginInUse(q, login)) refuse("That email already has an account. Use a different one.");
     const id = await Logins.insertLogin(q, { tenantId: null, role: "super_admin", name: p.name, login, hash: pw.hash });
     await log(q, meta, { action: "platform.staff_created", reason: p.reason, field: "Role", after: "Platform staff", targetType: "user", targetId: id,
@@ -1280,7 +1289,7 @@ export function updateAccess(actor: Actor, meta: Meta, input: { id: string; to: 
  * transaction.
  */
 export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to: "open" | "investigating" | "closed"; reason?: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), to: z.enum(["open", "investigating", "closed"]), reason: z.string().max(1000).optional() }).parse(input);
     if (p.to === "closed") Reason.parse(p.reason ?? "");
     const a = (await q.query("select * from admin.security_alerts where id = $1", [p.id])).rows[0] ?? refuse("That alert no longer exists.");
@@ -1297,7 +1306,7 @@ export function setAlertStatus(actor: Actor, meta: Meta, input: { id: string; to
 
 /** Signs a person out of every session from a security alert, when their account may be in the wrong hands. */
 export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string; reason: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ alertId: z.string().uuid(), reason: Reason }).parse(input);
     const a = (await q.query("select * from admin.security_alerts where id = $1", [p.alertId])).rows[0] ?? refuse("That alert no longer exists.");
     const userId: string | null = a.detail?.userId ?? null;
@@ -1314,7 +1323,7 @@ export function signOutPerson(actor: Actor, meta: Meta, input: { alertId: string
 const STAGES = ["investigating", "monitoring", "resolved"] as const;
 /** Adds a written update to an incident's timeline. */
 export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string; body: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), body: z.string().trim().min(1, "Write what changed first").max(2000) }).parse(input);
     const inc = (await q.query("select * from admin.incidents where id = $1", [p.id])).rows[0] ?? refuse("That incident no longer exists.");
     await q.query("insert into admin.incident_updates(incident_id, body, author_id) values ($1,$2,$3)", [inc.id, p.body, actor.userId]);
@@ -1325,7 +1334,7 @@ export function postIncidentUpdate(actor: Actor, meta: Meta, input: { id: string
 }
 /** Chooses whether businesses are told about an incident's updates or they stay internal. */
 export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string; notify: boolean }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const p = z.object({ id: z.string().uuid(), notify: z.boolean() }).parse(input);
     await q.query("update admin.incidents set notify = $2 where id = $1", [p.id, p.notify]);
     await log(q, meta, { action: "incident.notify", field: "Notify businesses", before: p.notify ? "Off" : "On", after: p.notify ? "On" : "Off", targetType: "incident", targetId: p.id });
@@ -1337,7 +1346,7 @@ export function setIncidentNotify(actor: Actor, meta: Meta, input: { id: string;
  * reopened.
  */
 export function advanceIncident(actor: Actor, meta: Meta, input: { id: string }) {
-  return run(actor, "platform.console", async (q) => {
+  return run(actor, "platform.security", async (q) => {
     const id = z.string().uuid().parse(input.id);
     const inc = (await q.query("select * from admin.incidents where id = $1", [id])).rows[0] ?? refuse("That incident no longer exists.");
     const i = STAGES.indexOf(inc.status === "identified" ? "investigating" : inc.status);

@@ -7,6 +7,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import * as M from "@/modules/messaging";
+import * as Ctl from "@/modules/identity/controls";
+import * as Kyc from "@/modules/identity/kyc";
 import { ForbiddenError, type Permission } from "@/modules/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
@@ -87,3 +89,26 @@ export async function settleOwed(i: unknown) { return act("billing.manage", (a, 
 export async function setCustomerLimit(i: unknown) { return act("billing.manage", (a, m) => M.setCustomerLimit(a, m, i)); }
 /** Whether a reseller's customers may also top up on the platform's page. See M.setCustomersTopUp. */
 export async function setCustomersTopUp(i: unknown) { return act("billing.manage", (a, m) => M.setCustomersTopUp(a, m, i)); }
+
+// ---------- Account: sign-out time and ID checks (BetaSMS spec phase 3b, migration 0098) ----------
+
+/** Sets how long the team may sit idle before they are signed out (owner; a longer time needs a code). */
+export async function setMySignOut(i: unknown) { return act("business.settings", (a, m) => Ctl.setMySignOut(a, m, i)); }
+/** Asks for an ID check level (owner). */
+export async function askKycLevel(i: unknown) { return act("business.settings", (a, m) => Kyc.askKycLevel(a, m, i)); }
+/** Withdraws the waiting ID check request (owner). */
+export async function withdrawKyc(i: unknown) { return act("business.settings", (a, m) => Kyc.withdrawKyc(a, m, i)); }
+/**
+ * Adds one paper to the waiting ID check request (owner). A FormData action so the file arrives as bytes; its size and
+ * type are checked again on the server from the bytes themselves.
+ */
+export async function addKycPaper(fd: FormData) {
+  // Who is asking is checked first (act), before the form is read.
+  return act("business.settings", async (a, m) => {
+    const f = fd?.get?.("file");
+    if (!(f instanceof File)) return { ok: false as const, error: "Choose a file.", field: "file" };
+    if (f.size > Kyc.KYC_MAX_BYTES) return { ok: false as const, error: "That file is over 1.8 MB. Scan it at a lower quality or as a photo, then try again.", field: "file" };
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    return Kyc.addKycPaper(a, m, { requestId: fd.get("requestId"), kind: fd.get("kind"), fileName: f.name, bytes });
+  });
+}

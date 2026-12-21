@@ -8,7 +8,7 @@
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { walletCsv } from "@/modules/messaging";
+import { FeatureOff, walletCsv } from "@/modules/messaging";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,10 @@ export async function GET(req: Request): Promise<Response> {
   const from = day(u.get("from"));
   const toDay = day(u.get("to"));
   const to = toDay ? new Date(toDay.getTime() + 86_400_000) : null;
-  const csv = await walletCsv(actor, meta, from, to);
+  let csv: string;
+  // The super admin can switch downloads off for a business (migration 0098).
+  try { csv = await walletCsv(actor, meta, from, to); }
+  catch (e) { if (e instanceof FeatureOff) return new Response(e.message, { status: 403 }); throw e; }
   return new Response(csv, { headers: {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="wallet-${new Date().toISOString().slice(0, 10)}.csv"`,
