@@ -33,6 +33,8 @@ const OPERATIONAL = new Set([
   "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
   // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
   "messaging.email_senders",
+  // Newsletter pauses for spam complaints (0118): counts and the staff's own note, set and lifted by the platform.
+  "messaging.email_pauses",
   // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
   "messaging.bill_businesses",
   // The USSD codes we hold and who each is given to (0104): a platform list, no business content (menus carry the gate).
@@ -52,7 +54,9 @@ const OPERATIONAL = new Set([
   "marketing.budgets", "marketing.notifications", "marketing.spend",
   // SMS gateway set-up the super admin runs from the console (migration 0085): logins and keys (hashes hidden by column
   // grants), sender names, the charge carry, and per-business price and route overrides. Messages and texts are gated.
-  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.tenant_price_plans", "messaging.transactional_businesses", "messaging.business_countries", "messaging.routes",
+  "messaging.smpp_logins", "messaging.api_keys", "messaging.webhook_settings", "messaging.campaign_limits", "messaging.money_settlements", "messaging.reply_numbers", "messaging.archived_totals", "messaging.sender_ids", "messaging.charge_carry", "messaging.rate_cards", "messaging.tenant_price_plans", "messaging.transactional_businesses", "messaging.business_countries", "messaging.sender_networks", "messaging.routes",
+  // Reseller prices (migration 0121): markups, earnings totals and what was paid; amounts only, no text or personal details.
+  "messaging.reseller_prices", "messaging.reseller_earnings", "messaging.reseller_paid",
   // Staff SMS allowances (migration 0091): a credit limit per person, no message, number or text. Staff can't read
   // them anyway (owner_sets policy), so the gate would add nothing.
   "messaging.sms_allowances",

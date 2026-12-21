@@ -104,5 +104,5 @@ Versions are the Ubuntu 24.04 packages the rig tests and the images pin.
 | SIPp (test rig only, never deployed) | GPL-2.0 (with OpenSSL exception) | https://github.com/SIPp/sipp | Ubuntu package `sip-tester` | apt in CI | none |
 | cryptography (config agent, AES-GCM) | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography | `python3-cryptography=41.0.7-4ubuntu0.4` in the image; `50.0.1` in CI | apt / pip | none |
 
-Before the first live trunk both move to supported upstream releases (Kamailio 6.x, rtpengine LTS): see S-374 in
+Before the first live trunk both move to supported upstream releases (Kamailio 6.x, rtpengine LTS): see S-408 in
 `docs/findings.md`. jambonz (MIT, the programmable voice layer) arrives with step 4.

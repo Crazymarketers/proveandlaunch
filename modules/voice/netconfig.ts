@@ -114,7 +114,7 @@ export function buildRoutes(
  * Emergency routes per served country. They go first to the telcos and licensed partners of that country: a wholesale
  * A–Z carrier may not deliver a caller's location to the emergency service. When a country has none yet, its ordinary
  * route plan is used instead (marked `fallback`), because an emergency call that goes nowhere is worse than one without
- * a location (security review S-376). The edge agent raises an error when a country has no route at all.
+ * a location (security review S-410). The edge agent raises an error when a country has no route at all.
  */
 export function emergencyPlan(trunks: readonly EdgeTrunk[], routes: Readonly<Record<string, string[]>>): NetworkConfig["emergency"] {
   return SERVED_COUNTRIES.map((c) => {

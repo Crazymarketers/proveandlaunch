@@ -1,24 +1,26 @@
 /**
- * Console email newsletters (client): the price per email, From addresses to decide, and 30 days of newsletters per
- * business. The server checks every change and writes the audit entry; this file only gathers the input.
+ * Console email newsletters (client): the price per email, From addresses to decide, 30 days of newsletters per
+ * business, and businesses paused for spam complaints. The server checks every change and writes the audit entry; this file only gathers the input.
  */
 "use client";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { EmailSender } from "@/modules/messaging";
-import { decideEmailSender, setEmailPrice } from "../actions";
+import type { EmailPause, EmailSender } from "@/modules/messaging";
+import { decideEmailSender, liftEmailPause, setEmailPrice } from "../actions";
 
 type Sender = EmailSender & { tenantId: string; business: string };
+type Pause = EmailPause & { business: string };
 type Traffic = { tenantId: string; name: string; newsletters: number; sent: number; opened: number; credits: number };
 const n = (x: number) => x.toLocaleString("en-GB");
 const WORD: Record<Sender["status"], [string, string]> = { pending: ["Waiting", "warn"], approved: ["Approved", "ok"], refused: ["Refused", "off"] };
 
 /** Renders the tab. */
-export function EmailConsole({ priceUcr, senders, traffic, tabs }: { priceUcr: number | null; senders: Sender[]; traffic: Traffic[]; tabs: ReactNode }) {
+export function EmailConsole({ priceUcr, senders, traffic, pauses = [], tabs }: { priceUcr: number | null; senders: Sender[]; traffic: Traffic[]; pauses?: Pause[]; tabs: ReactNode }) {
   const { run } = useRun();
   const [pricing, setPricing] = useState(false);
   const [deciding, setDeciding] = useState<{ s: Sender; approve: boolean } | null>(null);
+  const [lifting, setLifting] = useState<Pause | null>(null);
   const waiting = senders.filter((s) => s.status === "pending").length;
   const sent = traffic.reduce((a, r) => a + r.sent, 0), opened = traffic.reduce((a, r) => a + r.opened, 0);
   return (
@@ -45,6 +47,16 @@ export function EmailConsole({ priceUcr, senders, traffic, tabs }: { priceUcr: n
           : <p className="small muted pad">No business has asked for a From address yet.</p>}
       </section>
 
+      <section className="panel" aria-labelledby="ep-h"><div className="panel-h"><h2 className="h2" id="ep-h">Paused for spam complaints</h2></div>
+        {pauses.length ? <div className="list">{pauses.map((p) => (
+          <div className="li" key={p.id}><span className="grow"><b className="small">{p.business}</b>
+            <small>{n(p.complaints)} of {n(p.sent)} emails marked as spam in 30 days · paused {p.pausedAt.toLocaleDateString("en-GB")}{p.liftNote ? ` · ${p.liftNote}` : ""}</small></span>
+            <span className={"st " + (p.liftedAt ? "off" : "warn")}>{p.liftedAt ? "Lifted" : "Paused"}</span>
+            {!p.liftedAt && <button type="button" className="btn ghost sm" onClick={() => setLifting(p)} aria-label={`Lift the pause for ${p.business}`}>Lift pause</button>}
+          </div>))}</div>
+          : <p className="small muted pad">No business has been paused. Newsletters stop on their own at 0.3% complaints.</p>}
+      </section>
+
       <section className="panel" aria-labelledby="et-h"><div className="panel-h"><h2 className="h2" id="et-h">Newsletters, last 30 days</h2></div>
         {traffic.length ? <div className="tbl-wrap" role="region" aria-labelledby="et-h" tabIndex={0}><table className="tbl"><thead><tr>
           <th>Business</th><th className="r">Newsletters</th><th className="r">Emails sent</th><th className="r">Opened</th><th className="r">Credits</th></tr></thead><tbody>
@@ -55,6 +67,7 @@ export function EmailConsole({ priceUcr, senders, traffic, tabs }: { priceUcr: n
       {pricing && <PriceDialog priceUcr={priceUcr} onClose={() => setPricing(false)} submit={(credits) => runForm(run, setEmailPrice({ credits }), () => setPricing(false))} />}
       {deciding && <DecideDialog {...deciding} onClose={() => setDeciding(null)}
         submit={(note) => runForm(run, decideEmailSender({ id: deciding.s.id, approve: deciding.approve, ...(note ? { note } : {}) }), () => setDeciding(null))} />}
+      {lifting && <LiftDialog p={lifting} onClose={() => setLifting(null)} submit={(note) => runForm(run, liftEmailPause({ id: lifting.id, note }), () => setLifting(null))} />}
     </>
   );
 }
@@ -74,9 +87,20 @@ function DecideDialog({ s, approve, onClose, submit }: { s: Sender; approve: boo
   const [note, setNote] = useState("");
   return (
     <FormDialog eyebrow={s.business} title={`${approve ? "Approve" : "Refuse"} ${s.fromEmail}?`} verb={approve ? "Approve address" : "Refuse address"} danger={!approve} onClose={onClose} onSubmit={() => submit(note.trim())}>
-      <p className="small">{approve ? "Only approve once the domain’s sending records (SPF, DKIM and DMARC) are set up with the email partner, or emails will land in spam." : "Newsletters already started from it stop sending."}</p>
+      <p className="small">{approve ? "We check the domain’s SPF and DMARC records when you approve. Check DKIM on the email partner’s dashboard first: without it, emails land in spam." : "Newsletters already started from it stop sending."}</p>
       <div className="field"><label htmlFor="dd-n">Note the business sees {approve ? "(optional)" : ""}</label>
         <input id="dd-n" name="note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} autoFocus /></div>
+    </FormDialog>
+  );
+}
+
+function LiftDialog({ p, onClose, submit }: { p: Pause; onClose: () => void; submit: (note: string) => ReturnType<typeof runForm> }) {
+  const [note, setNote] = useState("");
+  return (
+    <FormDialog eyebrow={p.business} title="Lift the pause?" verb="Lift pause" onClose={onClose} onSubmit={() => submit(note.trim())}>
+      <p className="small">Its newsletters start going out again. Lift it only once the business has removed people who didn’t ask to hear from it.</p>
+      <div className="field"><label htmlFor="lp-n">What the business changed</label>
+        <input id="lp-n" name="note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} autoFocus /></div>
     </FormDialog>
   );
 }

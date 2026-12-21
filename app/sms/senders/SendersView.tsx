@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { MySender } from "@/modules/messaging";
+import type { MySender, SenderNetwork } from "@/modules/messaging";
 import { requestSenderId } from "../actions";
 
 // Countries we can register names in today; Nigeria first (owner, 11 Dec 2026). The server accepts any ISO code.
@@ -14,9 +14,12 @@ const COUNTRIES = [["NG", "Nigeria"], ["GH", "Ghana"], ["KE", "Kenya"], ["ZA", "
 const countryName = (c: string) => COUNTRIES.find(([k]) => k === c)?.[1] ?? c;
 
 const STATE: Record<MySender["status"], [string, string]> = { approved: ["Approved", "ok"], requested: ["Waiting for us", ""], refused: ["Refused", "alert"] };
+// Each network's own answer (Nigerian networks approve a name one by one), in plain words.
+const NET_STATE: Record<SenderNetwork["status"], string> = { approved: "live", submitted: "waiting for the network", refused: "refused" };
+const NET_NAME: Record<string, string> = { mtn: "MTN", airtel: "Airtel", glo: "Glo", "9mobile": "9mobile" };
 
 /** Renders the page. */
-export function SendersView({ senders, manage }: { senders: MySender[]; manage: boolean }) {
+export function SendersView({ senders, networks, manage }: { senders: MySender[]; networks: Record<string, SenderNetwork[]>; manage: boolean }) {
   const [ask, setAsk] = useState(false);
   return (
     <div className="stack s28">
@@ -27,7 +30,8 @@ export function SendersView({ senders, manage }: { senders: MySender[]; manage: 
         {senders.map((s) => { const [label, tag] = STATE[s.status]; return (
           <div className="li" key={s.id}><span className="grow"><b className="num">{s.sender}</b>
             <small>{countryName(s.country)} · {s.transactional ? "Marketing and transactional" : s.wantsTransactional && s.status !== "refused" ? "Marketing; transactional waiting for documents" : "Marketing"}</small>
-            {s.note && <small>Our note: {s.note}</small>}</span>
+            {s.note && <small>Our note: {s.note}</small>}
+            {!!networks[s.id]?.length && <small>By network: {networks[s.id].map((x) => `${NET_NAME[x.network] ?? x.network} ${NET_STATE[x.status]}${x.note ? ` (${x.note})` : ""}`).join(" · ")}</small>}</span>
             <span className={"tag " + tag}>{label}</span></div>); })}
       </div></section> : <section className="panel empty"><h2 className="h2">No sender names yet</h2>
         <span className="small">{manage ? "Ask for the name your customers know you by, like your brand. Up to 11 letters." : "Ask the owner or your marketing lead to request one."}</span>

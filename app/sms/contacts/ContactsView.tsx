@@ -11,9 +11,9 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
 import { readNumbersFile } from "@/components/sms/numbersFile";
-import type { ContactGroup } from "@/modules/messaging";
+import type { ConsentProof, ContactGroup } from "@/modules/messaging";
 import { checkNumbers, numbersInText, splitByNetwork, type NumberCheck } from "@/modules/messaging/numbers";
-import { addGroupNumbers, createContactGroup, deleteContactGroup, renameContactGroup, restoreContactGroup, splitContactGroup } from "../actions";
+import { addGroupNumbers, contactConsent, createContactGroup, deleteContactGroup, renameContactGroup, restoreContactGroup, splitContactGroup } from "../actions";
 import { n, network } from "../format";
 
 /** Numbers per request: inside the server's 50,000 and the 2 MB request limit (next.config.ts). */
@@ -67,6 +67,8 @@ export function ContactsView({ groups, deleted, space }: { groups: ContactGroup[
         <button type="button" className="btn ghost" onClick={() => setMaking(true)}>New group</button></section>}
 
       <NumberTools />
+
+      <ConsentLookup />
 
       {deleted.length > 0 && <section className="panel" aria-labelledby="ab-d">
         <div className="panel-h"><h2 className="h2" id="ab-d">Deleted in the last 30 days</h2></div>
@@ -128,6 +130,10 @@ function CheckSummary({ c }: { c: NumberCheck }) {
   </div>;
 }
 
+/** How people can have agreed to texts, in the business's words (the server checks the same list, CONSENT_HOW). */
+const CONSENT_WAYS: [string, string][] = [["web_form", "A form on our website or app"], ["in_store", "In person, at our shop or event"],
+  ["text_reply", "They texted us to join"], ["call", "On a phone call"], ["in_writing", "On paper, signed"], ["other", "Another way"]];
+
 /** Makes a group from a file or pasted numbers, optionally one group per network, saved in pieces. */
 function NewGroup({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -136,6 +142,10 @@ function NewGroup({ onClose }: { onClose: () => void }) {
   const [source, setSource] = useState("");
   const [split, setSplit] = useState(false);
   const [consent, setConsent] = useState(false);
+  // Kept on every number (IND-024 G12), so the business can show when and how each person agreed.
+  const [how, setHow] = useState("");
+  const [words, setWords] = useState("");
+  const [on, setOn] = useState("");
   const [progress, setProgress] = useState<string | null>(null);
   const check = s.raw.length ? checkNumbers(s.raw) : null;
 
@@ -144,6 +154,7 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     if (source.trim().length < 3) return { error: "Say where these people agreed to get texts, for example “signed up at our shop”.", field: "consentSource" };
     if (!check || !check.valid.length) return { error: "Paste numbers or choose a file with at least one good number." };
     if (check.valid.length > MAX) return { error: `A group can hold up to ${n(MAX)} numbers. Split the file and save it as two groups.` };
+    if (!how) return { error: "Say how these people agreed to get texts from you.", field: "consentHow" };
     if (!consent) return { error: "Confirm that everyone on this list agreed to get texts from you.", field: "consent" };
     const sets: [string, string[]][] = split ? [...splitByNetwork(check.valid)].sort((a, b) => NETS.indexOf(a[0]) - NETS.indexOf(b[0])).map(([k, v]) => [`${name.trim().slice(0, 68)} · ${network(k)}`, v]) : [[name.trim(), check.valid]];
     for (const [gname, list] of sets) {
@@ -153,7 +164,8 @@ function NewGroup({ onClose }: { onClose: () => void }) {
       const pieces = Math.ceil(list.length / PIECE);
       for (let i = 0; i < pieces; i++) {
         setProgress(`Saving ${gname}${pieces > 1 ? `: part ${i + 1} of ${pieces}` : ""}…`);
-        const r = await addGroupNumbers({ groupId: id, numbers: list.slice(i * PIECE, (i + 1) * PIECE), consent: true });
+        const r = await addGroupNumbers({ groupId: id, numbers: list.slice(i * PIECE, (i + 1) * PIECE), consent: true,
+          consentHow: how, ...(words.trim() ? { consentWords: words.trim() } : {}), ...(on ? { consentOn: on } : {}) });
         // Pieces already saved stay saved (each is its own transaction), so say exactly where it stopped.
         if (!r.ok) { setProgress(null); return { error: `${r.error}${i ? ` The first ${n(i * PIECE)} numbers of ${gname} were saved; add the rest to it again.` : ""}` }; }
       }
@@ -166,12 +178,60 @@ function NewGroup({ onClose }: { onClose: () => void }) {
       <div className="field"><label htmlFor="ng-n">Group name</label><input id="ng-n" name="name" className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field"><label htmlFor="ng-c">Where they agreed to get texts</label><input id="ng-c" name="consentSource" className="input" maxLength={200} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Signed up at our shop" />
         <small className="muted">Kept with the group, so you can show where your list came from.</small></div>
+      <div className="field"><label htmlFor="ng-h">How they agreed</label>
+        <select id="ng-h" name="consentHow" className="select" value={how} onChange={(e) => setHow(e.target.value)}>
+          <option value="">Choose one</option>
+          {CONSENT_WAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select></div>
+      <div className="field"><label htmlFor="ng-w">What they agreed to (optional)</label>
+        <textarea id="ng-w" name="consentWords" className="input" rows={2} maxLength={500} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Yes, send me offers by text. Reply STOP to end." />
+        <small className="muted">The words on the form or sign. Kept with every number as proof, with the date.</small></div>
+      <div className="field"><label htmlFor="ng-d">When they agreed (optional)</label>
+        <input id="ng-d" name="consentOn" type="date" className="input" value={on} onChange={(e) => setOn(e.target.value)} />
+        <small className="muted">Leave empty for today.</small></div>
       <Source id="ng" s={s} disabled={!!progress} />
       {check && <CheckSummary c={check} />}
       <label className="check small"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} /> Save one group per network (free)</label>
       <label className="check small"><input type="checkbox" name="consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Everyone on this list agreed to get texts from us.</label>
       {progress && <p className="small muted" aria-live="polite">{progress}</p>}
     </FormDialog>
+  );
+}
+
+/**
+ * "Why did you text me?" (IND-024 G12): looks one number up across the caller's groups and shows when, how and to what
+ * wording the person agreed. Numbers saved before per-number records show the group's note only.
+ */
+function ConsentLookup() {
+  const [num, setNum] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [found, setFound] = useState<ConsentProof[] | null>(null);
+  const how = Object.fromEntries(CONSENT_WAYS);
+  async function look(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr(null); setFound(null);
+    const r = await contactConsent({ number: num });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setFound(r.data as ConsentProof[]);
+  }
+  return (
+    <section className="panel" aria-labelledby="ab-c">
+      <div className="panel-h"><h2 className="h2" id="ab-c">Proof of consent</h2><span className="small muted">When someone asks why you texted them</span></div>
+      <form className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }} onSubmit={look}>
+        <div className="field grow"><label htmlFor="cl-n">Phone number</label><input id="cl-n" name="number" className="input" inputMode="tel" maxLength={40} value={num}
+          onChange={(e) => setNum(e.target.value)} aria-invalid={!!err} aria-describedby={err ? "cl-e" : undefined} /></div>
+        <button type="submit" className="btn ghost" disabled={busy || !num.trim()}>{busy ? "Looking…" : "Show consent"}</button>
+      </form>
+      {err && <p className="notice alert small" id="cl-e" role="alert">{err}</p>}
+      {found && (found.length ? <div className="list" aria-live="polite">{found.map((f, i) => <div className="li" key={i}><span className="grow">
+        <b className="small">{f.groupName}</b>
+        <small>{f.at ? `Agreed ${new Date(f.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · ${f.how ? how[f.how] ?? f.how : "how not recorded"}` : `Recorded for the group: ${f.groupSource}`}</small>
+        {f.words && <small>They agreed to: “{f.words}”</small>}
+        {f.deletedAt && <small>Number deleted {new Date(f.deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · proof kept for 4 years</small>}</span></div>)}</div>
+        : <p className="small muted" aria-live="polite">That number isn’t in any of your groups, and no proof is kept for it.</p>)}
+    </section>
   );
 }
 

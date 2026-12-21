@@ -267,6 +267,20 @@ describe("editing the people before the run", () => {
     expect(a[0].metadata).toMatchObject({ fields: ["label", "objections"], experimentId: id });
   });
 
+  it("edits how a person buys; a detail the person changes is no longer marked assumed (finding IND-014)", async () => {
+    const id = await prepared();
+    const p = ok(await Research.focusGroupFor(owner, id)).personas[0];
+    expect(p.profile.assumed).toContain("channels");
+    const saved = ok(await Research.editFocusGroupPersona(owner, meta, id, p.id, {
+      profile: { ...p.profile, channels: ["WhatsApp groups", "Trade fairs"], assumed: ["channels", "buyingRole"] },
+    }));
+    expect(saved.profile.channels).toEqual(["WhatsApp groups", "Trade fairs"]);
+    // Changed, so it's what the business says now, not a guess; and a person can't mark data as a guess.
+    expect(saved.profile.assumed).not.toContain("channels");
+    for (const k of saved.profile.assumed) expect(p.profile.assumed).toContain(k);
+    expect((await Research.editFocusGroupPersona(owner, meta, id, p.id, { profile: { ...p.profile, buyingRole: "boss" as never } })).ok).toBe(false);
+  });
+
   it("checks edits like the builder does, and only for people in this group", async () => {
     const id = await prepared();
     const p = ok(await Research.focusGroupFor(owner, id)).personas[0];

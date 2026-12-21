@@ -38,7 +38,7 @@ Rules: `sms/guidelines/`.
 | `support.ts` | Support conversations and scheduled reports (BetaSMS spec phase 4b, migration 0100): open, reply, close (business, `sms.send`), list, read (audited) and answer (console, `platform.sms.manage`); each person's scheduled report emails and the job that sends them (`sendDueReports`) |
 | `report-mail.ts` | The one platform email SMS sends: "your scheduled report is ready", a link only (the outreach guard allows only this file) |
 | `voice.ts` | Voice SMS (BetaSMS spec phase 5a, migration 0101): saved voice messages (read-out text or an uploaded MP3/WAV, encrypted, timed from its bytes), sends with numbers and consent, the cost by calling code, Start (charged once in `start_voice_campaign`), Stop, send again to those who didn't answer; the console's prices and traffic; `runVoiceCalls`, the scheduled job step (08:00-20:00 Lagos, opt-outs checked again, outcomes) |
-| `newsletters.ts`, `newsletter-render.ts` | Email newsletters (BetaSMS spec phase 5b, migration 0102): From addresses (business asks, super admin approves), newsletters with consent and opt-outs (one address per mailbox), cost, Start (charged once in `start_newsletter`), Stop, "use again"; `runNewsletters` (job step, bulk email port, never platform email); `newsletterEvent` (public open/click/unsubscribe links, token = HMAC of the row); the renderer escapes everything a business wrote and tracks only links it wrote |
+| `newsletters.ts`, `newsletter-render.ts` | Email newsletters (BetaSMS spec phase 5b, migration 0102): From addresses (business asks, super admin approves), newsletters with consent and opt-outs (one address per mailbox), cost, Start (charged once in `start_newsletter`), Stop, "use again"; `runNewsletters` (job step, bulk email port, never platform email); `newsletterEvent` (public open/click/unsubscribe links, token = HMAC of the row); the renderer escapes everything a business wrote and tracks only links it wrote. Industry rules (0118, IND-017): `decideEmailSender` approves only when the From domain has SPF and DMARC (`shared/net/domain-check.ts`); `recordEmailComplaint` (for the email partner's feedback webhook) unsubscribes the person, warns at 0.1% and pauses the business at 0.3% over 30 days (`complaintLevel`); `liftEmailPause` (super admin, with a reason) |
 | `bills.ts` | Airtime and bills (BetaSMS spec phase 5c, migration 0103): the owner buys airtime, data bundles, electricity tokens and TV plans with paid, settled credits (`buy_bill` charges under the spend lock, daily limit and code threshold on the day's total); `runBills` (job: each order pinned to one provider, bought in one call, refused ones refunded, unclear ones checked, never bought elsewhere); console products, limits, the per-business switch and decisions on unclear orders (with a code) |
 | `ussd.ts`, `ussd-menu.ts` | USSD menus (BetaSMS spec phase 5d, migration 0104): `ussd-menu.ts` (no imports, also used by the editor's Try it box) reads a menu written as `[screen]` blocks with numbered choices or one typed question and walks it along what a caller pressed; `ussd.ts` has the business's menus (sms.manage: save, ask for a code, switch on and off, read answers), `ussdRequest` for each step of a dial from the public route, `purgeUssdSessions` (job), and the console's price and codes |
 | `notices.ts` | Notices, banners and spending alerts (BetaSMS spec phase 4a, migration 0099): the business's notices (audience by row-level security, read marks, the consumer for `credits.purchased` and `kyc.decided`), banners the super admin posts, the platform's and the owner's alert levels, and the hourly spending check |
@@ -47,6 +47,39 @@ Rules: `sms/guidelines/`.
 | `word-match.ts` | Matches a text against the super admin's warn words the same way the gateway matches spam words, so the red warning before Send agrees with the gateway |
 | `secrets.ts` | SMPP password, system id and API key formats (shown once; only hashes stored) |
 | `cidr.ts` | Allowed address ranges, with the gateway's limits (no wider than /8 or /16) |
+
+## Test handsets (migration 0119)
+
+`handsets.ts`: our own SIMs that receive test texts through each partner, to catch partners that report "delivered"
+for texts that never arrive (IND-024 G9). Tables `test_handsets`, `probe_settings`, `probes`, `handset_key_misses`, all
+platform-only. The gateway calls `gw_probes_due`, `gw_probe_sent`, `gw_probe_report`; the public endpoint
+`/api/sms/handsets` calls `probe_received` (by key hash); the jobs route calls `checkSmsProbes` (`judge_probes`, system
+only), which alerts on fakes and on many wrong keys. Audit: `sms.test_handset_added`, `sms.test_handset_changed`,
+`sms.probe_settings_set`. Tests: `tests/messaging/test-handsets.test.ts`, gateway `partners/ProberTest.kt`.
+
+## Number lookups (migration 0120)
+
+`lookups.ts`: which network numbers waiting in campaigns are on today (HLR / MNP, IND-024 G10), through the
+`number_lookup` port in `modules/integrations`. Tables `lookup_settings`, `number_networks`, platform-only.
+`checkNumberLookups` (jobs route) uses `lookup_candidates` (system only); the gateway reads `gw_ported_numbers`.
+Audit: `sms.lookup_settings_set`. Tests: `tests/messaging/number-lookups.test.ts`, gateway `RoutingTest` (moved number).
+
+## Reseller prices (migration 0121)
+
+`reseller-prices.ts`: a reseller's markup per country and network on what it pays, for all its customers or one
+(IND-024 G13). Table `reseller_prices` (reseller's owner writes, only its own customers, at most 200 lines;
+`guard_reseller_price` binds `updated_by` and writes the customer's audit entry); `reseller_earnings` (one insert-only
+row per saved batch, from the `messages_reseller_earnings` trigger; all levels together never exceed what customers
+paid, S-396) and `reseller_paid`. `price_for` now goes through `price_at` (own price, then reseller + markup, then
+plan, cost-plus, list; at most three hops). `payResellerEarnings` (jobs route) pays whole credits as soon as they are earned (no holding period, owner 21 Dec) as
+ledger kind `earning`. Gateway: `gw_reseller_prices` feeds `PriceTable`. Billing side: `billing.reseller_of`,
+`my_customer`, `reseller_pairs`, `reseller_set_contact`, `guard_reseller_tree` (no loops, three hops at most).
+
+0122 kept consent: `messaging.consent_records` (owner-only read, written only by the `contacts_keep_consent` trigger when
+a number is deleted; kept 4 years). `contactConsent` also searches it. `checkConsentRecords` (jobs route) sends the
+six-month `consent_storage` notice through `consent_storage_due` and purges past four years (`purge_consent_records`).
+Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
+`reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
 
 ## Tables
 
@@ -91,13 +124,15 @@ numbers too; test keys never check; one-time codes are skipped only for numbers 
 context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
 (`reach_settings.counted_codes`) and expired texts only when switched on.
 
+Sender status per network (0116, `sender-networks.ts`): `sender_networks` (sender_id, network, status submitted/approved/refused, a note the business reads; platform writes, the business reads its own; a trigger keeps the business equal to the sender name's) and `sender_ids.loa_signed_on`, `registry` (mef, comreg), `registry_ref`. Information only: the country approval still lets a name send. Consent per number (0116): `contacts.consent_at`, `consent_how`, `consent_words`, set on every upload and copied by splits; `contactConsent` looks one number up (audited without it). Events: audit `sms.sender_network_set`, `sms.sender_registry_set`, `sms.consent_looked_up`.
+
 Address book (0095): `contact_groups` and `contacts` (tenant_id, forced RLS, support gate, department scope like campaigns; the group's department and maker come from the session). Campaigns gained `repeat_every`, `repeat_total`, `repeat_made`, `repeat_next_at`, `repeat_of`, `repeat_no`: `releaseRepeats` (jobs route) makes each copy a day ahead as the person who started the series, and ends it if the first send was paused, stopped or held, or the person lost `sms.send`. `my_warn_words()` returns only the super admin's warn words; `my_credit_value()` the value of a credit.
 
 Support and scheduled reports (0100): `support_tickets` and `support_messages` (no support gate: businesses write them to us; the opener and the SMS managers see a conversation; each side writes only as itself; the trigger `guard_support_update` lets a business only reopen or close; a reply from us writes a `support_reply` notice), `support_open_count()` (10 open per business), `report_schedules` (each person's own; `claim_report_schedules()` for the scheduled job only). Report downloads (`smsReportFile`) come as CSV, Excel (shared/files/xlsx.ts) or a PDF summary with masked numbers (shared/files/pdf.ts), in pieces of 50,000.
 
 Voice SMS (0101): `voice_clips` (saved voice messages; recordings encrypted with aad `tenant:clip:voice`; never hard-deleted by the app), `voice_prices` (platform-only, per 30 seconds by calling code, longest code wins; businesses read `my_voice_prices()`), `voice_campaigns` (seen by the maker and the SMS managers; the trigger `guard_voice_campaign` lets the app only stop a send, so running is set only by `start_voice_campaign`, which checks the business may send, takes the spend lock and charges), `voice_calls` (numbers go only into a draft: `guard_voice_call_insert`; `via` and `provider_ref` are console-only). The job's `claim_voice_calls`, `voice_calls_to_check` and `set_voice_call` run only as the scheduled job. A `voice` feature switch joins the others in `business_features`.
 
-Email newsletters (0102): `email_senders` (no support gate: asked of the platform; only the platform decides, `guard_email_sender`), `email_settings` (price per email, platform-only; `my_email_price()`), `newsletters` and `newsletter_recipients` (support gate; seen by the maker and the SMS managers; the app may only stop one, `guard_newsletter`; addresses only into a draft, `guard_newsletter_recipient`; `token_hash`, `via`, `provider_ref` are not readable by the app). Job-only `claim_newsletter_emails`, `set_newsletter_email`; `newsletter_event` for the public link routes (`/api/nl/o|c|u/<token>`, `/unsubscribe/<token>`). An `email` feature switch joins the others.
+Email newsletters (0102): `email_senders` (no support gate: asked of the platform; only the platform decides, `guard_email_sender`), `email_settings` (price per email, platform-only; `my_email_price()`), `newsletters` and `newsletter_recipients` (support gate; seen by the maker and the SMS managers; the app may only stop one, `guard_newsletter`; addresses only into a draft, `guard_newsletter_recipient`; `token_hash`, `via`, `provider_ref` are not readable by the app). Job-only `claim_newsletter_emails`, `set_newsletter_email`; `newsletter_event` for the public link routes (`/api/nl/o|c|u/<token>`, `/unsubscribe/<token>`). An `email` feature switch joins the others. Spam complaints (0118): `newsletter_recipients.complained_at`, `email_pauses` (no support gate: counts and the staff's note; only the platform lifts one), job-only `email_complaint(via, ref)`; `claim_newsletter_emails` skips paused businesses.
 
 Airtime and bills (0103): `bill_products` and `bill_settings` (platform-only; `my_bill_products()`, `my_bill_limits()`), `bill_businesses` (platform-only switch, off unless on), `bill_orders` (support gate; the owner sees them; only `buy_bill` makes them and the job and console definers move them; `via` and `provider_ref` not readable by the app). Job-only `claim_bill_orders`, `bill_orders_to_check`, `set_bill_order` (expected state); console `resolve_bill_order` (review only), `bill_orders_for_review()` (last four digits only), `bill_traffic()`. A `bills` feature switch joins the others; ledger op `sms_bills` (refunds are kind `refund`).
 

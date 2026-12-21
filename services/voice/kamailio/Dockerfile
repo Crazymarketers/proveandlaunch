@@ -1,7 +1,7 @@
 # The SIP edge image: Kamailio plus the config agent (they share the reload socket and the live tables).
 #
 # Versions are pinned to exactly what the rig (rig/test_rig.py) runs on Ubuntu 24.04, so what is tested is what runs.
-# Before the first live trunk this moves to a supported Kamailio 6.x and rtpengine LTS build (docs/findings.md S-374).
+# Before the first live trunk this moves to a supported Kamailio 6.x and rtpengine LTS build (docs/findings.md S-408).
 # Build from services/voice:  docker build -f kamailio/Dockerfile -t voice-edge .
 FROM ubuntu:24.04
 

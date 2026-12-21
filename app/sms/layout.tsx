@@ -13,6 +13,7 @@ import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { shell } from "@/modules/business/overview";
 import { can, roleLabel } from "@/modules/identity/permissions";
 import { myReseller } from "@/modules/billing/resellers";
+import { resellerBrand, shellBrand } from "@/modules/business/white-label";
 import { myOff } from "@/modules/messaging/features";
 import { myBanners, unreadNotices } from "@/modules/messaging/notices";
 import { Banners } from "@/components/sms/Banners";
@@ -50,9 +51,11 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     return <div className="pc bx" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}><main id="main"><NoSms /></main></div>;
   }
   const { actor } = g;
-  const [s, reseller, off, unread, banners] = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" },
+  const [s, reseller, off, unread, banners, sold] = await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" },
     async (q) => [await shell(q, actor.tenantId!, actor.userId), g.canTopUp ? (await myReseller(q)).isReseller : false, await myOff(q),
-      await unreadNotices(q), await myBanners(q)] as const);
+      await unreadNotices(q), await myBanners(q), await resellerBrand(q)] as const);
+  // A reseller's customer that hasn't branded its own app sees its reseller's look here (white-label, 0121).
+  const brand = s.brand ?? (sold ? shellBrand(sold) : null);
   const items = [
     { key: "send", label: "Send SMS", href: "/sms/send", icon: ICONS.send },
     { key: "campaigns", label: "Campaigns", href: "/sms/campaigns", icon: ICONS.campaigns },
@@ -83,7 +86,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
   ];
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
-      items={items} waiting={0} readOnly={s.readOnly} brand={s.brand} area={{ label: SPACES[g.department].name, home: "/sms" }} paused="sending is paused"
+      items={items} waiting={0} readOnly={s.readOnly} brand={brand} area={{ label: SPACES[g.department].name, home: "/sms" }} paused="sending is paused"
       accountHref={can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? "/marketing/account" : null}>
       {/* Banners from us (0099): a delivery problem, news or an offer, above every SMS page. */}
       {banners.length > 0 && <Banners banners={banners} />}

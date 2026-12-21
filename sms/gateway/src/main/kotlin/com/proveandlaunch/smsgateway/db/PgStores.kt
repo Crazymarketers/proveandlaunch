@@ -104,33 +104,75 @@ class PgAccountStore(private val db: Db, private val clock: Clock, private val t
 }
 
 /**
- * Today's prices from messaging.gw_prices, with each business's shared plan from messaging.gw_tenant_plans, reloaded
- * every [ttl]. Used for the early "no price" refusal and the expected charge; the database prices each message again
- * when it saves it, so a stale cache never mischarges.
+ * A reseller's markup for one customer (migration 0121): what the customer pays is its reseller's price plus this.
+ * [own]: the line is for this customer alone, which beats a line for all customers whatever its network.
+ */
+data class ResellerMarkup(val reseller: String, val pct: java.math.BigDecimal, val ucr: Long, val own: Boolean = false)
+
+/**
+ * Prices in force, in the same levels as messaging.price_at: the business's own price, then its reseller's price plus
+ * the reseller's markup (0121, at most three levels deep), then its plan's, then the cost-plus price of its route (its
+ * own route before the platform's), then the platform's list price; within each, exact network before '*', then exact
+ * class before '*'. Kept apart from the database loading so the order can be tested on its own.
+ */
+class PriceTable(
+    /** Rate card lines keyed by owner: a business (tenant), a shared plan (plan) or the platform (both null). */
+    private val prices: Map<Key, Long>,
+    /** Which plan each business is on. */
+    private val plans: Map<String, String>,
+    /** Cost-plus lines keyed by route owner; a null value is a route with no cost-plus price (finding S-131). */
+    private val markup: Map<Key, Long?> = emptyMap(),
+    /** Reseller markups keyed by (customer, country, network or '*'), the customer's own line already chosen. */
+    private val resellers: Map<Triple<String, String, String>, ResellerMarkup> = emptyMap(),
+) {
+    /** A price line's owner and what it covers. */
+    data class Key(val tenant: String?, val plan: String?, val country: String, val network: String, val cls: String)
+
+    /** The price per part in µcr, or null when nothing prices it (the message is refused). */
+    fun price(tenantId: String, country: String, network: String, cls: String, depth: Int = 0): Long? {
+        val keys = { t: String?, pl: String? -> sequence { for (nn in listOf(network, "*")) for (cc in listOf(cls, "*")) yield(Key(t, pl, country, nn, cc)) } }
+        keys(tenantId, null).firstNotNullOfOrNull { prices[it] }?.let { return it }
+        if (depth < 3) {
+            // The customer's own line before the line for all customers, then exact network before '*' (price_at's order).
+            val m = listOfNotNull(resellers[Triple(tenantId, country, network)], resellers[Triple(tenantId, country, "*")]).sortedBy { !it.own }.firstOrNull()
+            if (m != null) {
+                price(m.reseller, country, network, cls, depth + 1)?.let { base ->
+                    // ceil(base * (1 + pct / 100) + ucr), as messaging.price_at works it out.
+                    return java.math.BigDecimal(base).multiply(java.math.BigDecimal.ONE.add(m.pct.divide(java.math.BigDecimal(100))))
+                        .add(java.math.BigDecimal(m.ucr)).setScale(0, java.math.RoundingMode.CEILING).longValueExact()
+                }
+            }
+        }
+        plans[tenantId]?.let { pl -> keys(null, pl).firstNotNullOfOrNull { prices[it] }?.let { return it } }
+        // The first route that matches decides; its cost-plus price may be none (null), which falls to the list price.
+        listOf(tenantId, null).asSequence().flatMap { keys(it, null) }.firstOrNull { markup.containsKey(it) }?.let { k -> markup[k]?.let { return it } }
+        return keys(null, null).firstNotNullOfOrNull { prices[it] }
+    }
+}
+
+/**
+ * Today's prices from messaging.gw_prices, each business's shared plan from messaging.gw_tenant_plans, cost-plus lines
+ * and reseller markups, reloaded every [ttl]. Used for the early "no price" refusal and the expected charge; the
+ * database prices each message again when it saves it, so a stale cache never mischarges.
  */
 class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl: Duration = Duration.ofSeconds(60)) : PriceBook {
-    /** A price line's owner: a business ([tenant]), a shared plan ([plan]) or the platform (both null). */
-    private data class Key(val tenant: String?, val plan: String?, val country: String, val network: String, val cls: String)
-    /**
-     * [markup]: cost-plus lines from messaging.gw_markup_prices, keyed by route owner (a business or the platform). A
-     * null value is a route with no cost-plus price: the search stops there, as price_for does (finding S-131).
-     */
-    private class Book(val prices: Map<Key, Long>, val plans: Map<String, String>, val markup: Map<Key, Long?> = emptyMap())
-    @Volatile private var loaded: Pair<Book, Instant>? = null
+    @Volatile private var loaded: Pair<PriceTable, Instant>? = null
 
-    private fun book(): Book {
+    private fun book(): PriceTable {
         val now = clock.instant()
         val cur = loaded
         cur?.takeIf { it.second.plus(ttl).isAfter(now) }?.let { return it.first }
         return try {
             val fresh = db.use { c ->
                 val prices = c.prepareStatement("select tenant_id::text, plan_id::text, country, network, class, price_ucr from messaging.gw_prices()").use { ps ->
-                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)), rs.getLong(6)) } } }
+                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(PriceTable.Key(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)), rs.getLong(6)) } } }
                 val plans = c.prepareStatement("select tenant_id::text, plan_id::text from messaging.gw_tenant_plans()").use { ps ->
                     ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }
                 val markup = c.prepareStatement("select tenant_id::text, country, network, class, price_ucr from messaging.gw_markup_prices()").use { ps ->
-                    ps.executeQuery().use { rs -> buildMap<Key, Long?> { while (rs.next()) put(Key(rs.getString(1), null, rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5).takeUnless { rs.wasNull() }) } } }
-                Book(prices, plans, markup)
+                    ps.executeQuery().use { rs -> buildMap<PriceTable.Key, Long?> { while (rs.next()) put(PriceTable.Key(rs.getString(1), null, rs.getString(2), rs.getString(3), rs.getString(4)), rs.getLong(5).takeUnless { rs.wasNull() }) } } }
+                val resellers = c.prepareStatement("select tenant_id::text, reseller_id::text, country, network, markup_pct, markup_ucr, own from messaging.gw_reseller_prices()").use { ps ->
+                    ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(Triple(rs.getString(1), rs.getString(3), rs.getString(4)), ResellerMarkup(rs.getString(2), rs.getBigDecimal(5), rs.getLong(6), rs.getBoolean(7))) } } }
+                PriceTable(prices, plans, markup, resellers)
             }
             loaded = fresh to now
             fresh
@@ -140,20 +182,8 @@ class PgPriceBook(private val db: Db, private val clock: Clock, private val ttl:
         }
     }
 
-    override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long? {
-        val b = book()
-        val n = networkKey(network)
-        val c = classKey(messageClass)
-        // The same order as messaging.price_for: the business's own price, then its plan's, then the cost-plus price of
-        // its route (its own route before the platform's), then the platform's list price; within each, exact network
-        // before '*', then exact class before '*'.
-        val keys = { t: String?, pl: String? -> sequence { for (nn in listOf(n, "*")) for (cc in listOf(c, "*")) yield(Key(t, pl, countryIso, nn, cc)) } }
-        for ((t, pl) in listOfNotNull(tenantId to null, b.plans[tenantId]?.let { null to it }))
-            keys(t, pl).firstNotNullOfOrNull { b.prices[it] }?.let { return it }
-        // The first route that matches decides; its cost-plus price may be none (null), which falls to the list price.
-        listOf(tenantId, null).asSequence().flatMap { keys(it, null) }.firstOrNull { b.markup.containsKey(it) }?.let { k -> b.markup[k]?.let { return it } }
-        return keys(null, null).firstNotNullOfOrNull { b.prices[it] }
-    }
+    override fun pricePerPart(tenantId: String, countryIso: String, network: Network?, messageClass: MessageClass, currency: String): Long? =
+        book().price(tenantId, countryIso, networkKey(network), classKey(messageClass))
 }
 
 /**

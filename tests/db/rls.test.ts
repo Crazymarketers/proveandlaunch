@@ -137,6 +137,14 @@ const PLATFORM_ONLY = [
   "messaging.ussd_codes",
   // What a business owes below a whole credit for USSD sessions (migration 0104, S-326).
   "messaging.ussd_carry",
+  // Our own test handsets and their test texts (migration 0119): they name partners and our SIMs, so the super admin only.
+  "messaging.test_handsets",
+  "messaging.probe_settings",
+  "messaging.probes",
+  "messaging.handset_key_misses",
+  // Number lookups (migration 0120): which network each number is on, kept for routing only.
+  "messaging.lookup_settings",
+  "messaging.number_networks",
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
@@ -444,7 +452,11 @@ describe("database roles and RLS coverage", () => {
             -- Airtime and bills products and limits (migration 0103): platform rows (listed in PLATFORM_ONLY).
             'messaging.bill_products','messaging.bill_settings',
             -- The USSD price per session (migration 0104): one platform row (listed in PLATFORM_ONLY).
-            'messaging.ussd_settings')
+            'messaging.ussd_settings',
+            -- Our own test handsets and their test texts (0119): platform-only, no business (checked below).
+            'messaging.test_handsets','messaging.probe_settings','messaging.probes','messaging.handset_key_misses',
+            -- Number lookups (0120): platform-only, keyed by number, no business (checked below).
+            'messaging.lookup_settings','messaging.number_networks')
           and not exists (select 1 from information_schema.columns c where c.table_schema = tables.table_schema and c.table_name = tables.table_name and c.column_name = 'tenant_id')`);
       expect(r.rows.map((x) => x.t)).toEqual([]);
     } finally {

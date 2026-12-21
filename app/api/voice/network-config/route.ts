@@ -2,7 +2,7 @@
  * Route `/api/voice/network-config` (GET): the voice network's config snapshot for the SIP edge's config agent
  * (services/voice/agent). Not a page and no session: each edge server proves itself with its own token,
  * `Authorization: Bearer <token>`. VOICE_CONFIG_TOKENS lists the edges as `name:sha256(token)` pairs, so the app never
- * holds the tokens themselves and one server can be cut off by removing its line (security review S-378). Every pull
+ * holds the tokens themselves and one server can be cut off by removing its line (security review S-412). Every pull
  * is logged with the edge's name. Off (404) until VOICE_CONFIG_TOKENS and VOICE_CONFIG_KEY are both set. Trunk
  * passwords inside are encrypted with VOICE_CONFIG_KEY. Sends 304 when the edge already has this snapshot.
  */

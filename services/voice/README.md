@@ -64,17 +64,17 @@ running edge; audio is anchored on the media relay.
 3. Edit the admin and internal addresses in `deploy/firewall.nft` (deploy.sh refuses the placeholder).
 4. From the repository root: `services/voice/deploy/deploy.sh <ssh-host>`.
 
-Before the first live trunk: move to supported Kamailio and rtpengine releases (finding S-374), narrow SIP in the
+Before the first live trunk: move to supported Kamailio and rtpengine releases (finding S-408), narrow SIP in the
 firewall to the carriers' published ranges, and give each carrier our IPs and codecs (blueprint section 12).
 
 ## Known limits (security review 2026-12-21)
 
 - Channels and calls per second are counted by each edge on its own; each edge enforces 1/N of a business's limits
-  (`VOICE_EDGE_COUNT`). Shared counters across edges (DMQ) are the better fix, before resellers or high volume (S-380).
+  (`VOICE_EDGE_COUNT`). Shared counters across edges (DMQ) are the better fix, before resellers or high volume (S-414).
 - Incoming calls keep the carrier's headers other than ours; step 4 adds an allowlist and topology hiding before jambonz
-  is behind the edge (S-380).
+  is behind the edge (S-414).
 - The console doesn't yet show a red "no emergency route" state per country; the agent logs it as an error and writes it
-  to `status.json` (S-380).
+  to `status.json` (S-414).
 
 ## Licences
 

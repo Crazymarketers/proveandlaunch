@@ -238,7 +238,7 @@ class Settings:
     """Where incoming calls go, as host:port (our app side; the SIPp UAS in the rig)."""
     edge_count: int = 1
     """How many edge servers share the traffic. Each Kamailio counts calls on its own, so each gets 1/N of a business's
-    channels and calls per second (rounded up); otherwise N edges would allow N times the limit (security review S-377)."""
+    channels and calls per second (rounded up); otherwise N edges would allow N times the limit (security review S-411)."""
 
 
 def render(cfg: dict, resolved: Resolved, key: bytes, s: Settings) -> dict[str, str]:
