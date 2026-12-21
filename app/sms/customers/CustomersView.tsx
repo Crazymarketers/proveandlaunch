@@ -80,7 +80,7 @@ export function CustomersView({ p, pricing, space }: { p: ResellerPage; pricing:
       <section className="panel" aria-labelledby="pr-h">
         <div className="panel-h"><h2 className="h2" id="pr-h">Customer prices</h2>
           <button type="button" className="btn ghost sm" disabled={!p.me.active} onClick={() => setOpen({ kind: "price", line: null })}>Add price</button></div>
-        <div className="pad small">You earn the difference between what a customer pays and what you pay, paid into your wallet each morning.
+        <div className="pad small">You earn the difference between what a customer pays and what you pay, paid into your wallet within a few minutes of each text.
           Earned this month: <b className="num">{credits(pricing.earnings.thisMonth)}</b> credits · today: <span className="num">{credits(pricing.earnings.today)}</span> · waiting to be paid: <span className="num">{credits(pricing.earnings.waiting)}</span></div>
         {pricing.lines.length ? <div className="tbl-wrap" role="region" aria-label="Customer prices" tabIndex={0}><table className="tbl"><thead><tr>
           <th>For</th><th>Where</th><th className="r">Your markup</th><th className="r wide-only">You pay</th><th className="r">They pay</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>

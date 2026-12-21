@@ -71,9 +71,13 @@ Audit: `sms.lookup_settings_set`. Tests: `tests/messaging/number-lookups.test.ts
 `guard_reseller_price` binds `updated_by` and writes the customer's audit entry); `reseller_earnings` (one insert-only
 row per saved batch, from the `messages_reseller_earnings` trigger; all levels together never exceed what customers
 paid, S-396) and `reseller_paid`. `price_for` now goes through `price_at` (own price, then reseller + markup, then
-plan, cost-plus, list; at most three hops). `payResellerEarnings` (jobs route) pays whole credits from earlier days as
+plan, cost-plus, list; at most three hops). `payResellerEarnings` (jobs route) pays whole credits as soon as they are earned (no holding period, owner 21 Dec) as
 ledger kind `earning`. Gateway: `gw_reseller_prices` feeds `PriceTable`. Billing side: `billing.reseller_of`,
 `my_customer`, `reseller_pairs`, `reseller_set_contact`, `guard_reseller_tree` (no loops, three hops at most).
+
+0122 kept consent: `messaging.consent_records` (owner-only read, written only by the `contacts_keep_consent` trigger when
+a number is deleted; kept 4 years). `contactConsent` also searches it. `checkConsentRecords` (jobs route) sends the
+six-month `consent_storage` notice through `consent_storage_due` and purges past four years (`purge_consent_records`).
 Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
 `reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
 

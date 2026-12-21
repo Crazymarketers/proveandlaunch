@@ -24,7 +24,7 @@ sets (spec rule XIV).
 
 Since migration 0121 (21 Dec 2026, IND-024 G13) a reseller also sets its customers' price: a markup per country and
 network on what it pays itself, for all its customers or one. The customer pays that, and the reseller earns the
-difference, paid into its wallet once a day. Each level of a super reseller's tree earns its own part; all levels
+difference, paid into its wallet within minutes (owner, 21 Dec: no holding period, instant access). Each level of a super reseller's tree earns its own part; all levels
 together never earn more than the customer paid. The super admin's own price for a business still wins. Trees are at
 most three levels deep and never loop. A reseller's support contact and branded look are shown to its customers.
 

@@ -228,8 +228,9 @@ function ConsentLookup() {
       {found && (found.length ? <div className="list" aria-live="polite">{found.map((f, i) => <div className="li" key={i}><span className="grow">
         <b className="small">{f.groupName}</b>
         <small>{f.at ? `Agreed ${new Date(f.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · ${f.how ? how[f.how] ?? f.how : "how not recorded"}` : `Recorded for the group: ${f.groupSource}`}</small>
-        {f.words && <small>They agreed to: “{f.words}”</small>}</span></div>)}</div>
-        : <p className="small muted" aria-live="polite">That number isn’t in any of your groups.</p>)}
+        {f.words && <small>They agreed to: “{f.words}”</small>}
+        {f.deletedAt && <small>Number deleted {new Date(f.deletedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · proof kept for 4 years</small>}</span></div>)}</div>
+        : <p className="small muted" aria-live="polite">That number isn’t in any of your groups, and no proof is kept for it.</p>)}
     </section>
   );
 }

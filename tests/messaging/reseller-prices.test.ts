@@ -130,9 +130,8 @@ describe("earnings", () => {
     await sent(cust.t, 0, 1);       // a free skip
     expect(await earned(res.t) - before).toBe(UCR);
   });
-  it("pays whole credits from earlier days once, and carries the rest", async () => {
+  it("pays whole credits straight away, once, and carries the rest", async () => {
     await sent(cust.t, 1.5 * UCR); // +0.5 credit
-    await asOwner("update messaging.reseller_earnings set day = current_date - 1 where tenant_id = $1", [res.t]);
     const was = await earnings(res.t);
     await M.payResellerEarnings();
     expect(await earnings(res.t) - was).toBe(1);

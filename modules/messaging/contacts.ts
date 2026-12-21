@@ -18,6 +18,7 @@ import { audit } from "@/shared/security/audit";
 import { asBusiness } from "./access";
 import { featureRefusal } from "./features";
 import { normaliseMsisdn, numberPlace } from "./numbers";
+import { addNotice } from "./notices";
 import type { WarnWord } from "./word-match";
 import type { Meta, Result } from "./index";
 
@@ -244,7 +245,8 @@ export const CONSENT_LOOKUPS_PER_MINUTE = 30;
 export const CONSENT_LOOKUPS_PER_DAY = 500;
 
 /** One number's consent record in one group, as the business shows it when someone asks "why did you text me?". */
-export type ConsentProof = { groupName: string; groupSource: string; at: Date | null; how: ConsentHow | null; words: string | null };
+/** One record of consent. `deletedAt`: the number was deleted then and this is the proof kept for 4 years (0122). */
+export type ConsentProof = { groupName: string; groupSource: string; at: Date | null; how: ConsentHow | null; words: string | null; deletedAt?: Date | null };
 
 /**
  * Finds the proof of consent for one number across the groups the caller may see (IND-024 G12): when and how the person
@@ -266,9 +268,16 @@ export function contactConsent(actor: Actor, meta: Meta, input: unknown): Promis
       select g.name, g.consent_source, c.consent_at, c.consent_how, c.consent_words
       from messaging.contacts c join messaging.contact_groups g on g.id = c.group_id
       where c.tenant_id = $2 and c.msisdn = $1::bigint and g.deleted_at is null order by c.consent_at desc nulls last, g.name limit 50`, [n, tenantId])).rows;
-    await audit(q, { action: "sms.consent_looked_up", targetType: "sms_contact", targetId: null, ...meta4(meta), metadata: { found: rows.length } });
-    return done(rows.length ? "Here is what you recorded." : "That number isn't in any of your groups.",
-      rows.map((r) => ({ groupName: r.name, groupSource: r.consent_source, at: r.consent_at, how: r.consent_how, words: r.consent_words })));
+    // Proof kept after the number was deleted (0122, owner 21 Dec 2026: kept 4 years). Row-level security shows it to
+    // the owner only, since the group it belonged to is gone.
+    const kept = (await q.query<{ group_name: string; consent_source: string | null; consent_at: Date | null; consent_how: ConsentHow | null; consent_words: string | null; deleted_at: Date }>(`
+      select group_name, consent_source, consent_at, consent_how, consent_words, deleted_at from messaging.consent_records
+      where tenant_id = $2 and msisdn = $1::bigint order by deleted_at desc limit 50`, [n, tenantId])).rows;
+    const found = rows.length + kept.length;
+    await audit(q, { action: "sms.consent_looked_up", targetType: "sms_contact", targetId: null, ...meta4(meta), metadata: { found } });
+    return done(found ? "Here is what you recorded." : "That number isn't in any of your groups.",
+      [...rows.map((r) => ({ groupName: r.name, groupSource: r.consent_source, at: r.consent_at, how: r.consent_how, words: r.consent_words, deletedAt: null })),
+       ...kept.map((r) => ({ groupName: r.group_name, groupSource: r.consent_source ?? "", at: r.consent_at, how: r.consent_how, words: r.consent_words, deletedAt: r.deleted_at }))]);
   });
 }
 
@@ -307,6 +316,30 @@ export function restoreContactGroup(actor: Actor, meta: Meta, input: unknown): P
     if (!r.rowCount) return fail("That group can't be brought back. Groups are kept for 30 days after they are deleted.");
     await audit(q, { action: "sms.contacts_group_restored", targetType: "sms_contact_group", targetId: p.data.groupId, ...meta4(meta) });
     return done("Group brought back.", undefined);
+  });
+}
+
+/** How long after a deletion the business is told that storing kept proof is charged (owner, 21 Dec 2026). */
+export const CONSENT_FREE_MONTHS = 6;
+
+/**
+ * Tells each business whose deleted numbers' consent proof has been kept six months that storing it is charged from
+ * now on (owner, 21 Dec 2026), once per batch of records, and removes proof past its four years. Scheduled work.
+ * No price exists yet, so nothing is charged here: the notice says the price is shown before any charge.
+ */
+export async function checkConsentRecords(): Promise<{ notified: number; purged: number }> {
+  return withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    const due = (await q.query<{ tenant_id: string; records: string }>("select * from messaging.consent_storage_due(100)")).rows;
+    const month = new Date().toISOString().slice(0, 7);
+    for (const d of due) {
+      const n = Number(d.records);
+      await addNotice(q, { tenantId: d.tenant_id, audience: "owner", kind: "consent_storage", link: "/sms/contacts", dedupe: `consent_storage:${month}`,
+        text: `We have kept proof of consent for ${n.toLocaleString("en-GB")} deleted number${n === 1 ? "" : "s"} for ${CONSENT_FREE_MONTHS} months. `
+          + "From now on, storing it will be charged. We'll show you the price before anything is charged." });
+    }
+    const purged = (await q.query<{ n: number }>("select messaging.purge_consent_records() n")).rows[0].n;
+    if (due.length || purged) await audit(q, { action: "sms.consent_records_checked", targetType: "sms_contact", metadata: { by: "scheduled_job", notified: due.length, purged } });
+    return { notified: due.length, purged };
   });
 }
 

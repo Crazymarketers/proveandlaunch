@@ -14,8 +14,8 @@
 --  * Earnings: when a customer's texts are saved, a trigger on messaging.messages notes the difference between what the
 --    customer paid and what its reseller would have paid, per reseller per day (messaging.reseller_earnings), in the
 --    same transaction as the charge, so the two can never disagree. Each level of the tree earns its own difference.
---    Once a day the scheduled job pays each reseller its whole credits from earlier days (ledger kind 'earning'; the
---    part of a credit left over carries to the next day). The SMS money check and revenue figures are unchanged:
+--    Every run of the scheduled job pays each reseller its whole credits earned so far (ledger kind 'earning'; the
+--    part of a credit left over carries to the next run). No refund hold: the owner chose instant access (S-398). The SMS money check and revenue figures are unchanged:
 --    customers' usage lines stay what they were, and earnings are their own kind.
 --  * The gateway's early price check and cost estimate learn the same level (gw_reseller_prices), so the API's
 --    estimate matches what gw_accept charges.
@@ -390,8 +390,9 @@ revoke all on function messaging.note_reseller_earnings() from public;
 create trigger messages_reseller_earnings after insert on messaging.messages
   referencing new table as new_rows for each statement execute function messaging.note_reseller_earnings();
 
--- Pays every reseller its whole credits earned before today (scheduled work only). One ledger line per reseller per
--- day at most; the part of a credit left over waits for the next day. Returns resellers paid and credits paid.
+-- Pays every reseller the whole credits it has earned so far (scheduled work only, every run of the jobs route): the
+-- owner chose instant access over a refund hold (21 Dec 2026, S-398). The part of a credit left over waits for the next
+-- run. Returns resellers paid and credits paid.
 create or replace function messaging.pay_reseller_earnings() returns table(resellers int, credits bigint)
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare e record; v_paid bigint; v_credits bigint; n int := 0; total bigint := 0;
@@ -401,8 +402,7 @@ begin
   end if;
   -- Only resellers that are still on and whose business is active are paid; the rest wait (finding S-401).
   for e in select x.tenant_id, sum(x.earned_ucr)::bigint earned from messaging.reseller_earnings x
-            where x.day < current_date
-              and exists (select 1 from identity.tenants t where t.id = x.tenant_id and t.status = 'active')
+            where exists (select 1 from identity.tenants t where t.id = x.tenant_id and t.status = 'active')
               and exists (select 1 from billing.resellers r where r.tenant_id = x.tenant_id and r.active)
             group by 1 loop
     insert into messaging.reseller_paid(tenant_id) values (e.tenant_id) on conflict do nothing;
