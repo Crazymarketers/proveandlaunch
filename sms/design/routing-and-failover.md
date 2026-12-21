@@ -143,7 +143,8 @@ From the industry rules (`docs/industry/sms/RULES.md`, IND-019, IND-021, IND-022
   Campaign numbers wait for Nigeria's hours before they are taken; numbers in other countries are held by the
   pipeline (S-357 open).
 - **Blocked countries** (`messaging.country_blocks`, US and Canada to start): refused at acceptance, before pricing
-  and charging, on every door (SMPP, HTTP, campaigns). Messages already queued are not re-checked yet (S-356).
+  and charging, on every door (SMPP, HTTP, campaigns). Messages already queued are checked again just before they go (S-356): a blocked country ends them as rejected
+  (`country_blocked`, no automatic refund), and marketing outside hours waits for the next opening.
 - **Partner licences** (`partners.licence_kind`, `licence_ref`, `licence_expires`): shown on Partners, alerted 30 days
   before they run out. Not yet used to choose routes (S-360).
 - **Sender names**: generic names and authority or network names refused on request and on approval; a name that is

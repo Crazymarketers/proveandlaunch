@@ -15,7 +15,7 @@
 --
 -- Undo: drop table messaging.promo_hours, messaging.country_blocks; drop function messaging.check_zone(), messaging.check_one_zone();
 --   alter table messaging.partners drop column licence_kind, drop column licence_ref, drop column licence_expires;
---   put messaging.gw_config() back from 0107.
+--   put messaging.gw_config() and messaging.gw_error_meaning() back from 0107.
 
 create or replace function messaging.check_zone() returns trigger
 language plpgsql set search_path = pg_catalog, pg_temp as $$
@@ -114,3 +114,45 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
         'opens', to_char(opens, 'HH24:MI'), 'closes', to_char(closes, 'HH24:MI'))) from messaging.promo_hours), '[]'),
     'blocked_countries', coalesce((select jsonb_agg(country) from messaging.country_blocks), '[]'))
 $$;
+
+-- As 0107, plus country_blocked: the country was blocked after the message was accepted (S-356, Gateway.COUNTRY_BLOCKED).
+create or replace function messaging.gw_error_meaning(p_code text, p_status text) returns text
+language sql immutable set search_path = pg_catalog, pg_temp as $$
+  select case
+    when p_code is null then case p_status
+      when 'expired' then 'It wasn''t sent before its validity ran out.'
+      when 'unknown' then 'The network never confirmed whether it arrived.'
+      when 'failed' then 'The network couldn''t deliver it.'
+      when 'rejected' then 'It was refused before sending.'
+      else null end
+    when p_code = 'skipped:unreachable' then 'Not sent: texts to this number haven''t arrived on several recent days, so it was skipped to save the cost.'
+    when p_code = 'country_blocked' then 'Not sent: we stopped sending to this country after it was accepted. Contact support about the charge.'
+    when p_code = 'held_refused' then 'Our team reviewed this held message and didn''t send it.'
+    when p_code = 'text_unreadable' then 'It couldn''t be sent because its stored text couldn''t be read. Contact support.'
+    when p_code = 'restart' then 'Our service restarted while handing it over, so we can''t tell whether it left. It won''t be sent again.'
+    when p_code = '1025' then 'The number is on the Do-Not-Disturb list, which blocks promotional texts.'
+    when p_code = '1026' then 'The text or sender name matched a blocked word.'
+    when p_code = '1027' then 'There weren''t enough credits to send it.'
+    when p_code = '1040' then 'There is no route to this number''s country or network yet. Contact support.'
+    when p_code = '1041' then 'Every route to this network was busy. Try again in a few minutes.'
+    when p_code = '1042' then 'Only part of this long message went out.'
+    when p_code = '1043' then 'The network refused this message. Check the number and the text, then try again.'
+    when p_code in ('8', '69') then 'The network had a problem taking it. Try again later.'
+    when p_code = '10' then 'The sender name was refused by the network. Check that it is registered.'
+    when p_code in ('11', '73') then 'The number isn''t valid.'
+    when p_code = '72' then 'The sender name isn''t in a form the network accepts.'
+    when p_code in ('20', '88') then 'The network was too busy to take it. Try again in a few minutes.'
+    when p_code = '98' then 'Its validity period was refused by the network.'
+    when p_code = '1' then 'The message was too long for the network.'
+    when p_code = 'dlr:1' then 'The number isn''t in use (usually).'
+    when p_code in ('dlr:9', 'dlr:13') then 'The number is barred from receiving texts (usually).'
+    when p_code = 'dlr:11' then 'This number can''t receive texts (usually).'
+    when p_code = 'dlr:27' then 'The phone was off or out of coverage until the message expired (usually).'
+    when p_code = 'dlr:31' then 'The phone was busy and couldn''t take it (usually).'
+    when p_code = 'dlr:32' then 'The phone couldn''t take it, often because its inbox was full (usually).'
+    when p_code in ('dlr:34', 'dlr:36') then 'The mobile network had a fault (usually). Try again later.'
+    when p_code like 'dlr:%' then 'The network couldn''t deliver it (network code ' || substr(p_code, 5, 10) || ').'
+    else 'It couldn''t be sent (code ' || left(p_code, 20) || '). Contact support if this keeps happening.'
+  end
+$$;
+

@@ -77,6 +77,8 @@ describe("promotion hours and blocked countries", () => {
     ok(await M.setCountryBlocked(admin, meta, { country: "GH", blocked: false }));
     expect((await M.countryRules(admin)).blocked.find((b) => b.country === "GH")).toBeUndefined();
     expect((await db<{ n: number }>("select count(*)::int n from platform.audit_log where action in ('sms.country_blocked','sms.country_opened') and target_id = 'GH'"))[0].n).toBe(3);
+    // A text stopped at send time because its country was blocked after acceptance has a plain meaning (S-356).
+    expect((await db<{ m: string }>("select messaging.gw_error_meaning('country_blocked', 'rejected') m"))[0].m).toMatch(/stopped sending to this country/);
   });
 });
 
