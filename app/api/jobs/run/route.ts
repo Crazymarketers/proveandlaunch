@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     const smsPartners = await checkSmsPartners().catch(async (e: Error) => { await jobFailed("sms partner check failed", e); return { rolled: 0, alerts: 0, demoted: 0 }; });
     // SMS routes failing over the bar now (one alert per route an hour), and yesterday's summary once a day.
     const smsFailures = await checkSmsFailures().catch(async (e: Error) => { await jobFailed("sms failure check failed", e); return { bursts: 0, summary: false }; });
-    // Sudden traffic to one number range (SMS pumping, 0113): about hourly, one alert per business, range and day.
+    // Sudden traffic to one number range (SMS pumping, 0114): about hourly, one alert per business, range and day.
     const smsSpikes = await checkSmsTrafficSpikes().catch(async (e: Error) => { await jobFailed("sms traffic spike check failed", e); return { alerts: 0 }; });
     // Numbers that never receive texts: the latest delivery results update the list businesses can be checked against.
     const smsReach = await rollNumberReach().catch(async (e: Error) => { await jobFailed("sms number list update failed", e); return -1; });

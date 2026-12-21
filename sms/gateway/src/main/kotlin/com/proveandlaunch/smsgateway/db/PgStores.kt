@@ -219,7 +219,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
         "sender_not_transactional" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved for transactional messages")
         "sender_not_on_route" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not allowed for this destination")
         "no_price" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "no price for this destination")
-        // Migration 0113: a country the super admin hasn't opened for this business (SMS pumping guard). The HTTP API
+        // Migration 0114: a country the super admin hasn't opened for this business (SMS pumping guard). The HTTP API
         // reads "country" in the reason as country_not_allowed.
         "country_closed" -> SaveResult.Refused(SmppStatus.ESME_RINVDSTADR, "we don't send to this country for your account yet")
         "not_allowed" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "not allowed")

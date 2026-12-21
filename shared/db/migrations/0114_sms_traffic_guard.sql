@@ -64,17 +64,17 @@ revoke all on function messaging.country_open(uuid, text) from public;
 -- so a role that can't bypass it would read none and silently close every country but Nigeria (S-367): stop instead.
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = current_user and (rolbypassrls or rolsuper)) then
-    raise exception '0113: apply as proveandlaunch_owner (it must read every business''s messages to keep their countries open)';
+    raise exception '0114: apply as proveandlaunch_owner (it must read every business''s messages to keep their countries open)';
   end if;
 end $$;
 insert into messaging.business_countries(tenant_id, country, reason)
-select distinct m.tenant_id, m.country, 'Already sending there when country access started (0113)'
+select distinct m.tenant_id, m.country, 'Already sending there when country access started (0114)'
   from messaging.messages m
  where m.accepted_at > now() - interval '365 days'
    and not (m.country = any((select g.open_to_all from messaging.traffic_guard g)::text[]))
 on conflict do nothing;
 
--- gw_accept as in 0106, with the country check (marked 0113).
+-- gw_accept as in 0106, with the country check (marked 0114).
 create or replace function messaging.gw_accept(p_door text, p_cred uuid, p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare
@@ -139,7 +139,7 @@ begin
        or (it->>'expires_at')::timestamptz > coalesce((it->>'release_at')::timestamptz, now()) + interval '72 hours' then
       return jsonb_build_object('ok', false, 'code', 'bad_item', 'index', i);
     end if;
-    -- 0113: a country this business may send to (the platform's open countries, or one the super admin opened for
+    -- 0114: a country this business may send to (the platform's open countries, or one the super admin opened for
     -- it). Checked before the sender and the price, so a new sign-in can't run up a bill abroad (SMS pumping).
     if not messaging.country_open(v_tenant, it->>'country') then
       return jsonb_build_object('ok', false, 'code', 'country_closed', 'index', i);

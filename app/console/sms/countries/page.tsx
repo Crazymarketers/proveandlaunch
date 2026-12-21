@@ -6,7 +6,7 @@
  * whether STOP and HELP are answered for us. A STOP that arrives is honoured whatever is set here.
  *
  * Also (migration 0108, industry rules IND-019 and IND-021): each country's promotion hours, and the countries we
- * don't send to at all. Migration 0113 (IND-024, SMS pumping): the countries every business may send to, the ones
+ * don't send to at all. Migration 0114 (IND-024, SMS pumping): the countries every business may send to, the ones
  * opened for one business, and the hourly traffic spike rule. Migration 0109: answers to HELP and STOP on or off for
  * everyone, and their daily total.
  */

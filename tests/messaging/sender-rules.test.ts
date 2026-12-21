@@ -43,7 +43,7 @@ beforeAll(async () => {
   login = await smsSignin(t, { userId: owner.userId });
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 50, 'test top-up', 'purchase', null)", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'BW', '*', '*', 1000000)", [t]);
-  // Botswana isn't open to every business (migration 0113), so the super admin opens it for this one.
+  // Botswana isn't open to every business (migration 0114), so the super admin opens it for this one.
   await db("insert into messaging.business_countries(tenant_id, country, reason) values ($1, 'BW', 'test business sends to Botswana')", [t]);
   sender = ok(await M.requestSenderId(owner, meta, { sender: "BankBW", country: "BW", wantsTransactional: true })).id;
   plain = ok(await M.requestSenderId(owner, meta, { sender: "ShopBW", country: "BW" })).id;

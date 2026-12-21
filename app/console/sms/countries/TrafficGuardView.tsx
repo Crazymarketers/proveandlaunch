@@ -1,5 +1,5 @@
 /**
- * Console country access and traffic spikes (client; migration 0113, IND-024, SMS pumping): the countries every
+ * Console country access and traffic spikes (client; migration 0114, IND-024, SMS pumping): the countries every
  * business may send to, the countries opened for one business, and the rule for the hourly spike alert. The server
  * checks every value again (platform.sms.manage); texts to other countries are refused before anything is charged.
  */

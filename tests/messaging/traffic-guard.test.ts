@@ -8,7 +8,7 @@ import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, asOwner, makeTenant, makeUser } from "../helpers/fixtures";
 
 /*
- * Countries each business may send to and traffic spikes (migration 0113, IND-024, SMS pumping): a business sends
+ * Countries each business may send to and traffic spikes (migration 0114, IND-024, SMS pumping): a business sends
  * only to the countries open to all and the ones the super admin opened for it, refused before anything is charged;
  * the hourly check finds a number range getting far more texts than usual.
  */
