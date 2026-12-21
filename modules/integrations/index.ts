@@ -362,6 +362,7 @@ export const phoneLine = {
 };
 export { OptedOutError as CallOptedOut, CallBlockedError as CallBlocked } from "./ringcentral";
 export { setCallLedger, type CallLedger } from "./call-ledger";
+export { registerLeadFinder, type LeadFinder } from "./lead-lookup";
 export { DISCUSSION_PLACES, PLACE_LABELS, type Place, type DiscussionPost, type DiscussionAsk } from "./ports/discussions";
 export { placeVoiceCall, voiceCallStatus, voiceOn, VoiceUnavailable } from "./voice-broadcast";
 export type { VoiceAudio, VoiceCallAsk, VoiceOutcome } from "./ports/voice-broadcast";

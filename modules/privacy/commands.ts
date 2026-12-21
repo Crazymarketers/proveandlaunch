@@ -7,9 +7,8 @@ import "server-only";
 import { z } from "zod";
 import { assertCan, type Actor, type Permission } from "@/modules/identity/permissions";
 import { tenantNames } from "@/modules/identity/directory";
-import { countPeople, erasePeople } from "@/modules/sales/erase";
-import { eraseSubjects } from "@/modules/integrations";
-import { eraseAgentSubjects } from "@/modules/agents/erase";
+// Sales, integrations and agents plug their part of a deletion in here; privacy imports none of them (finding F-100).
+import { countEverywhere, eraseEverywhere } from "./erasers";
 import { raiseAlert } from "@/modules/admin/alerts";
 import { SYSTEM_USER_ID, withAnonymous, withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
@@ -124,7 +123,7 @@ export function deletionRequests(actor: Actor): Promise<Result<DeletionRequest[]
     for (const r of rows) { // one connection: one query at a time
       const { hashes, email, phone, ...rest } = r;
       out.push({ ...rest, contact: [email, phone].filter(Boolean).join(" · ") || null, confirmWith: email ?? phone, business: r.tenantId ? names.get(r.tenantId) ?? "A removed business" : null,
-        matches: r.status === "open" ? await countPeople(q, hashes) : null });
+        matches: r.status === "open" ? await countEverywhere(q, hashes) : null });
     }
     return ok(out);
   });
@@ -154,9 +153,14 @@ export function completeDeletion(actor: Actor, meta: Meta, input: { id: string; 
     const target = r.email ?? r.phone ?? "";
     const match = typed && ((isEmail(typed) && r.hashes.includes(hashSubject("email", typed))) || (!isEmail(typed) && isPhone(typed) && r.hashes.includes(hashSubject("phone", typed))));
     if (!match) refuse(`Type “${target}” exactly to confirm.`, "typed");
-    const hit = await erasePeople(q, r.hashes);
-    await eraseSubjects(q, r.hashes); // provider records kept in the integrations store
-    await eraseAgentSubjects(q, r.hashes); // agents' consent records and task targets (Run)
+    // Throws before anything is deleted if a module's eraser isn't plugged in: that's a platform fault, not the admin's,
+    // so it fails as a server error (and lands on the problem list) rather than quietly keeping the person's data.
+    const erased = await eraseEverywhere(q, r.hashes);
+    const hit = [...erased.reduce((m, x) => {
+      const t = m.get(x.tenantId) ?? { tenantId: x.tenantId, people: 0, leads: 0 };
+      t.people += x.people ?? 0; t.leads += x.leads ?? 0;
+      return m.set(x.tenantId, t);
+    }, new Map<string, { tenantId: string; people: number; leads: number }>()).values()];
     const total = { businesses: hit.length, people: hit.reduce((n, x) => n + x.people, 0), leads: hit.reduce((n, x) => n + x.leads, 0) };
     // Keep them blocked so their details can't come back in from a data source.
     const s = subjects({ email: r.email, phone: r.phone });

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import * as P from "@/modules/privacy";
+import "../../app/console/privacy/erasers"; // plugs each module's part of a deletion into privacy, as the console does
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { mockModel } from "@/modules/ai/adapters/mock";
