@@ -31,7 +31,7 @@ async function business(credits = 100): Promise<{ t: string; key: string }> {
   await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, 'ShopNG', 'NG', 'approved')", [t]);
   await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', $2)", [t, PRICE]);
   await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, $2, 'test top-up', 'purchase', null)", [t, credits]);
-  const key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode, classes) values ($1, 'k', $2, $3, 'live', '{marketing}') returning id",
+  const key = (await asOwner<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode, classes) values ($1, 'k', $2, $3, 'live', '{marketing}') returning id",
     [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
   return { t, key };
 }

@@ -59,7 +59,7 @@ beforeAll(async () => {
     await db("insert into messaging.rate_cards(tenant_id, country, network, class, price_ucr) values ($1, 'NG', '*', '*', 1000000)", [tenant]);
     await db("insert into billing.credit_ledger(tenant_id, delta, reason, kind, actor_user_id) values ($1, 20, 'test top-up', 'purchase', null)", [tenant]);
   }
-  key = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
+  key = (await asOwner<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
     [t, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
   // Nigeria carries replies to short codes (the numbers here are 5 digits).
   ok(await M.setCountryReplies(admin, meta, { country: "NG", replies: true, shortcode: true, longNumber: false, stopHelp: false }));
@@ -110,7 +110,7 @@ describe("storing a reply", () => {
   it("matches a shared number only when one business alone texted that phone from it (S-088)", async () => {
     const phone = "23480" + digits(8);
     await sent(shared, phone);
-    const otherKey = (await db<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
+    const otherKey = (await asOwner<{ id: string }>("insert into messaging.api_keys(tenant_id, label, prefix, secret_hash, mode) values ($1, 'k', $2, $3, 'live') returning id",
       [other, randomBytes(5).toString("hex"), randomBytes(32).toString("hex")]))[0].id;
     await sent(shared, phone, otherKey);
     const r = await inbound(shared, phone, "stop");

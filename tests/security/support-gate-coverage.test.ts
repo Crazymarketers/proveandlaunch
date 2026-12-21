@@ -16,6 +16,29 @@ import { asOwner, makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtur
 const OPERATIONAL = new Set([
   "admin.security_alerts", "admin.support_access", "ads.receipts",
   "billing.accounts", "billing.checkout_sessions", "billing.credit_ledger", "billing.invoices", "billing.stripe_events",
+  // Wallet (migration 0096): top-ups, promo uses, referral codes and referrals hold amounts and codes, no text or
+  // personal details; console credits waiting for a second person are platform-only.
+  "billing.topups", "billing.promo_uses", "billing.referral_codes", "billing.referrals", "billing.credit_requests",
+  // Resellers (migration 0097): limits, who buys from whom, credit movements and fees. Amounts, codes and the names the
+  // businesses go by, no text or personal details; the console needs them to manage resellers.
+  "billing.resellers", "billing.reseller_customers", "billing.reseller_transfers", "billing.reseller_fees",
+  // Business controls (migration 0098): ID check papers are sent TO the platform for its own review (staff must read
+  // them without a support session; every opening is audited), the level in force and the SMS feature switches the
+  // super admin sets. Not business content kept for the business.
+  "identity.kyc_status", "identity.kyc_requests", "identity.kyc_documents", "messaging.business_features",
+  // The owner's alert levels are settings, not business content (0099). Notices carry the support gate (S-286).
+  "messaging.owner_alerts",
+  // Support conversations are written TO us on purpose, so staff answer them without a support session; scheduled
+  // reports are a person's settings (how often, an hour, a file type), no figures (0100).
+  "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
+  // From addresses are asked of the platform, which must read them to approve them (0102); newsletters carry the gate.
+  "messaging.email_senders",
+  // Which businesses may buy airtime and bills (0103): a platform switch with the staff's own note, no business content.
+  "messaging.bill_businesses",
+  // The USSD codes we hold and who each is given to (0104): a platform list, no business content (menus carry the gate).
+  "messaging.ussd_codes",
+  // Sub-credit USSD charges carried to the next session (0104): a figure only, platform-only.
+  "messaging.ussd_carry",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

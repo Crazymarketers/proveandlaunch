@@ -27,3 +27,16 @@ const NETWORKS: Record<string, string> = { mtn: "MTN", airtel: "Airtel", glo: "G
 export const network = (key: string) => NETWORKS[key] ?? key;
 /** Credits rounded down to two decimals, for a balance: it never shows more than is really there (finding S-167). */
 export const creditsDown = (ucr: number) => (Math.floor(ucr / 10_000) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The platform's credit value, when published: what one credit is worth in money (messaging.my_credit_value). */
+export type CreditValue = { currency: string; minorPerCredit: number } | null;
+/**
+ * Micro-credits as money in the credit's currency, like "₦12,400.00" (BetaSMS spec: "units presented in naira and
+ * units"). Null when no credit value is published. For display only: charges are always in credits.
+ */
+export function money(ucr: number, cv: CreditValue): string | null {
+  if (!cv) return null;
+  const major = (ucr / 1_000_000) * cv.minorPerCredit / 100;
+  try { return major.toLocaleString("en-GB", { style: "currency", currency: cv.currency, currencyDisplay: "narrowSymbol" }); }
+  catch { return `${cv.currency} ${major.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+}

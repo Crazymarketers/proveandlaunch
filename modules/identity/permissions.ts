@@ -77,6 +77,13 @@ export type Actor = {
    * staff, people the owner never limited and trusted internal callers carry.
    */
   services?: Services;
+  /**
+   * Platform staff only: the console permissions their staff role gives them (migration 0098). Null or missing means a
+   * full admin, which is every staff account without a role, plus trusted internal callers and tests.
+   */
+  staffPerms?: readonly string[] | null;
+  /** Platform staff only: 1 does the work, 2 may also be the second person on a console credit. Null = full admin. */
+  staffLevel?: 1 | 2 | null;
 };
 
 const RULES = {
@@ -154,6 +161,16 @@ const RULES = {
   /** Run the SMS gateway (sms/design/admin-controls.md): partners, routes, prices, rules, SMPP logins, refunds, pauses. */
   "platform.sms.manage": ["super_admin"],
   /**
+   * Make platform staff roles and give them to staff accounts (migration 0098). Never on a staff role, so only full
+   * admins (staff with no role) have it.
+   */
+  "platform.staff.manage": ["super_admin"],
+  /**
+   * Act on security alerts (close, sign someone out), incident notices to businesses and the problem list (finding
+   * S-277). Reading those pages stays on platform.console, so every staff member can still reach their own two-step.
+   */
+  "platform.security": ["super_admin"],
+  /**
    * Send SMS through the gateway (estimate, send, schedule, stop a campaign) and pull delivery reports. Every
    * department has its own SMS space (owner, 20 Dec 2026). Staff send only within the allowance the owner gives them
    * (sms.allocate), and see only their own campaigns, or their department's if they lead it (migration 0091).
@@ -179,11 +196,24 @@ const PLATFORM_PERMS = new Set<Permission>(PERMISSIONS.filter((p) => p.startsWit
  */
 export function can(actor: Actor, perm: Permission, target?: { tenantId?: string | null }): boolean {
   if (!(RULES[perm] as readonly Role[]).includes(actor.role)) return false;
-  if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin";
+  // A staff role limits a staff account to the permissions on it (migration 0098); no role means a full admin.
+  if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin" && (actor.staffPerms == null || actor.staffPerms.includes(perm));
   if (!actor.tenantId || !target?.tenantId) return false;
   if (target.tenantId !== actor.tenantId) return false;
   return entitled(actor.products, perm) && serviceAllowed(actor.services, perm);
 }
+
+/**
+ * The console permissions a staff role can hold, in the order the console lists them. Same list as the check on
+ * identity.staff_roles.perms (migration 0098); platform.staff.manage is never on it, so only full admins manage roles.
+ */
+export const STAFF_ROLE_PERMS = ["platform.console", "business.manage_all", "integrations.manage", "plans.manage", "audit.read_all", "privacy.manage",
+  "platform.research", "platform.agents", "platform.sms.manage", "platform.security"] as const satisfies readonly Permission[];
+/** A permission a staff role can hold. */
+export type StaffRolePerm = (typeof STAFF_ROLE_PERMS)[number];
+
+/** Whether the staff member may be the second person on a console credit: a full admin or a level 2 role. */
+export const mayCheck = (actor: Actor): boolean => actor.role === "super_admin" && actor.staffLevel !== 1;
 
 /** Whether the role alone allows the permission, before the business's products, the person's services or the target. */
 export function roleAllows(role: Role, perm: Permission): boolean {

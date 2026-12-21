@@ -3,7 +3,22 @@
 For customers who don't use SMPP. Same rules, same prices, same status meanings: every request goes through the same
 `AcceptPipeline`.
 
-## Keys
+## Signing in
+
+- Each person signs in with their **SMS username and the SMS password their owner sets** (decision 0004, migration
+  0106): `Authorization: Basic base64(username:password)`, over TLS only. Never in the URL: a request with
+  `username`, `password`, `api_key` or similar in its query is refused with `credentials_in_url` before anything is
+  looked up.
+- A wrong password and an unknown username get the same 401 after the same Argon2id work. After a right password the
+  caller may hear `sms_password_off` (switched off, SMS off for the business, or locked by us) or `ip_not_allowed`.
+- Addresses: only those the owner listed, unless the owner chose "any address" for this person (audited).
+- Lockout (429 `locked`): per address, per address and username, and per username from addresses that haven't signed
+  in lately; unknown usernames count the same, so 429 says nothing about whether a name exists.
+- Every send counts against the person's allowance and the owner's rules: `allowance_used` and
+  `not_allowed_by_owner` (403). `POST /v1/messages/estimate` answers `can_send` (true, false, or null when the check
+  couldn't run) and `refusal`. Every error body carries `code` and its `number` (sms/api/codes.json).
+
+## Old keys (before 0106)
 
 - A key looks like `pl_live_<prefix>_<secret>`. We store the prefix and the SHA-256 hash of the secret, never the key.
   It is shown once, when made. Lost keys are replaced, not recovered.

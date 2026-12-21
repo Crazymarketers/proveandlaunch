@@ -14,7 +14,7 @@ const okMail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.trim());
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);
 
 /** Design: flow-biz-01-signup. Validation shows on blur and on submit; the server checks again. */
-export function SignUp({ start }: { start: SignupStep }) {
+export function SignUp({ start, referral = null, reseller = null }: { start: SignupStep; referral?: string | null; reseller?: string | null }) {
   const [s, setS] = useState<SignupStep>(start);
   const [n, setN] = useState(""); const [e, setE] = useState(start.step === "c" ? start.email : ""); const [p, setP] = useState(""); const [c, setC] = useState("");
   const [err, setErr] = useState<{ en?: string; ee?: string; ep?: string }>({});
@@ -34,7 +34,7 @@ export function SignUp({ start }: { start: SignupStep }) {
     ev.preventDefault();
     const a = vn(), b = ve(), d = vp();
     if (a || b || d) { setS({ step: "f" }); setErr({ en: a, ee: b, ep: d }); foc(a ? "n" : b ? "e" : "p"); return; }
-    go(async () => { const r = await submitSignup(n, e, p); if (r.step !== "f") setP(""); after(r); });
+    go(async () => { const r = await submitSignup(n, e, p, referral, reseller); if (r.step !== "f") setP(""); after(r); });
   };
   const verify = (ev: React.FormEvent) => {
     ev.preventDefault();

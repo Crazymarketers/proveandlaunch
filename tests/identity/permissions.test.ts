@@ -63,6 +63,8 @@ const MATRIX: Record<Permission, Array<Actor["role"]>> = {
   "texting.send": ["owner", "sales"],
   "texting.manage": ["owner"],
   "platform.sms.manage": ["super_admin"],
+  "platform.staff.manage": ["super_admin"],
+  "platform.security": ["super_admin"],
   // Every department sends SMS within the owner's allowance (owner, 20 Dec 2026).
   "sms.send": ["owner", "co_admin_sales", "co_admin_research", "marketing_lead", "marketing_member", "research", "sales_manager", "sales", "front_desk"],
   "sms.allocate": ["owner"],

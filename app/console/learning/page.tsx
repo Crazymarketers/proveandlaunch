@@ -19,7 +19,7 @@ const pct = (r: number | null) => (r === null ? "Hidden" : `${Math.round(r * 100
  * is hidden. Spot a version that is getting worse, then roll it back on the engines page.
  */
 export default async function EngineAccuracy() {
-  const actor = await requireActor("platform.console");
+  const actor = await requireActor("platform.research");
   const rows = await consoleAccuracy(actor);
   const worse = rows.filter((r) => r.worsening);
   return (

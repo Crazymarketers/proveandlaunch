@@ -35,6 +35,8 @@ export async function decideSenderId(i: unknown) { return act(M.decideSenderId, 
 export async function setSenderTransactional(i: unknown) { return act(M.setSenderTransactional, i); }
 /** Turns transactional messages on or off for one business. */
 export async function setBusinessTransactional(i: unknown) { return act(M.setBusinessTransactional, i); }
+/** Switches SMS features off or on for one business (migration 0098). */
+export async function setBusinessFeatures(i: unknown) { return act(M.setBusinessFeatures, i); }
 /** Sets whether people can text back in a country. */
 export async function setCountryReplies(i: unknown) { return act(M.setCountryReplies, i); }
 
@@ -62,10 +64,6 @@ export async function setResendSettings(i: unknown) { return act(M.setResendSett
 export async function setFailureAlertSettings(i: unknown) { return act(M.setFailureAlertSettings, i); }
 /** Sets the quality bar that moves a weak partner to the back of its routes. */
 export async function setDemotionSettings(i: unknown) { return act(M.setDemotionSettings, i); }
-/** Makes an SMPP login for a business; its password comes back once. */
-export async function createSmppLogin(i: unknown) { return act(M.createSmppLogin, i); }
-/** Replaces an SMPP login's password; the new one comes back once. */
-export async function resetSmppPassword(i: unknown) { return act(M.resetSmppPassword, i); }
 /** Changes an SMPP login's addresses, speed, connections, message types or status. */
 export async function updateSmppLogin(i: unknown) { return act(M.updateSmppLogin, i); }
 /** Revokes any business's API key, or sets its speed and message types. */
@@ -87,3 +85,40 @@ export async function setReachRules(i: unknown) { return act(M.setReachRules, i)
 export async function addWordRule(i: unknown) { return act(M.addWordRule, i); }
 /** Takes a word off the list. */
 export async function removeWordRule(i: unknown) { return act(M.removeWordRule, i); }
+
+// Banners and alert levels (BetaSMS spec phase 4a, migration 0099).
+/** Posts a banner for every business with SMS, or chosen ones. */
+export async function saveBanner(i: unknown) { return act(M.saveBanner, i); }
+/** Takes a banner down now. */
+export async function endBanner(i: unknown) { return act(M.endBanner, i); }
+/** Sets our alert levels: big campaign, big day, standard low balance. */
+export async function setNoticeSettings(i: unknown) { return act(M.setNoticeSettings, i); }
+/** Answers a business's support conversation (and closes it when asked); the opener gets a notice (0100). */
+export async function answerSupport(i: unknown) { return act(M.answerTicket, i); }
+/** Sets the voice SMS price per 30 seconds for a calling code (migration 0101). */
+export async function saveVoicePrice(i: unknown) { return act(M.saveVoicePrice, i); }
+/** Removes a voice SMS price. */
+export async function deleteVoicePrice(i: unknown) { return act(M.deleteVoicePrice, i); }
+/** Sets the price per email newsletter email (migration 0102). */
+export async function setEmailPrice(i: unknown) { return act(M.setEmailPrice, i); }
+/** Approves or refuses a business's From address. */
+export async function decideEmailSender(i: unknown) { return act(M.decideEmailSender, i); }
+/** Adds or changes an airtime or bills product (migration 0103). */
+export async function saveBillProduct(i: unknown) { return act(M.saveBillProduct, i); }
+/** Lets a business buy airtime and bills, or stops it (off unless switched on). */
+export async function setBillBusiness(i: unknown) { return act(M.setBillBusiness, i); }
+/** Sets the daily bills limit, the code threshold and settling days (with the person's code). */
+export async function setBillSettings(i: unknown) { return act(M.setBillSettings, i); }
+/** Decides an unclear airtime or bills order: delivered, or refunded (with the person's code). */
+export async function resolveBillOrder(i: unknown) { return act(M.resolveBillOrder, i); }
+
+// ---------- USSD menus (BetaSMS spec phase 5d, migration 0104) ----------
+
+/** Sets the price per USSD session. */
+export async function setUssdPrice(i: unknown) { return act(M.setUssdPrice, i); }
+/** Adds a USSD code we hold with the networks. */
+export async function addUssdCode(i: unknown) { return act(M.addUssdCode, i); }
+/** Gives a code to a business's menu, or takes it back (dials stop at once). */
+export async function assignUssdCode(i: unknown) { return act(M.assignUssdCode, i); }
+/** Removes a code nobody holds. */
+export async function removeUssdCode(i: unknown) { return act(M.removeUssdCode, i); }

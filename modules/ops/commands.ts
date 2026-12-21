@@ -20,7 +20,7 @@ const Input = z.object({ id: z.string().uuid("That problem no longer exists."), 
  * ("open"). Server-side permission check, audited in the same transaction.
  */
 export async function setProblemStatus(actor: Actor, meta: RequestMeta, input: z.input<typeof Input>): Promise<Result> {
-  assertCan(actor, "platform.console");
+  assertCan(actor, "platform.security");
   const p = Input.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the details and try again." };
   if (p.data.to === "ignored" && !p.data.reason) return { ok: false, error: "Add a short reason. It’s saved in the audit log." };

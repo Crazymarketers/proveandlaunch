@@ -55,7 +55,7 @@ describe("Marketing SMS views", () => {
 
   it("keep keys, the webhook and sender requests to SMS managers (S-182)", async () => {
     const id = "00000000-0000-4000-8000-000000000000";
-    for (const call of [() => M.createApiKey(member, meta, { label: "x" }), () => M.revokeApiKey(member, meta, { keyId: id }),
+    for (const call of [() => M.setSmsPassword(member, meta, { userId: id }), () => M.smsSignins(member), () => M.revokeApiKey(member, meta, { keyId: id }),
       () => M.setWebhook(member, meta, { url: null }), () => M.rotateWebhookSecret(member, meta), () => M.requestSenderId(member, meta, { sender: "MemberUG", country: "UG" }),
       () => M.listApiKeys(member), () => M.getWebhook(member), () => M.listSmppLogins(member)])
       await expect(call()).rejects.toThrow(ForbiddenError);
