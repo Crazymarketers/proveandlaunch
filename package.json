@@ -15,6 +15,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local shared/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local shared/db/seed.ts",
     "demo:sales": "tsx --env-file-if-exists=.env.local shared/db/demo.ts",
+    "demo:sales:sql": "tsx --env-file-if-exists=.env.local shared/db/demo-sql.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
