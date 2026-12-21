@@ -28,6 +28,9 @@ const OPERATIONAL = new Set([
   "identity.kyc_status", "identity.kyc_requests", "identity.kyc_documents", "messaging.business_features",
   // The owner's alert levels are settings, not business content (0099). Notices carry the support gate (S-286).
   "messaging.owner_alerts",
+  // Support conversations are written TO us on purpose, so staff answer them without a support session; scheduled
+  // reports are a person's settings (how often, an hour, a file type), no figures (0100).
+  "messaging.support_tickets", "messaging.support_messages", "messaging.report_schedules",
   "business.branding", "business.settings", "disclaimer.acceptances",
   "identity.invitations", "identity.login_attempts", "identity.product_requests", "identity.recovery_codes", "identity.sessions", "identity.users",
   "integrations.agent_credentials", "integrations.calendar_channels", "integrations.calls", "integrations.external_refs", "integrations.jobs",

@@ -97,3 +97,5 @@ export async function saveBanner(i: unknown) { return act(M.saveBanner, i); }
 export async function endBanner(i: unknown) { return act(M.endBanner, i); }
 /** Sets our alert levels: big campaign, big day, standard low balance. */
 export async function setNoticeSettings(i: unknown) { return act(M.setNoticeSettings, i); }
+/** Answers a business's support conversation (and closes it when asked); the opener gets a notice (0100). */
+export async function answerSupport(i: unknown) { return act(M.answerTicket, i); }

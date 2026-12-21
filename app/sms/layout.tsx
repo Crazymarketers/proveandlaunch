@@ -36,6 +36,7 @@ const ICONS = {
   wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V6a2 2 0 012-2h10M15 13.5h2",
   customers: "M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6M2 20a6 6 0 0112 0M14 14.5a6 6 0 018 5.5",
   notices: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
+  support: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 014.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01",
   account: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4",
 };
 
@@ -59,6 +60,8 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
     { key: "wallet", label: "Wallet", href: "/sms/wallet", icon: ICONS.wallet },
     // Notices (0099): the unread count from the last 30 days rides in the label, so a screen reader hears it too.
     { key: "notices", label: unread ? `Notices (${unread > 99 ? "99+" : unread})` : "Notices", href: "/sms/notices", icon: ICONS.notices },
+    // Support and complaints (BetaSMS spec phase 4b, 0100): everyone who sends can ask us.
+    { key: "support", label: "Support", href: "/sms/support", icon: ICONS.support },
     // Resellers (BetaSMS spec phase 3): only the owner of a business the super admin made a reseller sees Customers.
     ...(reseller ? [{ key: "customers", label: "Customers", href: "/sms/customers", icon: ICONS.customers }] : []),
     ...(g.allocate ? [{ key: "allowances", label: "Allowances", href: "/sms/allowances", icon: ICONS.allowances }] : []),

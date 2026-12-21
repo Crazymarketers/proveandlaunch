@@ -118,3 +118,16 @@ export async function addKycPaper(fd: FormData) {
 export async function markNoticesRead() { return act("sms.send", (a) => M.markNoticesRead(a)); }
 /** Saves the owner's low-balance and big-campaign levels (owner: sms.allocate). */
 export async function setOwnerAlerts(i: unknown) { return act("sms.allocate", (a, m) => M.setOwnerAlerts(a, m, i)); }
+
+// ---------- Support and scheduled reports (BetaSMS spec, Phase 4b) ----------
+
+/** Opens a conversation with support, with its first message. */
+export async function openSupport(i: unknown) { return act("sms.send", (a, m) => M.openTicket(a, m, i)); }
+/** Writes in a conversation the person can see. */
+export async function replySupport(i: unknown) { return act("sms.send", (a, m) => M.replyTicket(a, m, i)); }
+/** Closes a conversation: it's sorted. */
+export async function closeSupport(i: unknown) { return act("sms.send", (a, m) => M.closeTicket(a, m, i)); }
+/** Asks for a report by email every day, week or month. */
+export async function saveReportSchedule(i: unknown) { return act("sms.send", (a, m) => M.saveSchedule(a, m, i)); }
+/** Stops a scheduled report. */
+export async function deleteReportSchedule(i: unknown) { return act("sms.send", (a, m) => M.deleteSchedule(a, m, i)); }

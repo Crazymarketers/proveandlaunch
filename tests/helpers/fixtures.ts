@@ -163,6 +163,11 @@ export async function twoTenants() {
     const [nt] = await asOwner<{ id: string }>("insert into messaging.notices(tenant_id, audience, kind, text) values ($1, 'everyone', 'campaign_paused', 'Fixture notice') returning id::text", [t]);
     await asOwner("insert into messaging.notice_reads(notice_id, tenant_id, user_id) select $1, $2, id from identity.users where tenant_id = $2", [nt.id, t]);
     await asOwner("insert into messaging.owner_alerts(tenant_id, low_balance_credits) values ($1, 100)", [t]);
+    // A support conversation opened by the owner with one message, and the owner's scheduled report (migration 0100).
+    const [own] = await asOwner<{ id: string }>("select id::text from identity.users where tenant_id = $1 and role = 'owner' limit 1", [t]);
+    const [tk] = await asOwner<{ id: string }>("insert into messaging.support_tickets(tenant_id, opened_by, topic, subject) values ($1, $2, 'other', 'Fixture question') returning id::text", [t, own.id]);
+    await asOwner("insert into messaging.support_messages(ticket_id, tenant_id, from_platform, author_id, body) values ($1, $2, false, $3, 'Fixture message')", [tk.id, t, own.id]);
+    await asOwner("insert into messaging.report_schedules(tenant_id, user_id, every, hour, format, next_at) values ($1, $2, 'day', 17, 'xlsx', now() + interval '1 day')", [t, own.id]);
   }
   return { a, b, ownerA, ownerB };
 }

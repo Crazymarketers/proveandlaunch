@@ -95,6 +95,10 @@ const TENANT_TABLES = [
   "messaging.notices",
   "messaging.notice_reads",
   "messaging.owner_alerts",
+  // Support conversations and each person's scheduled reports (migration 0100).
+  "messaging.support_tickets",
+  "messaging.support_messages",
+  "messaging.report_schedules",
 ];
 const PLATFORM_ONLY = [
   // Wallet settings, promo codes and console credits waiting for a second person (migration 0096).

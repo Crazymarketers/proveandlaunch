@@ -242,6 +242,19 @@ describe("SMS reports", () => {
     expect(a).toHaveLength(1);
   });
 
+  it("downloads Excel and a PDF summary too, the PDF with numbers masked (phase 4b, S-294)", async () => {
+    const x = (await M.smsReportFile(owner, {}, "xlsx", meta))!;
+    expect(x.name).toMatch(/\.xlsx$/);
+    expect(Buffer.from(x.body.subarray(0, 2)).toString()).toBe("PK");
+    const p = (await M.smsReportFile(owner, {}, "pdf", meta))!;
+    const text = Buffer.from(p.body).toString("latin1");
+    expect(text.startsWith("%PDF-")).toBe(true);
+    expect(text).not.toContain("254712345678");
+    expect(text).toContain("25471****678");
+    const a = await asOwner<{ f: string }>("select metadata->>'format' f from platform.audit_log where actor_user_id = $1 and action = 'sms.report_exported' order by id", [owner.userId]);
+    expect(a.map((r) => r.f)).toEqual(expect.arrayContaining(["xlsx", "pdf"]));
+  });
+
   it("allows 10 downloads an hour per person", async () => {
     for (let i = 1; i < M.EXPORTS_PER_HOUR; i++) expect(await M.smsReportCsv(sales, {}, meta)).not.toBeNull();
     expect(await M.smsReportCsv(sales, {}, meta)).toBeNull();

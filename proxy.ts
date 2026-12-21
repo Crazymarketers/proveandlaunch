@@ -7,7 +7,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const COOKIE = "__Host-mf_session";
-const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sales-sign-in$/, /^\/sign-up/, /^\/opt-out$/, /^\/terms$/, /^\/invite\//, /^\/reset\//, /^\/api\/stripe\/webhook$/, /^\/api\/stripe\/connect$/, /^\/api\/jobs\/run$/, /^\/api\/ops\/(feed|report)$/, /^\/api\/webhooks\/[A-Za-z0-9_-]{1,60}(\/[A-Za-z0-9_-]{1,100})?$/, /^\/api\/calendar\/notify\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{20,100}$/, /^\/_next\//, /^\/favicon/, /^\/api\/health$/];
+const PUBLIC = [/^\/staff-sign-in/, /^\/setup$/, /^\/sign-in/, /^\/sales-sign-in$/, /^\/sign-up/, /^\/opt-out$/, /^\/terms$/, /^\/invite\//, /^\/reset\//, /^\/api\/stripe\/webhook$/, /^\/api\/stripe\/connect$/, /^\/api\/jobs\/run$/, /^\/api\/ops\/(feed|report)$/, /^\/api\/webhooks\/[A-Za-z0-9_-]{1,60}(\/[A-Za-z0-9_-]{1,100})?$/, /^\/api\/calendar\/notify\/[A-Za-z0-9_-]{1,60}\/[A-Za-z0-9_-]{20,100}$/, /^\/_next\//, /^\/favicon/, /^\/api\/health$/,
+  // The installable app's manifest and icons (phase 4b): browsers fetch them without the session cookie.
+  /^\/manifest\.webmanifest$/, /^\/icons\/[a-z0-9-]+\.png$/];
 
 /**
  * Fast first pass only: sends people with no session cookie to sign-in and sets security headers.
