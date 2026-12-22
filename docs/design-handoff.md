@@ -39,7 +39,7 @@ Type: **Anton** for display headlines (uppercase), **Inter** for UI (14px base),
 | `Toast` | `.toast` with **Undo** | |
 | `Field` | `.field`, `.flabel`, `.input`, `.help` | Visible label on every input |
 | `MarketingShell` (`components/marketing/`) | `.app.v3.pc`, `.side`, `.nav-group` | Business-side frame for Marketing (`/marketing`) and SMS (`/sms`). Every shell draws the same side menu (`components/menu/SideMenu.tsx`, next row). |
-| `SideMenu` (`components/menu/`) | `.nav`, `.nav-sec`, `.nav-sub`, `.nav-group`, `.nav-n` | One heading per product (Sales, Marketing, Research, Messaging, AI agents, Business), with the pages of the open product listed under it in small mono groups. The same menu on every screen (owner, 22 Dec 2026, decision 0005). |
+| `SideMenu` (`components/menu/`) | `.nav`, `.nav-sec`, `.nav-sub`, `.nav-fold`, `.nav-sub2`, `.nav-soon`, `.nav-n` | Five products (Prove, Launch, Run, Messaging, Voice) with a plain word under each, then the shared part. The open product lists what it can do; long ones fold into groups; what isn't built is marked Soon. The same menu on every screen (owner, 22 Dec 2026, decision 0006). |
 
 ## The five states
 

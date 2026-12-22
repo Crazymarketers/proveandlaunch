@@ -821,3 +821,23 @@ a.li:hover{background:var(--tint)} a.li:hover b{text-decoration:underline}
 @media (max-width:760px){.pc .nav-sub .nav-i{min-height:44px}.pc .nav-sub .nav-i.on::before{left:-11px;right:auto;top:8px;bottom:8px;width:3px;height:auto}}
 /* The menu stays in reach on long pages and scrolls by itself when the open product's list is taller than the screen. */
 @media (min-width:761px){.pc .side{position:sticky;top:0;height:100vh;align-self:flex-start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3A3A35 transparent}.pc .side>*{flex-shrink:0}}
+
+/* ===== five-product menu (22 Dec 2026, decision 0006) =====
+   A plain word under each product's name, folds inside a product, and the Soon mark on what isn't built yet. */
+.pc .nav-sec .lbl{display:flex;flex-direction:column;line-height:1.25}
+.pc .nav-sec small{font-size:12px;font-weight:400;color:#A3A399;margin-top:1px}
+.pc .nav-group.nav-top{padding:16px 10px 4px}
+button.nav-i{width:100%;border:0;background:none;font:inherit}
+.pc .nav-soon{margin-left:auto;flex:none;font:500 11px/16px var(--mono);color:#BDBDB3;border:1px solid #4A4A44;border-radius:3px;padding:0 4px}
+.pc .nav-i.soon,.pc .nav-i.soon:hover{color:#A3A399;background:none;cursor:default}
+.pc .nav-fold{gap:5px}
+.pc .nav-fold::after{content:"";margin-left:auto;width:7px;height:7px;flex:none;border-right:1.5px solid #A3A399;border-bottom:1.5px solid #A3A399;transform:rotate(-45deg)}
+.pc .nav-fold:has(.nav-soon)::after,.pc .nav-fold:has(.nav-n)::after{margin-left:0}
+.pc .nav-fold.open::after{transform:rotate(45deg)}
+.pc .nav-sub .nav-fold.open{color:#fff;font-weight:600}
+.pc .nav-sub2{display:flex;flex-direction:column;gap:1px;margin:0 0 6px 10px;padding-left:8px;border-left:1px solid #3A3A35}
+.pc .nav-sub .nav-sub2 .nav-i.on::before{left:-9px}
+.pc .side button.nav-i:focus-visible{outline-color:#D5F500}
+.branded .nav-sec small,.branded .nav-soon,.branded .side .nav-i.soon{color:inherit;opacity:.85}
+.branded .nav-soon,.branded .nav-sub2{border-color:var(--brand-soft)}
+.branded .nav-fold::after{border-color:currentColor}
