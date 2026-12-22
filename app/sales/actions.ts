@@ -157,7 +157,7 @@ export async function startSequence(i: { leadId: string; sequenceId: string; con
  */
 export async function startSequenceForList(i: { listId: string; sequenceId: string; confirmed: true }) { return act((a, m) => S.startSequenceForList(a, m, i), "launch.sales.sequences"); }
 /** Pauses, resumes or removes a lead from its email sequence. With Sequences off, pausing and removing still work; resuming would send again. */
-export async function changeSequence(i: { leadId: string; sequenceId: string; change: "pause" | "resume" | "remove" }) { return act((a, m) => S.changeSequence(a, m, i), i.change === "resume" ? "launch.sales.sequences" : undefined); }
+export async function changeSequence(i: { leadId: string; sequenceId: string; change: "pause" | "resume" | "remove" }) { return act((a, m) => S.changeSequence(a, m, i), i?.change === "resume" ? "launch.sales.sequences" : undefined); }
 /** Says how many leads on a list are ready for a sequence and why the others aren't, before the rep starts it. */
 export async function listSequenceReadiness(i: { listId: string; sequenceId: string }) { return act((a) => S.listSequenceReadiness(a, i), "launch.sales.sequences"); }
 

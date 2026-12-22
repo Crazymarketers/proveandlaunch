@@ -47,7 +47,7 @@ audit in the same transaction.
 - **"Why did the agent do this?"** (`explain`) is built from the evidence log: the rule, the reasons, the data classes,
   the confidence, the policy checks and who approved.
 
-While Run or a single agent is switched off for a business (`modules/identity/parts.ts`), its waiting jobs stay queued,
+While Run is switched off for a business (`modules/identity/parts.ts`), its waiting jobs stay queued,
 untouched, and carry on when it is switched on again.
 
 ## Events
