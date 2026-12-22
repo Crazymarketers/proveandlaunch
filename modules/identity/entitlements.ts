@@ -11,7 +11,7 @@
  * The switches live on identity.tenants.products (migrations 0068 and 0076) and only the platform changes them. Every
  * check is on the server: `can()` in ./permissions refuses a permission whose product is off, and the request guard
  * (shared/security/guard.ts) refuses a page, action or API route whose section belongs to a product that is off. Screens
- * use `navFor()` only to leave out links that would be refused anyway. Later stages (agents, marketplace, results,
+ * use the menu (components/menu/business-menu.ts) only to leave out links that would be refused anyway. Later stages (agents, marketplace, results,
  * cross-product events) reuse `entitled()`, `assertEntitled()` and `pathProducts()` rather than reading the switches.
  */
 
@@ -156,34 +156,6 @@ export function pathAllowed(products: Products, path: string): boolean {
   const need = pathProducts(path);
   if (need === "unknown") return false;
   return !need || need.some((k) => products[k]);
-}
-
-/** One link in the owner's menu. */
-export type NavLink = { href: string; label: string };
-const OWNER_NAV: readonly (NavLink & { needs: readonly Product[] | null; runOnly?: "hide" })[] = [
-  { href: "/app", label: "Dashboard", needs: null, runOnly: "hide" },
-  { href: "/app/today", label: "Today", needs: ["run"] },
-  { href: "/app/results", label: "Results", needs: ["run"] },
-  { href: "/app/agents", label: "Agents", needs: ["run"] },
-  { href: "/app/approvals", label: "Approvals", needs: ["run"] },
-  { href: "/app/specialist", label: "Specialist", needs: ["run"] },
-  { href: "/app/team", label: "Team", needs: null, runOnly: "hide" },
-  { href: "/app/sales", label: "Sales", needs: ["launch"] },
-  { href: "/app/research", label: "Research", needs: ["prove"] },
-  { href: "/marketing", label: "Marketing", needs: ["prove"] },
-  { href: "/sms", label: "SMS", needs: ["sms"] },
-  { href: "/app/settings", label: "Settings", needs: null },
-  { href: "/app/billing", label: "Billing", needs: null },
-  { href: "/app/activity", label: "Activity", needs: null, runOnly: "hide" },
-];
-
-/**
- * The owner's menu for these switches. A Run-only business sees exactly Today, Results, Agents, Approvals, Specialist,
- * Settings and Billing; other businesses see the sections of every product they have.
- */
-export function navFor(products: Products): NavLink[] {
-  const runOnly = isOnly(products, "run");
-  return OWNER_NAV.filter((n) => (!n.needs || n.needs.some((k) => products[k])) && !(runOnly && n.runOnly === "hide")).map(({ href, label }) => ({ href, label }));
 }
 
 /** Where an owner lands after signing in: Today for a Run-only business, the dashboard otherwise. */

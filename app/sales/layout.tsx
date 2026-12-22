@@ -4,17 +4,15 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { businessMenu } from "@/components/menu/business-menu";
 import { SalesShell } from "@/components/sales/SalesShell";
 import { shell } from "@/modules/business/overview";
-import { can, roleLabel } from "@/modules/identity/permissions";
+import { roleLabel } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import { withTenant } from "@/shared/db/tenant";
 import { initials } from "@/shared/format";
 import { salesPage } from "./page-guard";
 import "@/styles/sales.css";
-
-/** Prospect search and the company page (approved on the canvas). */
-const SHOW_SEARCH = true;
 
 export default async function SalesLayout({ children }: { children: ReactNode }) {
   const actor = await salesPage();
@@ -35,7 +33,7 @@ export default async function SalesLayout({ children }: { children: ReactNode })
   const unread = await S.unreadNotifications(actor);
   const newMatches = unread.ok ? unread.data.reduce((n, x) => n + x.count, 0) : 0;
   return (
-    <SalesShell business={s.business} me={s.me} initials={initials(s.me || s.business)} role={actor.role === "owner" ? "owner" : "sales"} roleLabel={roleLabel(actor.role)} showSearch={SHOW_SEARCH} newMatches={newMatches} readOnly={s.readOnly} brand={s.brand} sms={can(actor, "sms.send", { tenantId: actor.tenantId })}>
+    <SalesShell business={s.business} me={s.me} initials={initials(s.me || s.business)} role={actor.role === "owner" ? "owner" : "sales"} roleLabel={roleLabel(actor.role)} nav={businessMenu(actor, { newMatches })} readOnly={s.readOnly} brand={s.brand}>
       {children}
     </SalesShell>
   );

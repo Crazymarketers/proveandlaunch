@@ -44,8 +44,8 @@ Billing, `identity.product_requests`). Two checks run on the server, and both fa
 - **Per path:** `ROUTE_RULES` maps every page and API path to its products; `authorize()` refuses a path no rule
   matches. `tests/security/entitlement-routes.test.ts` scans `app/` so a new route without a rule fails the build.
 
-`navFor()` builds the owner's menu (a Run-only business sees Today, Results, Agents, Approvals, Specialist, Settings,
-Billing) and `ownerHome()` where they land. `run-intake.ts` holds the industry and result a Run business works towards.
+`ownerHome()` says where an owner lands; the menu itself is `components/menu/business-menu.ts`, built from `can()` (a
+Run-only business sees its agents, Settings and Billing). `run-intake.ts` holds the industry and result a Run business works towards.
 Later stages reuse `entitled()`, `assertEntitled()`, `hasProduct()` and `pathAllowed()`; add new paths to `ROUTE_RULES`.
 
 ## Services (per person, migration 0090)
