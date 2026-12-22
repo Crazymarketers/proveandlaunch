@@ -17,7 +17,7 @@ decision behind it are in `/mnt/project-files/sms-gateway/reports/SMS gateway bu
 | TLS | Optional TLS 1.2/1.3 on the SMPP port from a PKCS#12 keystore | `smpp/Tls.kt` |
 | Speed limit | Messages per second per login across all its connections (token bucket); over the limit gets `ESME_RTHROTTLED` | `policy/TokenBucket.kt` |
 | Reading messages | GSM-7, ASCII, Latin-1 and UCS-2; `short_message` or `message_payload`; client-split parts (UDH) | `text/SmsText.kt` |
-| Acceptance rules | Message class, approved sender ID, length (10 parts max), number and country, price, blocked words and links, DND, queue room, then the charge | `accept/AcceptPipeline.kt` |
+| Acceptance rules | Message class, a well-formed sender ID (any name since 0124; the database refuses generic and protected names), length (10 parts max), number and country, price, blocked words and links, DND, queue room, then the charge | `accept/AcceptPipeline.kt` |
 | Charging | Per part, in the business's own currency, at acceptance, no automatic refunds (decided 2026-12-11) | `billing/` |
 | Queue | Lanes: one-time codes, then transactional, then marketing. Marketing outside 08:00–20:00 Lagos time waits until 08:00. Promotional wording on the transactional route is held for review | `queue/LaneQueue.kt`, `policy/PromoHours.kt` |
 | Delivery reports | `deliver_sm` receipts (standard text plus `receipted_message_id` and `message_state`) on the login's receiver connections; kept (up to 10,000 per login) until one binds. The message text is never repeated in a report | `smpp/ReportDispatcher.kt` |
@@ -116,7 +116,7 @@ SMSGW_IT_GW_URL='jdbc:postgresql://localhost:54329/proveandlaunch_test' \
 
 218 tests (16 need the database and are skipped without it). A number the database skipped (unreachable list, 0094) never queued, with a REJECTD receipt after the submit answer; in Postgres, free when waived while a live number in the same run is delivered. Replies from phones read in GSM and UCS-2, a part header skipped, a failed save refused for a resend, stored once for the business that holds the number with its text sealed for it. Partner status reported to the database, kept down-since while still down and cleared when a bind is back; a refused partner reported as 0 up. A campaign from the web app released, saved, charged, finished and taken again after a simulated restart without a second charge. Database: an SMPP submit saved, charged and tracked to
 delivered; an HTTP send saved, charged, read back by its own key only and replayed by Idempotency-Key; a message sent through a partner from the database with its cost recorded, and its report matched after a
-restart; an unapproved sender and too little credit refused with nothing charged; restart recovery; claimed once
+restart; a badly formed sender and too little credit refused with nothing charged; restart recovery; claimed once
 only; a lost save answer charged once; held until released; a refused status change skipped. Also: text encryption
 in the app's format, JSON escaping, database URL rules, rule loading. Partners, against fake partners over real SMPP:
 the report back under our id, failover when busy, a permanent refusal ends it, two rounds then failed, waiting with
@@ -142,7 +142,7 @@ The HTTP API's codes (a word and a number for each) are in `sms/api/codes.json` 
 | `0x00000000` | Accepted and charged; the message id is in the response | Wait for the delivery report |
 | `0x00000001` | Empty, or longer than 10 parts | Shorten the message |
 | `0x00000004` | This connection can't send (receiver only) | Send on a transmitter or transceiver connection |
-| `0x0000000A` | Sender ID not approved for your login | Ask us to register it |
+| `0x0000000A` | Sender ID can't be used (too long, too general, or another business's name) | Use your own name, up to 11 letters, or one of your own numbers |
 | `0x0000000B` | Not a phone number, or a country your login can't send to | Check the number |
 | `0x0000000D` | Too many connections open for your login | Close one, or ask for a higher limit |
 | `0x0000000E` | Login refused (wrong details, address not allowed, login off or locked after failures) | Check details and IP; wait 15 minutes after repeated failures |

@@ -155,7 +155,7 @@ export async function uploadVoiceFile(fd: FormData) {
   return act("sms.send", async (a, m) => {
     const f = fd?.get?.("file");
     if (!(f instanceof File)) return { ok: false as const, error: "Choose a recording.", field: "file" };
-    if (f.size > M.VOICE_MAX_BYTES) return { ok: false as const, error: "That file is over 1 MB. Save it as an MP3 at a lower quality, or shorten it.", field: "file" };
+    if (f.size > M.VOICE_MAX_BYTES) return { ok: false as const, error: "That recording is too long to store. Keep it under two minutes.", field: "file" };
     return M.uploadVoiceFile(a, m, { name: fd.get("name"), bytes: new Uint8Array(await f.arrayBuffer()) });
   });
 }

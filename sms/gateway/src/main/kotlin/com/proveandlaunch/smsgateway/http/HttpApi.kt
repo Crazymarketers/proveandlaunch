@@ -615,7 +615,7 @@ internal data class SendBody(
         fun read(b: Map<String, Any?>, maxNumbers: Int): SendBody? {
             fun no(msg: String): SendBody? { lastError.set(msg); return null }
             b.keys.firstOrNull { it !in FIELDS }?.let { return no("Unknown field \"${it.take(40)}\". Allowed: ${FIELDS.joinToString(", ")}.") }
-            val from = (b["from"] as? String)?.trim()?.takeIf { it.length in 1..15 } ?: return no("from must be your approved sender name (1 to 15 characters).")
+            val from = (b["from"] as? String)?.trim()?.takeIf { it.length in 1..15 } ?: return no("from must be your sender name (up to 11 letters) or a phone number (up to 15 digits).")
             val to = when (val t = b["to"]) {
                 is String -> listOf(t)
                 is List<*> -> t.map { it as? String ?: return no("to must be a phone number or a list of phone numbers as text.") }

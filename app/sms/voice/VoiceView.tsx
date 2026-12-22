@@ -12,11 +12,14 @@ import { FormDialog, runForm, type FormError } from "@/components/console/FormDi
 import type { VoiceClip, VoicePrice, VoiceSend } from "@/modules/messaging";
 import { VOICE_LANGUAGE_WORDS, VOICE_STATE, spokenWordsEstimate } from "./words";
 import { createVoiceSend, deleteVoiceClip, saveVoiceText, uploadVoiceFile } from "../actions";
+import { toPhoneWav } from "./convert";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const cr = (ucr: number) => (ucr / 1_000_000).toLocaleString("en-GB", { maximumFractionDigits: 4 });
 const mins = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const MAX_FILE = 1_048_576;
+/** Longest recording, the same as the server's VOICE_MAX_SECONDS. */
+const MAX_SECONDS = 120;
 
 /** Renders the page body. */
 export function VoiceView({ clips, sends, prices }: { clips: VoiceClip[]; sends: VoiceSend[]; prices: VoicePrice[] }) {
@@ -127,17 +130,23 @@ function FileDialog({ onClose, submit }: { onClose: () => void; submit: (fd: For
   const [file, setFile] = useState<File | null>(null);
   return (
     <FormDialog eyebrow="Voice SMS" title="Upload a recording" verb="Upload recording" onClose={onClose}
-      onSubmit={() => {
-        if (!file) return Promise.resolve({ error: "Choose a recording.", field: "file" });
-        if (file.size > MAX_FILE) return Promise.resolve({ error: "That file is over 1 MB. Save it as an MP3 at a lower quality, or shorten it.", field: "file" });
-        const fd = new FormData(); fd.set("name", name.trim()); fd.set("file", file);
+      onSubmit={async () => {
+        if (!file) return { error: "Choose a recording.", field: "file" };
+        // Any format the browser can play becomes phone-quality WAV here, before upload (owner, 22 Dec 2026).
+        const c = await toPhoneWav(file);
+        // A browser that can't decode an MP3 still sends the MP3 itself; the server takes MP3 as it is.
+        const upload = c.ok ? c.file : /\.mp3$/i.test(file.name) || file.type === "audio/mpeg" ? file : null;
+        if (!upload) return { error: c.ok ? "Choose a recording." : c.error, field: "file" };
+        if (c.ok && c.seconds > MAX_SECONDS) return { error: "That recording plays for over two minutes. Shorten it.", field: "file" };
+        if (upload.size > MAX_FILE) return { error: "That recording is too long to store. Keep it under two minutes.", field: "file" };
+        const fd = new FormData(); fd.set("name", name.trim()); fd.set("file", upload);
         return submit(fd);
       }}>
       <div className="field"><label htmlFor="vf-n">Name</label>
         <input id="vf-n" name="name" className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
-      <div className="field"><label htmlFor="vf-f">Recording (MP3 or WAV, up to 1 MB and two minutes)</label>
-        <input id="vf-f" name="file" type="file" className="input" accept="audio/mpeg,audio/wav,.mp3,.wav" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
-      <small className="muted">Your recording is encrypted before it is stored.</small>
+      <div className="field"><label htmlFor="vf-f">Recording (MP3, WAV, M4A, OGG or another audio file, up to two minutes)</label>
+        <input id="vf-f" name="file" type="file" className="input" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+      <small className="muted">We turn it into phone-quality sound (WAV) before uploading, which also makes it smaller. It is encrypted before it is stored.</small>
     </FormDialog>
   );
 }

@@ -11,7 +11,7 @@ import { smsSignin } from "../helpers/sms-signins";
 /*
  * Who may send what, from which sender name, on which route (owner, 13 Dec 2026, and the decision on finding S-067):
  * - transactional messages only for a business the super admin turned them on for,
- * - and only from a sender name approved for them after its documents were checked;
+ * - and only from a sender name approved for them after its documents were checked (kept 22 Dec 2026, S-417);
  * - a route may list the sender names it carries, and then refuses any other.
  * Botswana (BW) is used so no other test's prices or routes get in the way.
  */
@@ -77,8 +77,10 @@ describe("transactional sending", () => {
     expect(await accept()).toMatchObject({ ok: true });
   });
 
-  it("is refused from a sender name approved for marketing only", async () => {
+  it("is refused from a sender name approved for marketing only, or never registered (kept by the owner, 22 Dec 2026)", async () => {
     expect(await accept({ sender: "ShopBW" })).toMatchObject({ ok: false, code: "sender_not_transactional" });
+    expect(await accept({ sender: "NeverAsked" })).toMatchObject({ ok: false, code: "sender_not_transactional" });
+    expect(await accept({ sender: "NeverAsked", class: "marketing" })).toMatchObject({ ok: true });
     const draft = await M.createCampaign(owner, meta, { name: "Shop alerts", sender: "ShopBW", class: "transactional", text: "Your order shipped" });
     expect(draft.ok === false && draft.field).toBe("sender");
     // The super admin allows it once documents arrive, and can stop it again with a reason.

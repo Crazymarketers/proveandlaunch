@@ -121,9 +121,11 @@ export const GENERIC_SENDERS = new Set(["info", "alert", "alerts", "notice", "no
 /** Lower case, letters and digits only, with the usual look-alike swaps (0 for o, 1 for l, 5 for s ...). */
 export function senderKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "")
-    // Two letters that pass for one, then single swaps; "i", "l", "1", "!" and "|" all read as one symbol (S-354).
-    .replace(/rn/g, "m").replace(/vv/g, "w").replace(/cl/g, "d")
-    .replace(/0/g, "o").replace(/[1!|i]/g, "l").replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/8/g, "b");
+    // Single swaps first ("i", "l" and "1" read as one symbol, S-354), then two letters that pass for one, so
+    // "BarcIays" becomes "barclays" before "cl" becomes "d", the same key as the real name (S-415).
+    .replace(/0/g, "o").replace(/[1i]/g, "l").replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/8/g, "b")
+    .replace(/2/g, "z").replace(/[69]/g, "g")
+    .replace(/rn/g, "m").replace(/vv/g, "w").replace(/cl/g, "d");
 }
 
 // Authorities and networks nobody else may name themselves after, even inside a longer name (S-359).

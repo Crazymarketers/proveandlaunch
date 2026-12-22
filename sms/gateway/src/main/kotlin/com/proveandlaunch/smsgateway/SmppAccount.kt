@@ -26,7 +26,10 @@ data class SmppAccount(
     val tps: Double,
     /** Short burst allowed above the rate. */
     val burst: Int,
-    /** Sender IDs registered for this business. Anything else is refused (and protects other brands' names). */
+    /**
+     * Sender IDs registered for this business. Kept for reference only: since 0124 any well-formed name may be used
+     * ([com.proveandlaunch.smsgateway.policy.SenderName]); other brands' names are refused by the database.
+     */
     val senders: Set<String>,
     /** ISO country codes this login may send to; null means wherever we have a price. */
     val countries: Set<String>?,

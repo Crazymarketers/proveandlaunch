@@ -364,9 +364,17 @@ export const CAMPAIGN_MAX_NUMBERS = 1_000_000;
 /** Most numbers in one upload call; bigger lists are sent in pieces so one request stays small. */
 export const CAMPAIGN_UPLOAD_CHUNK = 50_000;
 
+/** What the business is told when my_sender_problem (0124) refuses a sender name. */
+export const SENDER_PROBLEMS: Record<string, string> = {
+  format: "Use up to 11 letters, digits, spaces, dots, dashes or &, with at least one letter, or one of your own numbers.",
+  generic: "That name could belong to anyone, or uses an authority's or a network's name, so networks refuse it. Use your business or brand name.",
+  protected: "That name belongs to another business, or looks like it. Use your own business or brand name.",
+  number: "You can only send from your own number: one we set up for replies, or one registered under Sender IDs. Use your business or brand name instead.",
+};
+
 const NewCampaign = z.object({
   name: z.string().trim().min(1, "Give the campaign a name.").max(80),
-  sender: z.string().trim().min(1, "Choose an approved sender name.").max(15),
+  sender: z.string().trim().min(1, "Type the sender name people will see.").max(15, "Keep the sender name to 11 letters or 15 digits."),
   class: z.enum(["transactional", "marketing"]),
   text: z.string().min(1, "Write the message.").max(1530, "Keep the message to 10 parts (about 1,530 characters)."),
   /**
@@ -394,14 +402,18 @@ export function createCampaign(actor: Actor, meta: Meta, input: unknown): Promis
 async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: Meta, data: z.infer<typeof NewCampaign>, retry: boolean): Promise<Result<{ campaign: CampaignView }>> {
   const p = { data };
   {
-    const approved = (await q.query<{ transactional: boolean }>("select bool_or(transactional) transactional from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved' having count(*) > 0", [p.data.sender])).rows[0];
-    if (!approved) return fail("That sender name isn't approved yet. Ask for it under Sender IDs, or choose an approved one.", "sender");
-    // Transactional only for a business the super admin turned it on for, from a sender approved for it with
-    // documents (owner, 13 Dec 2026); the gateway's database check refuses each message again otherwise.
+    // Any sender name, no request or approval (owner, 22 Dec 2026, migration 0124). Still refused: a badly formed name,
+    // a generic or authority's name, another business's protected name or reply number. The gateway checks again.
+    const problem = (await q.query<{ p: string | null }>("select messaging.my_sender_problem($1) p", [p.data.sender])).rows[0].p;
+    if (problem) return fail(SENDER_PROBLEMS[problem] ?? SENDER_PROBLEMS.format, "sender");
+    // Transactional only for a business the super admin turned it on for (owner, 13 Dec 2026), and still only from a
+    // name approved for it with documents (owner kept this on 22 Dec 2026, S-417): one-time codes and alerts are what
+    // scammers fake. The gateway's database check refuses each message again otherwise.
     if (p.data.class === "transactional" && !(await q.query("select messaging.my_transactional() ok")).rows[0].ok)
       return fail("Transactional messages aren't turned on for your business yet. Ask us to turn them on, or choose marketing.", "class");
-    if (p.data.class === "transactional" && !approved.transactional)
-      return fail("That sender name isn't approved for transactional messages yet. Send us its documents under Sender IDs, or choose marketing.", "sender");
+    if (p.data.class === "transactional" && !(await q.query<{ ok: boolean }>(
+      "select exists (select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved' and transactional) ok", [p.data.sender])).rows[0].ok)
+      return fail("Alerts and codes go only from a sender name we've checked for them. Send its documents under Sender IDs, or choose marketing.", "sender");
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;
@@ -1202,6 +1214,28 @@ export function priceFor(actor: Actor, input: { country: string; network: string
   return asBusiness(actor, "sms.send", async (q) => {
     const r = (await q.query<{ p: string | null }>("select messaging.my_price($1,$2,$3)::text p", [input.country, input.network, input.class])).rows[0];
     return r.p === null ? null : Number(r.p);
+  });
+}
+
+/** Networks the Send SMS page estimates for, in the order it lists them: Nigeria's four and any other number. */
+export const SEND_NETWORKS = ["mtn", "airtel", "glo", "9mobile", "other"] as const;
+
+/** The business's price per part on each Nigerian network, by class, in µcr; null where it has none (not sent). */
+export type SendPrices = Record<"marketing" | "transactional", Record<string, number | null>>;
+
+/**
+ * Prices for the Send SMS page's live estimate (owner, 22 Dec 2026: "this should have a breakdown of network and cost"),
+ * so the count and cost per network show while numbers are typed, before a draft is saved. One query, the business's
+ * own prices only (my_price runs as the signed-in business). The check before Send still uses the server's figures.
+ */
+export function mySendPrices(actor: Actor): Promise<SendPrices> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const rows = (await q.query<{ class: "marketing" | "transactional"; network: string; p: string | null }>(
+      `select c.class, n.network, messaging.my_price('NG', n.network, c.class)::text p
+         from unnest($1::text[]) n(network) cross join unnest(array['marketing', 'transactional']) c(class)`, [[...SEND_NETWORKS]])).rows;
+    const out: SendPrices = { marketing: {}, transactional: {} };
+    for (const r of rows) out[r.class][r.network] = r.p === null ? null : Number(r.p);
+    return out;
   });
 }
 
