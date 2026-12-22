@@ -22,7 +22,7 @@ export function EmptyState({ title, line, action, eyebrow }: { title: string; li
 export function LoadingState({ kpis = 4, rows = 4 }: { kpis?: number; rows?: number }) {
   const bar = (w: string, h: number) => <span className="sk" style={{ width: w, height: h }} />;
   return (
-    <div className="stack" style={{ gap: 24 }} aria-busy="true" aria-label="Loading">
+    <div className="stack" style={{ gap: 24 }} role="status" aria-busy="true" aria-label="Loading">
       {kpis > 0 && (
         <div className="kpis k4">
           {Array.from({ length: kpis }, (_, i) => <div className="kpi" key={i}>{bar("60%", 14)}{bar("45%", 28)}{bar("70%", 14)}</div>)}

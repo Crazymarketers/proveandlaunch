@@ -57,7 +57,7 @@ export default async function Sequences({ searchParams }: { searchParams: Promis
         lib.rows.length ? (
           <>
             {tab === "builder" && <div className="notice lime"><span>{lib.editing === "none" ? "Your sequencer’s steps are edited in its own app. The numbers here still update." : lib.canEdit ? "Pick a sequence to edit its steps, or start a new one." : "Only the owner changes sequences. You can open any of them to see the steps."}</span></div>}
-            <div className="tbl-wrap">
+            <div className="tbl-wrap" role="region" aria-label="Sequences" tabIndex={0}>
               <table className="tbl">
                 <thead><tr><th>Sequence</th><th>Channels</th><th className="num">Steps</th><th className="num">Active</th><th className="num">Reply rate</th><th className="num">Meeting rate</th><th className="num">Opt-out</th><th>Status</th><th><span className="sr-only">Edit</span></th></tr></thead>
                 <tbody>
@@ -81,7 +81,7 @@ export default async function Sequences({ searchParams }: { searchParams: Promis
         )
       ) : tab === "enrollments" ? (
         lib.enrolments.length ? (
-          <div className="tbl-wrap">
+          <div className="tbl-wrap" role="region" aria-label="People in a sequence" tabIndex={0}>
             <table className="tbl">
               <thead><tr><th>Lead</th><th>Sequence</th><th>Started</th><th>Last activity</th><th>Status</th><th><span className="sr-only">Open lead</span></th></tr></thead>
               <tbody>
@@ -102,7 +102,7 @@ export default async function Sequences({ searchParams }: { searchParams: Promis
       ) : tab === "after-call" ? (
         <div className="stack s12">
           <p className="small muted" style={{ margin: 0 }}>After a call, Autopilot starts a follow-up from one of these presets and drafts each message. A person approves every email and text before it sends.</p>
-          <div className="tbl-wrap">
+          <div className="tbl-wrap" role="region" aria-label="Follow-up presets" tabIndex={0}>
             <table className="tbl">
               <thead><tr><th>Preset</th><th className="num">Follow-ups</th><th className="num">Days between</th><th>Channels</th><th>Tone</th><th>Steps</th></tr></thead>
               <tbody>

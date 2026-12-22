@@ -57,7 +57,7 @@ export default async function Conversations({ searchParams }: { searchParams: Pr
           : <span className="small muted">{team ? "You see the whole team’s calls." : "You see your own calls."}</span>}
       </div>
       {rows.length ? (
-        <div className="tbl-wrap">
+        <div className="tbl-wrap" role="region" aria-label="Conversations" tabIndex={0}>
           <table className="tbl">
             <thead><tr><th>Prospect</th><th>Rep</th><th>Duration</th><th>Outcome</th><th>Recording</th><th>Transcript</th><th>AI summary</th><th>When</th><th><span className="sr-only">Open</span></th></tr></thead>
             <tbody>

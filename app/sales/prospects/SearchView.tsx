@@ -179,7 +179,7 @@ export function SearchView({ lists, industries, sizes, revealCredits, saved, ope
               ? <div className="panel empty" style={{ border: 0 }}><span className="eyebrow">Nothing yet</span><h3 className="h3">No new companies have matched this search yet.</h3><span className="small muted">We check it on its schedule and tell you as soon as one does.</span><button type="button" className="btn" onClick={() => { setViewing(null); setRows(null); }}>Back to search</button></div>
               : <div className="panel empty" style={{ border: 0 }}><span className="eyebrow">No matches</span><h3 className="h3">No companies match all of these filters.</h3><span className="small muted">Try a wider size range or remove a buying signal.</span><button type="button" className="btn" onClick={clear}>Clear filters</button></div>
           ) : (
-            <div className="tbl-wrap" style={{ border: 0 }}>
+            <div className="tbl-wrap" role="region" aria-label="Companies found" tabIndex={0} style={{ border: 0 }}>
               <table className="tbl">
                 <thead><tr><th><span className="sr-only">Select</span></th><th>Company</th><th>Size</th><th>Why they match</th><th>People found</th><th><span className="sr-only">Open</span></th></tr></thead>
                 <tbody>{rows.map((p) => (

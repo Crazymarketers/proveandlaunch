@@ -109,10 +109,12 @@ export async function markRead(q: Queryable, userId: string) {
 export async function getBudget(q: Queryable, tenantId: string): Promise<number | null> {
   return (await q.query<{ m: number }>("select monthly_credits m from marketing.budgets where tenant_id = $1", [tenantId])).rows[0]?.m ?? null;
 }
-/** Sets or clears the monthly budget. */
+/**
+ * Sets the monthly budget, or clears it (null = no limit). Clearing keeps the row, with who did it and when: the app has
+ * no right to delete budgets, so the old delete failed for every owner who emptied the field (F-034, migration 0123).
+ */
 export async function setBudgetRow(q: Queryable, tenantId: string, credits: number | null, by: string) {
-  if (credits === null) await q.query("delete from marketing.budgets where tenant_id = $1", [tenantId]);
-  else await q.query(`insert into marketing.budgets(tenant_id, monthly_credits, updated_by) values ($1,$2,$3)
+  await q.query(`insert into marketing.budgets(tenant_id, monthly_credits, updated_by) values ($1,$2,$3)
     on conflict (tenant_id) do update set monthly_credits = excluded.monthly_credits, updated_by = excluded.updated_by, updated_at = now()`, [tenantId, credits, by]);
 }
 /** Credits spent on research since a time. */

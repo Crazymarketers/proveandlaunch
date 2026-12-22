@@ -95,7 +95,8 @@ export function FloorView(p: Props) {
   }
 
   return (
-    <div className="stack" style={{ gap: 0, margin: "-24px -24px 0" }}>
+    <div className="stack bleed">
+      <h1 className="sr-only">Sales Floor</h1>
       <div className="floor-top">
         <span className="pill"><span className={"statusdot " + (p.header.shop.includes("not set") ? "off" : "ok")} />{p.header.shop}</span>
         <span className={"pill " + (p.header.searches ? "live" : "")}>{p.header.searches ? <><span className="pulse" />Listening · {p.header.searches} saved {p.header.searches === 1 ? "search" : "searches"}</> : "Not listening"}</span>
