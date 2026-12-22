@@ -3,6 +3,7 @@
  */
 
 import type { ReactNode } from "react";
+import { consoleMenu, consolePages } from "@/components/menu/console-menu";
 import { ConsoleShell } from "@/components/ui/ConsoleShell";
 import { requireActor } from "@/shared/security/request-context";
 import { getSession } from "@/modules/identity/sessions";
@@ -26,7 +27,8 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   return (
     <ConsoleShell
       user={{ name: me?.name ?? "Staff", initials: initials(me?.name ?? "S") }}
-      openAlerts={data.alerts}
+      nav={consoleMenu(actor, data.alerts)}
+      pages={consolePages(actor)}
       health={headerHealth(data.inc?.status ?? null, data.failing)}
       search={[
         ...data.list.map((b) => ({ label: b.name, type: "Business" as const, href: `/console/businesses/${b.id}` })),
