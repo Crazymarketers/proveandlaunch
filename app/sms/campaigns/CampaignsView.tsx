@@ -12,24 +12,24 @@ import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/Fo
 import type { CampaignView } from "@/modules/messaging";
 import { smsParts } from "@/modules/messaging/parts";
 import { WarnWords } from "@/components/sms/WarnWords";
+import { SenderField, senderCountry, type SenderSuggestion } from "@/components/sms/SenderField";
 import type { WarnWord } from "@/modules/messaging/word-match";
 import { createCampaign, replyOption } from "../actions";
 import { campaignState, n } from "../format";
 
-type Sender = { sender: string; country: string; transactional: boolean };
+type Sender = SenderSuggestion;
 
 /** Renders the campaigns page. */
-export function CampaignsView({ campaigns, senders, transactionalOn, openNew, manage, warnWords = [] }: {
-  campaigns: CampaignView[]; senders: Sender[]; transactionalOn: boolean; openNew: boolean; manage: boolean; warnWords?: WarnWord[];
+export function CampaignsView({ campaigns, senders, transactionalOn, openNew, warnWords = [] }: {
+  campaigns: CampaignView[]; senders: Sender[]; transactionalOn: boolean; openNew: boolean; warnWords?: WarnWord[];
 }) {
-  const [compose, setCompose] = useState(openNew && senders.length > 0);
-  const canSend = senders.length > 0;
+  // Any sender name may be typed (owner, 22 Dec 2026), so a business can always start a campaign.
+  const [compose, setCompose] = useState(openNew);
   return (
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Campaigns</h1>
         <p className="lede">Write the message, add your numbers, see the cost per network, then send. Nothing is charged until it goes.</p></div>
-        <div className="ph-r">{canSend ? <button type="button" className="btn lime" onClick={() => setCompose(true)}>New campaign</button>
-          : manage && <Link className="btn lime" href="/sms/senders">Request a sender name</Link>}</div></div>
+        <div className="ph-r"><button type="button" className="btn lime" onClick={() => setCompose(true)}>New campaign</button></div></div>
       {campaigns.length ? <>
         <div className="tbl-wrap wide-only" role="region" aria-label="Campaigns" tabIndex={0}><table className="tbl"><thead><tr><th>Campaign</th><th>Status</th><th className="r">Numbers</th><th className="r">Sent</th><th className="r">Refused</th><th>Created</th></tr></thead><tbody>
           {campaigns.map((c) => { const [label, tag] = campaignState(c); return (
@@ -40,8 +40,8 @@ export function CampaignsView({ campaigns, senders, transactionalOn, openNew, ma
         <section className="panel narrow-only" aria-label="Campaigns"><div className="list">{campaigns.map((c) => { const [label, tag] = campaignState(c); return (
           <Link className="li" key={c.id} href={`/sms/campaigns/${c.id}`}><span className="grow"><b className="small">{c.name}</b><small>{n(c.recipients)} numbers · {n(c.accepted)} sent</small></span><span className={"tag " + tag}>{label}</span></Link>); })}</div></section>
       </> : <section className="panel empty"><h2 className="h2">No campaigns yet</h2>
-        <span className="small">{canSend ? "Start with the message. You’ll add numbers and see the cost before anything is sent." : "Every text goes out under a sender name we approved for you. Ask for one first."}</span>
-        {canSend ? <button type="button" className="btn ghost" onClick={() => setCompose(true)}>New campaign</button> : <Link className="btn ghost" href="/sms/senders">Request a sender name</Link>}</section>}
+        <span className="small">Start with the message. You’ll add numbers and see the cost before anything is sent.</span>
+        <button type="button" className="btn ghost" onClick={() => setCompose(true)}>New campaign</button></section>}
       {compose && <Compose senders={senders} transactionalOn={transactionalOn} warnWords={warnWords} onClose={() => setCompose(false)} />}
     </div>
   );
@@ -57,23 +57,26 @@ const REPLY_HINT: Record<string, string> = {
 function Compose({ senders, transactionalOn, warnWords, onClose }: { senders: Sender[]; transactionalOn: boolean; warnWords: WarnWord[]; onClose: () => void }) {
   const router = useRouter();
   const { run } = useRun();
-  const [f, setF] = useState({ name: "", sender: `${senders[0].sender}|${senders[0].country}`, class: "marketing", text: "", sensitive: false });
+  const [f, setF] = useState({ name: "", sender: senders[0]?.sender ?? "", class: "marketing", text: "", sensitive: false });
   const [reply, setReply] = useState<string | null>(null);
-  const [sender, country] = f.sender.split("|");
-  const s = senders.find((x) => x.sender === sender && x.country === country)!;
-  const txnOk = transactionalOn && s.transactional;
+  const [badSender, setBadSender] = useState(false);
+  const sender = f.sender.trim();
+  const country = senderCountry(sender, senders);
+  const txnOk = transactionalOn;
   const { parts, encoding } = smsParts(f.text || " ");
   useEffect(() => {
     let live = true;
-    replyOption({ sender, country }).then((r) => { if (live && r.ok) setReply(r.data); }).catch(() => undefined);
+    if (sender) replyOption({ sender, country }).then((r) => { if (live && r.ok) setReply(r.data); }).catch(() => undefined);
     return () => { live = false; };
   }, [sender, country]);
   const go = async (): Promise<FormError> => {
     if (!f.name.trim()) return { error: "Give the campaign a name.", field: "name" };
+    if (!sender) return { error: "Type the sender name people will see.", field: "sender" };
     if (!f.text.trim()) return { error: "Write the message.", field: "text" };
     let id = "", field: string | undefined;
     const err = await run(createCampaign({ name: f.name.trim(), sender, class: f.class === "transactional" && txnOk ? "transactional" : "marketing", text: f.text, sensitive: f.sensitive }),
       { onOk: (r) => { id = String((r.data as { campaign?: { id: string } } | undefined)?.campaign?.id ?? ""); }, onFail: (r) => { field = r.field; } });
+    setBadSender(field === "sender");
     if (err) return { error: err, field };
     if (id) router.push(`/sms/campaigns/${id}`);
   };
@@ -81,11 +84,10 @@ function Compose({ senders, transactionalOn, warnWords, onClose }: { senders: Se
     <FormDialog eyebrow="New campaign · 1 of 3" title="Write the message" verb="Save and add numbers" wide onClose={onClose} onSubmit={go}>
       <div style={FIELDS_GRID}>
         <div className="field"><label htmlFor="nc-n">Campaign name</label><input id="nc-n" name="name" className="input" maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><small className="muted">Only your team sees it.</small></div>
-        <div className="field"><label htmlFor="nc-s">Sender name</label><select id="nc-s" name="sender" className="select" value={f.sender} onChange={(e) => setF({ ...f, sender: e.target.value })}>
-          {senders.map((x) => <option key={x.sender + x.country} value={`${x.sender}|${x.country}`}>{x.sender} ({x.country})</option>)}</select></div>
+        <SenderField id="nc-s" value={f.sender} suggestions={senders} invalid={badSender} onChange={(v) => setF({ ...f, sender: v })} />
         <div className="field"><label htmlFor="nc-k">Type of message</label><select id="nc-k" name="class" className="select" value={txnOk ? f.class : "marketing"} onChange={(e) => setF({ ...f, class: e.target.value })}>
           <option value="marketing">Marketing</option>{txnOk && <option value="transactional">Transactional (alerts, receipts)</option>}</select>
-          <small className="muted">{txnOk ? "Transactional reaches Do-Not-Disturb numbers; use it only for alerts and receipts." : "Marketing only: transactional needs your business and this sender approved with documents."}</small></div>
+          <small className="muted">{txnOk ? "Transactional reaches Do-Not-Disturb numbers; use it only for alerts and receipts." : "Marketing only: ask us to turn transactional on for your business."}</small></div>
       </div>
       <div className="field"><label htmlFor="nc-t">Message</label>
         <textarea id="nc-t" name="text" className="input" rows={5} maxLength={1530} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} aria-describedby="nc-tc" />

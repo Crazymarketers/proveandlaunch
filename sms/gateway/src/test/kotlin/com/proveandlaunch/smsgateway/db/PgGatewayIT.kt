@@ -187,8 +187,8 @@ class PgGatewayIT {
                     assertEquals("Your order shipped", crypto.decrypt(tenant, id1, enc))
                     // The loopback sender "delivers", and the status writer records it.
                     waitFor("delivered") { one("select status from messaging.messages where ref = ?", id2) == "delivered" }
-                    // A sender name that isn't approved is refused before any charge.
-                    val bad = assertFailsWith<NegativeResponseException> { s.send(sender = "OTHER") }
+                    // A sender name that can't be used (bad characters) is refused before any charge.
+                    val bad = assertFailsWith<NegativeResponseException> { s.send(sender = "OTHER!") }
                     assertEquals(0x0A, bad.commandStatus)
                     // 2.5 credits but only 1 left: refused, nothing charged.
                     val broke = assertFailsWith<NegativeResponseException> { s.send() }

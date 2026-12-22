@@ -242,7 +242,7 @@ class PgMessageStore(private val db: Db, private val crypto: TenantCrypto) : Mes
     /** The database's refusal as the SMPP status the client gets (the table in sms/gateway/README.md). */
     private fun refusal(code: String?): SaveResult.Refused = when (code) {
         "no_credit" -> SaveResult.Refused(SmppStatus.VENDOR_NO_CREDIT, "not enough credit")
-        "bad_sender" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
+        "bad_sender" -> SaveResult.Refused(SmppStatus.ESME_RINVSRCADR, "sender ID not allowed")
         // Owner, 13 Dec 2026: transactional only from a sender approved for it with documents; a route may carry only
         // the sender names on its list.
         "business_not_transactional" -> SaveResult.Refused(SmppStatus.ESME_RINVSERTYP, "transactional messages not turned on for this account")

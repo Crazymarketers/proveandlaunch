@@ -11,7 +11,7 @@ import { smsSignin } from "../helpers/sms-signins";
 /*
  * Who may send what, from which sender name, on which route (owner, 13 Dec 2026, and the decision on finding S-067):
  * - transactional messages only for a business the super admin turned them on for,
- * - and only from a sender name approved for them after its documents were checked;
+ * - from any sender name since 22 Dec 2026 (owner: no request or approval, migration 0124);
  * - a route may list the sender names it carries, and then refuses any other.
  * Botswana (BW) is used so no other test's prices or routes get in the way.
  */
@@ -77,17 +77,11 @@ describe("transactional sending", () => {
     expect(await accept()).toMatchObject({ ok: true });
   });
 
-  it("is refused from a sender name approved for marketing only", async () => {
-    expect(await accept({ sender: "ShopBW" })).toMatchObject({ ok: false, code: "sender_not_transactional" });
-    const draft = await M.createCampaign(owner, meta, { name: "Shop alerts", sender: "ShopBW", class: "transactional", text: "Your order shipped" });
-    expect(draft.ok === false && draft.field).toBe("sender");
-    // The super admin allows it once documents arrive, and can stop it again with a reason.
-    expect((await M.setSenderTransactional(admin, meta, { senderId: plain, transactional: true })).ok).toBe(false);
-    ok(await M.setSenderTransactional(admin, meta, { senderId: plain, transactional: true, documents: DOCS }));
+  it("goes from any sender name once the business is turned on, documented or not (0124)", async () => {
     expect(await accept({ sender: "ShopBW" })).toMatchObject({ ok: true });
-    expect((await M.setSenderTransactional(admin, meta, { senderId: plain, transactional: false })).ok).toBe(false);
-    ok(await M.setSenderTransactional(admin, meta, { senderId: plain, transactional: false, note: "Authorisation letter expired" }));
-    expect(await accept({ sender: "ShopBW" })).toMatchObject({ ok: false, code: "sender_not_transactional" });
+    expect(await accept({ sender: "NeverAsked" })).toMatchObject({ ok: true });
+    // Documents on a name still record what the super admin checked, but no longer gate sending.
+    ok(await M.setSenderTransactional(admin, meta, { senderId: plain, transactional: true, documents: DOCS }));
     await expect(M.setSenderTransactional(owner, meta, { senderId: plain, transactional: true, documents: DOCS })).rejects.toThrow(ForbiddenError);
   });
 });

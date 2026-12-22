@@ -80,7 +80,7 @@ class HttpApiTest {
         @Suppress("UNCHECKED_CAST")
         val codes = msgs(r).map { (it["error"] as Map<String, Any?>?)?.get("code") }
         assertEquals(listOf(null, "dnd", "invalid_number"), codes)
-        val all = call("POST", "/v1/messages", """{"from":"NotOurs","to":"2348031234567","text":"hi"}""")
+        val all = call("POST", "/v1/messages", """{"from":"Not!Ours","to":"2348031234567","text":"hi"}""")
         assertEquals(400, all.statusCode())
         @Suppress("UNCHECKED_CAST")
         assertEquals("sender_not_registered", ((msgs(all)[0]["error"]) as Map<String, Any?>)["code"])

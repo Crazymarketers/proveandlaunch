@@ -98,9 +98,16 @@ class AcceptPipelineTest {
         assertEquals(20, ids.size)
     }
 
-    @Test fun `a sender ID that is not approved for the login is refused, not charged`() {
-        assertEquals(SmppStatus.ESME_RINVSRCADR, (submit(from = "GTBANK") as AcceptResult.Rejected).status)
+    @Test fun `a badly formed sender ID is refused, not charged`() {
+        assertEquals(SmppStatus.ESME_RINVSRCADR, (submit(from = "TwelveLetter") as AcceptResult.Rejected).status)
+        assertEquals(SmppStatus.ESME_RINVSRCADR, (submit(from = "12") as AcceptResult.Rejected).status)
+        assertEquals(SmppStatus.ESME_RINVSRCADR, (submit(from = "Acme!") as AcceptResult.Rejected).status)
         assertEquals(10_000, ledger.balance("tenant-1", "NGN"))
+    }
+
+    @Test fun `any well-formed sender ID is accepted, not only registered ones (0124)`() {
+        assertTrue(submit(from = "NewBrand") is AcceptResult.Accepted)
+        assertTrue(submit(from = "08031234567") is AcceptResult.Accepted)
     }
 
     @Test fun `bad numbers and countries the login may not send to are refused`() {

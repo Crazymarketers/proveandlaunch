@@ -127,8 +127,8 @@ describe("skipping listed numbers when sending", () => {
     const dead = number();
     await makeUnreachable(dead);
     expect((await accept(key, [item(dead)])).ok).toBe(true);
-    // A sender the business doesn't own is refused, not skipped: the list can't be probed without a real send.
-    expect(await accept(key, [{ ...item(dead), sender: "NotMine" }])).toMatchObject({ ok: false, code: "bad_sender" });
+    // A sender name that can't be used is refused, not skipped: the list can't be probed without a real send.
+    expect(await accept(key, [{ ...item(dead), sender: "Not!Mine" }])).toMatchObject({ ok: false, code: "bad_sender" });
     // A live number in the same batch still needs credit.
     expect(await accept(key, [item(dead), item(number())])).toMatchObject({ ok: false, code: "no_credit" });
   });

@@ -268,11 +268,14 @@ describe("the gateway's database role", () => {
     const prices = await asGateway<{ tenant_id: string | null; network: string; price_ucr: string }>("select * from messaging.gw_prices() where country = 'NG'");
     expect(prices.find((p) => p.tenant_id === null && p.network === "mtn")?.price_ucr).toBe("3000000");
   });
-  it("refuses a sender name the business hasn't had approved, or someone else's protected name", async () => {
-    expect(await accept([item({ sender: "OtherName" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
+  it("takes any well-formed sender name, but not a broken one, someone else's protected name or a look-alike (0124)", async () => {
+    expect(await accept([item({ sender: "Other!Name" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
+    expect(await accept([item({ sender: "Police" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
+    expect((await accept([item({ sender: "OtherName" })])).ok).toBe(true);
     await db("insert into messaging.protected_senders(sender_lower, owner_tenant_id) values ('testco2', $1) on conflict do nothing", [a]);
     await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo2', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
     expect(await accept([item({ sender: "TestCo2" })])).toMatchObject({ ok: false, code: "bad_sender" });
+    expect(await accept([item({ sender: "TestC02" })])).toMatchObject({ ok: false, code: "bad_sender" });
   });
   it("refuses messages that could only expire, or are set too far ahead (S-028)", async () => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -413,7 +416,7 @@ describe("the HTTP API's database functions", () => {
   });
   it("a test key runs the checks and saves nothing", async () => {
     expect(await accept([item({ sender: "ApiCo" })], testKey)).toMatchObject({ ok: true, test: true, ids: [] });
-    expect(await accept([item({ sender: "NotOurs" })], testKey)).toMatchObject({ ok: false, code: "bad_sender" });
+    expect(await accept([item({ sender: "Not!Ours" })], testKey)).toMatchObject({ ok: false, code: "bad_sender" });
     // A test key reads none of the business's real messages (S-055), but may check the balance.
     const [{ ref }] = await db<{ ref: string }>("select ref from messaging.messages where tenant_id = $1 limit 1", [t]);
     expect(await asGateway("select * from messaging.gw_message($1, $2)", [testKey, ref])).toEqual([]);

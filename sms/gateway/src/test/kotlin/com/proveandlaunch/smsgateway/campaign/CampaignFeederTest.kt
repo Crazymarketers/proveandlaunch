@@ -92,8 +92,8 @@ class CampaignFeederTest {
 
     @Test fun `a campaign-wide refusal pauses the campaign with its numbers still waiting (S-068)`() {
         val store = Store(campaign(perMinute = 600), listOf(2348031234567, 2348031234568))
-        // A sender name no longer approved is about the whole campaign: paused, nothing marked refused.
-        store.campaign = store.campaign.copy(senders = setOf("OTHER"))
+        // A sender name no network can carry is about the whole campaign: paused, nothing marked refused.
+        store.campaign = store.campaign.copy(sender = "Not-a-valid-name")
         assertEquals(0, feeder(store).runOnce())
         assertEquals("paused" to "bad_sender", store.status to store.reason)
         assertEquals(emptyList(), store.results)

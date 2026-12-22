@@ -233,8 +233,8 @@
       "code": "sender_not_registered",
       "http": 400,
       "live": true,
-      "meaning": "This sender name isn't approved for your account.",
-      "fix": "Use an approved sender name, or register this one in SMS, Sender IDs."
+      "meaning": "This sender name can't be used: it is too long, too general (like Info or Bank) or belongs to another business.",
+      "fix": "Use your own business or brand name, up to 11 letters, or a phone number."
     },
     {
       "number": 4006,

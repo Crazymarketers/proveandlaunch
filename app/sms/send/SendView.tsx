@@ -14,10 +14,11 @@ import type { BreakdownLine } from "@/modules/messaging";
 import { smsParts } from "@/modules/messaging/parts";
 import { addCampaignNumbers, campaignBreakdown, createCampaign, replyOption, startCampaign } from "../actions";
 import { WarnWords } from "@/components/sms/WarnWords";
+import { SenderField, senderCountry, type SenderSuggestion } from "@/components/sms/SenderField";
 import type { WarnWord } from "@/modules/messaging/word-match";
 import { credits, creditsDown, money, n, network, type CreditValue } from "../format";
 
-type Sender = { sender: string; country: string; transactional: boolean };
+type Sender = SenderSuggestion;
 /** Most numbers on this screen; bigger lists go through Campaigns (files, pieces, scheduling). */
 const QUICK_MAX = 1000;
 
@@ -42,19 +43,20 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
 }) {
   const router = useRouter();
   const { run } = useRun();
-  const [f, setF] = useState({ sender: `${senders[0].sender}|${senders[0].country}`, class: "marketing", text: "", numbers: "", consent: false });
+  const [f, setF] = useState({ sender: senders[0]?.sender ?? "", class: "marketing", text: "", numbers: "", consent: false });
   const [reply, setReply] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [ready, setReady] = useState<Ready | null>(null);
-  const [sender, country] = f.sender.split("|");
-  const s = senders.find((x) => x.sender === sender && x.country === country)!;
-  const txnOk = transactionalOn && s.transactional;
+  // Any sender name may be typed (owner, 22 Dec 2026); registered names are suggestions.
+  const sender = f.sender.trim();
+  const country = senderCountry(sender, senders);
+  const txnOk = transactionalOn;
   const list = numbersIn(f.numbers);
   const { parts, encoding } = smsParts(f.text || " ");
   useEffect(() => {
     let live = true;
-    replyOption({ sender, country }).then((r) => { if (live && r.ok) setReply(r.data); }).catch(() => undefined);
+    if (sender) replyOption({ sender, country }).then((r) => { if (live && r.ok) setReply(r.data); }).catch(() => undefined);
     return () => { live = false; };
   }, [sender, country]);
   // A change to the message or the list makes the checked cost stale, so it has to be checked again.
@@ -62,6 +64,7 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
 
   async function check() {
     setError(null);
+    if (!sender) return setError({ text: "Type the sender name people will see.", field: "sender" });
     if (!f.text.trim()) return setError({ text: "Write the message.", field: "text" });
     if (!list.length) return setError({ text: "Add at least one phone number.", field: "numbers" });
     if (list.length > QUICK_MAX) return setError({ text: `Send to up to ${n(QUICK_MAX)} numbers here. For more, use Campaigns.`, field: "numbers" });
@@ -69,9 +72,10 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
     setBusy("Checking the cost…");
     let id = "";
     const stamp = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    let field: string | undefined;
     let err = await run(createCampaign({ name: `Quick send ${stamp}`, sender, class: f.class === "transactional" && txnOk ? "transactional" : "marketing", text: f.text }),
-      { onOk: (r) => { id = String((r.data as { campaign?: { id: string } } | undefined)?.campaign?.id ?? ""); } });
-    if (err || !id) { setBusy(null); return setError({ text: err ?? "That didn’t go through. Try again." }); }
+      { onOk: (r) => { id = String((r.data as { campaign?: { id: string } } | undefined)?.campaign?.id ?? ""); }, onFail: (r) => { field = r.field; } });
+    if (err || !id) { setBusy(null); return setError({ text: err ?? "That didn’t go through. Try again.", field }); }
     let tally = { added: 0, optedOut: 0, invalid: 0 };
     err = await run(addCampaignNumbers({ campaignId: id, numbers: list, consent: true }), { onOk: (r) => { tally = r.data as typeof tally; } });
     if (err) { setBusy(null); return setError({ text: `${err} Your message was saved as a draft under Campaigns.` }); }
@@ -99,8 +103,7 @@ export function SendView({ senders, transactionalOn, balanceUcr, allowance, canT
       <section className="panel" aria-labelledby="sd-h"><div className="panel-h"><h2 className="h2" id="sd-h">Message</h2></div>
         <div className="stack s16 pad">
           <div style={FIELDS_GRID}>
-            <div className="field"><label htmlFor="sd-s">Sender name</label><select id="sd-s" className="select" value={f.sender} onChange={(e) => edit({ sender: e.target.value })}>
-              {senders.map((x) => <option key={x.sender + x.country} value={`${x.sender}|${x.country}`}>{x.sender} ({x.country})</option>)}</select></div>
+            <SenderField id="sd-s" value={f.sender} suggestions={senders} invalid={error?.field === "sender"} onChange={(v) => edit({ sender: v })} />
             <div className="field"><label htmlFor="sd-k">Type of message</label><select id="sd-k" className="select" value={txnOk ? f.class : "marketing"} onChange={(e) => edit({ class: e.target.value })}>
               <option value="marketing">Marketing</option>{txnOk && <option value="transactional">Transactional (alerts, reminders)</option>}</select></div>
           </div>
