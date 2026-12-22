@@ -382,13 +382,13 @@ describe("navigation", () => {
     expect(execSync("grep -rlE '/marketing/|/app/research|/console/research' app/sales components/sales || true").toString().trim()).toBe("");
   });
 
-  it("the owner and the super admin console each get a Research entry", async () => {
+  it("the owner and the super admin console each get Prove (research)", async () => {
     // Research shows in the owner's menu when Prove is on (product switches, migration 0068).
     const { businessMenu } = await import("@/components/menu/business-menu");
     const { consoleMenu } = await import("@/components/menu/console-menu");
     const labels = (prove: boolean) => businessMenu({ userId: "u", tenantId: "t", role: "owner", products: { prove, launch: true, run: false } }).map((x) => x.label);
-    expect(labels(true)).toContain("Research");
-    expect(labels(false)).not.toContain("Research");
-    expect(consoleMenu({ userId: "u", tenantId: null, role: "super_admin" }).find((x) => x.key === "research")?.items[0]).toMatchObject({ href: "/console/research", label: "Research engines" });
+    expect(labels(true)).toContain("Prove");
+    expect(labels(false)).not.toContain("Prove");
+    expect(consoleMenu({ userId: "u", tenantId: null, role: "super_admin" }).find((x) => x.key === "prove")?.items[0]).toMatchObject({ href: "/console/research", label: "Research engines" });
   });
 });

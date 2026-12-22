@@ -37,7 +37,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
   const brand = s.brand ?? (sold ? shellBrand(sold) : null);
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
-      nav={businessMenu(actor, { smsOff: off, unread, reseller })} readOnly={s.readOnly} brand={brand} area={{ label: "Messaging", home: "/sms" }} paused="sending is paused"
+      nav={businessMenu(actor, { smsOff: off, unread, reseller, branded: !!brand })} readOnly={s.readOnly} brand={brand} area={{ label: "Messaging", home: "/sms" }} paused="sending is paused"
       accountHref={can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? "/marketing/account" : null}>
       {/* Banners from us (0099): a delivery problem, news or an offer, above every SMS page. */}
       {banners.length > 0 && <Banners banners={banners} />}

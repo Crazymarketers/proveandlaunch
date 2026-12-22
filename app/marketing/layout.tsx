@@ -38,7 +38,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
   ]);
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
-      nav={businessMenu(actor, { waiting: waiting?.ok ? waiting.data : 0 })} budget={budget?.ok ? { limit: budget.data.limit, left: budget.data.left } : undefined} readOnly={s.readOnly} brand={s.brand}>
+      nav={businessMenu(actor, { waiting: waiting?.ok ? waiting.data : 0, branded: !!s.brand })} budget={budget?.ok ? { limit: budget.data.limit, left: budget.data.left } : undefined} readOnly={s.readOnly} brand={s.brand}>
       {children}
     </MarketingShell>
   );

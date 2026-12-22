@@ -86,4 +86,5 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-08 | Hiring pack core: templates, deterministic scoring, credential checks, fairness reports (0071) | First industry pack; hiring needs fairness by design | 72, landed via 91 |
 | 2026-12-08 | Run's plain name becomes "AI agents" | The person's own words for the product | 78, landed via 91 |
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
+| 2026-12-22 | The menu is five products for everyone, super admin to user: Prove, Launch (sales and marketing), Run, Messaging, Voice, then the shared part. Long products fold into groups, what isn't built is marked Soon, and every entry has a lasting key (decision 0006) | Owner (22 Dec): the same products everywhere, with what each can do under it | PR NNN |
 | Next | Agent channels, marketplace and dashboards, Results engine and billing, Dental pack, cross-product events, pre-pilot review | Approved build order, one stage at a time | - |

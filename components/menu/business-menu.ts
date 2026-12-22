@@ -1,60 +1,33 @@
 /**
- * The one menu of the business app. Every product has its own section with its own pages (owner, 22 Dec 2026:
- * "marketing should have its own, sales should have its own menu, messaging should have its own menu"), and the same
- * menu shows on every screen, so nobody has to go back to a dashboard to change product.
+ * The one menu of the business app: five products, then the business itself (owner, 22 Dec 2026, decision 0006).
+ * Prove (research), Launch (sales and marketing), Run (AI agents), Messaging and Voice (call center). Each product
+ * unfolds to what it can do, and the same menu shows on every screen.
  *
  * What a person sees is their role, the business's products and the services the owner gave them, all through `can()`.
  * The menu only leaves out links that would be refused; each page still checks its own permission on the server.
- * A new product (the call center, for example) is one more section here.
+ * What a product can't do yet is listed for the owner only, marked Soon and without a link. When it is built, move it
+ * from `soon` to `items` under the same key.
  */
 import { isOnly } from "@/modules/identity/entitlements";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
-import type { MenuItem, MenuSection } from "./types";
+import type { MenuItem, MenuSection, SoonItem } from "./types";
 
-/** Icons as drawn in the sales, marketing and SMS side bars. */
+/** One icon per product, as drawn in the original side bars. */
 const IC = {
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
-  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5",
-  lists: "M4 6h16M4 12h16M4 18h10",
-  cols: "M4 4h16v16H4zM9.5 4v16M14.5 4v16",
-  cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
-  radio: "M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12h.01M3 19l3-3M21 19l-3-3",
-  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
-  phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2zM15 3a6 6 0 0 1 6 6M15 7a2 2 0 0 1 2 2",
-  meet: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4",
-  seq: "M5 4h4v4H5zM15 10h4v4h-4zM5 16h4v4H5zM9 6h3a3 3 0 0 1 3 3v1M9 18h3a3 3 0 0 0 3-3v-1",
-  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
   flask: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3",
-  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   horn: "M4 10v4h4l6 4V6L8 10zM18 9a4 4 0 0 1 0 6",
-  ads: "M3 11l15-6v14L3 13zM7 13v5a2 2 0 0 0 4 0v-3",
-  tick: "M5 12l4 4L19 6",
-  chart: "M4 19h16M7 16V9M12 16V5M17 16v-4",
-  book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
   bubble: "M4 5h16v11H9l-5 4zM8 10h8M8 13h5",
-  send: "M4 12l16-8-6 16-2-7z",
-  reports: "M5 19V9M10 19V5M15 19v-7M20 19v-4M3 19h18",
-  money: "M12 3v18M7 7h7a3 3 0 010 6H9a3 3 0 000 6h8",
-  contacts: "M5 4h12a2 2 0 012 2v12a2 2 0 01-2 2H5zM9 10a2 2 0 104 0 2 2 0 00-4 0M7.5 16a3.5 3.5 0 017 0M3 8h2M3 12h2M3 16h2",
-  replies: "M4 4h16v12H5.2L4 17.2zM8 9h8",
-  senders: "M4 6h16M4 12h10M4 18h7",
-  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12",
-  wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V6a2 2 0 012-2h10M15 13.5h2",
-  people: "M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6M2 20a6 6 0 0112 0M14 14.5a6 6 0 018 5.5",
-  bell: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0",
-  help: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 014.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01",
-  voice: "M6 3h3l1.5 4.5-2 1.5a11 11 0 006.5 6.5l1.5-2L21 15v3a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
-  bills: "M7 2h10v20H7zM10 18h4M4 8h3M4 12h3",
-  ussd: "M8 2h8v20H8zM11 5h2M10 9h1M13 9h1M10 12h1M13 12h1M10 15h1M13 15h1",
-  shield: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4",
+  phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2zM15 3a6 6 0 0 1 6 6M15 7a2 2 0 0 1 2 2",
   building: "M4 20V6l8-3 8 3v14M9 20v-5h6v5",
 };
 
 /** What only some pages know, passed by the layout that already reads it. Left out, the entry simply has no number. */
 export type MenuExtras = {
-  /** New matches from saved searches (Sales). */
+  /** New matches from saved searches (Launch). */
   newMatches?: number;
-  /** Work waiting for this person's decision (Marketing). */
+  /** Work waiting for this person's decision (Launch, marketing). */
   waiting?: number;
   /** Unread messaging notices. */
   unread?: number;
@@ -62,10 +35,23 @@ export type MenuExtras = {
   smsOff?: readonly string[];
   /** Whether this business resells messaging: only then does its owner see Customers. */
   reseller?: boolean;
+  /** The app carries the business's or a reseller's own brand, so our product names (Prove, Launch, Run) stay out of it. */
+  branded?: boolean;
 };
 
 type Entry = MenuItem & { show?: boolean };
 const shown = (items: Entry[]): MenuItem[] => items.filter((i) => i.show !== false).map(({ show, ...i }) => (void show, i));
+
+/** The industry agents, named as the super admin's list starts out (agents.names, migration 0069). None can be hired yet. */
+const AGENTS: SoonItem[] = [
+  ["dental", "Lawrence · Dental"], ["home_services", "Mason · Home services"], ["property", "Olivia · Property"], ["ecommerce", "Ava · E-commerce"],
+  ["legal", "Grace · Legal"], ["medical", "Nora · Medical"], ["hiring", "Hiring pack"],
+].map(([k, label]) => ({ key: `run.agent.${k}`, label, group: "Agents to hire" }));
+
+/** The call center (blueprint v2, steps 5 to 9). Only the carrier network under it is built, in the console. */
+const CALL_CENTER: SoonItem[] = [
+  ["numbers", "Numbers"], ["phone_menus", "Phone menus"], ["queues", "Queues"], ["desk", "Agent desk"], ["dialer", "Dialer"], ["wallboard", "Wallboard"], ["records", "Call records"],
+].map(([k, label]) => ({ key: `voice.${k}`, label }));
 
 /** The menu for this person: only the products and pages they can open, in the same order for everyone. */
 export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
@@ -74,72 +60,94 @@ export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
   // A Run-only business has no dashboard, team or activity pages of its own (Run stage 1).
   const runOnly = !!actor.products && isOnly(actor.products, "run");
   const off = x.smsOff ?? [];
-  const research = may("research.workspace");
-  const learning: Entry = { label: "Learning", href: "/marketing/learning", icon: IC.chart, group: "Results", show: may("marketing.insight") };
+  const research = may("research.workspace"), selling = may("sales.workspace"), marketing = may("marketing.workspace");
+  // Marketing belongs with sales, but it comes with the Prove switch (entitlements.ts). A business that never bought
+  // Launch gets it under Prove, so the menu doesn't name a product it doesn't have.
+  const inLaunch = marketing && (selling || !actor.products || actor.products.launch);
+
+  const learning: Entry = { key: "prove.learning", label: "Learning", href: "/marketing/learning", show: may("marketing.insight") };
+  const campaigns = (group?: string): Entry[] => [
+    { key: "launch.marketing", label: "Marketing overview", href: "/marketing", exact: true, group },
+    { key: "launch.campaigns", label: "Campaigns", href: "/marketing/campaigns", group },
+    { key: "launch.ads", label: "Ads", href: "/marketing/ads", group, show: may("ads.report") },
+    { key: "launch.approvals", label: "Approvals", href: "/marketing/approvals", group, count: x.waiting, countLabel: "waiting for your decision" },
+    // Learning sits with Prove; someone without Prove's research still reaches it here.
+    { ...learning, group, show: learning.show && !research },
+    { key: "launch.playbooks", label: "Playbooks", href: "/marketing/playbooks", group, show: may("playbooks.read") },
+  ];
+  const test = (kind: string, label: string): Entry => ({ key: `prove.test.${kind}`, label, href: `/marketing/research/new?model=${kind}`, group: "Start a test", show: research });
+
+  const prove = shown([
+    { key: "prove.summary", label: "Research summary", href: "/app/research", show: may("research.owner_summary") },
+    { key: "prove.research", label: "Research", href: "/marketing/research", show: research },
+    test("idea", "Test an idea"), test("ad", "Test an ad"), test("reaction", "Test a reaction"), test("market", "Test a market"),
+    { key: "prove.experiments", label: "Experiments", href: "/marketing/experiments", show: research },
+    { key: "prove.compare", label: "Compare results", href: "/marketing/experiments/compare", show: research },
+    { key: "prove.personas", label: "Personas", href: "/marketing/personas", show: research },
+    { ...learning, show: learning.show && research },
+    ...(marketing && !inLaunch ? campaigns("Marketing") : []),
+  ]);
+  const launch = shown([
+    ...(selling ? [
+      { key: "launch.find", label: "Find prospects", href: "/sales/prospects", group: "Prospects", count: x.newMatches, countLabel: "new matches from saved searches" },
+      { key: "launch.lists", label: "Prospect lists", href: "/sales/lists", also: ["/sales/import"], group: "Prospects" },
+      { key: "launch.sales", label: "Overview", href: "/sales", exact: true, group: "Sales" },
+      { key: "launch.pipeline", label: "Pipeline", href: "/sales/pipeline", also: ["/sales/leads"], group: "Sales" },
+      { key: "launch.followups", label: "Follow-ups", href: "/sales/pipeline?view=follow", group: "Sales" },
+      { key: "launch.inbox", label: "Inbox", href: "/sales/inbox", group: "Sales" },
+      { key: "launch.conversations", label: "Conversations", href: "/sales/conversations", group: "Sales" },
+      { key: "launch.meetings", label: "Meetings", href: "/sales/meetings", group: "Sales" },
+      { key: "launch.sequences", label: "Sequences", href: "/sales/sequences", group: "Automation" },
+      { key: "launch.autopilot", label: "Autopilot", href: "/sales/autopilot", group: "Automation" },
+      { key: "launch.floor", label: "Sales Floor", href: "/sales/floor", group: "Automation" },
+    ] : []),
+    // Beside sales, marketing is one fold. For someone without sales it is all of Launch, so it needs no heading.
+    ...(inLaunch ? campaigns(selling ? "Marketing" : undefined) : []),
+    { key: "launch.team", label: "Team sales", href: "/app/sales", group: "Sales team", show: owner && selling },
+    { key: "launch.setup", label: "Sales setup", href: "/app/sales/setup", group: "Sales team", show: owner && selling },
+  ]);
+
+  const products = owner ? "Products" : undefined;
   const sections: (MenuSection & { show: boolean })[] = [
     { key: "home", label: "Dashboard", href: "/app", icon: IC.grid, show: owner && !runOnly, bases: ["/app"], items: [] },
-    { key: "sales", label: "Sales", href: owner ? "/app/sales" : "/sales", icon: IC.cols, show: may("sales.workspace"), bases: ["/sales", "/app/sales"], items: shown([
-      { label: "Team sales", href: "/app/sales", icon: IC.people, group: "Your team", show: owner },
-      { label: "Sales setup", href: "/app/sales/setup", icon: IC.shield, group: "Your team", show: owner },
-      { label: "Overview", href: "/sales", icon: IC.grid, exact: true, group: owner ? "Selling" : undefined },
-      { label: "Pipeline", href: "/sales/pipeline", icon: IC.cols, also: ["/sales/leads"], group: "Selling" },
-      { label: "Follow-ups", href: "/sales/pipeline?view=follow", icon: IC.cal, group: "Selling" },
-      { label: "Inbox", href: "/sales/inbox", icon: IC.mail, group: "Selling" },
-      { label: "Conversations", href: "/sales/conversations", icon: IC.phone, group: "Selling" },
-      { label: "Meetings", href: "/sales/meetings", icon: IC.meet, group: "Selling" },
-      { label: "Find prospects", href: "/sales/prospects", icon: IC.search, group: "Prospects", count: x.newMatches, countLabel: "new matches from saved searches" },
-      { label: "Prospect lists", href: "/sales/lists", icon: IC.lists, also: ["/sales/import"], group: "Prospects" },
-      { label: "Sequences", href: "/sales/sequences", icon: IC.seq, group: "Automation" },
-      { label: "Autopilot", href: "/sales/autopilot", icon: IC.spark, group: "Automation" },
-      { label: "Sales Floor", href: "/sales/floor", icon: IC.radio, group: "Automation" },
-    ]) },
-    { key: "marketing", label: "Marketing", href: "/marketing", icon: IC.horn, show: may("marketing.workspace"), bases: ["/marketing"], items: shown([
-      { label: "Overview", href: "/marketing", icon: IC.grid, exact: true },
-      { label: "Campaigns", href: "/marketing/campaigns", icon: IC.horn, group: "Campaigns" },
-      { label: "Ads", href: "/marketing/ads", icon: IC.ads, group: "Campaigns", show: may("ads.report") },
-      { label: "Approvals", href: "/marketing/approvals", icon: IC.tick, group: "Campaigns", count: x.waiting, countLabel: "waiting for your decision" },
-      // Learning sits with Research; someone without Research still reaches it here.
-      { ...learning, show: learning.show && !research },
-      { label: "Playbooks", href: "/marketing/playbooks", icon: IC.book, group: "Results", show: may("playbooks.read") },
-    ]) },
-    { key: "research", label: "Research", href: owner ? "/app/research" : "/marketing/research", icon: IC.flask, show: research,
-      bases: ["/app/research", "/marketing/research", "/marketing/consent"], items: shown([
-        { label: "Research summary", href: "/app/research", icon: IC.grid, group: "Your team", show: may("research.owner_summary") },
-        { label: "Research", href: "/marketing/research", icon: IC.search, group: "Tests" },
-        { label: "Experiments", href: "/marketing/experiments", icon: IC.flask, group: "Tests" },
-        { label: "Personas", href: "/marketing/personas", icon: IC.person, group: "Tests" },
-        learning,
-      ]) },
-    { key: "messaging", label: "Messaging", href: "/sms", icon: IC.bubble, show: may("sms.send"), bases: ["/sms"], items: shown([
-      { label: "Overview", href: "/sms", icon: IC.grid, exact: true },
-      { label: "Send SMS", href: "/sms/send", icon: IC.send, group: "SMS" },
-      { label: "Campaigns", href: "/sms/campaigns", icon: IC.bubble, group: "SMS" },
-      { label: "Inbox", href: "/sms/replies", icon: IC.replies, group: "SMS" },
-      { label: "Sender IDs", href: "/sms/senders", icon: IC.senders, group: "SMS" },
-      { label: "Voice SMS", href: "/sms/voice", icon: IC.voice, group: "Voice, email & USSD" },
-      { label: "Email newsletters", href: "/sms/email", icon: IC.mail, group: "Voice, email & USSD" },
+    { key: "prove", label: "Prove", sub: "Research", href: owner && research ? "/app/research" : prove[0]?.href, icon: IC.flask, show: prove.length > 0, heading: products,
+      bases: ["/app/research", "/marketing/research", "/marketing/consent", ...(marketing && !inLaunch ? ["/marketing"] : [])], items: prove },
+    // Opens on the team's sales for an owner and on the overview for a rep, as before; the folds list prospects first.
+    { key: "launch", label: "Launch", sub: selling ? (inLaunch ? "Sales and marketing" : "Sales") : "Marketing", href: selling ? (owner ? "/app/sales" : "/sales") : "/marketing", icon: IC.horn,
+      show: launch.length > 0, heading: products, bases: ["/sales", "/app/sales", ...(inLaunch ? ["/marketing"] : [])], items: launch },
+    { key: "run", label: "Run", sub: "AI agents", href: "/app/today", icon: IC.spark, show: may("run.workspace"), heading: products, bases: [], items: [
+      { key: "run.today", label: "Today", href: "/app/today" }, { key: "run.results", label: "Results", href: "/app/results" }, { key: "run.agents", label: "Agents", href: "/app/agents" },
+      { key: "run.approvals", label: "Agent approvals", href: "/app/approvals" }, { key: "run.specialist", label: "Specialist", href: "/app/specialist" },
+    ], soon: owner ? AGENTS : [] },
+    { key: "messaging", label: "Messaging", sub: "SMS, voice SMS, email", href: "/sms", icon: IC.bubble, show: may("sms.send"), heading: products, bases: ["/sms"], items: shown([
+      { key: "messaging.overview", label: "Messaging overview", href: "/sms", exact: true },
+      { key: "messaging.send", label: "Send SMS", href: "/sms/send", group: "SMS" },
+      { key: "messaging.campaigns", label: "SMS campaigns", href: "/sms/campaigns", group: "SMS" },
+      { key: "messaging.inbox", label: "SMS inbox", href: "/sms/replies", group: "SMS" },
+      { key: "messaging.senders", label: "Sender IDs", href: "/sms/senders", group: "SMS" },
+      { key: "messaging.voice", label: "Voice SMS", href: "/sms/voice" },
+      { key: "messaging.email", label: "Email newsletters", href: "/sms/email" },
       // USSD menus: the owner and marketing leads, like the webhook.
-      { label: "USSD menus", href: "/sms/ussd", icon: IC.ussd, group: "Voice, email & USSD", show: may("sms.manage") && !off.includes("ussd") },
-      { label: "Address book", href: "/sms/contacts", icon: IC.contacts, group: "People & results", show: !off.includes("address_book") },
-      { label: "Reports", href: "/sms/reports", icon: IC.reports, group: "People & results" },
-      { label: "Notices", href: "/sms/notices", icon: IC.bell, group: "People & results", count: x.unread, countLabel: "unread" },
-      { label: "Wallet", href: "/sms/wallet", icon: IC.wallet, group: "Money" },
-      { label: "Allowances", href: "/sms/allowances", icon: IC.money, group: "Money", show: may("sms.allocate") },
-      { label: "Customers", href: "/sms/customers", icon: IC.people, group: "Money", show: owner && !!x.reseller },
+      { key: "messaging.ussd", label: "USSD menus", href: "/sms/ussd", show: may("sms.manage") && !off.includes("ussd") },
+      { key: "messaging.contacts", label: "Address book", href: "/sms/contacts", show: !off.includes("address_book") },
+      { key: "messaging.reports", label: "Reports", href: "/sms/reports" },
+      { key: "messaging.wallet", label: "Wallet", href: "/sms/wallet", group: "Credits" },
+      { key: "messaging.allowances", label: "Allowances", href: "/sms/allowances", group: "Credits", show: may("sms.allocate") },
+      { key: "messaging.customers", label: "Customers", href: "/sms/customers", group: "Credits", show: owner && !!x.reseller },
       // Airtime and bills spend the business's money outside SMS, so the owner only (S-315).
-      { label: "Airtime & bills", href: "/sms/bills", icon: IC.bills, group: "Money", show: owner && !off.includes("bills") },
-      { label: "Developers", href: "/sms/developers", icon: IC.code, group: "Setup & help" },
-      { label: "Account", href: "/sms/account", icon: IC.shield, group: "Setup & help", show: owner },
-      { label: "Support", href: "/sms/support", icon: IC.help, group: "Setup & help" },
+      { key: "messaging.bills", label: "Airtime & bills", href: "/sms/bills", group: "Credits", show: owner && !off.includes("bills") },
+      { key: "messaging.notices", label: "Notices", href: "/sms/notices", group: "Setup & help", count: x.unread, countLabel: "unread" },
+      { key: "messaging.developers", label: "Developers", href: "/sms/developers", group: "Setup & help" },
+      { key: "messaging.account", label: "Account", href: "/sms/account", group: "Setup & help", show: owner },
+      { key: "messaging.support", label: "Support", href: "/sms/support", group: "Setup & help" },
     ]) },
-    { key: "agents", label: "AI agents", href: "/app/today", icon: IC.spark, show: may("run.workspace"), bases: [], items: [
-      { label: "Today", href: "/app/today" }, { label: "Results", href: "/app/results" }, { label: "Agents", href: "/app/agents" },
-      { label: "Approvals", href: "/app/approvals" }, { label: "Specialist", href: "/app/specialist" },
-    ] },
-    { key: "business", label: "Business", href: runOnly ? "/app/settings" : "/app/team", icon: IC.building, show: owner, bases: [], items: shown([
-      { label: "Team", href: "/app/team", show: !runOnly }, { label: "Billing", href: "/app/billing" },
-      { label: "Settings", href: "/app/settings" }, { label: "Activity", href: "/app/activity", show: !runOnly },
+    { key: "voice", label: "Voice", sub: "Call center", icon: IC.phone, show: owner, heading: products, bases: [], items: [], soon: CALL_CENTER },
+    { key: "business", label: "Business", href: runOnly ? "/app/settings" : "/app/team", icon: IC.building, show: owner, heading: "Your business", bases: [], items: shown([
+      { key: "business.team", label: "Team", href: "/app/team", show: !runOnly }, { key: "business.billing", label: "Billing", href: "/app/billing" },
+      { key: "business.settings", label: "Settings", href: "/app/settings" }, { key: "business.activity", label: "Activity", href: "/app/activity", show: !runOnly },
     ]) },
   ];
-  return sections.filter((s) => s.show).map(({ show, ...s }) => (void show, s));
+  // Prove, Launch and Run are our brand: in a white-label app the plain words are the names.
+  const plain = (s: MenuSection): MenuSection => (x.branded && s.sub && s.key !== "messaging" ? { ...s, label: s.sub, sub: undefined } : s);
+  return sections.filter((s) => s.show).map(({ show, ...s }) => (void show, plain(s)));
 }

@@ -1,6 +1,6 @@
 # 0005: One menu, with a section for each product
 
-Date: 2026-12-22. Status: proposed, in review (owner, 22 Dec 2026: "marketing should have its own, sales should have its own menu, SMS
+Date: 2026-12-22. Status: accepted; the grouping is replaced by 0006 (owner, 22 Dec 2026: "marketing should have its own, sales should have its own menu, SMS
 should have its own menu, or messaging should have its own menu, which is part of SMS, voice SMS").
 
 ## Context

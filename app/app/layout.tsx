@@ -36,5 +36,5 @@ export default async function BusinessLayout({ children }: { children: ReactNode
   const s = await asOwner(actor, (q, t) => shell(q, t, actor.userId));
   // The menu lists only sections of products the business has (the server refuses the others anyway).
   const products = actor.products ?? NO_PRODUCTS;
-  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits} nav={businessMenu({ ...actor, products })} home={ownerHome(products)} brand={s.brand}>{children}</BizShell>;
+  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits} nav={businessMenu({ ...actor, products }, { branded: !!s.brand })} home={ownerHome(products)} brand={s.brand}>{children}</BizShell>;
 }
