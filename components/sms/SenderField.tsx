@@ -24,7 +24,7 @@ export function SenderField({ id, value, onChange, suggestions, invalid }: {
       <input id={id} name="sender" className="input" maxLength={15} autoComplete="off" list={suggestions.length ? listId : undefined}
         value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-h`} aria-invalid={invalid || undefined} />
       {suggestions.length > 0 && <datalist id={listId}>{suggestions.map((s) => <option key={s.sender + s.country} value={s.sender} />)}</datalist>}
-      <small className="muted" id={`${id}-h`}>Your business or brand name, up to 11 letters, or a phone number. Some networks change names they don’t know.</small>
+      <small className="muted" id={`${id}-h`}>Your business or brand name, up to 11 letters, or one of your own numbers. Some networks change names they don’t know.</small>
     </div>
   );
 }

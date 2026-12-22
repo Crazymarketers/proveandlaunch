@@ -271,7 +271,9 @@ describe("the gateway's database role", () => {
   it("takes any well-formed sender name, but not a broken one, someone else's protected name or a look-alike (0124)", async () => {
     expect(await accept([item({ sender: "Other!Name" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
     expect(await accept([item({ sender: "Police" })])).toMatchObject({ ok: false, code: "bad_sender", index: 0 });
-    expect((await accept([item({ sender: "OtherName" })])).ok).toBe(true);
+    // Any name for marketing; transactional still only from a documented name (S-417).
+    expect((await accept([item({ sender: "OtherName", class: "marketing" })])).ok).toBe(true);
+    expect(await accept([item({ sender: "OtherName" })])).toMatchObject({ ok: false, code: "sender_not_transactional" });
     await db("insert into messaging.protected_senders(sender_lower, owner_tenant_id) values ('testco2', $1) on conflict do nothing", [a]);
     await db("with b as (insert into messaging.transactional_businesses(tenant_id) values ($1) on conflict do nothing) insert into messaging.sender_ids(tenant_id, sender, country, status, transactional, documents) values ($1, 'TestCo2', 'NG', 'approved', true, '{company_registration,sender_authorisation}')", [t]);
     expect(await accept([item({ sender: "TestCo2" })])).toMatchObject({ ok: false, code: "bad_sender" });

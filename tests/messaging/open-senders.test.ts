@@ -42,9 +42,16 @@ describe("open sender names: isolation first", () => {
   it("sees through the capital-I, digit-1 and other digit tricks (S-415)", async () => {
     for (const n of ["Barclays", "BarcIays", "BARC1AYS", "Barciays", "Ama2on", "AMAZ0N UK"]) expect({ n, p: await problem(n) }).toEqual({ n, p: "protected" });
   });
-  it("refuses another business's reply number in any spelling, and a shared number it wasn't given (S-418, S-419)", async () => {
-    for (const n of ["447700900124", "07700900124", "00447700900124", "447700900125"]) expect({ n, p: await problem(n) }).toEqual({ n, p: "taken" });
-    expect(await problem("447700900199")).toBeNull();
+  it("takes a phone number only when it is the business's own (S-416, S-418, S-419)", async () => {
+    for (const n of ["447700900124", "07700900124", "00447700900124", "447700900125", "447700900199"]) expect({ n, p: await problem(n) }).toEqual({ n, p: "number" });
+    await db("insert into messaging.reply_numbers(number, country, tenant_id, partner_ids) values ('447700900126', 'GB', $1, array[gen_random_uuid()]) on conflict do nothing", [t]);
+    expect(await problem("447700900126")).toBeNull();
+    const [s] = await db<{ id: string }>("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, '447700900127', 'GB', 'approved') returning id", [t]);
+    expect(s.id).toBeTruthy();
+    expect(await problem("447700900127")).toBeNull();
+    // A shared number given to this business under Sender IDs is its own too.
+    await db("insert into messaging.sender_ids(tenant_id, sender, country, status) values ($1, '447700900125', 'GB', 'approved')", [t]);
+    expect(await problem("447700900125")).toBeNull();
   });
   it("lets the app ask only about its own business, never on another's behalf (S-420)", async () => {
     await expect(withTenant({ tenantId: t, userId: owner.userId, role: "owner" }, (q) => q.query("select messaging.sender_protected($1, 'ZenithCo')", [other])))
@@ -64,7 +71,8 @@ describe("open sender names: behaviour", () => {
     expect(bad).toMatchObject({ ok: false, field: "sender", error: M.SENDER_PROBLEMS.generic });
     expect(await problem("Twelve-Lettr")).toBe("format");
     expect(await problem("12")).toBe("format");
-    expect(await problem("123")).toBeNull();
+    // Numbers only when they are the business's own (owner, 22 Dec 2026, S-416).
+    expect(await problem("123")).toBe("number");
   });
   it("gives the same look-alike key and generic answer as the app", async () => {
     const rows = await db<{ name: string; key: string; generic: boolean }>(

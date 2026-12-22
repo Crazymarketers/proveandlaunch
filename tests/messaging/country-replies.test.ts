@@ -61,7 +61,7 @@ describe("replies per country", () => {
     expect(await option("ShopNA")).toBe("sender");             // a sender name: networks carry no replies to it
     expect(await option("264811234567")).toBe("sender");       // phone numbers aren't carried here
     expect(await option("44556")).toBe("number");              // a short code the business has no reply number for
-    expect(await option("55667")).toBe("number");              // any name may be used (0124), but this one has no reply number
+    expect(await option("55667")).toBe("sender");              // not one of the business's own numbers (S-146, S-416)
     // A number moved to the business in the last 72 hours shows nobody its replies yet (S-145).
     await asOwner("update messaging.reply_numbers set moved_at = now() where number = '33221'");
     expect(await option("33221")).toBe("number");

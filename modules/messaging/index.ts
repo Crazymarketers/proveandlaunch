@@ -366,10 +366,10 @@ export const CAMPAIGN_UPLOAD_CHUNK = 50_000;
 
 /** What the business is told when my_sender_problem (0124) refuses a sender name. */
 export const SENDER_PROBLEMS: Record<string, string> = {
-  format: "Use up to 11 letters, digits, spaces, dots, dashes or &, with at least one letter, or a phone number of 3 to 15 digits.",
+  format: "Use up to 11 letters, digits, spaces, dots, dashes or &, with at least one letter, or one of your own numbers.",
   generic: "That name could belong to anyone, or uses an authority's or a network's name, so networks refuse it. Use your business or brand name.",
   protected: "That name belongs to another business, or looks like it. Use your own business or brand name.",
-  taken: "That number is another business's reply number. Use your own name or number.",
+  number: "You can only send from your own number: one we set up for replies, or one registered under Sender IDs. Use your business or brand name instead.",
 };
 
 const NewCampaign = z.object({
@@ -406,10 +406,14 @@ async function newCampaign(q: Queryable, tenantId: string, actor: Actor, meta: M
     // a generic or authority's name, another business's protected name or reply number. The gateway checks again.
     const problem = (await q.query<{ p: string | null }>("select messaging.my_sender_problem($1) p", [p.data.sender])).rows[0].p;
     if (problem) return fail(SENDER_PROBLEMS[problem] ?? SENDER_PROBLEMS.format, "sender");
-    // Transactional only for a business the super admin turned it on for (owner, 13 Dec 2026); the sender name no
-    // longer needs documents (22 Dec 2026). The gateway's database check refuses each message again otherwise.
+    // Transactional only for a business the super admin turned it on for (owner, 13 Dec 2026), and still only from a
+    // name approved for it with documents (owner kept this on 22 Dec 2026, S-417): one-time codes and alerts are what
+    // scammers fake. The gateway's database check refuses each message again otherwise.
     if (p.data.class === "transactional" && !(await q.query("select messaging.my_transactional() ok")).rows[0].ok)
       return fail("Transactional messages aren't turned on for your business yet. Ask us to turn them on, or choose marketing.", "class");
+    if (p.data.class === "transactional" && !(await q.query<{ ok: boolean }>(
+      "select exists (select 1 from messaging.sender_ids where lower(sender) = lower($1) and status = 'approved' and transactional) ok", [p.data.sender])).rows[0].ok)
+      return fail("Alerts and codes go only from a sender name we've checked for them. Send its documents under Sender IDs, or choose marketing.", "sender");
     const { parts, encoding } = smsParts(p.data.text);
     if (parts > 10) return fail("Keep the message to 10 parts.", "text");
     const id = (await q.query<{ id: string }>("select gen_random_uuid() id")).rows[0].id;

@@ -142,7 +142,7 @@ The HTTP API's codes (a word and a number for each) are in `sms/api/codes.json` 
 | `0x00000000` | Accepted and charged; the message id is in the response | Wait for the delivery report |
 | `0x00000001` | Empty, or longer than 10 parts | Shorten the message |
 | `0x00000004` | This connection can't send (receiver only) | Send on a transmitter or transceiver connection |
-| `0x0000000A` | Sender ID can't be used (too long, too general, or another business's name) | Use your own name, up to 11 letters, or a phone number |
+| `0x0000000A` | Sender ID can't be used (too long, too general, or another business's name) | Use your own name, up to 11 letters, or one of your own numbers |
 | `0x0000000B` | Not a phone number, or a country your login can't send to | Check the number |
 | `0x0000000D` | Too many connections open for your login | Close one, or ask for a higher limit |
 | `0x0000000E` | Login refused (wrong details, address not allowed, login off or locked after failures) | Check details and IP; wait 15 minutes after repeated failures |
