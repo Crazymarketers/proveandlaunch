@@ -9,7 +9,7 @@
  * Drafts left behind can be finished or stopped from Campaigns.
  */
 "use client";
-import { combineLines, scheduleProblem, sendPlan, typedNumbers, type CostLine, type When } from "./plan";
+import { combineLines, estimateLines, scheduleProblem, sendPlan, typedNumbers, type CostLine, type When } from "./plan";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
@@ -19,7 +19,10 @@ import { addCampaignNumbers, addGroupsToCampaign, campaignBreakdown, createCampa
 import { WarnWords } from "@/components/sms/WarnWords";
 import { SenderField, senderCountry, type SenderSuggestion } from "@/components/sms/SenderField";
 import { readNumbersFile, type NumbersFile } from "@/components/sms/numbersFile";
+import { SlidePuzzle } from "@/components/sms/SlidePuzzle";
 import type { WarnWord } from "@/modules/messaging/word-match";
+import { normaliseMsisdn, numberPlace } from "@/modules/messaging/numbers";
+import type { SendPrices } from "@/modules/messaging";
 import { credits, creditsDown, money, n, network, type CreditValue } from "../format";
 
 /** Numbers sent to the server in one go: the most one call takes (CAMPAIGN_UPLOAD_CHUNK). */
@@ -33,7 +36,25 @@ const MAX_GROUPS = 20;
 const PLAIN = { border: 0, padding: 0, margin: 0 } as const;
 
 /** An address-book group the person can pick. */
-export type PickGroup = { id: string; name: string; size: number };
+export type PickGroup = { id: string; name: string; size: number; networks: Record<string, number> };
+
+/** Plain words beside every cost on this page (owner, 22 Dec 2026). */
+const DND_NOTE = "SMS rates may vary because of DND numbers: numbers on the Do-Not-Disturb list are left out when the texts go, and aren’t charged, so the final cost can differ.";
+
+/** Numbers per network for the estimate: Nigeria's networks by prefix, and "abroad" for numbers elsewhere. */
+function perNetwork(list: readonly string[], groups: readonly PickGroup[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  const seen = new Set<string>();
+  for (const raw of list) {
+    const m = normaliseMsisdn(raw);
+    if (!m || seen.has(m)) continue;
+    seen.add(m);
+    const p = numberPlace(m), k = p.country === "NG" ? p.network : "abroad";
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  for (const g of groups) for (const [k, v] of Object.entries(g.networks)) out[k] = (out[k] ?? 0) + v;
+  return out;
+}
 
 const REPLY_HINT: Record<string, string> = {
   yes: "People can reply STOP to this sender. You can end with “Reply STOP to opt out”.",
@@ -46,8 +67,8 @@ type Message = { text: string } & When;
 type Ready = { ids: string[]; lines: CostLine[]; totalUcr: number; balanceUcr: number; optedOut: number; invalid: number };
 
 /** Renders the form, then the cost, then hands over to Campaigns once sent. */
-export function SendView({ senders, groups, transactionalOn, balanceUcr, allowance, canTopUp, warnWords = [], creditValue = null }: {
-  senders: SenderSuggestion[]; groups: PickGroup[]; transactionalOn: boolean; balanceUcr: number; canTopUp: boolean; warnWords?: WarnWord[];
+export function SendView({ senders, groups, prices, transactionalOn, balanceUcr, allowance, canTopUp, warnWords = [], creditValue = null }: {
+  senders: SenderSuggestion[]; groups: PickGroup[]; prices: SendPrices; transactionalOn: boolean; balanceUcr: number; canTopUp: boolean; warnWords?: WarnWord[];
   creditValue?: CreditValue; allowance: { kind: string; leftUcr: number | null };
 }) {
   const router = useRouter();
@@ -72,6 +93,9 @@ export function SendView({ senders, groups, transactionalOn, balanceUcr, allowan
   const fileList = file?.numbers ?? [];
   const groupCount = groups.filter((g) => picked.includes(g.id)).reduce((a, g) => a + g.size, 0);
   const people = mode === "typed" ? typedList.length : fileList.length + groupCount;
+  // The live estimate, shown until the check replaces it with the server's own figures.
+  const est = estimateLines(perNetwork(mode === "typed" ? typedList : fileList, mode === "bulk" ? groups.filter((g) => picked.includes(g.id)) : []),
+    messages.map((m) => (m.text ? smsParts(m.text).parts : 1)), prices[cls]);
   useEffect(() => {
     let live = true;
     if (name) replyOption({ sender: name, country }).then((r) => { if (live && r.ok) setReply(r.data); }).catch(() => undefined);
@@ -225,10 +249,20 @@ export function SendView({ senders, groups, transactionalOn, balanceUcr, allowan
             <div className="kv"><span>{ready.ids.length > 1 ? `Total for ${ready.ids.length} messages` : "Total"}</span><b className="num">{credits(ready.totalUcr)} credits{money(ready.totalUcr, creditValue) && <small className="muted"> ≈ {money(ready.totalUcr, creditValue)}</small>}</b></div>
             {(ready.optedOut > 0 || ready.invalid > 0) && <p className="small muted">{n(ready.optedOut)} opted out and {n(ready.invalid)} not valid were left out.</p>}
             {anyLater && <p className="small muted">Scheduled messages are charged when they go, at that day’s price.</p>}
+            <p className="small muted">{DND_NOTE}</p>
             {plan?.note && <p className="notice small">{plan.note}</p>}
             {over && <p className="notice alert small" role="alert">{ready.totalUcr > ready.balanceUcr ? (canTopUp ? "That’s more than your business has. Top up in Billing first." : "That’s more than your business has. Ask the owner to top up.") : "That’s more than your allowance has left. Remove some numbers, or ask the owner for more."}</p>}
             <div><button type="button" className="btn lime" onClick={send} disabled={!!busy || !!over || !plan?.canSend}>{busy?.startsWith("Sending") ? busy : anyLater ? (messages.every((m) => m.when === "later") ? "Schedule" : "Send and schedule") : `Send to ${n(plan?.going ?? 0)} ${plan?.going === 1 ? "number" : "numbers"}`}</button></div>
-          </> : <div className="empty"><b className="h2">Check the cost first</b><span className="small">You’ll see the count and cost per network before anything is sent.</span></div>}
+          </> : est.lines.length ? <>
+            <div className="tbl-wrap" role="region" aria-label="Estimated cost per network" tabIndex={0}><table className="tbl"><thead><tr><th>Network</th><th className="r">Numbers</th><th className="r">Estimated cost</th></tr></thead><tbody>
+              {est.lines.map((l) => <tr key={l.network}><td>{l.network === "abroad" ? "Other countries" : network(l.network)}</td><td className="r num">{n(l.numbers)}</td><td className="r num">{l.costUcr === null ? "Priced at the check" : credits(l.costUcr)}</td></tr>)}
+            </tbody></table></div>
+            <div className="kv"><span>{messages.length > 1 ? `Estimate for ${messages.length} messages` : "Estimate"}</span><b className="num">{credits(est.totalUcr)} credits{money(est.totalUcr, creditValue) && <small className="muted"> ≈ {money(est.totalUcr, creditValue)}</small>}</b></div>
+            <p className="small muted">{messages.some((m) => !m.text) ? "Counted as one part per message until you write it. " : ""}{DND_NOTE}</p>
+            <p className="small muted">Check the cost to see the exact figures and send.</p>
+          </> : <div className="empty"><b className="h2">Add numbers to see the cost</b><span className="small">The count and cost per network show here as you type or choose numbers. {DND_NOTE}</span></div>}
+          <hr className="rule" />
+          <SlidePuzzle />
         </div>
       </section>
     </div>

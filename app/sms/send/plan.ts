@@ -65,3 +65,23 @@ export function typedNumbers(text: string): string[] {
     .map((x) => x.replace(/[ ()-]/g, "")).filter((x) => /^\+?\d{7,16}$/.test(x));
   return [...new Set(found)];
 }
+
+/** One line of the live estimate: a network, how many numbers are on it, and what every message to them costs, in µcr. */
+export type EstimateLine = { network: string; numbers: number; costUcr: number | null };
+
+/**
+ * The count and cost per network shown while numbers are typed or chosen, before the check (owner, 22 Dec 2026: "this
+ * should have a breakdown of network and cost of the SMS"). Each message's parts times the network's price, for every
+ * number on it. "abroad" (numbers outside Nigeria) and any network without a price have no cost here: the check
+ * prices them, and the gateway never sends to a network without one. Numbers on the DND list are skipped when sent and
+ * not charged, so the real cost can be lower; the page says so.
+ */
+export function estimateLines(perNetwork: Readonly<Record<string, number>>, partsPerMessage: readonly number[], prices: Readonly<Record<string, number | null>>,
+  order: readonly string[] = ["mtn", "airtel", "glo", "9mobile", "other", "abroad"]): { lines: EstimateLine[]; totalUcr: number } {
+  const parts = partsPerMessage.reduce((a, p) => a + p, 0);
+  const lines = order.filter((k) => (perNetwork[k] ?? 0) > 0).map((k) => {
+    const price = k === "abroad" ? null : prices[k] ?? null;
+    return { network: k, numbers: perNetwork[k], costUcr: price === null ? null : price * parts * perNetwork[k] };
+  });
+  return { lines, totalUcr: lines.reduce((a, l) => a + (l.costUcr ?? 0), 0) };
+}

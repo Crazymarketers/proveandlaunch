@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { combineLines, scheduleProblem, sendPlan, typedNumbers } from "@/app/sms/send/plan";
+import { combineLines, estimateLines, scheduleProblem, sendPlan, typedNumbers } from "@/app/sms/send/plan";
 
 /** The Send button never promises a text to a number that can't get one (finding F-036). */
 describe("the Send SMS button after the cost check", () => {
@@ -39,5 +39,19 @@ describe("several messages to the same people (owner, 22 Dec 2026: add more mess
   });
   it("reads numbers separated by commas, new lines or spaces, once each", () => {
     expect(typedNumbers("08031234567, 08031234568,08031234567\n+2348031234569")).toEqual(["08031234567", "08031234568", "+2348031234569"]);
+  });
+});
+
+describe("the live estimate per network (owner, 22 Dec 2026)", () => {
+  const prices = { mtn: 1_000_000, airtel: 900_000, glo: 800_000, "9mobile": 800_000, other: null };
+  it("multiplies each network's numbers by its price and every message's parts", () => {
+    const e = estimateLines({ mtn: 3, glo: 1 }, [1, 2], prices);
+    expect(e.lines).toEqual([{ network: "mtn", numbers: 3, costUcr: 9_000_000 }, { network: "glo", numbers: 1, costUcr: 2_400_000 }]);
+    expect(e.totalUcr).toBe(11_400_000);
+  });
+  it("leaves numbers abroad and networks without a price unpriced, outside the total", () => {
+    const e = estimateLines({ mtn: 1, other: 2, abroad: 4 }, [1], prices);
+    expect(e.lines.map((l) => [l.network, l.costUcr])).toEqual([["mtn", 1_000_000], ["other", null], ["abroad", null]]);
+    expect(e.totalUcr).toBe(1_000_000);
   });
 });

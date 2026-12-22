@@ -1217,6 +1217,28 @@ export function priceFor(actor: Actor, input: { country: string; network: string
   });
 }
 
+/** Networks the Send SMS page estimates for, in the order it lists them: Nigeria's four and any other number. */
+export const SEND_NETWORKS = ["mtn", "airtel", "glo", "9mobile", "other"] as const;
+
+/** The business's price per part on each Nigerian network, by class, in µcr; null where it has none (not sent). */
+export type SendPrices = Record<"marketing" | "transactional", Record<string, number | null>>;
+
+/**
+ * Prices for the Send SMS page's live estimate (owner, 22 Dec 2026: "this should have a breakdown of network and cost"),
+ * so the count and cost per network show while numbers are typed, before a draft is saved. One query, the business's
+ * own prices only (my_price runs as the signed-in business). The check before Send still uses the server's figures.
+ */
+export function mySendPrices(actor: Actor): Promise<SendPrices> {
+  return asBusiness(actor, "sms.send", async (q) => {
+    const rows = (await q.query<{ class: "marketing" | "transactional"; network: string; p: string | null }>(
+      `select c.class, n.network, messaging.my_price('NG', n.network, c.class)::text p
+         from unnest($1::text[]) n(network) cross join unnest(array['marketing', 'transactional']) c(class)`, [[...SEND_NETWORKS]])).rows;
+    const out: SendPrices = { marketing: {}, transactional: {} };
+    for (const r of rows) out[r.class][r.network] = r.p === null ? null : Number(r.p);
+    return out;
+  });
+}
+
 // ---------- Messages ----------
 
 /**
