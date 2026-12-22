@@ -158,7 +158,7 @@ export function pathAllowed(products: Products, path: string): boolean {
   return !need || need.some((k) => products[k]);
 }
 
-/** Where an owner lands after signing in: Today for a Run-only business, the dashboard otherwise. */
-export function ownerHome(products: Products): string {
-  return isOnly(products, "run") ? "/app/today" : "/app";
+/** Where an owner lands after signing in: Today for a Run-only business (unless Run is switched off for it), the dashboard otherwise. */
+export function ownerHome(products: Products, runOn = true): string {
+  return runOn && isOnly(products, "run") ? "/app/today" : "/app";
 }

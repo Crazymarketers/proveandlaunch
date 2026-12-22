@@ -10,6 +10,8 @@
  */
 import { isOnly } from "@/modules/identity/entitlements";
 import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { inEachJob } from "@/modules/identity/jobs";
+import { partLinkAllowed, partOn, type PartKey } from "@/modules/identity/parts";
 import type { MenuItem, MenuSection, SoonItem } from "./types";
 
 /** One icon per product, as drawn in the original side bars. */
@@ -54,16 +56,24 @@ const CALL_CENTER: SoonItem[] = [
 ].map(([k, label]) => ({ key: `voice.${k}`, label }));
 
 /** The menu for this person: only the products and pages they can open, in the same order for everyone. */
-export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
-  const may = (p: Permission) => can(actor, p, { tenantId: actor.tenantId });
+export function businessMenu(me: Actor, x: MenuExtras = {}): MenuSection[] {
+  // Parts not released yet are drawn greyed for an owner, so the menu is first built as if they were on, and
+  // `coming()` below turns them into "Soon" lines. Staff never see what is coming (owner, 22 Dec 2026).
+  const soon = me.role === "owner" ? me.partsSoon ?? [] : [];
+  const actor: Actor = soon.length ? { ...me, partsOff: me.partsOff?.filter((k) => !soon.includes(k)) } : me;
+  // Someone with several jobs sees the entries of all of them; each page then acts in the job it belongs to.
+  const jobs = inEachJob(actor);
+  const may = (p: Permission) => jobs.some((a) => can(a, p, { tenantId: a.tenantId }));
   const owner = actor.role === "owner";
   // A Run-only business has no dashboard, team or activity pages of its own (Run stage 1).
   const runOnly = !!actor.products && isOnly(actor.products, "run");
-  const off = x.smsOff ?? [];
+  // The database's list also counts what isn't released; those are drawn as Soon instead of left out.
+  const smsOff = (feature: string, part: PartKey) => !!x.smsOff?.includes(feature) && partOn(soon, part);
   const research = may("research.workspace"), selling = may("sales.workspace"), marketing = may("marketing.workspace");
   // Marketing belongs with sales, but it comes with the Prove switch (entitlements.ts). A business that never bought
   // Launch gets it under Prove, so the menu doesn't name a product it doesn't have.
-  const inLaunch = marketing && (selling || !actor.products || actor.products.launch);
+  // The same when Marketing itself is switched off: what is left of it is approving research.
+  const inLaunch = marketing && partOn(actor.partsOff, "launch.marketing") && (selling || !actor.products || actor.products.launch);
 
   const learning: Entry = { key: "prove.learning", label: "Learning", href: "/marketing/learning", show: may("marketing.insight") };
   const campaigns = (group?: string): Entry[] => [
@@ -94,11 +104,11 @@ export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
       { key: "launch.sales", label: "Overview", href: "/sales", exact: true, group: "Sales" },
       { key: "launch.pipeline", label: "Pipeline", href: "/sales/pipeline", also: ["/sales/leads"], group: "Sales" },
       { key: "launch.followups", label: "Follow-ups", href: "/sales/pipeline?view=follow", group: "Sales" },
+      { key: "launch.autopilot", label: "Autopilot", href: "/sales/autopilot", group: "Sales" },   // email and text follow-ups (owner, 22 Dec 2026)
       { key: "launch.inbox", label: "Inbox", href: "/sales/inbox", group: "Sales" },
       { key: "launch.conversations", label: "Conversations", href: "/sales/conversations", group: "Sales" },
       { key: "launch.meetings", label: "Meetings", href: "/sales/meetings", group: "Sales" },
       { key: "launch.sequences", label: "Sequences", href: "/sales/sequences", group: "Automation" },
-      { key: "launch.autopilot", label: "Autopilot", href: "/sales/autopilot", group: "Automation" },
       { key: "launch.floor", label: "Sales Floor", href: "/sales/floor", group: "Automation" },
     ] : []),
     // Beside sales, marketing is one fold. For someone without sales it is all of Launch, so it needs no heading.
@@ -128,14 +138,14 @@ export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
       { key: "messaging.voice", label: "Voice SMS", href: "/sms/voice" },
       { key: "messaging.email", label: "Email newsletters", href: "/sms/email" },
       // USSD menus: the owner and marketing leads, like the webhook.
-      { key: "messaging.ussd", label: "USSD menus", href: "/sms/ussd", show: may("sms.manage") && !off.includes("ussd") },
-      { key: "messaging.contacts", label: "Address book", href: "/sms/contacts", show: !off.includes("address_book") },
+      { key: "messaging.ussd", label: "USSD menus", href: "/sms/ussd", show: may("sms.manage") && !smsOff("ussd", "messaging.ussd") },
+      { key: "messaging.contacts", label: "Address book", href: "/sms/contacts", show: !smsOff("address_book", "messaging.contacts") },
       { key: "messaging.reports", label: "Reports", href: "/sms/reports" },
       { key: "messaging.wallet", label: "Wallet", href: "/sms/wallet", group: "Credits" },
       { key: "messaging.allowances", label: "Allowances", href: "/sms/allowances", group: "Credits", show: may("sms.allocate") },
       { key: "messaging.customers", label: "Customers", href: "/sms/customers", group: "Credits", show: owner && !!x.reseller },
       // Airtime and bills spend the business's money outside SMS, so the owner only (S-315).
-      { key: "messaging.bills", label: "Airtime & bills", href: "/sms/bills", group: "Credits", show: owner && !off.includes("bills") },
+      { key: "messaging.bills", label: "Airtime & bills", href: "/sms/bills", group: "Credits", show: owner && !smsOff("bills", "messaging.bills") },
       { key: "messaging.notices", label: "Notices", href: "/sms/notices", group: "Setup & help", count: x.unread, countLabel: "unread" },
       { key: "messaging.developers", label: "Developers", href: "/sms/developers", group: "Setup & help" },
       { key: "messaging.account", label: "Account", href: "/sms/account", group: "Setup & help", show: owner },
@@ -149,5 +159,18 @@ export function businessMenu(actor: Actor, x: MenuExtras = {}): MenuSection[] {
   ];
   // Prove, Launch and Run are our brand: in a white-label app the plain words are the names.
   const plain = (s: MenuSection): MenuSection => (x.branded && s.sub && s.key !== "messaging" ? { ...s, label: s.sub, sub: undefined } : s);
-  return sections.filter((s) => s.show).map(({ show, ...s }) => (void show, plain(s)));
+  /** Leaves out what is switched off, turns what isn't released into Soon lines, and points the heading at what is left. */
+  const coming = (s: MenuSection): MenuSection => {
+    const on = s.items.filter((i) => partLinkAllowed(actor.partsOff, i.href));
+    const items = on.filter((i) => partLinkAllowed(soon, i.href));
+    const later = on.filter((i) => !items.includes(i)).map(({ key, label, group }): SoonItem => ({ key, label, ...(group ? { group } : {}) }));
+    // Without a list (people built by hand in tests, pages before migration 0125) everything unbuilt counts as coming.
+    const unbuilt = (s.soon ?? []).filter((i) => !me.partsSoon || !partOn(soon, i.key as PartKey));
+    const home = s.href && partLinkAllowed(actor.partsOff, s.href) && partLinkAllowed(soon, s.href) ? s.href : items[0]?.href;
+    return { ...s, items, href: home, ...(later.length || s.soon ? { soon: [...later, ...unbuilt] } : {}) };
+  };
+  return sections.filter((s) => s.show).map(({ show, ...s }) => (void show, s))
+    // The dashboard and Business belong to no part.
+    .map((s) => (s.key === "home" || s.key === "business" ? s : coming(s)))
+    .filter((s) => s.key === "home" || s.items.length > 0 || !!s.soon?.length).map(plain);
 }

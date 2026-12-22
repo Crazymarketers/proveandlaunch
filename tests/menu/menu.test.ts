@@ -9,6 +9,7 @@ import { businessMenu } from "@/components/menu/business-menu";
 import { consoleMenu, consolePages, MESSAGING_GROUPS } from "@/components/menu/console-menu";
 import { placeIn, type MenuSection } from "@/components/menu/types";
 import { pathAllowed, type Products } from "@/modules/identity/entitlements";
+import { partPathAllowed } from "@/modules/identity/parts";
 import { BUSINESS_ROLES, STAFF_ROLE_PERMS, type Actor, type BusinessRole } from "@/modules/identity/permissions";
 
 const ALL: Products = { prove: true, launch: true, run: true, sms: true };
@@ -38,6 +39,28 @@ describe("the business menu", () => {
       marketing_lead: ["Prove: Research", "Launch: Marketing", msg], marketing_member: ["Prove: Research", "Launch: Marketing", msg],
       research: ["Prove: Research", msg], co_admin_research: ["Prove: Research", msg], front_desk: [msg],
     });
+  });
+
+  it("leaves out what a level above switched off, and shows an unreleased part as coming (decision 0007)", () => {
+    const off = businessMenu({ ...who("owner"), partsOff: ["launch.sales.inbox", "messaging"] });
+    expect(hrefs(off)).not.toContain("/sales/inbox");
+    expect(hrefs(off)).not.toContain("/sms/voice");
+    // Whatever is still listed really opens: support and the wallet, which belong to no part.
+    for (const h of hrefs(off)) expect(partPathAllowed(["launch.sales.inbox", "messaging"], h), h).toBe(true);
+    expect(hrefs(off)).toContain("/app/billing");
+    const soon = businessMenu({ ...who("owner"), partsOff: ["prove.compare"], partsSoon: ["prove.compare"] });
+    expect(hrefs(soon)).not.toContain("/marketing/research/compare");
+    expect(section(soon, "prove").soon!.map((i) => i.label)).toContain("Compare results");
+  });
+
+  it("shows a salesperson Autopilot beside their other sales work", () => {
+    expect(section(businessMenu(who("sales")), "launch").items.find((i) => i.key === "launch.autopilot")).toMatchObject({ href: "/sales/autopilot", group: "Sales" });
+  });
+
+  it("shows one person all their jobs in one menu", () => {
+    const m = businessMenu({ ...who("front_desk"), jobs: ["front_desk", "sales", "research"] });
+    expect(names(m)).toEqual(["Prove", "Launch", "Messaging"]);
+    expect(hrefs(m)).toEqual(expect.arrayContaining(["/sales/pipeline", "/marketing/research"]));
   });
 
   it("marks what isn't built as coming, without a link, and only for the owner", () => {

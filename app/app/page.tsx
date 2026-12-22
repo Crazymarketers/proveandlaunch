@@ -2,8 +2,9 @@
  * Page `/app`. Permission checked on the server: `business.settings` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
  */
 
+import { partOn } from "@/modules/identity/parts";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { dashboard } from "@/modules/business/overview";
 import { dayLong, dayMonth, num, when } from "@/shared/format";
 import { asOwner, ownerPage } from "./owner";
@@ -22,7 +23,7 @@ export default async function Dashboard() {
   const actor = await ownerPage("business.settings");
   if (!actor) return <OwnerOnly />;
   // A Run-only business has no dashboard: its home is Today.
-  if (actor.products && isOnly(actor.products, "run")) redirect(ownerHome(actor.products));
+  if (actor.products && isOnly(actor.products, "run") && partOn(actor.partsOff, "run")) redirect(ownerHome(actor.products));
   const d = await asOwner(actor, (q, t) => dashboard(q, t, actor.userId));
   const first = d.me.split(" ")[0] || "there";
   const chk: [string, string, boolean, string, string][] = [

@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { listContactGroups, mySendPrices, myAllowance, myCreditValue, mySenderIds, myWarnWords, smsOverview } from "@/modules/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";

@@ -2,7 +2,7 @@
  * Pipeline view (client): board, table and follow-ups. Salespeople see their own leads; the owner sees everyone's.
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";

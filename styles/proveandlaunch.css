@@ -841,3 +841,12 @@ button.nav-i{width:100%;border:0;background:none;font:inherit}
 .branded .nav-sec small,.branded .nav-soon,.branded .side .nav-i.soon{color:inherit;opacity:.85}
 .branded .nav-soon,.branded .nav-sub2{border-color:var(--brand-soft)}
 .branded .nav-fold::after{border-color:currentColor}
+
+/* Part switches (decision 0007): the checkbox list per product, and the folding products on Releases & switches. */
+.part-switches{display:grid;gap:12px}
+.part-switches fieldset{border:1px solid #E4E2DB;padding:10px 14px;margin:0;min-width:0;display:grid;gap:4px}
+.part-switches .check,.part-sub .check{align-items:flex-start;padding-top:6px;padding-bottom:6px}
+.part-sub{display:grid;gap:2px;padding:10px 20px 12px 36px}
+.part-group{border-top:1px solid #E4E2DB}
+.part-group>summary{cursor:pointer;padding:14px 20px;min-height:44px}
+.part-group>summary:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}

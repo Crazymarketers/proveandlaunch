@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import * as C from "@/modules/admin/commands";
 import * as Ctl from "@/modules/identity/controls";
 import * as Kyc from "@/modules/identity/kyc";
+import * as Parts from "@/modules/identity";
 import type { Permission } from "@/modules/identity/permissions";
 import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
@@ -26,6 +27,10 @@ function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, 
 
 /** Turns a product (Prove, Launch, Run) on or off for a business. See C.setProduct. */
 export async function setProduct(i: Parameters<typeof C.setProduct>[2]) { return action("business.manage_all", C.setProduct)(i); }
+/** Releases a part to everyone, marks it Soon or hides it. See Parts.setRelease. */
+export async function setRelease(i: unknown) { return action("business.manage_all", Parts.setRelease)(i); }
+/** Saves which parts one business (and, for a reseller, its customers) doesn't get. See Parts.setBusinessParts. */
+export async function setBusinessParts(i: unknown) { return action("business.manage_all", Parts.setBusinessParts)(i); }
 /** Approves or declines a business's request for another product. */
 export async function decideProductRequest(i: Parameters<typeof C.decideProductRequest>[2]) { return action("business.manage_all", C.decideProductRequest)(i); }
 /** Sets the industry and result a business works towards with Run. */

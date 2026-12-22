@@ -5,7 +5,7 @@
  * phone service switched on it's a demo call and nothing is dialled). After a call the rep logs how it went.
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";

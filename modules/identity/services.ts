@@ -8,12 +8,13 @@
  * 3. The person's services (this file, set by the owner on Team → person): sales, calls, texting, research, marketing and
  *    AI agents, switched on or off one by one.
  *
- * Services never widen a role: a rep given "research" still can't open research, because the role doesn't allow it and
- * the database's role rules would refuse it anyway. Services are finer than products (research and marketing are both
+ * Within one job a service only takes away. Since 22 Dec 2026 an owner can also switch on a department someone's main role
+ * isn't in: that gives them that department's role beside their own (./jobs, decision 0007), and the same checks then run
+ * for whichever of their jobs a request belongs to. AI agents stay with owners. Services are finer than products (research and marketing are both
  * Prove, sales and calls are both Launch), which is why they are a separate list rather than a per-person copy of the
  * product switches.
  *
- * A person's list lives on identity.users.services (migration 0090). Null means "everything the role and the business
+ * A person's list lives on identity.users.services (migration 0090). Null means "everything their jobs and the business
  * allow", so everyone who existed before this change keeps what they had. Owners are never limited (the database refuses
  * a list on an owner, and the session ignores one). Every check is on the server: `can()` in ./permissions refuses a
  * permission whose services are all off, and the request guard refuses a section of the app the person wasn't given.

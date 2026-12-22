@@ -9,7 +9,7 @@
 import "server-only";
 import { z } from "zod";
 import { can, type Actor } from "@/modules/identity";
-import { getTenant, getUser } from "@/modules/identity";
+import { actingRole, getTenant, getUser, partOn, partsOffFor } from "@/modules/identity";
 import { SYSTEM_USER_ID, withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "@/shared/security/audit";
@@ -720,10 +720,10 @@ async function makeRepeat(tenantId: string, rootId: string, startedBy: string | 
     return "ended" as const;
   });
   if (!startedBy) return end("no_sender");
-  const who = await withSystem(tenantId, async (q) => ({ user: await getUser(q, startedBy), tenant: await getTenant(q, tenantId) }));
+  const who = await withSystem(tenantId, async (q) => ({ user: await getUser(q, startedBy), tenant: await getTenant(q, tenantId), off: await partsOffFor(q, tenantId) }));
   if (!who.user || who.user.status !== "active" || !who.tenant || who.tenant.status !== "active") return end("sender_or_business_inactive");
-  const actor: Actor = { userId: who.user.id, tenantId, role: who.user.role as Actor["role"], products: who.tenant.products, services: who.user.services ?? undefined };
-  if (!can(actor, "sms.send", { tenantId })) return end("sender_cannot_send");
+  const actor: Actor = { userId: who.user.id, tenantId, role: actingRole(who.user.jobs, "sms.send", "/sms"), products: who.tenant.products, services: who.user.services ?? undefined };
+  if (!can(actor, "sms.send", { tenantId }) || !partOn([...who.off, ...who.user.partsOff], "messaging")) return end("sender_cannot_send");
   // The super admin switched repeat sends off for this business (0098): the series ends rather than waiting.
   if (await withSystem(tenantId, (q) => featureRefusal(q, tenantId, "repeats"))) return end("repeats_switched_off");
   const out = await withTenant({ tenantId, userId: actor.userId, role: actor.role as "owner" }, async (q): Promise<"made" | string> => {

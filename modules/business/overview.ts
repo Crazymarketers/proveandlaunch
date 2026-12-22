@@ -8,7 +8,7 @@ import { getAppBrand, hasUploadedLogo, shellBrand } from "./white-label";
 import type { Queryable } from "@/shared/db/client";
 import * as Dir from "@/modules/identity";
 import { loginNames } from "@/modules/identity";
-import { BUSINESS_ROLES, roleLabel } from "@/modules/identity";
+import { BUSINESS_ROLES, roleLabel, type Role } from "@/modules/identity";
 import * as Ledger from "@/modules/billing";
 import * as Billing from "@/modules/billing";
 import { stripeConnected } from "@/modules/billing";
@@ -74,7 +74,7 @@ export async function team(q: Queryable, tenantId: string) {
   const invites = await Dir.pendingInvitations(q, tenantId);
   const now = new Date();
   const rows: TeamRow[] = [
-    ...users.map((u): TeamRow => ({ id: u.id, kind: "user", name: u.name, email: emails.get(u.id) ?? "", role: roleName(u.role), mfa: u.mfa, seen: u.lastLoginAt, status: "Active" })),
+    ...users.map((u): TeamRow => ({ id: u.id, kind: "user", name: u.name, email: emails.get(u.id) ?? "", role: u.jobs.map(roleName).join(" + "), mfa: u.mfa, seen: u.lastLoginAt, status: "Active" })),
     ...invites.map((i): TeamRow => ({ id: i.id, kind: "invite", name: i.name, email: i.email, role: roleName(i.role), mfa: null, seen: null, status: i.expiresAt > now ? "Invited" : "Expired" })),
   ];
   const seats = (await Dir.getTenant(q, tenantId))!.seats;
@@ -88,13 +88,13 @@ export async function member(q: Queryable, tenantId: string, id: string) {
   const others = (await team(q, tenantId)).rows.filter((r) => r.kind === "user" && r.id !== id).map((r) => ({ id: r.id, name: r.name, role: r.role }));
   const u = await Dir.getUser(q, id);
   if (u && u.tenantId === tenantId && u.status !== "disabled") {
-    return { id: u.id, kind: "user" as const, name: u.name, email: (await loginNames(q, [u.id])).get(u.id) ?? "", role: roleName(u.role), status: "Active" as const,
-      mfa: u.mfa, seen: u.lastLoginAt, others, roleKey: u.role, services: u.services };
+    return { id: u.id, kind: "user" as const, name: u.name, email: (await loginNames(q, [u.id])).get(u.id) ?? "", role: roleName(u.role), jobs: u.jobs, status: "Active" as const,
+      mfa: u.mfa, seen: u.lastLoginAt, others, roleKey: u.role, services: u.services, partsOff: u.partsOff };
   }
   const i = await Dir.getInvitation(q, id);
   if (i && i.tenantId === tenantId && (await Dir.pendingInvitations(q, tenantId)).some((x) => x.id === i.id)) {
-    return { id: i.id, kind: "invite" as const, name: i.name, email: i.email, role: roleName(i.role), status: i.expiresAt > new Date() ? "Invited" as const : "Expired" as const,
-      mfa: null, seen: null, others, roleKey: i.role, services: null };
+    return { id: i.id, kind: "invite" as const, name: i.name, email: i.email, role: roleName(i.role), jobs: [i.role as Role], status: i.expiresAt > new Date() ? "Invited" as const : "Expired" as const,
+      mfa: null, seen: null, others, roleKey: i.role, services: null, partsOff: [] };
   }
   return null;
 }

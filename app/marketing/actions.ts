@@ -8,6 +8,7 @@ import * as M from "@/modules/marketing";
 import "@/modules/research"; // sends an approved buyer profile to sales
 import "@/modules/ads"; // reads ad drafts for review
 import { can, ForbiddenError } from "@/modules/identity/permissions";
+import { partRefusal, type PartKey } from "@/modules/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /**
@@ -17,9 +18,11 @@ import { requireActor, requestMeta } from "@/shared/security/request-context";
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 const flat = (r: M.Result<unknown>): Out => (r.ok ? { ok: true, message: r.message, data: (r.data && typeof r.data === "object" ? r.data : {}) as Record<string, unknown> } : r);
 
-async function act(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: M.Meta) => Promise<M.Result<unknown>>): Promise<Out> {
+async function act(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: M.Meta) => Promise<M.Result<unknown>>, part?: PartKey): Promise<Out> {
   const a = await requireActor("business.read_own", { signIn: "/sign-in" });
   if (!can(a, "marketing.workspace", { tenantId: a.tenantId })) return { ok: false, error: "Only the Marketing department and the owner can do this." };
+  const no = part && partRefusal(a, part);
+  if (no) return { ok: false, error: no };
   try {
     const r = flat(await fn(a, await requestMeta()));
     revalidatePath("/marketing", "layout");
@@ -32,7 +35,7 @@ async function act(fn: (a: Awaited<ReturnType<typeof requireActor>>, m: M.Meta) 
 
 /** Sends a campaign draft for approval (marketing.submit). */
 export async function submitCampaignDraft(i: { title: string; audience: string; message: string }) {
-  return act((a, m) => M.submit(a, m, { kind: "campaign_draft", title: i.title, payload: { audience: String(i.audience ?? "").slice(0, 2000), message: String(i.message ?? "").slice(0, 8000) } }));
+  return act((a, m) => M.submit(a, m, { kind: "campaign_draft", title: i.title, payload: { audience: String(i.audience ?? "").slice(0, 2000), message: String(i.message ?? "").slice(0, 8000) } }), "launch.marketing.campaigns");
 }
 /** A lead's decision on an approval (marketing.approve). Nobody decides their own work; the module refuses it. */
 export async function decide(i: M.DecideInput) { return act((a, m) => M.decide(a, m, i)); }

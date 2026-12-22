@@ -5,7 +5,7 @@
 
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity";
+import { sells, type Actor } from "@/modules/identity";
 import { listPeople, userNames } from "@/modules/identity";
 import { publish } from "@/shared/events/outbox";
 import { isOptedOut, recordOptOut } from "@/modules/privacy";
@@ -180,7 +180,7 @@ export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; 
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     const to = Id("Pick someone on your team.").parse(input.to);
     // Only someone who can hold leads: an active owner or salesperson in this business (never marketing or a removed person).
-    const holders = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
+    const holders = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sells(u));
     if (!holders.some((u) => u.id === to)) refuse("Pick someone on your team.");
     const names = await userNames(c.q, [to, l.ownerId]);
     await R.updateLead(c.q, c.tenantId, l.id, { ownerId: to });
@@ -193,7 +193,7 @@ export function reassignLead(actor: Actor, meta: Meta, input: { leadId: string; 
 
 /** People who can hold leads: active owners and salespeople. */
 export function sellers(actor: Actor) {
-  return read(actor, async (c) => (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role)).map((u) => ({ id: u.id, name: u.name })));
+  return read(actor, async (c) => (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sells(u)).map((u) => ({ id: u.id, name: u.name })));
 }
 
 /** The pipeline board: leads by stage. */
@@ -258,7 +258,7 @@ export function dashboard(actor: Actor) {
 export function teamSales(actor: Actor) {
   return run(actor, "business.settings", async (c) => {
     const all = await R.leads(c.q, c.tenantId, null, 2000);
-    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
+    const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sells(u));
     const names = new Map(people.map((u) => [u.id, u.name]));
     for (const id of await userNames(c.q, all.map((l) => l.ownerId)).then((m) => [...m])) names.set(id[0], id[1]);
     const ids = [...new Set([...people.map((p) => p.id), ...all.map((l) => l.ownerId)])];

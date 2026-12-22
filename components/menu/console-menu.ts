@@ -64,6 +64,7 @@ const SECTIONS: readonly (Omit<MenuSection, "href" | "items"> & { items: readonl
   ] },
   { key: "plans", label: "Plans & partners", heading: SHARED, icon: "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4", bases: [], items: [
     { key: "plans.products", label: "Products & partners", href: "/console/products", perm: "integrations.manage" },
+    { key: "plans.releases", label: "Releases & switches", href: "/console/releases", perm: BIZ },
     { key: "plans.pricing", label: "Plans & pricing", href: "/console/plans", perm: "plans.manage" },
     { key: "plans.integrations", label: "Integrations", href: "/console/integrations", perm: "integrations.manage" },
   ] },

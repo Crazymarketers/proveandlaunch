@@ -1,6 +1,6 @@
 /** Design: Sales overview (3.2), hero actions: Open Sales Floor, the AI auto follow-up presets dialog, and Team reports for the owner. */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { useState } from "react";
 import { AutoFollowUpDialog, type AfuPreset } from "@/components/sales/AutoFollowUpDialog";
 

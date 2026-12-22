@@ -20,7 +20,7 @@ import { z } from "zod";
 import type { Queryable } from "@/shared/db/client";
 import { can, type Actor } from "@/modules/identity";
 import { getTenant, getUser, userEmails, userNames } from "@/modules/identity";
-import { hasProduct } from "@/modules/identity";
+import { hasProduct, partOn, partsOffFor } from "@/modules/identity";
 import { SYSTEM_USER_ID, withPlatform } from "@/shared/db/tenant";
 import { sendReportReady } from "./report-mail";
 import { audit, countMine } from "@/shared/security/audit";
@@ -314,16 +314,19 @@ export async function sendDueReports(now = new Date()): Promise<{ sent: number; 
   if (!due.length) return { sent: 0, skipped: 0, failed: 0 };
   // Everything the checks need, read once for the whole batch.
   const userIds = [...new Set(due.map((s) => s.user_id))], tenantIds = [...new Set(due.map((s) => s.tenant_id))];
-  const { emails, users, tenants, off } = await sys(async (q) => ({
+  const { emails, users, tenants, off, parts } = await sys(async (q) => ({
     emails: await userEmails(q, userIds),
     users: new Map((await Promise.all(userIds.map((id) => getUser(q, id)))).filter((u) => u).map((u) => [u!.id, u!])),
     tenants: new Map((await Promise.all(tenantIds.map((id) => getTenant(q, id)))).filter((t) => t).map((t) => [t!.id, t!])),
     off: new Map(await Promise.all(tenantIds.map(async (id) => [id, await featuresOff(q, id)] as const))),
+    parts: new Map(await Promise.all(tenantIds.map(async (id) => [id, await partsOffFor(q, id)] as const))),
   }));
   let sent = 0, skipped = 0, failed = 0;
   for (const s of due) {
     const user = users.get(s.user_id), tenant = tenants.get(s.tenant_id);
     const ok = !!user && !!tenant && user.status === "active" && user.tenantId === s.tenant_id && tenant.status === "active" && hasProduct(tenant.products, "sms")
+      // Reports switched off above the business, or for this person: nothing is emailed until it is on again.
+      && partOn([...(parts.get(s.tenant_id) ?? []), ...user.partsOff], "messaging.reports")
       && !(off.get(s.tenant_id) ?? []).includes("exports") && emails.has(s.user_id)
       && can({ userId: user.id, tenantId: user.tenantId, role: user.role as Actor["role"], products: tenant.products, services: user.services }, "sms.send", { tenantId: s.tenant_id });
     if (ok) {

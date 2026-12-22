@@ -33,6 +33,16 @@ export type EventPayloads = {
   "user.role_changed": { userId: string; from: string; to: string };
   /** The owner changed which services someone may use (null: no limit). Later: the learning loop and seat reports read it. */
   "user.services_changed": { userId: string; services: string[] | null };
+  /** The owner changed which jobs someone does, main role first (modules/identity/jobs.ts). */
+  "user.jobs_changed": { userId: string; roles: string[] };
+  /** The owner switched parts off or on for someone (empty: nothing off). */
+  "user.parts_changed": { userId: string; off: string[] };
+  /** The super admin released a part to everyone, marked it Soon or hid it (modules/identity/parts.ts). Later: tell owners what's new. */
+  "parts.release_changed": { key: string; from: string; to: string };
+  /** The super admin changed what one business sees. */
+  "parts.business_changed": { businessId: string; off: string[] };
+  /** A reseller changed what its customers see (customerId null: all of them). */
+  "parts.customers_changed": { customerId: string | null; off: string[] };
   "user.removed": { userId: string; accountsTo: string | null };
   "user.restored": { userId: string };
   "user.invite_withdrawn": { email: string };

@@ -9,6 +9,7 @@
  */
 
 import type { ReactNode } from "react";
+import { PartsProvider } from "@/components/parts/PartLink";
 import { businessMenu } from "@/components/menu/business-menu";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { shell } from "@/modules/business/overview";
@@ -41,7 +42,7 @@ export default async function SmsLayout({ children }: { children: ReactNode }) {
       accountHref={can(actor, "marketing.workspace", { tenantId: actor.tenantId }) ? "/marketing/account" : null}>
       {/* Banners from us (0099): a delivery problem, news or an offer, above every SMS page. */}
       {banners.length > 0 && <Banners banners={banners} />}
-      {children}
+      <PartsProvider off={actor.partsOff}>{children}</PartsProvider>
     </MarketingShell>
   );
 }

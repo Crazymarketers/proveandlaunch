@@ -2,8 +2,9 @@
 import "server-only";
 import * as AiCap from "@/modules/billing";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, assertCan, canAssignRole, isSeller, roleLabel, sellsHere, servicesForRole, type Actor, type Permission } from "@/modules/identity";
-import { SERVICES, serviceList, type Service } from "@/modules/identity";
+import { ASSIGNABLE_ROLES, assertCan, canAssignRole, roleLabel, type Actor, type Permission } from "@/modules/identity";
+import { SERVICES, SERVICE_INFO, serviceList, type AssignableRole, type Service } from "@/modules/identity";
+import { alsoRolesFor, departmentFor, PartList, sells, servicesForJobs, keepHiddenOff, partList, partsForRole, tidyPartsOff } from "@/modules/identity";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit, countMine } from "@/shared/security/audit";
@@ -240,7 +241,7 @@ export function removeMember(actor: Actor, meta: Meta, input: { id: string; move
     if (input.moveTo) {
       const t = await member(q, tenantId, input.moveTo);
       if (t.id === u.id || t.status !== "active") refuse("Choose someone active to take their accounts.");
-      if (!sellsHere(t.role)) refuse("Choose someone who sells to take their accounts.");
+      if (!sells(t)) refuse("Choose someone who sells to take their accounts.");
       to = t.id;
     }
     await Dir.setUserStatus(q, u.id, "disabled");
@@ -268,14 +269,24 @@ export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: 
     if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
     if (u.role === input.role) return ok(`${u.name} is already ${roleLabel(input.role)}`);
     // Someone leaving sales hands their open leads to the owner, so no customer is left without a salesperson.
-    const moved = isSeller(u.role) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
+    const moved = sells(u) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
+    // A new role offers different services, so services, parts and extra jobs chosen beside the old one start over rather
+    // than leaving them with nothing (the owner can choose again on the same page). The database clears them with the role
+    // (identity.reset_switches_on_role, migration 0125); each is recorded here, because clearing one can open something.
     await Dir.setRole(q, u.id, input.role);
-    // A new role offers different services, so a limit chosen for the old one starts over as "no limit" rather than
-    // leaving them with nothing (the owner can limit again on the same page). Recorded in the role change's audit line.
-    const hadLimit = !!u.services;
-    if (hadLimit) await Dir.setServices(q, u.id, null);
+    const hadLimit = !!u.services, wasOff = tidyPartsOff(u.partsOff), hadJobs = u.jobs.length > 1;
     await log(q, meta, { action: "team.role_changed", targetType: "user", targetId: u.id, field: "Role", before: roleLabel(u.role), after: roleLabel(input.role),
       label: `${u.name} is now ${roleLabel(input.role)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}${hadLimit ? " · services reset to everything their role allows" : ""}` });
+    if (hadJobs) {
+      await log(q, meta, { action: "team.jobs_changed", targetType: "user", targetId: u.id, field: "Works as", before: u.jobs.map(roleLabel).join(" + "), after: roleLabel(input.role),
+        label: `${u.name} now works as ${roleLabel(input.role)} only` });
+      await publish(q, { type: "user.jobs_changed", tenantId, payload: { userId: u.id, roles: [input.role] } });
+    }
+    if (wasOff.length) {
+      await log(q, meta, { action: "team.parts_changed", targetType: "user", targetId: u.id, field: "What they see", before: partList(wasOff), after: partList([]),
+        label: `${u.name} sees every part of their services again` });
+      await publish(q, { type: "user.parts_changed", tenantId, payload: { userId: u.id, off: [] } });
+    }
     await publish(q, { type: "user.role_changed", tenantId, payload: { userId: u.id, from: u.role, to: input.role } });
     if (hadLimit) await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: null } });
     return ok(`${u.name} is now ${roleLabel(input.role)}`, { id: u.id, from: u.role });
@@ -285,16 +296,19 @@ export function changeRole(actor: Actor, meta: Meta, input: { id: string; role: 
 const ServicesInput = z.object({
   id: z.string(),
   services: z.array(z.enum(SERVICES, { message: "Choose services from the list." })).max(SERVICES.length),
+  /** Manager or head instead of the ordinary role, in departments their main role isn't in (modules/identity/jobs.ts). */
+  levels: z.array(z.enum(ASSIGNABLE_ROLES, { message: "Choose a level from the list." })).max(3).optional(),
+  /** Parts switched off inside those services. Left out: no change to them. */
+  partsOff: PartList.optional(),
 });
 
 /**
- * The owner chooses which services someone may use (Team → person → Services). Services only take away: the role
- * still decides department and whose data they see (modules/identity/services.ts). Nobody chooses their own, owners
+ * The owner chooses what someone does (Team → person → What they can use). Switching on a service their main role
+ * doesn't include gives them that department's job as well; switching it off takes the job away. Nobody chooses their own, owners
  * always have everything, and the database refuses both too (migration 0090).
  *
- * `services` lists what is switched on, out of what the business has and the role can use. When every one of those is
+ * `services` lists what is switched on, out of what the business has and their jobs can use. When every one of those is
  * on, the person is stored as "no limit", so a product the business adds later reaches them without another visit here.
- * Services the role can't use are dropped, so the list never claims more than the person can open.
  */
 export function setServices(actor: Actor, meta: Meta, input: z.input<typeof ServicesInput>) {
   return run(actor, "team.manage", async (q, tenantId) => {
@@ -304,13 +318,49 @@ export function setServices(actor: Actor, meta: Meta, input: z.input<typeof Serv
     if (u.role === "owner") refuse("Owners always have every service your business has.");
     if (u.status !== "active") refuse(`${u.name} isn’t active. Restore them first.`);
     const products = (await Dir.getTenant(q, tenantId))!.products;
-    const offered = servicesForRole(u.role as Actor["role"], products);
+    // Switching on a service their main role lacks gives them that department's job too (owner, 22 Dec 2026). Agents
+    // stay with owners, whatever is sent.
+    const main = u.role as Actor["role"];
+    const wanted = p.services.filter((s) => s !== "agents" && products[SERVICE_INFO[s].product]);
+    const hadLevels = u.jobs.slice(1) as AssignableRole[];
+    // A department whose product is off isn't on the owner's screen, so its job is kept as it was, not dropped unseen.
+    const unseen = hadLevels.filter((r) => !products[SERVICE_INFO[departmentFor(r)!].product]);
+    const also = [...alsoRolesFor(main, wanted, p.levels ?? hadLevels, products), ...unseen];
+    const jobs = [main, ...also];
+    const jobsChanged = [...also].sort().join() !== [...hadLevels].sort().join();
+    const jobNames = (x: readonly string[]) => x.map(roleLabel).join(" + ");
+    const offered = servicesForJobs(jobs, products);
     const chosen = SERVICES.filter((s) => p.services.includes(s) && offered.includes(s));
-    const next: Service[] | null = offered.every((s) => chosen.includes(s)) ? null : chosen;
-    const label = (x: readonly Service[] | null) => (x ? serviceList(x.filter((s) => offered.includes(s))) : "Everything");
-    if (label(u.services) === label(next)) return ok(`No change for ${u.name}`);
+    const keptServices = unseen.flatMap((r) => SERVICES.filter((s) => (s === departmentFor(r) || (s === "voice" && departmentFor(r) === "sales")) && (!u.services || u.services.includes(s))));
+    const next: Service[] | null = offered.every((s) => chosen.includes(s)) ? null : SERVICES.filter((s) => chosen.includes(s) || keptServices.includes(s));
+    // No limit reads as "Everything" (their jobs allow). What they had is read against the jobs they had.
+    const before = servicesForJobs(u.jobs, products);
+    const label = (x: readonly Service[] | null, of = offered) => (x ? serviceList(x.filter((s) => of.includes(s))) : "Everything");
+    const was = label(u.services, before);
+    // Single parts inside the services (migration 0125): only ones this person could otherwise use, and none of what
+    // someone above the owner already switched off.
+    const wasOff = tidyPartsOff(u.partsOff);
+    const nextOff = p.partsOff ? keepHiddenOff(wasOff, partsForRole(jobs, products, actor.partsOff), p.partsOff) : wasOff;
+    const partsChanged = nextOff.join() !== wasOff.join();
+    if (jobsChanged) {
+      // Someone who stops selling hands their open leads to the owner, as when their role changes.
+      const moved = sells(u) && !sells({ role: main, jobs }) ? await reassignOpenLeads(q, tenantId, u.id, actor.userId) : 0;
+      await Dir.setAlsoRoles(q, u.id, also);
+      await log(q, meta, { action: "team.jobs_changed", targetType: "user", targetId: u.id, field: "Works as", before: jobNames(u.jobs), after: jobNames(jobs),
+        label: `${u.name} now works as ${jobNames(jobs)}${moved ? ` · ${moved} open lead${moved === 1 ? "" : "s"} moved to you` : ""}` });
+      await publish(q, { type: "user.jobs_changed", tenantId, payload: { userId: u.id, roles: jobs } });
+    }
+    if (was === label(next) && !partsChanged && !jobsChanged) return ok(`No change for ${u.name}`);
+    if (partsChanged) {
+      await Dir.setPersonParts(q, u.id, nextOff);
+      await log(q, meta, { action: "team.parts_changed", targetType: "user", targetId: u.id, field: "What they see", before: partList(wasOff), after: partList(nextOff),
+        label: nextOff.length ? `${u.name} doesn’t see ${partList(nextOff)}` : `${u.name} sees every part of their services` });
+      await publish(q, { type: "user.parts_changed", tenantId, payload: { userId: u.id, off: nextOff } });
+    }
+    // Stored even when the words are the same: "no limit" and a full list differ once the business adds a product.
     await Dir.setServices(q, u.id, next);
-    await log(q, meta, { action: "team.services_changed", targetType: "user", targetId: u.id, field: "Services", before: label(u.services), after: label(next),
+    if (was === label(next)) return ok(`Saved for ${u.name}. They see the change on their next page.`, { id: u.id, services: next });
+    await log(q, meta, { action: "team.services_changed", targetType: "user", targetId: u.id, field: "Services", before: was, after: label(next),
       label: `${u.name} can use ${label(next) === "None" ? "nothing yet" : label(next).toLowerCase()}` });
     await publish(q, { type: "user.services_changed", tenantId, payload: { userId: u.id, services: next } });
     return ok(`Services saved for ${u.name}. They see the change on their next page.`, { id: u.id, services: next });

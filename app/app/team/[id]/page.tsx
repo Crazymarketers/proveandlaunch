@@ -8,22 +8,14 @@ import { member, personWork } from "@/modules/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { ago, initials } from "@/shared/format";
 import { NO_PRODUCTS } from "@/modules/identity/entitlements";
-import { sellsHere, servicesForRole, type Role } from "@/modules/identity/permissions";
-import { SERVICES, SERVICE_INFO, SERVICE_NEEDS, hasService, type Service } from "@/modules/identity/services";
+import { DEPARTMENT_ROLES, departmentFor, sells, servicesForJobs } from "@/modules/identity/jobs";
+import { PART_KEYS, partInfo, tidyPartsOff } from "@/modules/identity/parts";
+import { partsForRole, roleLabel, type Role } from "@/modules/identity/permissions";
+import { SERVICES, SERVICE_INFO, SERVICE_NEEDS, hasService } from "@/modules/identity/services";
 import { asOwner, ownerPage } from "../../owner";
 import { MemberView } from "./MemberView";
 
 export const metadata: Metadata = { title: "Team" };
-
-/** Why a service is locked for this person: which roles include it (permissions.ts RULES), in plain words. */
-const SERVICE_ROLES: Record<Service, string> = {
-  sales: "Comes with the Sales, Sales manager and Co-admin · Sales roles. Change their role above to give it.",
-  voice: "Comes with the Sales, Sales manager and Co-admin · Sales roles. Change their role above to give it.",
-  sms: "Comes with the Sales role. Change their role above to give it.",
-  research: "Comes with the Research, Co-admin · Research and Marketing roles. Change their role above to give it.",
-  marketing: "Comes with the Marketing lead and Marketing member roles. Change their role above to give it.",
-  agents: "Only owners use AI agents for now.",
-};
 
 /**
  * Design: flow-biz-06-member. "Their accounts" fills in when the sales module arrives (Phase 3). "Services" (added
@@ -37,25 +29,36 @@ export default async function Member({ params }: PageProps<"/app/team/[id]">) {
   if (!m) notFound();
   // What they did in the last 30 days, for the owner's own report (asked for 2026-12-20). Invites have done nothing yet.
   const work = m.kind === "user" ? await asOwner(actor, (q, t) => personWork(q, t, m.id, 30)) : null;
-  // The services the owner can switch for this person: only those the business has and the role can use.
-  // Every service the business has is listed, so the owner sees the whole menu (asked 2026-12-20: "you missed research
-  // or marketing"). Those the role can't use show switched off and locked, with the role that gives them; the server
-  // ignores them anyway (services never widen a role, the owner's choice the same day).
+  // Every service the business has, on or off (asked 2026-12-20: "you missed research or marketing"). Since 22 Dec 2026
+  // switching one on that their main role lacks gives them that department's job as well (modules/identity/jobs.ts), so
+  // one person can do several. Only AI agents stay with owners; the server refuses it too.
   const products = actor.products ?? NO_PRODUCTS;
-  const offered = servicesForRole(m.roleKey as Role, products);
+  const main = m.roleKey as Role;
+  const offered = servicesForJobs(m.jobs, products), mainGives = servicesForJobs([main], products);
+  // Parts of a service switched on just now show at once, so they are worked out for every job it could bring. Each part
+  // says which jobs use it: Developers, say, shows only once someone's job includes running marketing.
+  const partJobs = [...new Set<Role>([main, ...Object.values(DEPARTMENT_ROLES).flat()])]
+    .map((role) => ({ role, keys: new Set(partsForRole(role, products, actor.partsOff)) }));
+  const partKeys = PART_KEYS.filter((k) => partJobs.some((j) => j.keys.has(k)));
   const services = SERVICES.filter((s) => products[SERVICE_INFO[s].product]).map((s) => ({
-    key: s, label: SERVICE_INFO[s].label, blurb: SERVICE_INFO[s].blurb, available: offered.includes(s), on: offered.includes(s) && hasService(m.services, s),
-    needs: SERVICE_NEEDS[s] && offered.includes(SERVICE_NEEDS[s]!) ? SERVICE_INFO[SERVICE_NEEDS[s]!].label : null,
-    roles: offered.includes(s) ? null : SERVICE_ROLES[s] }));
+    key: s, label: SERVICE_INFO[s].label, blurb: SERVICE_INFO[s].blurb, available: s !== "agents", on: offered.includes(s) && hasService(m.services, s),
+    needs: SERVICE_NEEDS[s] ? SERVICE_INFO[SERVICE_NEEDS[s]!].label : null,
+    // A department their main role isn't in: the owner also chooses the level (their own work, or running the department).
+    levels: s !== "sales" && s !== "research" && s !== "marketing" || mainGives.includes(s) ? [] : DEPARTMENT_ROLES[s].map((r) => ({ key: r, label: roleLabel(r) })),
+    level: m.jobs.slice(1).find((r) => departmentFor(r) === s) ?? null,
+    // Single parts inside the service (decision 0007): only what this business has switched on and the role can use.
+    parts: partKeys.filter((k) => partInfo(k).person!.service === s).map((k) => ({ key: k, label: partInfo(k).label, blurb: partInfo(k).blurb,
+      jobs: partJobs.filter((j) => j.keys.has(k)).map((j) => j.role) })) }));
   return (
     <MemberView
-      m={{ id: m.id, kind: m.kind, name: m.name, email: m.email, role: m.role, status: m.status, initials: initials(m.name),
+      m={{ id: m.id, roleKey: m.roleKey, kind: m.kind, name: m.name, email: m.email, role: m.jobs.map(roleLabel).join(" + "), mainRole: m.role, status: m.status, initials: initials(m.name),
         mfa: m.mfa === null ? "—" : m.mfa ? "On" : "Off", seen: m.seen ? ago(m.seen) : m.kind === "invite" ? "—" : "Not yet" }}
       isMe={m.id === actor.userId}
       others={m.others.filter((o) => o.id !== m.id)}
       services={services}
+      partsOff={tidyPartsOff(m.partsOff).filter((k) => partKeys.includes(k))}
       work={work && { ...work, lastAt: work.lastAt ? ago(work.lastAt) : null }}
-      sells={!!actor.products?.launch && sellsHere(m.roleKey)}
+      sells={!!actor.products?.launch && sells({ role: main, jobs: m.jobs })}
     />
   );
 }
