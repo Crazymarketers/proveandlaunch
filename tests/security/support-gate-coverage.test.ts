@@ -26,6 +26,8 @@ const OPERATIONAL = new Set([
   // them without a support session; every opening is audited), the level in force and the SMS feature switches the
   // super admin sets. Not business content kept for the business.
   "identity.kyc_status", "identity.kyc_requests", "identity.kyc_documents", "messaging.business_features",
+  // Part switches (migration 0125): names from the catalogue in the app, and the staff's own note.
+  "identity.business_parts", "identity.customer_parts",
   // The owner's alert levels are settings, not business content (0099). Notices carry the support gate (S-286).
   "messaging.owner_alerts",
   // Support conversations are written TO us on purpose, so staff answer them without a support session; scheduled

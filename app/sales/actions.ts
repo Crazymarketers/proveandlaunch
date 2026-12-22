@@ -9,6 +9,7 @@ import * as AI from "@/modules/ai";
 import { can } from "@/modules/identity/permissions";
 import { disconnectUserConnection } from "@/modules/integrations";
 import { withTenant } from "@/shared/db/tenant";
+import { partRefusal, type PartKey } from "@/modules/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
@@ -18,9 +19,15 @@ async function actor() {
   const a = await requireActor("business.read_own", { signIn: "/sign-in" });
   return can(a, "sales.workspace", { tenantId: a.tenantId }) ? a : null;
 }
-async function act(fn: (a: NonNullable<Awaited<ReturnType<typeof actor>>>, m: S.Meta) => Promise<S.Result<unknown>>): Promise<Out> {
+/**
+ * Runs an action for someone who sells. `part` names the switch the action belongs to (modules/identity/parts.ts): a
+ * page left open, or a call from another page, is refused here once anyone above switched it off.
+ */
+async function act(fn: (a: NonNullable<Awaited<ReturnType<typeof actor>>>, m: S.Meta) => Promise<S.Result<unknown>>, part?: PartKey): Promise<Out> {
   const a = await actor();
   if (!a) return { ok: false, error: "Only salespeople and the owner can do this." };
+  const no = part && partRefusal(a, part);
+  if (no) return { ok: false, error: no };
   const r = flat(await fn(a, await requestMeta()));
   revalidatePath("/sales", "layout");
   return r;
@@ -53,7 +60,7 @@ export async function revealPhone(i: { contactId: string }) { return act((a, m) 
 /** Asks whether a phone number that is still being found has come back. Charges only when a number is found. */
 export async function checkPhone(i: { contactId: string }) { return act((a, m) => S.checkPhone(a, m, i)); }
 /** Adds prospects to one of the rep's lists. */
-export async function addToList(i: Parameters<typeof S.addToList>[2]) { return act((a, m) => S.addToList(a, m, i)); }
+export async function addToList(i: Parameters<typeof S.addToList>[2]) { return act((a, m) => S.addToList(a, m, i), "launch.sales.lists"); }
 /** Turns a prospect into a lead the rep owns. */
 export async function createLead(i: { contactId: string }) { return act((a, m) => S.createLead(a, m, i)); }
 /** Marks a lead as opted out: it joins the shared opt-out list, so no business contacts them again. */
@@ -77,19 +84,21 @@ export async function reassignLead(i: { leadId: string; to: string }) { return a
 export async function searchCompanies(i: Parameters<typeof S.searchCompanies>[1]) {
   const a = await actor();
   if (!a) return { ok: false as const, error: "Only salespeople and the owner can do this." };
+  const no = partRefusal(a, "launch.sales.prospects");
+  if (no) return { ok: false as const, error: no };
   const r = await S.searchCompanies(a, i);
   return r.ok ? { ok: true as const, rows: r.data.map((c) => ({ id: c.id, name: c.name, industry: c.industry, city: c.city, staff: c.staff, why: c.signals[0]?.text ?? `${c.industry} in ${c.city}`,
     people: c.peopleFound, inList: c.inList || c.isLead })) } : r;
 }
 /** Looks up more people at a company now instead of waiting for the cache. */
 export async function findMorePeople(i: { companyId: string }) {
-  return act(async (a) => { const r = await S.companyDetail(a, i.companyId, { refresh: true }); return r.ok ? { ok: true, message: r.data ? `${r.data.people.length} people found` : "That company no longer exists.", data: undefined } : r; });
+  return act(async (a) => { const r = await S.companyDetail(a, i.companyId, { refresh: true }); return r.ok ? { ok: true, message: r.data ? `${r.data.people.length} people found` : "That company no longer exists.", data: undefined } : r; }, "launch.sales.prospects");
 }
 
 /** Saved signal searches. Private to the salesperson who saved them; the module checks ownership and audits. */
-export async function saveSignalSearch(i: { name: string; filters: unknown; cadence: "daily" | "weekly"; companyIds: string[] }) { return act((a, m) => S.saveSignalSearch(a, m, i)); }
+export async function saveSignalSearch(i: { name: string; filters: unknown; cadence: "daily" | "weekly"; companyIds: string[] }) { return act((a, m) => S.saveSignalSearch(a, m, i), "launch.sales.prospects"); }
 /** Adds the companies a saved signal search found to the rep's list. */
-export async function addMatchesToList(i: { searchId: string }) { return act((a, m) => S.addMatchesToList(a, m, i)); }
+export async function addMatchesToList(i: { searchId: string }) { return act((a, m) => S.addMatchesToList(a, m, i), "launch.sales.prospects"); }
 /** Pauses or resumes one of the rep's saved signal searches. */
 export async function setSignalSearchPaused(i: { searchId: string; paused: boolean }) { return act((a, m) => S.setSignalSearchPaused(a, m, i)); }
 /** Deletes one of the rep's saved signal searches. */
@@ -98,6 +107,8 @@ export async function deleteSignalSearch(i: { searchId: string }) { return act((
 export async function openSignalSearch(i: { searchId: string }) {
   const a = await actor();
   if (!a) return { ok: false as const, error: "Only salespeople and the owner can do this." };
+  const no = partRefusal(a, "launch.sales.prospects");
+  if (no) return { ok: false as const, error: no };
   const r = await S.searchMatches(a, i.searchId);
   revalidatePath("/sales", "layout");
   if (!r.ok) return r;
@@ -110,13 +121,15 @@ export async function openSignalSearch(i: { searchId: string }) {
 export async function freeTimes(i: { leadId: string; durationMin: number; timeZone: string }) {
   const a = await actor();
   if (!a) return { ok: false as const, error: "Only salespeople and the owner can do this." };
+  const no = partRefusal(a, "launch.sales.meetings");
+  if (no) return { ok: false as const, error: no };
   const r = await S.freeTimes(a, i);
   return r.ok ? { ok: true as const, slots: r.data.slice(0, 60) } : r;
 }
 /** Books a meeting with a lead on the rep's connected calendar. */
-export async function bookMeeting(i: Parameters<typeof S.bookMeeting>[2]) { return act((a, m) => S.bookMeeting(a, m, i)); }
+export async function bookMeeting(i: Parameters<typeof S.bookMeeting>[2]) { return act((a, m) => S.bookMeeting(a, m, i), "launch.sales.meetings"); }
 /** Moves a booked meeting to a new time on the calendar. */
-export async function moveMeeting(i: Parameters<typeof S.moveMeeting>[2]) { return act((a, m) => S.moveMeeting(a, m, i)); }
+export async function moveMeeting(i: Parameters<typeof S.moveMeeting>[2]) { return act((a, m) => S.moveMeeting(a, m, i), "launch.sales.meetings"); }
 /** Cancels a booked meeting on the calendar. */
 export async function cancelMeeting(i: { meetingId: string }) { return act((a, m) => S.cancelMeeting(a, m, i)); }
 /** Disconnects the signed-in person's own calendar: the sign-in is revoked where the provider allows it, and wiped. */
@@ -132,21 +145,21 @@ export async function disconnectCalendar(i: { providerKey: string }) {
  * Email sequences. The rep sees the sending limits and the unsubscribe rule and confirms them before anyone is
  * added.
  */
-export async function sequenceReadiness(i: { leadId: string; sequenceId: string }) { return act((a) => S.sequenceReadiness(a, i)); }
+export async function sequenceReadiness(i: { leadId: string; sequenceId: string }) { return act((a) => S.sequenceReadiness(a, i), "launch.sales.sequences"); }
 /**
  * Starts an email sequence for one lead. `confirmed: true` is required so a sequence never starts from a stray
  * click.
  */
-export async function startSequence(i: { leadId: string; sequenceId: string; confirmed: true }) { return act((a, m) => S.startSequence(a, m, i)); }
+export async function startSequence(i: { leadId: string; sequenceId: string; confirmed: true }) { return act((a, m) => S.startSequence(a, m, i), "launch.sales.sequences"); }
 /**
  * Starts an email sequence for every ready lead on a list (opted-out and do-not-contact leads are skipped by the
  * module).
  */
-export async function startSequenceForList(i: { listId: string; sequenceId: string; confirmed: true }) { return act((a, m) => S.startSequenceForList(a, m, i)); }
-/** Pauses, resumes or removes a lead from its email sequence. */
-export async function changeSequence(i: { leadId: string; sequenceId: string; change: "pause" | "resume" | "remove" }) { return act((a, m) => S.changeSequence(a, m, i)); }
+export async function startSequenceForList(i: { listId: string; sequenceId: string; confirmed: true }) { return act((a, m) => S.startSequenceForList(a, m, i), "launch.sales.sequences"); }
+/** Pauses, resumes or removes a lead from its email sequence. With Sequences off, pausing and removing still work; resuming would send again. */
+export async function changeSequence(i: { leadId: string; sequenceId: string; change: "pause" | "resume" | "remove" }) { return act((a, m) => S.changeSequence(a, m, i), i.change === "resume" ? "launch.sales.sequences" : undefined); }
 /** Says how many leads on a list are ready for a sequence and why the others aren't, before the rep starts it. */
-export async function listSequenceReadiness(i: { listId: string; sequenceId: string }) { return act((a) => S.listSequenceReadiness(a, i)); }
+export async function listSequenceReadiness(i: { listId: string; sequenceId: string }) { return act((a) => S.listSequenceReadiness(a, i), "launch.sales.sequences"); }
 
 /**
  * Calls and texts. The module checks the opt-out and do-not-contact lists, the Do Not Call registry, calling

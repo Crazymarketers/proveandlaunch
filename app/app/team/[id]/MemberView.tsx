@@ -5,24 +5,29 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Drawer } from "@/components/business/Drawer";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
-import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel } from "@/modules/identity/permissions";
+import type { PartKey } from "@/modules/identity/parts";
+import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
 
 /** One service the owner can switch for this person, as the server offers it (modules/identity/services.ts). */
-export type ServiceRow = { key: string; label: string; blurb: string; on: boolean; needs: string | null; available: boolean; roles: string | null };
-type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
+export type ServiceRow = { key: string; label: string; blurb: string; on: boolean; needs: string | null; available: boolean;
+  /** The levels to choose from when this service brings a job in another department; empty when their main role gives it. */
+  levels: { key: AssignableRole; label: string }[]; level: string | null;
+  /** The parts inside it the owner can switch one by one (modules/identity/parts.ts). */
+  parts: { key: PartKey; label: string; blurb: string; /** Which jobs use it. */ jobs: string[] }[] };
+type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; roleKey: string; mainRole: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 
 /** What they did in a period (counts from the audit log), with their last activity already written as "3 hours ago". */
 export type WorkView = { days: number; calls: number; texts: number; smsSends: number; emails: number; meetings: number; research: number; other: number; lastAt: string | null };
 
 /** Renders one member and their actions. The owner can't change their own role (the server refuses it too). */
-export function MemberView({ m, isMe, others, services, work, sells }: {
-  m: M; isMe: boolean; others: { id: string; name: string; role: string }[]; services: ServiceRow[]; work: WorkView | null; sells: boolean;
+export function MemberView({ m, isMe, others, services, partsOff, work, sells }: {
+  m: M; isMe: boolean; others: { id: string; name: string; role: string }[]; services: ServiceRow[]; partsOff: PartKey[]; work: WorkView | null; sells: boolean;
 }) {
   const router = useRouter();
   const { run, fire, pending } = useRun();
@@ -33,25 +38,33 @@ export function MemberView({ m, isMe, others, services, work, sells }: {
   // Someone with a username and no email gets a new temporary password on reset, shown here once.
   const [temp, setTemp] = useState<string | null>(null);
   const noEmail = m.kind === "user" && !m.email.includes("@");
-  const isOwner = m.role === "Owner";
+  const isOwner = m.mainRole === "Owner";
   const ROLES = ASSIGNABLE_ROLES.map((r) => [r, roleLabel(r)] as const);
-  const current = ROLES.find(([, l]) => l === m.role)?.[0] ?? "sales";
+  const current = ROLES.find(([, l]) => l === m.mainRole)?.[0] ?? "sales";
   const [role, setRole] = useState<(typeof ROLES)[number][0]>(current);
   const HELP: Record<string, string> = Object.fromEntries(BUSINESS_ROLES.map((r) => [roleLabel(r), ROLE_SUMMARY[r]]));
   const saveRole = () => ask({ title: `Make ${m.name} ${ROLES.find(([v]) => v === role)![1]}?`,
     description: (isSeller(current) && !isSeller(role) ? "Their open leads move to you. They can be moved on from the pipeline." : "They see the new workspace next time a page loads.")
-      + (services.some((x) => !x.on) ? " Their services go back to everything the new role allows." : ""), verb: "Change role" },
+      + (services.some((x) => !x.on) || partsOff.length ? " What they can use goes back to everything the new role allows." : ""), verb: "Change role" },
     () => run(A.changeRole({ id: m.id, role }), { onOk: () => router.refresh() }));
   const inv = m.kind === "invite";
   // Services switched on here, saved together with one button so the owner can change several at once.
   const savedOn = services.filter((x) => x.on).map((x) => x.key).join();
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(services.map((x) => [x.key, x.on])));
   const chosen = services.filter((x) => x.available && on[x.key]).map((x) => x.key);
-  const changed = chosen.join() !== savedOn;
+  const savedLevels = Object.fromEntries(services.filter((x) => x.levels.length).map((x) => [x.key, x.level ?? x.levels[0].key]));
+  const [levels, setLevels] = useState<Record<string, string>>(savedLevels);
+  const levelsOn = services.filter((x) => x.levels.length && on[x.key]).map((x) => levels[x.key]);
+  // Only parts that one of their chosen jobs uses are offered, so no switch does nothing.
+  const jobs = [m.roleKey, ...levelsOn];
+  const partsOf = (x: ServiceRow) => x.parts.filter((y) => y.jobs.some((j) => jobs.includes(j)));
+  const [off, setOff] = useState<PartKey[]>(partsOff);
+  const changed = chosen.join() !== savedOn || [...off].sort().join() !== [...partsOff].sort().join()
+    || services.some((x) => x.levels.length && on[x.key] && levels[x.key] !== savedLevels[x.key]);
   const canSwitch = !isOwner && !isMe && !inv && m.status === "Active";
-  const saveServices = () => ask({ title: chosen.length ? `Save ${m.name}’s services?` : `Turn off every service for ${m.name}?`, verb: "Save services",
-    description: chosen.length ? "They see only what’s switched on, from their next page. Nothing they made is lost." : "They can still sign in, but can’t open anything until you turn a service back on. Nothing they made is lost." },
-    () => run(A.setServices({ id: m.id, services: chosen as never }), { onOk: () => router.refresh() }));
+  const saveServices = () => ask({ title: chosen.length ? `Save what ${m.name} can use?` : `Turn off everything for ${m.name}?`, verb: "Save switches",
+    description: chosen.length ? "They see only what’s switched on, from their next page. Nothing they made is lost." + (services.some((x) => x.key === "sales" && x.on && !on.sales && x.levels.length) ? " Their open leads move to you." : "") : "They can still sign in, but can’t open anything until you turn a service back on. Nothing they made is lost." },
+    () => run(A.setServices({ id: m.id, services: chosen as never, partsOff: off, levels: levelsOn as never }), { onOk: () => router.refresh() }));
 
   const reset = () => ask({ title: `Reset access for ${m.name}?`, verb: "Reset access",
     description: noEmail ? "They’re signed out everywhere and you get a new temporary password to give them. Nothing they made is lost." : "They’re signed out everywhere and get a new sign-in link. Nothing they made is lost." },
@@ -78,7 +91,7 @@ export function MemberView({ m, isMe, others, services, work, sells }: {
       <div className="split">
         <div className="stack" style={{ gap: 24 }}>
           <section className="panel"><div className="panel-h"><h2 className="h2">Role</h2></div>
-            <div className="pad stack"><b>{m.role}</b><span className="small muted">{HELP[m.role] ?? HELP.Sales} Nobody can change their own role.</span>
+            <div className="pad stack"><b>{m.role}</b><span className="small muted">{HELP[m.mainRole] ?? HELP.Sales} Switch on more below. Nobody can change their own role.</span>
               {!isOwner && !isMe && !inv && m.status === "Active" && (
                 <div className="row">
                   <label className="sr-only" htmlFor="role">Role</label>
@@ -90,30 +103,39 @@ export function MemberView({ m, isMe, others, services, work, sells }: {
               )}
             </div>
           </section>
-          <section className="panel" aria-labelledby="svc-h"><div className="panel-h"><h2 className="h2" id="svc-h">Services</h2></div>
+          <section className="panel" aria-labelledby="svc-h"><div className="panel-h"><h2 className="h2" id="svc-h">What they can use</h2></div>
             {isOwner || isMe ? (
-              <div className="pad small muted">Owners always have every service your business has.</div>
+              <div className="pad small muted">Owners always have everything your business has.</div>
             ) : inv ? (
-              <div className="pad small muted">Choose their services once they’ve joined. Until then they get everything their role allows.</div>
+              <div className="pad small muted">Switch things on or off once they’ve joined. Until then they get everything their role allows.</div>
             ) : !services.some((x) => x.available) ? (
-              <div className="empty"><h3 className="h2">No services to choose</h3><span className="small">Their role doesn’t use any of your business’s services. Change their role to give them some.</span></div>
+              <div className="empty"><h3 className="h2">Nothing to switch on</h3><span className="small">Your business has nothing a team member can use yet.</span></div>
             ) : (
               <>
-                <div className="pad small muted" style={{ paddingBottom: 0 }}>Choose what {m.name} can use. Their role still decides whose work they see.</div>
+                <div className="pad small muted" style={{ paddingBottom: 0 }}>Switch on everything {m.name} should do. One person can do several jobs, and they see all of them in one menu.</div>
                 <div className="list">
                   {services.map((x) => (
-                    <div className="li" key={x.key}>
+                    <Fragment key={x.key}><div className="li">
                       <span className="grow"><b id={`svc-${x.key}`}>{x.label}</b><small id={`svc-${x.key}-d`}>{x.available
                         ? <>{x.blurb}{x.needs && on[x.key] && !on[services.find((y) => y.label === x.needs)?.key ?? ""] ? ` · needs ${x.needs} to be used` : ""}</>
-                        : <>Not part of their role. {x.roles}</>}</small></span>
+                        : <>Only owners use this for now.</>}</small></span>
                       <button type="button" className={"toggle" + (x.available && on[x.key] ? " on" : "")} role="switch" aria-checked={x.available && !!on[x.key]}
                         aria-labelledby={`svc-${x.key}`} aria-describedby={`svc-${x.key}-d`}
                         disabled={!canSwitch || pending || !x.available} onClick={() => setOn((o) => ({ ...o, [x.key]: !o[x.key] }))} />
                     </div>
+                    {x.levels.length > 0 && on[x.key] && <div className="part-sub"><div className="field" style={{ margin: 0, maxWidth: 260 }}><label htmlFor={`lv-${x.key}`}>Works in {x.label} as</label>
+                      <select id={`lv-${x.key}`} className="select" value={levels[x.key]} disabled={!canSwitch || pending} onChange={(e) => setLevels((l) => ({ ...l, [x.key]: e.target.value }))}>
+                        {x.levels.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}</select></div></div>}
+                    {/* The parts show only while their service is on: with it off they are all off anyway. */}
+                    {x.available && on[x.key] && partsOf(x).length > 0 && <div className="part-sub" role="group" aria-label={`Parts of ${x.label}`}>
+                      {partsOf(x).map((y) => <label key={y.key} className="check small"><input type="checkbox" checked={!off.includes(y.key)} disabled={!canSwitch || pending} aria-describedby={`pt-${y.key}`}
+                        onChange={(e) => setOff((o) => (e.target.checked ? o.filter((k) => k !== y.key) : [...o, y.key]))} />
+                        <span>{y.label}<small id={`pt-${y.key}`} className="muted" style={{ display: "block" }}>{y.blurb}</small></span></label>)}
+                    </div>}</Fragment>
                   ))}
                 </div>
-                {canSwitch && <div className="pad row"><button type="button" className="btn lime sm" disabled={pending || !changed} aria-busy={pending} onClick={saveServices}>Save services</button>
-                  {changed && <button type="button" className="btn ghost sm" onClick={() => setOn(Object.fromEntries(services.map((x) => [x.key, x.on])))}>Undo changes</button>}</div>}
+                {canSwitch && <div className="pad row"><button type="button" className="btn lime sm" disabled={pending || !changed} aria-busy={pending} onClick={saveServices}>Save switches</button>
+                  {changed && <button type="button" className="btn ghost sm" onClick={() => { setOn(Object.fromEntries(services.map((x) => [x.key, x.on]))); setOff(partsOff); setLevels(savedLevels); }}>Undo changes</button>}</div>}
               </>
             )}
           </section>

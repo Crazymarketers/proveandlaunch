@@ -24,6 +24,8 @@ const TENANT_TABLES = [
   // tests/messaging/resellers.test.ts checks them instead.
   "billing.resellers",
   "billing.reseller_fees",
+  // A reseller's switches for its customers (migration 0125).
+  "identity.customer_parts",
   // Business controls (migration 0098): ID check level, requests and papers.
   "identity.kyc_status",
   "identity.kyc_requests",
@@ -148,6 +150,8 @@ const PLATFORM_ONLY = [
   // Staff roles and SMS feature switches (migration 0098; the switches' note is the staff's own, finding S-280).
   "identity.staff_roles",
   "messaging.business_features",
+  "identity.business_parts",
+  "identity.part_releases",
   // Banners (who else they went to) and the platform's alert levels (migration 0099).
   "messaging.banners",
   "messaging.notice_settings",
@@ -445,6 +449,8 @@ describe("database roles and RLS coverage", () => {
             -- Business controls (migration 0098): sign-out figures (one row) and ID check levels, readable by every
             -- signed-in person; staff roles (listed in PLATFORM_ONLY). None holds a business's data.
             'identity.session_settings','identity.kyc_levels','identity.staff_roles','messaging.banners','messaging.notice_settings',
+            -- Which parts are released (migration 0125): platform rows (listed in PLATFORM_ONLY).
+            'identity.part_releases',
             -- Voice SMS prices by calling code (migration 0101): platform rows (listed in PLATFORM_ONLY).
             'messaging.voice_prices',
             -- The price per email (migration 0102): one platform row (listed in PLATFORM_ONLY).

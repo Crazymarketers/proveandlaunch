@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { PartsProvider } from "@/components/parts/PartLink";
 import { businessMenu } from "@/components/menu/business-menu";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 import { shell } from "@/modules/business/overview";
@@ -39,7 +40,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
   return (
     <MarketingShell business={s.business} me={s.me} initials={initials(s.me || s.business)} roleLabel={roleLabel(actor.role)} isOwner={actor.role === "owner"}
       nav={businessMenu(actor, { waiting: waiting?.ok ? waiting.data : 0, branded: !!s.brand })} budget={budget?.ok ? { limit: budget.data.limit, left: budget.data.left } : undefined} readOnly={s.readOnly} brand={s.brand}>
-      {children}
+      <PartsProvider off={actor.partsOff}>{children}</PartsProvider>
     </MarketingShell>
   );
 }

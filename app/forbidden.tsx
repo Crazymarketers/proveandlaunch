@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { PermissionDenied } from "@/components/ui/States";
+import { partPathAllowed } from "@/modules/identity/parts";
 import { getSession } from "@/modules/identity/sessions";
 import { sessionToken } from "@/shared/security/request-context";
 
@@ -12,7 +13,8 @@ import { sessionToken } from "@/shared/security/request-context";
 export default async function Forbidden() {
   const me = await getSession(await sessionToken()).catch(() => null);
   // Set by proxy.ts on every request, never by the browser. Only picks the words; access was already refused.
-  const inConsole = /^\/console(\/|$)/.test((await headers()).get("x-path") ?? "");
+  const path = (await headers()).get("x-path") ?? "";
+  const inConsole = /^\/console(\/|$)/.test(path);
   return (
     <div className="pc" style={{ minHeight: "100vh", padding: "40px 16px", background: "#F8F7F4" }}>
       <main id="main">
@@ -31,6 +33,14 @@ export default async function Forbidden() {
             <h1 className="h1">This page belongs to a business account.</h1>
             <p className="small">You’re signed in as platform staff. Open the business from the console to see its details.</p>
             <Link className="btn lime" href="/console/businesses">Go to businesses</Link>
+          </div>
+        ) : me && !partPathAllowed(me.partsOff, path) ? (
+          // Switched off by the super admin, their reseller or their owner (decision 0007). It can come back any time.
+          <div className="panel empty" style={{ margin: "40px auto", maxWidth: 560 }}>
+            <span className="eyebrow">Not switched on</span>
+            <h1 className="h1">This part isn’t switched on for you.</h1>
+            <p className="small">{me.role === "owner" ? "Contact support if your business needs it." : "Ask your owner if you need it."} Nothing you saved in it is lost.</p>
+            <Link className="btn lime" href="/">Back to your workspace</Link>
           </div>
         ) : <PermissionDenied />}
       </main>

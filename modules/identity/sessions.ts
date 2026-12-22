@@ -9,6 +9,10 @@ import { hashToken, newToken } from "@/shared/security/crypto";
 import type { Role } from "./permissions";
 import { readProducts, type Products } from "./entitlements";
 import { readServices, type Service } from "./services";
+import { jobsOf } from "./jobs";
+// The request guard picks the job a request acts in from the session's jobs.
+export { actingRole } from "./jobs";
+import { readPartsOff } from "./parts";
 
 /**
  * Session limits (8 hours absolute, 30 minutes idle) and the cookie name. The idle figure is only the fallback: the
@@ -26,6 +30,12 @@ export type SessionUser = {
   products: Products | null;
   /** The services the owner gave this person (migration 0090). Null means no limit: always so for owners and staff. */
   services: readonly Service[] | null;
+  /** Every role the person holds, main one first (./jobs, migration 0125). */
+  jobs: readonly Role[];
+  /** Parts switched off for this person by anyone above them (migration 0125); null for platform staff. */
+  partsOff: readonly string[] | null;
+  /** Parts not released yet, for the greyed "Soon" entries an owner sees; null for platform staff. */
+  partsSoon: readonly string[] | null;
   /** Platform staff: the permissions their staff role gives (null = full admin, and always null for business people). */
   staffPerms: readonly string[] | null;
   /** Platform staff: their role's level (null = full admin). */
@@ -63,6 +73,11 @@ type Row = {
   /** The staff role's permissions and level (migration 0098); null for full admins and business people. */
   staff_perms: string[] | null;
   staff_level: number | null;
+  /** Parts off for this person and parts still to come (migration 0125); null for platform staff. */
+  parts_off: unknown;
+  parts_soon: unknown;
+  /** Other roles the owner switched on for this person (migration 0125). */
+  also_roles: unknown;
 };
 
 /** Raw row for a token, with no validity checks. Used by the MFA step on pending tokens. */
@@ -114,6 +129,9 @@ export async function getSession(token: string | undefined | null): Promise<Sess
     // Owners always have everything their business has (the database refuses a list on them; this ignores a stale one
     // left from before someone was made owner).
     services: s.tenant_id && s.role !== "owner" ? readServices(s.services) : null,
+    jobs: jobsOf(s.role, s.also_roles),
+    partsOff: s.tenant_id ? readPartsOff(s.parts_off) : null,
+    partsSoon: s.tenant_id ? readPartsOff(s.parts_soon) : null,
     // A staff role only ever limits staff (the database refuses one on anyone else); repeated here for safety.
     staffPerms: s.role === "super_admin" && s.staff_perms ? s.staff_perms : null,
     staffLevel: s.role === "super_admin" && (s.staff_level === 1 || s.staff_level === 2) ? s.staff_level : null };

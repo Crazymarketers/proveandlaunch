@@ -201,6 +201,14 @@ describe("ad copy from the ads module (events)", () => {
     // The drafter still can't approve it.
     await expect(M.decide(member, meta, { approvalId: mine[0].id, decision: "approve" })).rejects.toBeInstanceOf(ForbiddenError);
   });
+  it("files it for someone whose marketing job is their second one (S-428)", async () => {
+    const draftId = randomUUID(), seller = await makeUser(member.tenantId, "sales");
+    await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.users set also_roles = '{marketing_member}' where id = $1", [seller]));
+    await withTenant(ctx(member), (q) => publish(q, { type: "ad.draft_created", payload: { draftId, experimentId: randomUUID(), optionLabel: "Second job", submittedBy: seller } }));
+    M.registerMarketingConsumers();
+    await dispatchEvents();
+    expect(ok(await M.inbox(lead)).some((x) => x.sourceRef?.id === draftId)).toBe(true);
+  });
   it("ignores a drafter who isn't in the Marketing department", async () => {
     const draftId = randomUUID();
     await withTenant(ctx(owner), (q) => publish(q, { type: "ad.draft_created", payload: { draftId, experimentId: randomUUID(), optionLabel: "X", submittedBy: rep.userId } }));

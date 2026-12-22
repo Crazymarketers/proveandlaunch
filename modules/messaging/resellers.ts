@@ -9,12 +9,14 @@
  */
 import "server-only";
 import { z } from "zod";
-import type { Actor } from "@/modules/identity";
+import { NO_PRODUCTS, type Actor } from "@/modules/identity";
 import { confirmMyCode } from "@/modules/identity/accounts";
 import { appUrl } from "@/shared/config";
 import { audit } from "@/shared/security/audit";
 import * as R from "@/modules/billing";
 import * as Ledger from "@/modules/billing";
+import { PartList, keepHiddenOff, partList, partsToPassOn, readCustomerParts, saveCustomerParts, type CustomerParts, type PartKey } from "@/modules/identity";
+import { publish } from "@/shared/events/outbox";
 import { asBusiness } from "./access";
 import type { Meta, Result } from "./index";
 
@@ -29,6 +31,8 @@ export type ResellerPage = {
   me: R.MyReseller; balance: number; link: string | null;
   customers: R.ResellerCustomer[];
   moves: (R.TransferRow & { customer: string })[];
+  /** What its customers see (migration 0125): the parts it may switch, and what it has switched off. */
+  parts: { offered: PartKey[]; off: CustomerParts };
 };
 
 /** Reads the Customers page (owner only). */
@@ -36,11 +40,39 @@ export function resellerPage(actor: Actor): Promise<ResellerPage> {
   return asBusiness(actor, "billing.manage", async (q, tenantId) => {
     const me = await R.myReseller(q);
     const balance = await Ledger.balance(q, tenantId);
-    if (!me.isReseller) return { me, balance, link: null, customers: [], moves: [] };
+    if (!me.isReseller) return { me, balance, link: null, customers: [], moves: [], parts: { offered: [], off: { all: [], one: {} } } };
     const customers = await R.myCustomers(q);
     const names = new Map(customers.map((c) => [c.tenantId, c.name]));
     const moves = (await R.recentTransfers(q, 50)).map((m) => ({ ...m, customer: names.get(m.customerTenantId) ?? "A former customer" }));
-    return { me, balance, customers, moves, link: me.active && me.code ? `${appUrl()}/sign-up?reseller=${me.code}` : null };
+    return { me, balance, customers, moves, parts: { offered: partsToPassOn(actor.partsOff, actor.products ?? NO_PRODUCTS), off: await readCustomerParts(q) }, link: me.active && me.code ? `${appUrl()}/sign-up?reseller=${me.code}` : null };
+  });
+}
+
+const PartsInput = z.object({ customerTenantId: Customer.nullable(), off: PartList }).strict();
+
+/**
+ * Saves what a reseller's customers see: all of them (null), or one on top of that (owner; migration 0125). A reseller
+ * only takes away from what it has itself, so parts it doesn't have aren't offered and switching them on here would
+ * change nothing. It applies on each customer's next page, and at the gateway at once.
+ */
+export function setCustomerParts(actor: Actor, meta: Meta, input: unknown): Promise<Result<Record<string, never>>> {
+  return asBusiness(actor, "billing.manage", async (q) => {
+    const p = PartsInput.safeParse(input);
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the details and try again.");
+    const me = await R.myReseller(q);
+    if (!me.isReseller || !me.active) return fail("Your reseller account is switched off. Contact us to change what customers see.");
+    const id = p.data.customerTenantId;
+    const name = id ? (await R.myCustomers(q)).find((c) => c.tenantId === id)?.name : "All customers";
+    if (!name) return fail("That business isn’t one of your customers.");
+    const saved = await readCustomerParts(q);
+    const was = (id ? saved.one[id] : saved.all) ?? [];
+    const off = keepHiddenOff(was, partsToPassOn(actor.partsOff, actor.products ?? NO_PRODUCTS), p.data.off);
+    if (off.join() === was.join()) return done(`No change for ${id ? name : "your customers"}.`, {});
+    await saveCustomerParts(q, id, off);
+    await audit(q, { action: "reseller.customer_parts_changed", targetType: "tenant", targetId: id ?? actor.tenantId!, ip: meta.ip.slice(0, 100), userAgent: meta.userAgent.slice(0, 400),
+      metadata: { field: "What customers see", before: partList(was), after: partList(off), label: `${name}: ${off.length ? `switched off ${partList(off)}` : "everything switched on"}` } });
+    await publish(q, { type: "parts.customers_changed", tenantId: actor.tenantId!, payload: { customerId: id, off } });
+    return done(id ? `Saved for ${name}. It applies on their next page.` : "Saved for all your customers. It applies on their next page.", {});
   });
 }
 

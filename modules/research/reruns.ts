@@ -23,7 +23,7 @@ import type { Queryable } from "@/shared/db/client";
 import * as R from "./repo";
 import * as L from "./layer-repo";
 import { checkRunBudget } from "./ports";
-import { creditBalance, queueVariantRun, variantRunCredits, type Meta } from "./index";
+import { creditBalance, kindOn, queueVariantRun, variantRunCredits, type Meta } from "./index";
 import { insightsFrom, type Calibration, type Forecast, type Improvement } from "./insights";
 import { applyChange } from "./outcome-target";
 import { tx, refuse, ok, type Ctx, type Result } from "./tx";
@@ -144,6 +144,7 @@ async function costOf(c: Ctx, base: R.Experiment, group: "same" | "new" | "saved
 
 /** Starts one rerun's run (or new focus group) and returns the experiment it became. */
 async function launch(c: Ctx, actor: Actor, base: R.Experiment, imp: Improvement, group: "same" | "new" | "saved", savedFrom: string | undefined): Promise<{ experimentId: string; credits: number }> {
+  kindOn(actor, base.modelType);
   const next = applyChange({ brief: base.brief, audience: base.audience }, { lever: imp.lever ?? "message", change: imp.change, proposal: imp.proposal ?? imp.change });
   if (group !== "new") return queueVariantRun(c.q, actor, base, next, group === "saved" ? savedFrom : undefined);
   // A new focus group: a child experiment that is prepared (evidence, voices, people) and then waits for approval.

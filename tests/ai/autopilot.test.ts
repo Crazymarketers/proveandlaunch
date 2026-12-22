@@ -105,6 +105,17 @@ describe("Autopilot queue", () => {
     expect(await AP.approve(rep, meta, { suggestionId: mine[0].id })).toEqual({ ok: false, error: "That draft was already approved." });
   });
 
+  it("queues nothing for a person whose Autopilot is switched off (S-426)", async () => {
+    const lead = await makeLead(t, rep2.userId, "Quinn Quiet"), other = await makeLead(t, rep.userId, "Ola On");
+    for (const [l, u] of [[lead, rep2], [other, rep]] as const) await meetingFor(t, l, u.userId);
+    await db("update identity.users set parts_off = '{launch.sales.autopilot}' where id = $1", [rep2.userId]);
+    await AP.runAutopilot(50, [t]);
+    await db("update identity.users set parts_off = null where id = $1", [rep2.userId]);
+    const q = ok(await AP.queue(owner));
+    expect(q.some((i) => i.leadId === lead)).toBe(false);
+    expect(q.some((i) => i.leadId === other)).toBe(true);
+  });
+
   it("queues nothing while paused", async () => {
     await AP.setPaused(owner, meta, { paused: true });
     const lead = await makeLead(t, rep.userId, "Pat Paused");

@@ -161,6 +161,9 @@ export async function twoTenants() {
     await asOwner("insert into identity.kyc_documents(tenant_id, request_id, kind, file_name, mime, bytes, ciphertext) values ($1, $2, 'id_card', 'id.pdf', 'application/pdf', 1, '\\x00')", [t, kr.id]);
     await asOwner("insert into identity.kyc_status(tenant_id, level, decided_by) values ($1, 0, $1)", [t]);
     await asOwner("insert into messaging.business_features(tenant_id, off, updated_by) values ($1, '{}', $1)", [t]);
+    // Part switches (migration 0125): one line per business in each table.
+    await asOwner("insert into identity.business_parts(tenant_id, updated_by) values ($1, $1)", [t]);
+    await asOwner("insert into identity.customer_parts(tenant_id, updated_by) values ($1, $1)", [t]);
     // A notice everyone in the business sees, one person's read mark, and the owner's alert levels (migration 0099).
     const [nt] = await asOwner<{ id: string }>("insert into messaging.notices(tenant_id, audience, kind, text) values ($1, 'everyone', 'campaign_paused', 'Fixture notice') returning id::text", [t]);
     await asOwner("insert into messaging.notice_reads(notice_id, tenant_id, user_id) select $1, $2, id from identity.users where tenant_id = $2", [nt.id, t]);

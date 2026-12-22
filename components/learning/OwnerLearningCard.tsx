@@ -2,7 +2,7 @@
  * The owner overview's Learning card: experiments run, revenue influenced and the accuracy trend.
  */
 
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import type { OwnerCard } from "@/modules/learning/view";
 import { money, num } from "@/shared/format";
 import { LearningLabel } from "./LearningLabel";

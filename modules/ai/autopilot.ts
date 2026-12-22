@@ -11,7 +11,7 @@
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity";
-import { listTenants, listOwners } from "@/modules/identity";
+import { listPeople, listTenants, listOwners, partOn, tenantsWithoutPart } from "@/modules/identity";
 import * as S from "@/modules/sales";
 import { assertWritable } from "@/modules/billing";
 import type { Queryable } from "@/shared/db/client";
@@ -550,7 +550,11 @@ const DAY = 86400000;
  * person's chosen autonomy and the company's daily unit cap. Nothing here sends anything.
  */
 export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ businesses: number; queued: number }> {
-  const active = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await listTenants(q)).filter((t) => t.status === "active" && (!only || only.includes(t.id))).map((t) => t.id).sort());
+  const active = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    // A business whose Autopilot is switched off gets no drafts and no follow-ups; its runs wait where they are.
+    const off = await tenantsWithoutPart(q, "launch.sales.autopilot");
+    return (await listTenants(q)).filter((t) => t.status === "active" && !off.has(t.id) && (!only || only.includes(t.id))).map((t) => t.id).sort();
+  });
   // More businesses than one run handles: each 5-minute window starts further along the list, so every business gets its turn.
   const start = active.length > maxTenants ? (Math.floor(Date.now() / 300_000) * maxTenants) % active.length : 0;
   const tenants = [...active.slice(start), ...active.slice(0, start)].slice(0, maxTenants);
@@ -566,7 +570,9 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
       const runs = (await q.query<{ id: string; lead_id: string; user_id: string; preset: string; touches: number; sent: number; gap_days: number }>(
         "select id, lead_id, user_id, preset, touches, sent, gap_days from ai.auto_followups where tenant_id = $1 and status = 'active' and next_at <= now() limit 20", [tenantId])).rows;
       const people = await q.query<{ user_id: string; autonomy: Record<string, string> }>("select user_id, autonomy from ai.autopilot_people where tenant_id = $1", [tenantId]);
-      return { row, owners, leads, sellers, runs, people: people.rows };
+      // Autopilot can be switched off for one person too (Team → person): their runs wait and nothing new is drafted for them.
+      const without = new Set((await listPeople(q, tenantId)).filter((u) => !partOn(u.partsOff, "launch.sales.autopilot")).map((u) => u.id));
+      return { row, owners, leads, sellers, runs, people: people.rows, without };
     });
     if (!plan) continue;
     businesses++;
@@ -584,11 +590,13 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
       const l = byLead.get(r.lead_id);
       const stop = !l ? "The lead was closed" : l.optedOut ? "They opted out" : l.nextMeetingAt ? "A meeting was booked" : l.lastReplyAt && plan.row.rules.stopReply !== false ? "They replied" : null;
       if (stop) { await withSystem(tenantId, (q) => q.query("update ai.auto_followups set status = 'stopped', stop_reason = $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, r.id, stop])); continue; }
+      if (plan.without.has(r.user_id)) continue;
       if (r.sent >= 1 && levelFor(r.user_id, "seq") === "off") continue;
       if (await draftTouch(asActor(r.user_id), { id: r.id, leadId: r.lead_id, preset: r.preset, touches: r.touches, sent: r.sent, gap: r.gap_days })) queued++;
     }
 
     const rule = async (userId: string, leadId: string, kind: R.Kind, dedupe: string, why: string, content: Record<string, unknown>) => {
+      if (plan.without.has(userId)) return;
       const fresh = await withSystem(tenantId, async (q) => {
         if (await R.hasDedupe(q, tenantId, dedupe)) return false;
         const row = await R.insert(q, tenantId, { leadId, userId, kind, status: "draft", content, sources: [], flags: [], engine: "demo", credits: 0, why, dedupe });

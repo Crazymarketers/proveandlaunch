@@ -18,7 +18,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { assertCan, type Actor } from "@/modules/identity";
+import { assertCan, EXPERIMENT_PARTS, partRefusal, type Actor } from "@/modules/identity";
 import { checkRunBudget, onApproved, recordResearchSpend, submitForApproval } from "@/modules/marketing";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import * as Ledger from "@/modules/billing";
@@ -154,6 +154,13 @@ function auditShape(p: z.output<typeof CreateExperimentSchema>): Record<string, 
 
 // ---------- Experiments ----------
 
+/** Refuses a kind of test that someone above this person switched off (modules/identity/parts.ts). */
+export function kindOn(actor: Actor, model: string): void {
+  const part = EXPERIMENT_PARTS[model as keyof typeof EXPERIMENT_PARTS];   // the buyer panel has no switch of its own
+  const no = part && partRefusal(actor, part);
+  if (no) refuse(no);
+}
+
 /** Saves a new experiment as a draft. Nothing is gathered or run until prepare(). Returns our experiment id. */
 export async function createExperiment(actor: Actor, meta: Meta, input: z.input<typeof CreateExperimentSchema>): Promise<Result<{ experimentId: string }>> {
   const s = await settings();
@@ -164,6 +171,7 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
     if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) >= HOURLY_LIMIT)
       refuse(`Your business has set up ${HOURLY_LIMIT} experiments in the last hour. Try again later.`);
     if (await modelPaused(c.q, p.modelType)) refuse(PAUSED(p.modelType));
+    kindOn(actor, p.modelType);
     const limits = await planLimitsFor(c.q, c.tenantId, s);
     if ((await experimentsThisMonth(c.q, c.tenantId)) >= limits.maxExperimentsMonth)
       refuse(`Your plan includes ${limits.maxExperimentsMonth} experiments a month, and you've used them all this month. They reset on the 1st, or change plan in Billing.`);
@@ -230,6 +238,8 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     const e = await mustGet(c, experimentId, true);
     if (e.status !== "draft" && !(e.status === "failed" && !e.startedAt) && e.status !== "awaiting_approval")
       refuse(e.status === "preparing" ? "This experiment is already being prepared." : "This experiment has already been run. Copy it to prepare it again.");
+    // Before the fee: preparing what can't be run afterwards would only waste credits.
+    kindOn(actor, e.modelType);
     if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     await mediaReady(c, e.inputs);
@@ -755,6 +765,7 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     if (isActive(e.status)) refuse("This experiment is already running.");
     if (e.status === "complete") refuse("This experiment has already finished. Copy it to run it again.");
     if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
+    kindOn(actor, e.modelType);
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     if (e.status === "draft" || e.status === "preparing") refuse("Prepare the experiment and approve its focus group first.");
     const g = await L.focusGroup(c.q, c.tenantId, e.id);
@@ -844,6 +855,7 @@ export async function variantRunCredits(q: Queryable, tenantId: string, baseId: 
  * checks the round's total against the balance, the budget and the active-run limit first.
  */
 export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }, groupFromId?: string): Promise<{ experimentId: string; credits: number }> {
+  kindOn(actor, base.modelType);
   const s = await settings();
   const tenantId = base.tenantId;
   // groupFromId: run with another experiment's approved focus group (a saved group) instead of the base run's own.

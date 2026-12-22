@@ -101,7 +101,7 @@ export async function submitForApproval(q: Queryable, actor: Actor, input: Submi
   await R.addHistory(q, { tenantId, approvalId: id, actorUserId: submittedBy, action: "submitted" });
   await log(q, meta, { action: "marketing.submitted", targetId: id, after: "Waiting for approval", label: `${KIND_LABEL[p.kind]} sent for approval: ${p.title}` });
   await publish(q, { type: "marketing.approval_submitted", payload: { approvalId: id, kind: p.kind, experimentId: p.experimentId ?? null } });
-  const deciders = (await Dir.listPeople(q, tenantId)).filter((u) => u.status === "active" && (u.role === "marketing_lead" || u.role === "owner") && u.id !== submittedBy).map((u) => u.id);
+  const deciders = (await Dir.listPeople(q, tenantId)).filter((u) => u.status === "active" && u.jobs.some((r) => r === "marketing_lead" || r === "owner") && u.id !== submittedBy).map((u) => u.id);
   await R.notify(q, tenantId, deciders, "approval_waiting", id);
   return id;
 }
@@ -297,10 +297,11 @@ async function onAdDraft(q: Queryable, e: DeliveredEvent) {
   const p = (e as DeliveredEvent<"ad.draft_created">).payload;
   if (!e.tenantId || !Id.safeParse(p.submittedBy).success) return;
   const who = await Dir.getUser(q, p.submittedBy);
+  const drafts = who?.jobs.find((r) => isMarketing(r) || r === "owner");   // marketing may be one of several jobs
   // Only someone in this business's Marketing department, or its owner, can have drafted it. An owner's draft still goes to
   // a marketing lead: nobody decides their own submission.
-  if (!who || who.tenantId !== e.tenantId || !(isMarketing(who.role) || who.role === "owner") || who.status !== "active") return;
-  const drafter: Actor = { userId: who.id, tenantId: e.tenantId, role: who.role as Actor["role"] };
+  if (!who || who.tenantId !== e.tenantId || !drafts || who.status !== "active") return;
+  const drafter: Actor = { userId: who.id, tenantId: e.tenantId, role: drafts };
   const copy = sources.get("ads") ? await sources.get("ads")!.load(q, p.draftId) : null;
   await submitForApproval(q, drafter, { kind: "ad_copy", title: `Ad copy · ${String(p.optionLabel ?? "").slice(0, 150) || "Draft"}`, payload: copy ?? {},
     experimentId: p.experimentId ?? null, sourceRef: { module: "ads", id: String(p.draftId).slice(0, 100) } }, who.id);

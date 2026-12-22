@@ -7,8 +7,8 @@
  */
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity";
-import { getTenant, getUser } from "@/modules/identity";
+import { sells, sellsHere, type Actor } from "@/modules/identity";
+import { getTenant, getUser, partOn, tenantsWithoutPart } from "@/modules/identity";
 import * as Data from "@/modules/integrations/prospects";
 import type { CompanyFilters } from "@/modules/integrations/prospects";
 import { publish } from "@/shared/events/outbox";
@@ -249,16 +249,22 @@ async function refreshOne(q: Queryable, s: Due): Promise<number> {
  */
 export async function refreshSignalSearches(opts: { max?: number } = {}): Promise<{ ran: number; matches: number; paused: number; failed: number }> {
   const out = { ran: 0, matches: 0, paused: 0, failed: 0 };
-  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await q.query<Due>(`select id, tenant_id, created_by, name, filters, cadence, last_opened_at
-    from sales.saved_searches where not paused and next_run_at <= now() order by next_run_at limit $1`, [opts.max ?? 20])).rows);
+  // Businesses with Find prospects switched off are left out of the query, so their searches neither spend credits nor
+  // take the places of others, and carry on by themselves when it is switched back on.
+  const due = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    const off = [...(await tenantsWithoutPart(q, "launch.sales.prospects"))];
+    return (await q.query<Due>(`select id, tenant_id, created_by, name, filters, cadence, last_opened_at
+      from sales.saved_searches where not paused and next_run_at <= now() and tenant_id <> all($2::uuid[]) order by next_run_at limit $1`, [opts.max ?? 20, off])).rows;
+  });
   for (const s of due) {
     const why = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
       const u = await getUser(q, s.created_by);   // one query at a time on a connection
       const t = await getTenant(q, s.tenant_id);
       if (!t || t.status !== "active") return "The business isn’t active";
-      if (!u || u.tenantId !== s.tenant_id || u.status !== "active" || !sellsHere(u.role)) return "The person who saved it no longer sells here";
+      if (!u || u.tenantId !== s.tenant_id || u.status !== "active" || !sells(u)) return "The person who saved it no longer sells here";
+      if (!partOn(u.partsOff, "launch.sales.prospects")) return "Find prospects is switched off for the person who saved it";
       if (+s.last_opened_at < Date.now() - PAUSE_UNOPENED_DAYS * 86400000) return `Not opened for ${PAUSE_UNOPENED_DAYS} days`;
-      return { role: u.role as "owner" | "sales" };
+      return { role: (u.jobs.find((r) => sellsHere(r)) ?? u.role) as "owner" | "sales" };   // their selling job, if they have several
     });
     if (typeof why === "string") {
       await withPlatform({ userId: SYSTEM_USER_ID }, (q) => q.query("update sales.saved_searches set paused = true, paused_reason = $2 where id = $1", [s.id, why]));

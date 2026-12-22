@@ -4,7 +4,7 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { data, salesPage, seesTeam } from "../page-guard";

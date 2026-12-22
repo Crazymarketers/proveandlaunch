@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import * as Sales from "@/modules/sales";
 import * as Ads from "@/modules/ads";
 import { can } from "@/modules/identity/permissions";
+import { partRefusal } from "@/modules/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /** What the import form gets back. */
@@ -17,6 +18,8 @@ export type ImportOut = { ok: true; message: string; created: number; skipped: S
 export async function importLeads(input: { text: string; launchId?: string | null }): Promise<ImportOut> {
   const actor = await requireActor("business.read_own", { signIn: "/sales-sign-in" });
   if (!can(actor, "sales.workspace", { tenantId: actor.tenantId })) return { ok: false, error: "Only salespeople and the owner can import leads." };
+  const no = partRefusal(actor, "launch.sales.lists");
+  if (no) return { ok: false, error: no };
   const launchId = typeof input?.launchId === "string" && input.launchId ? input.launchId : null;
   let experimentId: string | null = null;
   if (launchId) {

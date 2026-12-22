@@ -9,12 +9,14 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
+import { PartSwitches } from "@/components/parts/PartSwitches";
+import { partList, partOn, type PartKey } from "@/modules/identity/parts";
 import type { ResellerPage, ResellerPricing } from "@/modules/messaging";
-import { moveCredits, removeResellerPrice, saveResellerPrice, setCustomerLimit, setCustomersTopUp, setResellerContact, settleOwed } from "../actions";
+import { moveCredits, removeResellerPrice, saveResellerPrice, setCustomerLimit, setCustomerParts, setCustomersTopUp, setResellerContact, settleOwed } from "../actions";
 import { n } from "../format";
 
 type Customer = ResellerPage["customers"][number];
-type Dialog = { kind: "give" | "take_back" | "paid" | "limit"; c: Customer } | { kind: "price"; line: ResellerPricing["lines"][number] | null } | { kind: "contact" } | null;
+type Dialog = { kind: "give" | "take_back" | "paid" | "limit"; c: Customer } | { kind: "price"; line: ResellerPricing["lines"][number] | null } | { kind: "contact" } | { kind: "parts"; id: string | null; name: string } | null;
 type CustomerDialog = Extract<NonNullable<Dialog>, { c: Customer }>;
 const KIND: Record<string, string> = { give: "Moved to", on_credit: "Moved on credit to", take_back: "Taken back from", paid: "Payment recorded from" };
 const day = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -98,6 +100,18 @@ export function CustomersView({ p, pricing, space }: { p: ResellerPage; pricing:
         <div className="pad small muted">A markup applies to every kind of text; the prices shown are for one marketing text part. A line for one customer beats the line for all customers.</div>
       </section>
 
+      <section className="panel" aria-labelledby="ws-h">
+        <div className="panel-h"><h2 className="h2" id="ws-h">What customers see</h2></div>
+        <div className="pad small">Switch off what you don’t offer. You can only pass on what you have yourself. Their billing, settings and support always stay open.</div>
+        {p.parts.offered.length ? <div className="list">
+          {[{ id: null, name: "All customers", off: p.parts.off.all }, ...p.customers.map((c) => ({ id: c.tenantId, name: c.name, off: p.parts.off.one[c.tenantId] ?? [] }))].map((r) => (
+            <div className="li" key={r.id ?? "all"}><span className="grow">
+              <b className="small">{r.name} {r.off.length ? <span className="st warn">{r.off.length} off</span> : <span className="st ok">{r.id && p.parts.off.all.length ? "Same as all customers" : "All on"}</span>}</b>
+              {r.off.length > 0 && <small>Off{r.id ? " for them" : ""}: {partList(r.off)}</small>}</span>
+              <button type="button" className="btn ghost sm" disabled={!p.me.active} aria-label={`Change what ${r.id ? r.name : "all customers"} ${r.id ? "sees" : "see"}`} onClick={() => setOpen({ kind: "parts", id: r.id, name: r.name })}>Change</button></div>))}
+        </div> : <div className="pad small muted">Nothing is switched on for your own business right now, so there is nothing to pass on. Contact us.</div>}
+      </section>
+
       <section className="panel" aria-labelledby="ct-h">
         <div className="panel-h"><h2 className="h2" id="ct-h">How customers reach you</h2>
           <button type="button" className="btn ghost sm" onClick={() => setOpen({ kind: "contact" })}>Change contact</button></div>
@@ -114,6 +128,7 @@ export function CustomersView({ p, pricing, space }: { p: ResellerPage; pricing:
       {open?.kind === "paid" && <Paid c={open.c} onClose={() => setOpen(null)} submit={(v) => runForm(run, settleOwed(v), () => setOpen(null))} />}
       {open?.kind === "limit" && <Limit c={open.c} ceiling={p.me.maxOwedCredits} onClose={() => setOpen(null)} submit={(v) => runForm(run, setCustomerLimit(v), () => setOpen(null))} />}
       {open?.kind === "price" && <Price line={open.line} pricing={pricing} onClose={() => setOpen(null)} submit={(v) => runForm(run, saveResellerPrice(v), () => setOpen(null))} />}
+      {open?.kind === "parts" && <Parts d={open} parts={p.parts} onClose={() => setOpen(null)} submit={(off) => runForm(run, setCustomerParts({ customerTenantId: open.id, off }), () => setOpen(null))} />}
       {open?.kind === "contact" && <Contact now={pricing.contact} onClose={() => setOpen(null)} submit={(v) => runForm(run, setResellerContact(v), () => setOpen(null))} />}
     </div>
   );
@@ -210,6 +225,18 @@ function Contact({ now, onClose, submit }: { now: ResellerPricing["contact"]; on
       <p className="small">Shown to your customers so they can buy credits from you and ask for help. Leave a box empty to hide it.</p>
       <div className="field"><label htmlFor="ct-e">Email</label><input id="ct-e" name="email" type="email" className="input" maxLength={200} autoFocus placeholder="help@yourcompany.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       <div className="field"><label htmlFor="ct-p">Phone</label><input id="ct-p" name="phone" type="tel" className="input" maxLength={21} placeholder="+234 803 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+    </FormDialog>
+  );
+}
+
+function Parts({ d, parts, onClose, submit }: { d: { id: string | null; name: string }; parts: ResellerPage["parts"]; onClose: () => void; submit: (off: PartKey[]) => Promise<FormError> }) {
+  const [off, setOff] = useState<PartKey[]>((d.id ? parts.off.one[d.id] : parts.off.all) ?? []);
+  // For one customer, what is off for everyone can't be switched on here, so it isn't offered.
+  const offered = d.id ? parts.offered.filter((k) => partOn(parts.off.all, k)) : parts.offered;
+  return (
+    <FormDialog eyebrow="What customers see" title={d.name} verb="Save switches" wide onClose={onClose} onSubmit={() => submit(off)}>
+      <p className="small">Ticked parts are on, if their plan includes them. {d.id ? "Parts you switched off for all customers aren’t listed." : "This applies to every customer, including new ones."} Changes apply on their next page, and sending stops at once.</p>
+      <PartSwitches id="cp" offered={offered} off={off} onChange={setOff} />
     </FormDialog>
   );
 }

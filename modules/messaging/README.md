@@ -81,6 +81,13 @@ six-month `consent_storage` notice through `consent_storage_due` and purges past
 Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
 `reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
 
+## Switches (migration 0125)
+
+`feature_on()` also asks whether the part is on for the business (`messaging.feature_part` maps features to parts), so
+the gateway, voice, email, bills and USSD stop with the switch. A reseller's owner switches parts for their customers on
+Credits → Customers (`setCustomerParts`). Repeat sends and scheduled reports check the person's own switches too.
+Support and the wallet belong to no part.
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,

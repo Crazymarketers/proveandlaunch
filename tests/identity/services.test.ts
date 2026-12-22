@@ -120,8 +120,11 @@ describe("choosing someone's services", () => {
 
   it("stores 'everything' as no limit, so products added later reach them", async () => {
     expect(await B.setServices(owner, meta, { id: rep.userId, services: ["sales", "voice", "sms"] })).toMatchObject({ ok: true, data: { services: null } });
-    // Services the role can't use are dropped rather than stored.
-    expect(await B.setServices(owner, meta, { id: rep.userId, services: ["sales", "research"] })).toMatchObject({ ok: true, data: { services: ["sales"] } });
+    // Since 22 Dec 2026 a department outside the role is given with its job (decision 0007, tests/identity/jobs.test.ts).
+    // AI agents stay with owners, so they are dropped rather than stored.
+    expect(await B.setServices(owner, meta, { id: rep.userId, services: ["sales", "research", "agents"] })).toMatchObject({ ok: true, data: { services: ["sales", "research"] } });
+    // Back to selling only, for the tests below.
+    expect(await B.setServices(owner, meta, { id: rep.userId, services: ["sales"] })).toMatchObject({ ok: true, data: { services: ["sales"] } });
   });
 
   it("is refused by the database for anyone but the owner, and for owners themselves", async () => {

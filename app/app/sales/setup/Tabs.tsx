@@ -4,7 +4,7 @@
  * appear: usage is labelled by kind of work.
  */
 
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import type { Actor } from "@/modules/identity/permissions";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";

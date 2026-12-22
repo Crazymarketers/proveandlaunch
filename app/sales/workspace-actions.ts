@@ -8,15 +8,18 @@ import { revalidatePath } from "next/cache";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { can } from "@/modules/identity/permissions";
+import { partRefusal, type PartKey } from "@/modules/identity/parts";
 import { requireActor, requestMeta, sessionToken } from "@/shared/security/request-context";
 import * as P from "@/modules/identity/profile";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Actor = Awaited<ReturnType<typeof requireActor>>;
 
-async function act(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>): Promise<Out> {
+async function act(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>, part?: PartKey): Promise<Out> {
   const a = await requireActor("business.read_own", { signIn: "/sign-in" });
   if (!can(a, "sales.workspace", { tenantId: a.tenantId })) return { ok: false, error: "Only salespeople and the owner can do this." };
+  const no = part && partRefusal(a, part);
+  if (no) return { ok: false, error: no };
   const r = await fn(a, await requestMeta());
   revalidatePath("/sales", "layout");
   if (!r.ok) return r;
@@ -44,9 +47,9 @@ export async function disqualify(i: { leadId: string; reason: string }) { return
 /** Owner: gives a lead to another seller. */
 export async function assignLead(i: { leadId: string; to: string }) { return act((a, m) => S.reassignLead(a, m, i)); }
 /** Marks a reply in the Inbox as dealt with, or brings it back. */
-export async function markReplyDone(i: { activityId: number; done: boolean }) { return act((a, m) => S.markReplyDone(a, m, { activityId: Number(i?.activityId), done: i?.done === true })); }
+export async function markReplyDone(i: { activityId: number; done: boolean }) { return act((a, m) => S.markReplyDone(a, m, { activityId: Number(i?.activityId), done: i?.done === true }), "launch.sales.inbox"); }
 /** Asks the assistant for an answer to the lead's reply; it waits as a draft (also in Autopilot's queue). */
-export async function draftReply(i: { leadId: string }) { return act((a, m) => AI.draftReply(a, m, { leadId: String(i?.leadId ?? "").slice(0, 64) })); }
+export async function draftReply(i: { leadId: string }) { return act((a, m) => AI.draftReply(a, m, { leadId: String(i?.leadId ?? "").slice(0, 64) }), "launch.sales.inbox"); }
 /** Tags what the buyer said (the outcome), from the Inbox or a meeting. It feeds the learning loop. */
 export async function tagOutcome(i: { leadId: string; outcome: S.Outcome; notes?: string }) {
   return act((a, m) => S.logActivity(a, m, { leadId: i.leadId, kind: "note", outcome: i.outcome, notes: (i.notes ?? "Outcome tagged").slice(0, 2000) }));
@@ -55,16 +58,16 @@ export async function tagOutcome(i: { leadId: string; outcome: S.Outcome; notes?
 export async function moveLeadStage(i: { leadId: string; stage: S.Stage }) { return act((a, m) => S.moveStage(a, m, { leadId: i.leadId, stage: i.stage })); }
 /** Records how a meeting went, with what the buyer said and notes. */
 export async function logMeetingOutcome(i: { meetingId: string; outcome: S.MeetingOutcome; buyer?: S.Outcome | null; notes?: string }) {
-  return act((a, m) => S.logMeetingOutcome(a, m, { meetingId: String(i?.meetingId ?? ""), outcome: i?.outcome, buyer: i?.buyer ?? null, notes: i?.notes ?? "" }));
+  return act((a, m) => S.logMeetingOutcome(a, m, { meetingId: String(i?.meetingId ?? ""), outcome: i?.outcome, buyer: i?.buyer ?? null, notes: i?.notes ?? "" }), "launch.sales.meetings");
 }
 /** Emails the contact a reminder about the meeting from the person's own mailbox. */
-export async function sendMeetingReminder(i: { meetingId: string }) { return act((a, m) => S.sendMeetingReminder(a, m, { meetingId: String(i?.meetingId ?? "") })); }
+export async function sendMeetingReminder(i: { meetingId: string }) { return act((a, m) => S.sendMeetingReminder(a, m, { meetingId: String(i?.meetingId ?? "") }), "launch.sales.meetings"); }
 
 // ---------- Follow-up sequences (3.14, 3.15): the owner changes them; everyone in sales reads them ----------
 
 /** Runs an owner-only sequence change; a salesperson gets a plain refusal (the module checks again on the server). */
 function ownerAct(fn: (a: Actor, m: S.Meta) => Promise<S.Result<unknown>>): Promise<Out> {
-  return act((a, m) => (can(a, "business.settings", { tenantId: a.tenantId }) ? fn(a, m) : Promise.resolve({ ok: false as const, error: "Only the owner can change sequences." })));
+  return act((a, m) => (can(a, "business.settings", { tenantId: a.tenantId }) ? fn(a, m) : Promise.resolve({ ok: false as const, error: "Only the owner can change sequences." })), "launch.sales.sequences");
 }
 /** Saves a sequence's steps (and its name on the demo sequencer). */
 export async function saveSequence(i: { sequenceId: string; name?: string; steps: { day: number; channel: string; message: string }[] }) {
