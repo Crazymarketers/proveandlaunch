@@ -53,6 +53,10 @@ describe("the business menu", () => {
     expect(section(soon, "prove").soon!.map((i) => i.label)).toContain("Compare results");
   });
 
+  it("shows a salesperson Autopilot beside their other sales work", () => {
+    expect(section(businessMenu(who("sales")), "launch").items.find((i) => i.key === "launch.autopilot")).toMatchObject({ href: "/sales/autopilot", group: "Sales" });
+  });
+
   it("shows one person all their jobs in one menu", () => {
     const m = businessMenu({ ...who("front_desk"), jobs: ["front_desk", "sales", "research"] });
     expect(names(m)).toEqual(["Prove", "Launch", "Messaging"]);

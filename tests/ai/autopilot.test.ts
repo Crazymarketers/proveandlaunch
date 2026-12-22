@@ -175,6 +175,40 @@ describe("Autopilot queue", () => {
     expect((await AP.stopAutoFollowUp(rep, meta, { leadId: lead })).ok).toBe(true);
   });
 
+  it("an Email + SMS follow-up takes turns: a text for people who agreed, an email for the rest", async () => {
+    const yes = await makeLead(t, rep.userId, "Tess Texts", { phone: true }), no = await makeLead(t, rep.userId, "Nate Notext", { phone: true });
+    await db("update sales.leads set sms_consent_at = now(), sms_consent_by = $2 where id = $1", [yes, rep.userId]);
+    // Emailed 3 days ago: the separate "no reply to the email" text must not come on top of the run's own.
+    for (const leadId of [yes, no]) {
+      ok(await AP.startAutoFollowUp(rep, meta, { leadId, preset: "book", label: "Mixed", touches: 3, gap: 2, tone: "Direct", channel: "Email + SMS", length: "Short" }));
+      await db("insert into sales.activities(tenant_id, lead_id, user_id, kind, notes, at) values ($1,$2,$3,'email','Emailed', now() - interval '3 days')", [t, leadId, rep.userId]);
+    }
+    const mine = async (leadId: string) => ok(await AP.queue(rep)).filter((i) => i.leadId === leadId).map((i) => i.kind).sort();
+    expect(await mine(yes)).toEqual(["follow_up"]);
+    const due = () => db("update ai.auto_followups set next_at = now() where lead_id = any($1::uuid[])", [[yes, no]]);
+    await due(); await AP.runAutopilot(50, [t]);
+    expect(await mine(yes)).toEqual(["follow_up", "sms"]);
+    expect(await mine(no)).toEqual(["follow_up", "follow_up"]);
+    const text = ok(await AP.queue(rep)).find((i) => i.leadId === yes && i.kind === "sms")!;
+    expect(text.why).toContain("follow-up 2 of 3");
+    expect(text.body).toContain("Reply STOP to opt out.");
+    // Nothing went out: a person approves each one. The third touch is an email again.
+    expect((await db<{ n: number }>("select count(*)::int n from integrations.texts where tenant_id = $1", [t]))[0].n).toBe(0);
+    await due(); await AP.runAutopilot(50, [t]);
+    expect(await mine(yes)).toEqual(["follow_up", "follow_up", "sms"]);
+  });
+
+  it("an Email + SMS follow-up stays on email when the rep may not text", async () => {
+    const lead = await makeLead(t, rep.userId, "Omar Off", { phone: true });
+    await db("update sales.leads set sms_consent_at = now(), sms_consent_by = $2 where id = $1", [lead, rep.userId]);
+    ok(await AP.startAutoFollowUp(rep, meta, { leadId: lead, preset: "book", label: "Mixed", touches: 2, gap: 2, tone: "Direct", channel: "Email + SMS", length: "Short" }));
+    await db("update ai.auto_followups set next_at = now() where lead_id = $1", [lead]);
+    await db("update identity.users set services = '{sales,voice}' where id = $1", [rep.userId]);
+    await AP.runAutopilot(50, [t]);
+    await db("update identity.users set services = null where id = $1", [rep.userId]);
+    expect(ok(await AP.queue(rep)).filter((i) => i.leadId === lead).map((i) => i.kind)).toEqual(["follow_up", "follow_up"]);
+  });
+
   it("refuses sends outside the send window", async () => {
     await AP.saveGuardrails(owner, meta, { limits: { startH: 0, endH: 1 } });
     const lead = await makeLead(t, rep.userId, "Wendy Window");

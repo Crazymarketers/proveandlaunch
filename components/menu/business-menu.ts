@@ -104,11 +104,11 @@ export function businessMenu(me: Actor, x: MenuExtras = {}): MenuSection[] {
       { key: "launch.sales", label: "Overview", href: "/sales", exact: true, group: "Sales" },
       { key: "launch.pipeline", label: "Pipeline", href: "/sales/pipeline", also: ["/sales/leads"], group: "Sales" },
       { key: "launch.followups", label: "Follow-ups", href: "/sales/pipeline?view=follow", group: "Sales" },
+      { key: "launch.autopilot", label: "Autopilot", href: "/sales/autopilot", group: "Sales" },   // email and text follow-ups (owner, 22 Dec 2026)
       { key: "launch.inbox", label: "Inbox", href: "/sales/inbox", group: "Sales" },
       { key: "launch.conversations", label: "Conversations", href: "/sales/conversations", group: "Sales" },
       { key: "launch.meetings", label: "Meetings", href: "/sales/meetings", group: "Sales" },
       { key: "launch.sequences", label: "Sequences", href: "/sales/sequences", group: "Automation" },
-      { key: "launch.autopilot", label: "Autopilot", href: "/sales/autopilot", group: "Automation" },
       { key: "launch.floor", label: "Sales Floor", href: "/sales/floor", group: "Automation" },
     ] : []),
     // Beside sales, marketing is one fold. For someone without sales it is all of Launch, so it needs no heading.
