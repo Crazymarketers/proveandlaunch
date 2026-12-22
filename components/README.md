@@ -7,6 +7,7 @@ JetBrains Mono). Keep the design exactly as drawn: see `docs/design-handoff.md` 
 | --- | --- |
 | `ui/` | Design primitives: buttons, panels, KPI tiles, tags, tables, form fields, confirm dialog, toasts, the console shell and the page states (empty, loading, error, permission denied). Exported from `ui/index.ts`. |
 | `business/` | The owner workspace shell, auth frame, drawers, one-time-password input, owner-only state, checkout return. |
+| `menu/` | The side menus: `business-menu.ts` (one section per product), `console-menu.ts` (the super admin's areas and the messaging tab groups), `types.ts` (which entry is "you are here") and `SideMenu.tsx`, which every shell draws. A new product is one new section. |
 | `sales/` | The sales shell, call dock, add-to-list, stage control, sequence start, playbook panel. |
 | `marketing/` | The marketing workspace shell. |
 | `research/` | Disclaimer and consent screens, simulated labels, auto-refresh, research permission-denied state. |

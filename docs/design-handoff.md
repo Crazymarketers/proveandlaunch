@@ -38,7 +38,8 @@ Type: **Anton** for display headlines (uppercase), **Inter** for UI (14px base),
 | `ConfirmDialog` | design: title, description, **reason (saved in the audit log)**, **Type “X” to confirm**, Cancel / verb button | For destructive actions |
 | `Toast` | `.toast` with **Undo** | |
 | `Field` | `.field`, `.flabel`, `.input`, `.help` | Visible label on every input |
-| `MarketingShell` (`components/marketing/`) | `.app.v3.pc`, `.side`, `.nav-group` | Business-side frame for Marketing (`/marketing`) and SMS (`/sms`). Long menus are split under small mono `.nav-group` headings (Marketing: Research / Campaigns / Results, owner's choice 14 Dec 2026) rather than one long list. SMS is its own area with its own short menu, not a Marketing tab. |
+| `MarketingShell` (`components/marketing/`) | `.app.v3.pc`, `.side`, `.nav-group` | Business-side frame for Marketing (`/marketing`) and SMS (`/sms`). Every shell draws the same side menu (`components/menu/SideMenu.tsx`, next row). |
+| `SideMenu` (`components/menu/`) | `.nav`, `.nav-sec`, `.nav-sub`, `.nav-group`, `.nav-n` | One heading per product (Sales, Marketing, Research, Messaging, AI agents, Business), with the pages of the open product listed under it in small mono groups. The same menu on every screen (owner, 22 Dec 2026, decision 0005). |
 
 ## The five states
 

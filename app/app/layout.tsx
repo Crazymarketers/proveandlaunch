@@ -4,6 +4,7 @@
  */
 
 import type { ReactNode } from "react";
+import { businessMenu } from "@/components/menu/business-menu";
 import { BizShell } from "@/components/business/BizShell";
 import { NoServices, OwnerOnly } from "@/components/business/OwnerOnly";
 import { shell } from "@/modules/business/overview";
@@ -12,7 +13,7 @@ import { redirect } from "next/navigation";
 import { can } from "@/modules/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";
 import { asOwner, ownerPage } from "./owner";
-import { NO_PRODUCTS, navFor, ownerHome } from "@/modules/identity/entitlements";
+import { NO_PRODUCTS, ownerHome } from "@/modules/identity/entitlements";
 
 export default async function BusinessLayout({ children }: { children: ReactNode }) {
   const actor = await ownerPage("business.settings");
@@ -35,5 +36,5 @@ export default async function BusinessLayout({ children }: { children: ReactNode
   const s = await asOwner(actor, (q, t) => shell(q, t, actor.userId));
   // The menu lists only sections of products the business has (the server refuses the others anyway).
   const products = actor.products ?? NO_PRODUCTS;
-  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits} nav={navFor(products)} home={ownerHome(products)} brand={s.brand}>{children}</BizShell>;
+  return <BizShell business={s.business} me={s.me} initials={initials(s.me || s.business)} credits={s.credits} nav={businessMenu({ ...actor, products })} home={ownerHome(products)} brand={s.brand}>{children}</BizShell>;
 }
