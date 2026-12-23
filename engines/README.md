@@ -65,7 +65,9 @@ Each service runs a small **metering gateway** on `127.0.0.1:8099` inside its co
 the gateway with a throwaway internal key. The gateway holds the real key, forwards each call, counts tokens and
 logs one JSON line per call (`llm.usage`) and one per run (`run.finished`). Prompts, replies and keys are never
 logged. The process that runs the engine has `LLM_API_KEY` and the service token removed from its environment. When
-a run passes its token budget, the gateway refuses further calls and the run ends as `stopped`.
+a run passes its token budget, the gateway refuses further calls and the run ends as `stopped`. A provider that says
+it is busy (429, 503, 529) is asked again up to twice, waiting at most 30 seconds; anything that may already have
+been generated and charged (500, 502, a timeout) is not.
 
 ## HTTP contract (same for all four)
 
