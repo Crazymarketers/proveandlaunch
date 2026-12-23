@@ -18,7 +18,7 @@ import type { Comparison, Prediction } from "./validation";
 
 /** Moves an experiment to a status if it's in one of the expected statuses. False if it wasn't. */
 export async function setStatus(q: Queryable, tenantId: string, id: string, status: Status, from: Status[]): Promise<boolean> {
-  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, updated_at = now()
+  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, finished_at = null, updated_at = now()
     where tenant_id = $1 and id = $2 and status = any($4::text[])`, [tenantId, id, status, from]);
   return (r.rowCount ?? 0) === 1;
 }
@@ -27,7 +27,7 @@ export async function failPrepare(q: Queryable, tenantId: string, id: string, er
   await q.query(`update research.experiments set status = 'failed', error = $3, finished_at = now(), updated_at = now()
     where tenant_id = $1 and id = $2 and status = 'preparing'`, [tenantId, id, error]);
 }
-/** Adds the prepare fee to an experiment. */
+/** Adds to the prepare fee an experiment has been charged (a negative amount takes a returned fee off again). */
 export async function setPrepareFee(q: Queryable, tenantId: string, id: string, fee: number): Promise<void> {
   await q.query("update research.experiments set prepare_fee = prepare_fee + $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, fee]);
 }
@@ -102,6 +102,12 @@ export async function updatePersona(q: Queryable, tenantId: string, id: string, 
 export async function getPersona(q: Queryable, tenantId: string, id: string): Promise<Persona | null> {
   const r = await q.query<PersonaDb>("select * from research.personas where tenant_id = $1 and id = $2", [tenantId, id]);
   return r.rows[0] ? toPersona(r.rows[0]) : null;
+}
+/** Several personas by id, in one query: a focus group can hold hundreds, and one query each made its page slow. */
+export async function personasById(q: Queryable, tenantId: string, ids: string[]): Promise<Map<string, Persona>> {
+  if (!ids.length) return new Map();
+  const r = await q.query<PersonaDb>("select * from research.personas where tenant_id = $1 and id = any($2::uuid[])", [tenantId, ids]);
+  return new Map(r.rows.map((x) => [x.id, toPersona(x)]));
 }
 /** Active personas, optionally for one segment. */
 export async function activePersonas(q: Queryable, tenantId: string, segment?: string): Promise<Persona[]> {

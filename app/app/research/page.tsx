@@ -28,11 +28,12 @@ export default async function ResearchOverview() {
   const o = await Research.ownerOverview(actor);
   const s = await Learning.ownerSummary(actor);
   const funnel = await Learning.experimentFunnel(actor);
-  const lib = await Research.library(actor, {});
   const files = await Research.listMediaAssets(actor);
   if (!o.ok || !s.ok) throw new Error("research read refused"); // the error boundary shows the error state
-  const names = new Map((lib.ok ? lib.data : []).map((e) => [e.id, e]));
   const earned = (funnel.ok ? funnel.data : []).filter((f) => f.revenueCents > 0 || f.dealsWon > 0).sort((a, b) => b.revenueCents - a.revenueCents);
+  // Asked for by id: the newest experiments may not include the older ones that went on to earn.
+  const lib = await Research.library(actor, { ids: earned.map((f) => f.experimentId) });
+  const names = new Map((lib.ok ? lib.data : []).map((e) => [e.id, e]));
   const v = o.data, l = s.data;
 
   const head = (
@@ -43,7 +44,7 @@ export default async function ResearchOverview() {
     </div>
   );
 
-  if (!v.experimentsAllTime) return (
+  if (!v.experimentsAllTime && !v.recent.length) return (
     <div className="stack s16">
       {head}
       <section className="panel empty">

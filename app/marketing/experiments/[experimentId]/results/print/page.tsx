@@ -30,8 +30,8 @@ export default async function PrintResults({ params }: { params: Promise<{ exper
   await recordExport(actor, await requestMeta(), experimentId, "print");
   const { experiment: e, result: r } = page.data;
   return (
-    <main id="main" className="stack s20" style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
-      <style>{"@media print{.no-print{display:none!important}body{background:#fff}.panel{break-inside:avoid}}"}</style>
+    <div className="stack s20" style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px" }}>
+      <style>{"@media print{.no-print,.side,.top,.skip{display:none!important}.app{display:block!important}body{background:#fff}.panel{break-inside:avoid}}"}</style>
       <div className="row between no-print"><span className="small muted">Print view. Choose “Save as PDF” in the print dialog.</span><PrintButton /></div>
       <header className="stack s8">
         <span className="eyebrow">Research · {e.modelName}</span>
@@ -51,6 +51,6 @@ export default async function PrintResults({ params }: { params: Promise<{ exper
       <Evidence r={r} print />
       <Method r={r} />
       <SimulationFooter />
-    </main>
+    </div>
   );
 }

@@ -84,7 +84,10 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
        order by id desc limit 1`, [c.tenantId, x.id])).rows[0];
 
     const s = x.status;
-    const failed = s === "failed", ran = !!x.startedAt;
+    const failed = s === "failed", ran = R.gotToRun(x, g);
+    // Failed or stopped before any run: the focus group has to be built again, so nothing after it counts as done.
+    const endedEarly = (failed || s === "cancelled") && !ran;
+    const beforeRun = BEFORE_RUN.includes(s) || endedEarly;
     const groups = g ? new Set(g.members.map((m) => m.groupName)).size : 0;
     const steps: ActivityStep[] = [];
     if (ids.length) {
@@ -97,38 +100,38 @@ export function experimentActivity(actor: Actor, experimentId: string): Promise<
         : { state: "done" as const, detail: `${files.length} ${files.length === 1 ? "file" : "files"} ready.` }) });
     }
     steps.push({ key: "saved", label: "Save your brief", state: "done", detail: null });
-    const prepDone = s !== "draft" && s !== "preparing" && !(failed && !ran && !g);
+    const prepDone = s !== "draft" && s !== "preparing" && !(endedEarly && !g);
     steps.push({ key: "evidence", label: "Gather evidence about your audience",
-      state: s === "preparing" ? (evidence || lastPeople ? "done" : "now") : prepDone || evidence ? "done" : failed && !ran ? "failed" : "waiting",
+      state: s === "preparing" ? (evidence || lastPeople ? "done" : "now") : prepDone || evidence ? "done" : endedEarly ? "failed" : "waiting",
       detail: evidence ? `${evidence} ${evidence === 1 ? "source" : "sources"} found.` : s === "preparing" ? (lastPeople ? "Done." : "Searching now.") : null });
     steps.push({ key: "personas", label: "Draft the focus group",
-      state: g ? "done" : s === "preparing" ? (evidence || lastPeople ? "now" : "waiting") : failed && !ran ? "failed" : "waiting",
+      state: g ? "done" : s === "preparing" ? (evidence || lastPeople ? "now" : "waiting") : endedEarly ? "failed" : "waiting",
       detail: g ? `${g.members.length} simulated people in ${groups} ${groups === 1 ? "group" : "groups"}.`
         : s === "preparing" && lastPeople ? `${lastPeople.done} of ${lastPeople.total} written.` : null });
-    const approved = g?.status === "approved" || (!BEFORE_RUN.includes(s) && !(failed && !ran));
+    const approved = !endedEarly && (g?.status === "approved" || !beforeRun);
     steps.push({ key: "approval", label: "Approve the focus group", state: approved ? "done" : g && s === "awaiting_approval" ? "now" : "waiting",
       detail: approved ? null : g && s === "awaiting_approval" ? "Waiting for a marketing lead or the owner to approve it." : null });
     steps.push({ key: "run", label: "Run the simulation",
-      state: s === "complete" ? "done" : isActive(s) ? "now" : failed && ran ? "failed" : s === "cancelled" && ran ? "failed" : "waiting",
-      detail: isActive(s) ? `${STATUS_LABELS[s]} · ${x.percent}%` : s === "cancelled" ? "Cancelled." : null });
+      state: s === "complete" ? "done" : isActive(s) ? "now" : (failed || s === "cancelled") && ran ? "failed" : "waiting",
+      detail: isActive(s) ? `${STATUS_LABELS[s]} · ${x.percent}%` : s === "cancelled" && ran ? "You stopped it. The approved focus group is kept." : null });
     steps.push({ key: "results", label: "Results ready", state: s === "complete" ? "done" : "waiting", detail: null });
     if (failed) { const now = steps.find((t) => t.state === "failed"); if (now) now.detail = x.error ?? "It didn’t work. Nothing was charged for the run."; }
 
     const canApprove = can(c.actor, "research.approve", { tenantId: c.tenantId });
     const badFiles = files.some((f) => f.state === "refused" || f.state === "missing" || f.state === "uploading");
     const busyFiles = files.some((f) => f.state === "waiting" || f.state === "checking");
-    const avBlocked = !analysing && adIds.size > 0 && BEFORE_RUN.includes(s);
+    const avBlocked = !analysing && adIds.size > 0 && beforeRun;
     const next = avBlocked ? "Press Start again with this brief, then change the video or sound ad to an image ad or a video script."
-      : badFiles && BEFORE_RUN.includes(s) ? "Press Start again with this brief and use a different file."
+      : badFiles && beforeRun ? "Press Start again with this brief and use a different file."
       : s === "draft" ? (busyFiles ? "Nothing to do yet. Your files are being looked at; press Build focus group in a few minutes." : "Press Build focus group.")
       : s === "preparing" ? "Nothing to do. This takes a few minutes; you can leave this page and come back from Experiments."
       : s === "awaiting_approval" && !approved ? (canApprove ? "Look through the people below, then press Approve focus group." : "Ask a marketing lead or the owner to approve the focus group.")
       : s === "awaiting_approval" ? "Check what it costs, then press Run experiment."
       : isActive(s) ? "Nothing to do. Results show here when the run finishes."
       : s === "complete" ? "Open the results."
-      : s === "failed" && !ran ? "Press Build focus group to try again."
-      : "Press Start again with this brief to set up a new experiment from it.";
-    const restart = avBlocked || (badFiles && BEFORE_RUN.includes(s)) || s === "cancelled" || (s === "failed" && ran);
+      : endedEarly ? "Press Build focus group to try again."
+      : "Check what it costs, then press Run experiment again. To change the brief, press Start again with this brief.";
+    const restart = avBlocked || (badFiles && beforeRun) || s === "cancelled" || (s === "failed" && ran);
     const live = job && (job.status === "queued" || job.status === "running" || job.status === "failed") && !(job.status === "failed" && !failed);
     return ok({
       status: s, label: STATUS_LABELS[s], percent: x.percent, updatedAt: x.updatedAt.toISOString(), final: s !== "preparing" && !isActive(s) && !files.some((f) => f.state === "waiting" || f.state === "checking"),

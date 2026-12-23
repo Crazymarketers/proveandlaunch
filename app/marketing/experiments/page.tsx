@@ -11,7 +11,10 @@ import { Library } from "./Library";
 
 export const metadata: Metadata = { title: "Experiments" };
 
-const STATUS_FILTERS: [string, string][] = [["", "Any status"], ["complete", "Complete"], ["draft", "Not started"], ["queued", "Queued"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+/** Experiments on one page of the library. */
+const PAGE = 50;
+/** "Running" covers every stage of a run, including waiting in line: people look for "is it going?", not for a stage. */
+const STATUS_FILTERS: [string, string][] = [["", "Any status"], ["complete", "Complete"], ["running", "Running"], ["awaiting_approval", "Waiting for approval"], ["preparing", "Building focus group"], ["draft", "Not started"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
 
 /** The experiment library: search, filter by model and status, compare two or three side by side. */
 export default async function Experiments({ searchParams }: PageProps<"/marketing/experiments">) {
@@ -19,9 +22,13 @@ export default async function Experiments({ searchParams }: PageProps<"/marketin
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).slice(0, 100) : "");
   const filter = { search: str("q"), model: str("model"), status: str("status") };
-  const lib = await Research.library(actor, filter);
+  const page = Math.min(Math.max(1, Number.parseInt(str("page"), 10) || 1), 1000);
+  // One more than a page, only to know whether there is an older one to go to.
+  const lib = await Research.library(actor, { ...filter, limit: PAGE + 1, offset: (page - 1) * PAGE });
   if (!lib.ok) throw new Error("research read refused"); // the error boundary shows the error state
   const filtered = !!(filter.search || filter.model || filter.status);
+  const rows = lib.data.slice(0, PAGE), older = lib.data.length > PAGE;
+  const pageHref = (n: number) => "/marketing/experiments?" + new URLSearchParams(Object.entries({ q: filter.search, model: filter.model, status: filter.status, page: n > 1 ? String(n) : "" }).filter(([, v]) => v));
   return (
     <div className="stack s16">
       <div className="ti-h">
@@ -37,7 +44,13 @@ export default async function Experiments({ searchParams }: PageProps<"/marketin
         <button type="submit" className="btn">Search</button>
         {filtered && <Link className="btn ghost" href="/marketing/experiments">Clear all filters</Link>}
       </form>
-      {lib.data.length ? <Library rows={lib.data} /> : filtered ? (
+      {rows.length ? <>
+        <Library key={page} rows={rows} />
+        {(page > 1 || older) && <nav className="row" aria-label="More experiments">
+          {page > 1 && <Link className="btn ghost sm" href={pageHref(page - 1)} rel="prev">Show newer</Link>}
+          <span className="sp" /><span className="small muted">Page {page}</span>
+          {older && <Link className="btn ghost sm" href={pageHref(page + 1)} rel="next">Show older</Link>}</nav>}
+      </> : filtered || page > 1 ? (
         <section className="panel empty"><h2 className="h2">No experiment matches</h2><span className="small">Try fewer words or another model or status.</span>
           <Link className="btn ghost sm" href="/marketing/experiments">Clear all filters</Link></section>
       ) : (

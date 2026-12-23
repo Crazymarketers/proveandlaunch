@@ -64,7 +64,7 @@ export async function list(q: Queryable, tenantId: string, limit = 50): Promise<
  * The library: search the brief (plain text, matched case-insensitively; % and _ are taken literally), filter by model
  * and status. Like list(), no engine details or results.
  */
-export async function search(q: Queryable, tenantId: string, f: { text?: string; modelType?: ModelType; status?: Status }, limit = 200): Promise<(Experiment & { verdict: string | null })[]> {
+export async function search(q: Queryable, tenantId: string, f: { text?: string; modelType?: ModelType; status?: Status; running?: boolean; ids?: string[] }, limit = 200, offset = 0): Promise<(Experiment & { verdict: string | null })[]> {
   const like = f.text ? "%" + f.text.replace(/[\\%_]/g, (c) => "\\" + c) + "%" : null;
   return (await q.query<Db & { verdict: string | null }>(`select id, tenant_id, created_by, model_type, left(brief, 160) as brief, audience, inputs, status, percent, null as engine_key,
     null as engine_ref, null as result, error, queued_at, started_at, finished_at, created_at, updated_at, study_id, competitors, null as estimate,
@@ -72,7 +72,30 @@ export async function search(q: Queryable, tenantId: string, f: { text?: string;
     case when status = 'complete' then result->>'verdict' end as verdict
     from research.experiments where tenant_id = $1 and ($2::text is null or brief ilike $2 escape '\\')
       and ($3::text is null or model_type = $3) and ($4::text is null or status = $4)
-    order by created_at desc, id limit $5`, [tenantId, like, f.modelType ?? null, f.status ?? null, limit])).rows.map((r) => ({ ...toRow(r), verdict: r.verdict }));
+      and (not $5::boolean or status in ${ACTIVE_SQL})
+      and ($8::uuid[] is null or id = any($8))
+    order by created_at desc, id limit $6 offset $7`, [tenantId, like, f.modelType ?? null, f.status ?? null, f.running ?? false, limit, offset, f.ids ?? null])).rows.map((r) => ({ ...toRow(r), verdict: r.verdict }));
+}
+
+/**
+ * Whether this experiment got as far as a run on an approved focus group. A stopped or failed one that did can be run
+ * again as it is; one that didn't has to build its focus group again. One rule, so the page and its steps agree.
+ */
+export function gotToRun(e: Pick<Experiment, "queuedAt" | "startedAt">, group: { status: string } | null): boolean {
+  return !!e.startedAt || (!!e.queuedAt && group?.status === "approved");
+}
+
+/** Which of these experiments finished with a result. */
+export async function completeOf(q: Queryable, tenantId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  return (await q.query<{ id: string }>("select id from research.experiments where tenant_id = $1 and id = any($2::uuid[]) and status = 'complete'", [tenantId, ids])).rows.map((r) => r.id);
+}
+
+/** How many experiments a business has, by model: all that were run, those run since `since`, and those running now. Drafts that never ran don't count. Counted in SQL, so it is right however many there are. */
+export async function countsByModel(q: Queryable, tenantId: string, since: Date): Promise<{ modelType: ModelType; all: number; recent: number; running: number }[]> {
+  return (await q.query<{ model_type: ModelType; n: number; recent: number; running: number }>(`select model_type, count(queued_at)::int n, count(*) filter (where queued_at >= $2)::int recent,
+    count(*) filter (where status in ${ACTIVE_SQL})::int running from research.experiments where tenant_id = $1 group by model_type`, [tenantId, since])).rows
+    .map((r) => ({ modelType: r.model_type, all: r.n, recent: r.recent, running: r.running }));
 }
 
 /** Every experiment of a business (or all businesses, for the platform) in a period: for counts and the console. */

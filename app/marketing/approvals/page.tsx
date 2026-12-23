@@ -26,7 +26,7 @@ function Status({ a }: { a: Row }) {
 
 function Table({ rows, who }: { rows: Row[]; who: "submitter" | "decider" }) {
   return (
-    <div className="tbl-wrap">
+    <div className="tbl-wrap" role="region" aria-label={who === "submitter" ? "Waiting for a decision" : "Decided"} tabIndex={0}>
       <table className="tbl">
         <thead><tr><th>What</th><th>Type</th><th>{who === "submitter" ? "Sent by" : "Decided by"}</th><th>When</th><th>Status</th></tr></thead>
         <tbody>{rows.map((a) => (

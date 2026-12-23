@@ -35,7 +35,7 @@ import { raiseAlert } from "@/platform/admin";
 import { MODEL_LABELS, panelView, PersonaFieldsSchema, isFinal, statusOrder, validateResult, type MarketInputs, type ModelType, type Persona, type RunPlan } from "../types";
 import { answerChat, failChat } from "../chat";
 import { FAILED, INCOMPLETE, MAX_ATTEMPTS, MAX_RUN_MS, PREP_FAILED, TOO_LONG, asPlatform, jobTenants, settings, timing } from "./common";
-import { refundHeld, tokenPrice } from "./cost";
+import { refundHeld, refundPrepareFee, tokenPrice } from "./cost";
 import { sendBuyerProfileIn } from "./handoff";
 
 // ---------- Background work ----------
@@ -48,10 +48,16 @@ const log = (msg: string, f: Record<string, unknown>) => console.error(JSON.stri
 type Again = { againMs: number } | void;
 
 async function failRun(tenantId: string, id: string, error: string) {
+  const s = await settings();
   const failed = await withSystem(tenantId, async (q) => {
     const e = await R.get(q, tenantId, id, true);
     if (!e || isFinal(e.status)) return null;
-    if (e.status === "preparing") { await L.failPrepare(q, tenantId, id, PREP_FAILED); await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } }); return null; }
+    if (e.status === "preparing") {
+      await L.failPrepare(q, tenantId, id, PREP_FAILED);
+      await refundPrepareFee(q, e, s);
+      await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } });
+      return null;
+    }
     await R.finish(q, tenantId, id, { status: "failed", error });
     await refundHeld(q, tenantId, id, "Research run failed: credits returned");
     await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } });
@@ -403,6 +409,9 @@ export async function runResearchJobs(max = 10): Promise<{ done: number; failed:
 /** Runs one claimed job. True when it worked; a job that throws is retried with back-off, or failed on its last try. */
 async function runJob(job: R.Job): Promise<boolean> {
   try {
+    // Every allowed try was cut off part way (the worker stopped, so nothing was ever recorded as a failure). Without
+    // this it would be taken again for ever, paying for the same AI work each time while the screen says "preparing".
+    if (job.attempts > job.maxAttempts) throw new Error("cut off on every try");
     if (job.operation === "ask") {
       if (job.chatId) await answerChat(job.tenantId, job.chatId);
       await asPlatform((q) => R.jobDone(q, job.id));

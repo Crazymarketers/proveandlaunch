@@ -19,10 +19,10 @@ export const metadata: Metadata = { title: "Research" };
 export default async function ResearchHome() {
   const actor = await researchPage();
   const lim = await Research.workspaceLimits(actor);
-  const lib = await Research.library(actor, {});
+  const lib = await Research.library(actor, { limit: 8 });
   if (!lim.ok || !lib.ok) throw new Error("research read refused"); // the error boundary shows the error state
   const left = Math.max(0, lim.data.maxExperimentsMonth - lim.data.usedThisMonth);
-  const recent = lib.data.slice(0, 8);
+  const recent = lib.data;
   return (
     <div className="stack s16">
       <div className="ti-h">
@@ -46,7 +46,7 @@ export default async function ResearchHome() {
             <tr key={e.id}>
               <td><b>{e.briefPreview.slice(0, 70)}</b><small style={{ display: "block" }} className="muted">{when(e.createdAt)}</small></td>
               <td>{e.modelName}</td>
-              <td className="small">{e.verdict ?? (e.status === "failed" ? "The run couldn’t finish." : "—")}</td>
+              <td className="small">{e.verdict ?? (e.status === "failed" ? "It couldn’t finish. Open it to try again." : "—")}</td>
               <td>{statusTag(e.status, e.statusLabel)}</td>
               <td style={{ textAlign: "right" }}>
                 <Link className={e.status === "complete" ? "btn sm lime" : "btn sm"} href={e.status === "complete" ? `/marketing/experiments/${e.id}/results` : `/marketing/experiments/${e.id}`}>

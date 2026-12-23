@@ -17,13 +17,14 @@ import { RoundApproval } from "./RoundApproval";
 export const metadata: Metadata = { title: "Desired outcome" };
 type Props = { params: Promise<{ experimentId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
+/** The brief's first line, short enough for the page head. */
+const lede = (brief: string) => { const t = brief.split(/\n/)[0].trim(); return t.length > 120 ? t.slice(0, 119).trimEnd() + "…" : t; };
+
 /**
  * Desired-outcome mode: the team states a target, the platform proposes changes, each round runs one experiment per
  * change after a marketing lead's yes, and a table shows every version against the target until it is reached, stops
  * improving, or hits the plan's round limit.
  */
-const lede = (brief: string) => { const t = brief.split(/\n/)[0].trim(); return t.length > 120 ? t.slice(0, 119).trimEnd() + "…" : t; };
-
 export default async function OutcomePage({ params, searchParams }: Props) {
   const { experimentId } = await params;
   const sp = await searchParams;
@@ -42,33 +43,33 @@ export default async function OutcomePage({ params, searchParams }: Props) {
     </div>
   );
   if (!r) {
-    return <main id="main" className="stack s28">{header("Set a desired outcome")}<section className="panel empty"><h2 className="h2">The run hasn’t finished yet</h2><span className="small">You can set a target once there are results to start from.</span><Link className="btn lime" href={back}>Open results</Link></section><SimulationFooter /></main>;
+    return <div className="stack s28">{header("Set a desired outcome")}<section className="panel empty"><h2 className="h2">The run hasn’t finished yet</h2><span className="small">You can set a target once there are results to start from.</span><Link className="btn lime" href={back}>Open results</Link></section><SimulationFooter /></div>;
   }
 
   const goalId = typeof sp.goal === "string" ? sp.goal : sp.new ? undefined : goals.find((g) => g.status === "active")?.goalId ?? goals[0]?.goalId;
   if (!goalId) {
     return (
-      <main id="main" className="stack s28">
+      <div className="stack s28">
         {header("Set a desired outcome")}
         <OutcomeCaveat />
         {can.outcome
           ? <TargetForm experimentId={e.id} segments={V.facets(r).segments} options={r.scores.filter((s) => s.kind === "option").map((s) => s.label)} />
           : <section className="panel empty"><h2 className="h2">No target set yet</h2><span className="small">Your marketing lead or members set targets. You’ll see every round here once one is set.</span></section>}
         <SimulationFooter />
-      </main>
+      </div>
     );
   }
 
   const res = await getOutcome(actor, goalId);
   if (!res.ok) {
-    return <main id="main" className="stack s28">{header("Desired outcome")}<section className="panel empty" role="alert"><h2 className="h2">We can’t find that target</h2><span className="small">{res.error}</span><Link className="btn lime" href={`/marketing/experiments/${e.id}/outcome?new=1`}>Set a target</Link></section></main>;
+    return <div className="stack s28">{header("Desired outcome")}<section className="panel empty" role="alert"><h2 className="h2">We can’t find that target</h2><span className="small">{res.error}</span><Link className="btn lime" href={`/marketing/experiments/${e.id}/outcome?new=1`}>Set a target</Link></section></div>;
   }
   const g = res.data;
   const running = g.rounds.some((x) => x.status === "running");
   const rows = g.rounds.filter((x) => x.status !== "proposed" && x.status !== "cancelled").flatMap((x) => x.variants.filter((v) => v.included).map((v) => ({ ...v, roundStatus: x.status })));
 
   return (
-    <main id="main" className="stack s28">
+    <div className="stack s28">
       {header(g.targetText)}
       <div className="row"><span className={`tag ${g.status === "reached" ? "ok" : g.status === "active" ? "lime" : ""}`}>{g.statusLabel}</span><span className="small muted">Round {g.roundsDone} of up to {g.maxRounds}</span></div>
       <OutcomeCaveat />
@@ -116,6 +117,6 @@ export default async function OutcomePage({ params, searchParams }: Props) {
         </section>
       )}
       <SimulationFooter />
-    </main>
+    </div>
   );
 }

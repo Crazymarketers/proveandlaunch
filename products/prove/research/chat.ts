@@ -108,8 +108,10 @@ export async function answerChat(tenantId: string, chatId: string): Promise<void
   const answers = parsed.data.filter((a) => chosen.includes(a.personaId) && !seen.has(a.personaId) && seen.add(a.personaId))
     .map((a) => ({ personaId: a.personaId, answer: scrubEngineNames(a.answer.replace(CONTROL, "").trim()).slice(0, 1500) }))
     .filter((a) => a.answer.length > 0);
+  // Nothing usable came back: that's a failed question, so its credits go back like any other failure's.
+  if (!answers.length) return failChat(tenantId, chatId);
   await withSystem(tenantId, async (q) => {
-    await O.finishChat(q, tenantId, chatId, { status: answers.length ? "answered" : "failed", answers });
+    await O.finishChat(q, tenantId, chatId, { status: "answered", answers });
     await publish(q, { type: "research.persona_chat_answered", payload: { experimentId: e.id, chatId } });
   });
 }

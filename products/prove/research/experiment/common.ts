@@ -6,11 +6,12 @@ import "server-only";
 import { z } from "zod";
 import { EXPERIMENT_PARTS, partRefusal, type Actor } from "@/platform/identity";
 import { assertWritable } from "@/platform/billing";
-import { researchSettings } from "@/platform/admin";
+import { researchSettings, type ResearchSettings } from "@/platform/admin";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { mediaConf } from "../media/client";
 import * as R from "../repo";
+import { experimentsThisMonth, modelPaused, planLimitsFor, type PlanLimits } from "../limits";
 import { modelName } from "../models";
 import { CreateExperimentSchema, STATUS_LABELS, type ExperimentStatus, type ModelType, type Status } from "../types";
 import { refuse, type Ctx } from "../tx";
@@ -77,6 +78,22 @@ export const writable = (c: Ctx) => assertWritable(c.q, c.tenantId, c.actor.role
 export const asPlatform = <T>(fn: (q: Queryable) => Promise<T>) => withPlatform({ userId: SYSTEM_USER_ID }, fn);
 /** The platform's research settings (prepare fee, plan caps), read fresh each time. */
 export const settings = () => asPlatform((q) => researchSettings(q));
+
+/**
+ * The checks before `n` new experiments of one kind are set up, whichever way they start: the wizard, a follow-up, a
+ * rerun or a desired-outcome round. One place, because the last three used to skip the paused-model check and the plan's
+ * monthly limit although their experiments counted towards it. Returns the plan's limits for the caller's own checks.
+ */
+export async function newExperimentsAllowed(c: Pick<Ctx, "q" | "tenantId">, actor: Actor, modelType: ModelType, n: number, s: ResearchSettings): Promise<PlanLimits> {
+  if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) + n > HOURLY_LIMIT)
+    refuse(`Your business can set up ${HOURLY_LIMIT} experiments an hour and this would go over. Try again later.`);
+  if (await modelPaused(c.q, modelType)) refuse(PAUSED(modelType));
+  kindOn(actor, modelType);
+  const limits = await planLimitsFor(c.q, c.tenantId, s);
+  const left = Math.max(0, limits.maxExperimentsMonth - (await experimentsThisMonth(c.q, c.tenantId)));
+  if (n > left) refuse(`Your plan includes ${limits.maxExperimentsMonth} experiments a month, and ${left ? `you have ${left} left this month. Try fewer` : "you've used them all this month"}. They reset on the 1st, or change plan in Billing.`);
+  return limits;
+}
 
 /** Counts only: what was set up, never the business's words or prices. */
 export function auditShape(p: z.output<typeof CreateExperimentSchema>): Record<string, string | number> {
