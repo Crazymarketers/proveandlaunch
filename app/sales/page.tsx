@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import * as S from "@/modules/sales";
 import * as AI from "@/modules/ai";
 import { ago, dayLong, time } from "@/shared/format";
@@ -60,7 +60,7 @@ export default async function MyDay() {
         <div className="split" style={{ alignItems: "start" }}>
           <section className="panel" aria-labelledby="p-floor">
             <div className="panel-h"><h2 className="h2" id="p-floor">Team on the floor</h2><Link className="btn quiet sm" href="/sales/floor">Open Sales Floor</Link></div>
-            <div className="tbl-wrap" style={{ border: 0 }}>
+            <div className="tbl-wrap" role="region" aria-label="Team on the floor" tabIndex={0} style={{ border: 0 }}>
               <table className="tbl">
                 <thead><tr><th>Seller</th><th className="num">Calls today</th><th className="num">Conversations</th><th className="num">Meetings (7 days)</th><th className="num">Open leads</th><th className="num">Overdue</th></tr></thead>
                 <tbody>{wk.team.map((t) => (

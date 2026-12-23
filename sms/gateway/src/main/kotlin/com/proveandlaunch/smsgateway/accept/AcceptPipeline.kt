@@ -12,6 +12,7 @@ import com.proveandlaunch.smsgateway.policy.DndRegistry
 import com.proveandlaunch.smsgateway.policy.BlockedCountries
 import com.proveandlaunch.smsgateway.policy.PromoHours
 import com.proveandlaunch.smsgateway.policy.RuleLevel
+import com.proveandlaunch.smsgateway.policy.SenderName
 import com.proveandlaunch.smsgateway.queue.LaneQueue
 import com.proveandlaunch.smsgateway.queue.QueuedMessage
 import com.proveandlaunch.smsgateway.text.Countries
@@ -108,9 +109,10 @@ class AcceptPipeline(
         val cls = MessageClass.fromServiceType(req.serviceType, account.defaultClass)
         if (cls == null || cls !in account.classes) return reject(SmppStatus.ESME_RINVSERTYP, "message class not allowed")
 
-        // Sender IDs are registered per business; an exact match (ignoring case) stops one business using another's name.
-        if (account.senders.none { it.equals(req.source.trim(), ignoreCase = true) }) return reject(SmppStatus.ESME_RINVSRCADR, "sender ID not approved")
-        // The super admin's sender rules apply even to approved names (finding S-040).
+        // Any well-formed sender name (owner, 22 Dec 2026, 0124); another business's protected name, a look-alike or a
+        // generic name is refused by the database when the message is saved (messaging.sender_ok).
+        if (!SenderName.valid(req.source.trim())) return reject(SmppStatus.ESME_RINVSRCADR, "sender ID not allowed")
+        // The super admin's sender rules apply to every name (finding S-040).
         val senderRule = filter.checkSender(req.source.trim(), cls)
         if (senderRule.level == RuleLevel.BLOCK) return reject(SmppStatus.VENDOR_BLOCKED_CONTENT, "blocked sender name")
 

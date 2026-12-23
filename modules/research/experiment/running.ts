@@ -16,7 +16,7 @@ import * as L from "../layer-repo";
 import { modelPaused } from "../limits";
 import { mediaIdsOf, isActive, type ExperimentStatus } from "../types";
 import { tx, refuse, ok, type Ctx, type Result } from "../tx";
-import { MAX_ACTIVE, MAX_ATTEMPTS, Meta, NO_AV_ADS, PAUSED, TOKEN_OP, mediaAnalysisOn, mustGet, settings, statusOf, writable } from "./common";
+import { MAX_ACTIVE, MAX_ATTEMPTS, Meta, NO_AV_ADS, PAUSED, TOKEN_OP, mediaAnalysisOn, mustGet, settings, statusOf, writable, kindOn } from "./common";
 import { computeEstimate } from "./cost";
 
 // ---------- Running ----------
@@ -32,6 +32,7 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     if (isActive(e.status)) refuse("This experiment is already running.");
     if (e.status === "complete") refuse("This experiment has already finished. Copy it to run it again.");
     if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
+    kindOn(actor, e.modelType);
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     if (e.status === "draft" || e.status === "preparing") refuse("Prepare the experiment and approve its focus group first.");
     const g = await L.focusGroup(c.q, c.tenantId, e.id);

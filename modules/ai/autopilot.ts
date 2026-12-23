@@ -11,7 +11,7 @@
 import "server-only";
 import { z } from "zod";
 import { assertCan, can, type Actor } from "@/modules/identity";
-import { listTenants, listOwners } from "@/modules/identity";
+import { hasService, listPeople, listTenants, listOwners, partOn, partsOffFor, tenantsWithoutPart } from "@/modules/identity";
 import * as S from "@/modules/sales";
 import { assertWritable } from "@/modules/billing";
 import type { Queryable } from "@/shared/db/client";
@@ -343,9 +343,21 @@ export function runsRunning(actor: Actor) {
 }
 
 type Run = { id: string; leadId: string; preset: string; touches: number; sent: number; gap: number };
-async function draftTouch(actor: Actor, run: Run): Promise<boolean> {
+/** The setup whose every second touch is a text, as its schedule shows in the "Follow up automatically" dialog. */
+const WITH_SMS = "Email + SMS";
+/** Whether a run's next touch is a text: the first is always an email, then they take turns. */
+const isTextTurn = (channel: string, sent: number) => channel === WITH_SMS && sent % 2 === 1;
+/** A short follow-up text. Fixed words rather than AI, so its length (its price) is known and the opt-out line is always there. */
+const followUpText = (name: string, last: boolean) => {
+  const first = name.split(/\s+/)[0];
+  return last ? `Hi ${first}, last note from me. If a quick chat would help, just reply here. Reply STOP to opt out.`
+    : `Hi ${first}, following up on my email. Is a 15-minute chat this week good for you? Reply STOP to opt out.`;
+};
+/** Drafts a run's next touch and moves the run on. `text` queues it as a text; without it the touch is an email written by AI. */
+async function draftTouch(actor: Actor, run: Run, opts: { text?: (why: string, dedupe: string) => Promise<boolean>; note?: string } = {}): Promise<boolean> {
   const n = run.sent + 1;
-  const r = await autopilotDraft(actor, "follow_up", run.leadId, { why: `“${run.preset}”, follow-up ${n} of ${run.touches}. Nothing is sent until you approve it.`, dedupe: `run:${run.id}:${n}` });
+  const why = `“${run.preset}”, follow-up ${n} of ${run.touches}.${opts.note ? ` ${opts.note}` : ""} Nothing is sent until you approve it.`, dedupe = `run:${run.id}:${n}`;
+  const r = opts.text ? { ok: await opts.text(why, dedupe) } : await autopilotDraft(actor, "follow_up", run.leadId, { why, dedupe });
   await withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "owner" | "sales" }, (q) =>
     q.query(`update ai.auto_followups set sent = $3, next_at = now() + make_interval(days => gap_days), status = case when $3 >= touches then 'finished' else status end, updated_at = now()
       where tenant_id = $1 and id = $2 and status = 'active' and sent < $3`, [actor.tenantId, run.id, n]));
@@ -550,7 +562,11 @@ const DAY = 86400000;
  * person's chosen autonomy and the company's daily unit cap. Nothing here sends anything.
  */
 export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ businesses: number; queued: number }> {
-  const active = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => (await listTenants(q)).filter((t) => t.status === "active" && (!only || only.includes(t.id))).map((t) => t.id).sort());
+  const active = await withPlatform({ userId: SYSTEM_USER_ID }, async (q) => {
+    // A business whose Autopilot is switched off gets no drafts and no follow-ups; its runs wait where they are.
+    const off = await tenantsWithoutPart(q, "launch.sales.autopilot");
+    return (await listTenants(q)).filter((t) => t.status === "active" && !off.has(t.id) && (!only || only.includes(t.id))).map((t) => t.id).sort();
+  });
   // More businesses than one run handles: each 5-minute window starts further along the list, so every business gets its turn.
   const start = active.length > maxTenants ? (Math.floor(Date.now() / 300_000) * maxTenants) % active.length : 0;
   const tenants = [...active.slice(start), ...active.slice(0, start)].slice(0, maxTenants);
@@ -563,10 +579,17 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
       const who = { q, tenantId, userId: SYSTEM_USER_ID, isOwner: true, seesTeam: true };
       const leads = await S.workLeads(who);
       const sellers = await S.teamSellers(who);
-      const runs = (await q.query<{ id: string; lead_id: string; user_id: string; preset: string; touches: number; sent: number; gap_days: number }>(
-        "select id, lead_id, user_id, preset, touches, sent, gap_days from ai.auto_followups where tenant_id = $1 and status = 'active' and next_at <= now() limit 20", [tenantId])).rows;
+      const runs = (await q.query<{ id: string; lead_id: string; user_id: string; preset: string; touches: number; sent: number; gap_days: number; channel: string }>(
+        "select id, lead_id, user_id, preset, touches, sent, gap_days, channel from ai.auto_followups where tenant_id = $1 and status = 'active' and next_at <= now() limit 20", [tenantId])).rows;
       const people = await q.query<{ user_id: string; autonomy: Record<string, string> }>("select user_id, autonomy from ai.autopilot_people where tenant_id = $1", [tenantId]);
-      return { row, owners, leads, sellers, runs, people: people.rows };
+      // Autopilot can be switched off for one person too (Team → person): their runs wait and nothing new is drafted for them.
+      const team = await listPeople(q, tenantId), off = await partsOffFor(q, tenantId);
+      const without = new Set(team.filter((u) => !partOn(u.partsOff, "launch.sales.autopilot")).map((u) => u.id));
+      // Who can't text leads: a text drafted for them could never be approved, so their runs stay on email.
+      const noTexts = new Set(team.filter((u) => !hasService(u.services, "sms") || !partOn([...off, ...u.partsOff], "launch.sales.texts")).map((u) => u.id));
+      // Leads whose follow-up already includes texts, so the "no reply for 2 days" text below doesn't double them.
+      const texting = new Set((await q.query<{ lead_id: string }>("select lead_id from ai.auto_followups where tenant_id = $1 and status = 'active' and channel = $2", [tenantId, WITH_SMS])).rows.map((x) => x.lead_id));
+      return { row, owners, leads, sellers, runs, people: people.rows, without, noTexts, texting };
     });
     if (!plan) continue;
     businesses++;
@@ -579,16 +602,8 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
     const asActor = (userId: string): Actor => ({ userId, tenantId, role: roleOf(userId) });
     const byLead = new Map(plan.leads.map((l) => [l.id, l]));
 
-    // Auto follow-up runs: stop on a reply, a meeting or an opt-out; otherwise draft the due touch.
-    for (const r of plan.runs) {
-      const l = byLead.get(r.lead_id);
-      const stop = !l ? "The lead was closed" : l.optedOut ? "They opted out" : l.nextMeetingAt ? "A meeting was booked" : l.lastReplyAt && plan.row.rules.stopReply !== false ? "They replied" : null;
-      if (stop) { await withSystem(tenantId, (q) => q.query("update ai.auto_followups set status = 'stopped', stop_reason = $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, r.id, stop])); continue; }
-      if (r.sent >= 1 && levelFor(r.user_id, "seq") === "off") continue;
-      if (await draftTouch(asActor(r.user_id), { id: r.id, leadId: r.lead_id, preset: r.preset, touches: r.touches, sent: r.sent, gap: r.gap_days })) queued++;
-    }
-
     const rule = async (userId: string, leadId: string, kind: R.Kind, dedupe: string, why: string, content: Record<string, unknown>) => {
+      if (plan.without.has(userId)) return false;
       const fresh = await withSystem(tenantId, async (q) => {
         if (await R.hasDedupe(q, tenantId, dedupe)) return false;
         const row = await R.insert(q, tenantId, { leadId, userId, kind, status: "draft", content, sources: [], flags: [], engine: "demo", credits: 0, why, dedupe });
@@ -596,7 +611,28 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
         return true;
       });
       if (fresh) queued++;
+      return fresh;
     };
+
+    // A text needs the person's recorded consent, a number that isn't on a do-not-call list, and a sender who may text.
+    const mayText = (l: (typeof plan.leads)[number], userId: string) =>
+      levelFor(userId, "sms") !== "off" && !plan.noTexts.has(userId) && l.smsConsent && !!l.phone && !l.phoneDnc;
+
+    // Auto follow-up runs: stop on a reply, a meeting or an opt-out; otherwise draft the due touch.
+    for (const r of plan.runs) {
+      const l = byLead.get(r.lead_id);
+      const stop = !l ? "The lead was closed" : l.optedOut ? "They opted out" : l.nextMeetingAt ? "A meeting was booked" : l.lastReplyAt && plan.row.rules.stopReply !== false ? "They replied" : null;
+      if (stop) { await withSystem(tenantId, (q) => q.query("update ai.auto_followups set status = 'stopped', stop_reason = $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, r.id, stop])); continue; }
+      if (plan.without.has(r.user_id)) continue;
+      if (r.sent >= 1 && levelFor(r.user_id, "seq") === "off") continue;
+      const run: Run = { id: r.id, leadId: r.lead_id, preset: r.preset, touches: r.touches, sent: r.sent, gap: r.gap_days };
+      const textDue = isTextTurn(r.channel, r.sent);
+      if (textDue && l && mayText(l, r.user_id)) {
+        // rule() counts it as queued.
+        await draftTouch(asActor(r.user_id), run, { text: (why, dedupe) => rule(r.user_id, r.lead_id, "sms", dedupe, why,
+          { lead: `${l.name} · ${l.company}`, meta: "Text consent on record", body: followUpText(l.name, r.sent + 1 >= r.touches) }) });
+      } else if (await draftTouch(asActor(r.user_id), run, textDue ? { note: "An email instead of a text: they haven’t agreed to texts, or texting is off." } : {})) queued++;
+    }
 
     for (const l of plan.leads) {
       if (l.optedOut) continue;
@@ -611,11 +647,10 @@ export async function runAutopilot(maxTenants = 50, only?: string[]): Promise<{ 
             { lead: label, title: `${l.company} → Lost`, stage: "lost", body: `${label}\n${S.STAGE_LABEL[l.stage]} → Lost` });
       }
       // Text: emailed 2+ days ago, no reply since, agreed to texts, a phone number we may call.
-      if (levelFor(l.ownerId, "sms") !== "off" && l.smsConsent && l.phone && !l.phoneDnc && l.lastEmailAt && +l.lastEmailAt < Date.now() - 2 * DAY
+      if (mayText(l, l.ownerId) && !plan.texting.has(l.id) && l.lastEmailAt && +l.lastEmailAt < Date.now() - 2 * DAY
         && (!l.lastReplyAt || +l.lastReplyAt < +l.lastEmailAt) && !l.nextMeetingAt) {
-        const first = l.name.split(/\s+/)[0];
         await rule(l.ownerId, l.id, "sms", `sms:${l.id}:${+l.lastEmailAt}`, "No reply to the email for 2 days. They agreed to texts.",
-          { lead: label, meta: "Text consent on record", body: `Hi ${first}, following up on my email. Is a 15-minute chat this week good for you? Reply STOP to opt out.` });
+          { lead: label, meta: "Text consent on record", body: followUpText(l.name, false) });
       }
     }
 

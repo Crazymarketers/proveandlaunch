@@ -39,7 +39,7 @@ export { runBriefJobs } from "./brief/jobs";
 export { autofillBrief } from "./brief/autofill";
 export { readTypedBrief, READ_LABELS, type BriefRead } from "./brief/read-brief";
 export { BRIEF_FIELDS, FIELD_LABELS, type BriefField } from "./brief/fields";
-export { type ExperimentSummary, HOURLY_LIMIT, MAX_ACTIVE, MAX_ATTEMPTS, MAX_RUN_MS, type Meta, TOKEN_OP, mediaAnalysisOn, setJobTenantsForTests, setJobTimingForTests } from "./experiment/common";
+export { type ExperimentSummary, HOURLY_LIMIT, kindOn, MAX_ACTIVE, MAX_ATTEMPTS, MAX_RUN_MS, type Meta, TOKEN_OP, mediaAnalysisOn, setJobTenantsForTests, setJobTimingForTests } from "./experiment/common";
 export { cancel, createExperiment, experimentForEditing, followUp, getResults, getStatus, listExperiments, prepare, purgeAdImages, purgeDiscussions, uploadAdImage } from "./experiment/lifecycle";
 export { type CompareRow, type LibraryFilter, type LibraryRow, type OwnerOverview, type Progress, type StageState, type WorkspaceLimits, compare, library, ownerOverview, progress, workspaceLimits } from "./experiment/workspace";
 export { type DiscussionView, type EvidenceView, type FocusGroupView, type LocalView, type PlanView, type VoiceView, addPersona, approveFocusGroup, editFocusGroupPersona, evidenceFor, focusGroupFor, listPersonas, moveToGroup, removeFromFocusGroup, reopenFocusGroup, updatePersona, viewDiscussion, viewLocal, viewPlan } from "./experiment/focus-group";

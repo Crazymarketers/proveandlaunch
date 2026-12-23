@@ -1,14 +1,17 @@
 /**
  * The business owner workspace shell: sidebar navigation, business name and the signed-in person. The menu comes from
- * the server (modules/identity/entitlements.ts navFor), so it only lists sections of products the business has; the
+ * the server (components/menu/business-menu.ts), so it only lists sections of products the business has; the
  * server refuses the rest anyway. A branded app shows the business's own name, logo and colours instead of the platform's.
  */
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { SideMenu } from "@/components/menu/SideMenu";
+import type { MenuSection } from "@/components/menu/types";
 import { ToastProvider } from "@/components/ui/Toast";
 import type { CSSProperties } from "react";
+import { AccountMenu } from "./AccountMenu";
 import { BrandMark, PoweredBy, type ShellBrandProps } from "./BrandMark";
 
 const TITLES: [RegExp, string][] = [[/^\/app$/, "Dashboard"], [/^\/app\/today/, "Today"], [/^\/app\/results/, "Results"], [/^\/app\/agents/, "Agents"],
@@ -17,12 +20,11 @@ const TITLES: [RegExp, string][] = [[/^\/app$/, "Dashboard"], [/^\/app\/today/, 
 
 /** Design: the business shell (BizHome and siblings): black side bar, white top bar with credits. */
 export function BizShell({ business, me, initials, credits, nav, home = "/app", brand = null, children }: {
-  business: string; me: string; initials: string; credits: number; nav: { href: string; label: string }[]; home?: string; brand?: ShellBrandProps; children: ReactNode;
+  business: string; me: string; initials: string; credits: number; nav: MenuSection[]; home?: string; brand?: ShellBrandProps; children: ReactNode;
 }) {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
   const title = TITLES.find(([r]) => r.test(path))?.[1] ?? "Dashboard";
-  const on = (h: string) => (h === "/app" ? path === "/app" : path === h || path.startsWith(h + "/"));
   const cr = credits.toLocaleString("en-US");
   return (
     <ToastProvider>
@@ -33,11 +35,7 @@ export function BizShell({ business, me, initials, credits, nav, home = "/app", 
             <Link className="wm" href={home}><BrandMark brand={brand} /></Link>
             <button type="button" className="btn dark-link sm menu-b" aria-expanded={menu} aria-label="Show or hide menu" onClick={() => setMenu(!menu)}>Menu</button>
           </div>
-          <nav className="nav" aria-label="Business">
-            {nav.map(({ href: h, label: l }) => (
-              <Link key={h} className={"nav-i" + (on(h) ? " on" : "")} href={h} aria-current={on(h) ? "page" : undefined} onClick={() => setMenu(false)}><span className="lbl">{l}</span></Link>
-            ))}
-          </nav>
+          <SideMenu menu={nav} onGo={() => setMenu(false)} />
           <div className="side-foot">
             <b style={{ color: "#F8F7F4" }}>{me}</b><span>Owner · {business}</span>
             <form action="/sign-in/sign-out" method="post"><button type="submit" className="linkbtn" style={{ color: "#D5F500" }}>Sign out</button></form>
@@ -49,7 +47,7 @@ export function BizShell({ business, me, initials, credits, nav, home = "/app", 
             <div className="stack s4"><span className="eyebrow">{business}</span><b>{title}</b></div>
             <span className="sp" />
             <Link className="btn ghost sm" href="/app/billing/credits" aria-label={`${cr} credits, buy more`}><span className="num">{cr}</span> credits</Link>
-            <span className="ini s" style={{ width: 36, height: 36, fontSize: 12 }} aria-hidden="true">{initials}</span>
+            <AccountMenu me={me} initials={initials} role="Company owner" business={business} isOwner accountHref="/app/settings" accountLabel="Settings" />
           </header>
           <main className="content" id="main">{children}</main>
         </div>

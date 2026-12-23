@@ -74,7 +74,7 @@ export function CompanyView({ company, people, lists, cost }: { company: Company
           <div className="panel-h"><div className="stack s4"><h2 className="h2">People at {company.name}</h2><span className="small muted">{people.length} people found · {revealed} revealed · email {price}, phone {phonePrice}</span></div></div>
           {cost.blocked && people.some((p) => p.state === "hidden") && <div className="notice alert" role="status" style={{ margin: 16 }}><span className="grow">{cost.blocked}</span></div>}
           {people.length ? (
-            <div className="tbl-wrap" style={{ border: 0 }}>
+            <div className="tbl-wrap" role="region" aria-label="People at this company" tabIndex={0} style={{ border: 0 }}>
               <table className="tbl">
                 <thead><tr><th><span className="sr-only">Select</span></th><th>Person</th><th>Email</th><th>Phone</th><th><span className="sr-only">Contact details</span></th></tr></thead>
                 <tbody>{people.map((p) => (

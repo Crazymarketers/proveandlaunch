@@ -273,13 +273,16 @@ export async function enqueue(q: Queryable, j: { tenantId: string; agentId: stri
   await q.query("insert into agents.jobs(tenant_id, agent_id, operation, run_id, task_id, run_after) values ($1,$2,$3,$4,$5, coalesce($6, now()))",
     [j.tenantId, j.agentId, j.operation, j.runId ?? null, j.taskId ?? null, j.runAfter ?? null]);
 }
-/** Claims the next due job (skip locked, so several runners never take the same one). */
-export async function claim(q: Queryable, onlyTenants: string[] | null): Promise<Job | null> {
+/**
+ * Claims the next due job (skip locked, so several runners never take the same one). `skipTenants` are the businesses
+ * whose AI agents are switched off: their jobs wait in the queue, untouched, until the switch is back on.
+ */
+export async function claim(q: Queryable, onlyTenants: string[] | null, skipTenants: string[] = []): Promise<Job | null> {
   const r = await q.query<{ id: string; tenant_id: string; agent_id: string; run_id: string | null; task_id: string | null; operation: Job["operation"]; attempts: number; max_attempts: number }>(
     `update agents.jobs set status = 'running', attempts = attempts + 1, started_at = now() where id = (
-       select id from agents.jobs where status = 'queued' and run_after <= now() and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
+       select id from agents.jobs where status = 'queued' and run_after <= now() and ($1::uuid[] is null or tenant_id = any($1::uuid[])) and tenant_id <> all($2::uuid[])
        order by run_after, id limit 1 for update skip locked)
-     returning id, tenant_id, agent_id, run_id, task_id, operation, attempts, max_attempts`, [onlyTenants]);
+     returning id, tenant_id, agent_id, run_id, task_id, operation, attempts, max_attempts`, [onlyTenants, skipTenants]);
   const j = r.rows[0];
   return j ? { id: Number(j.id), tenantId: j.tenant_id, agentId: j.agent_id, runId: j.run_id, taskId: j.task_id, operation: j.operation, attempts: j.attempts, maxAttempts: j.max_attempts } : null;
 }

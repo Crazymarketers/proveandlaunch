@@ -116,6 +116,19 @@ describe("rerunning with the same focus group", () => {
 });
 
 describe("other focus groups", () => {
+  it("nothing new is prepared or rerun while that kind of test is switched off (S-425)", async () => {
+    const id = await finished();
+    const panel = ok(await Reruns.rerunPanel(lead, id));
+    const off: Actor = { ...lead, partsOff: ["prove"] };
+    const count = async () => (await db<{ n: number }>("select count(*)::int n from research.experiments where tenant_id = $1", [t]))[0].n;
+    const before = await count();
+    for (const group of ["new", "same"] as const) {
+      const r = await Reruns.startRerun(off, meta, id, { ranks: [panel.improvements[0].rank], group, acceptedCredits: group === "new" ? 0 : panel.credits.same! }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      expect(r.ok).toBe(false);
+    }
+    expect(await count()).toBe(before);
+  });
+
   it("a new focus group is built from the changed brief and waits for approval; nothing is charged yet", async () => {
     const id = await finished();
     const panel = ok(await Reruns.rerunPanel(lead, id));

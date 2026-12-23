@@ -44,16 +44,16 @@ Billing, `identity.product_requests`). Two checks run on the server, and both fa
 - **Per path:** `ROUTE_RULES` maps every page and API path to its products; `authorize()` refuses a path no rule
   matches. `tests/security/entitlement-routes.test.ts` scans `app/` so a new route without a rule fails the build.
 
-`navFor()` builds the owner's menu (a Run-only business sees Today, Results, Agents, Approvals, Specialist, Settings,
-Billing) and `ownerHome()` where they land. `run-intake.ts` holds the industry and result a Run business works towards.
+`ownerHome()` says where an owner lands; the menu itself is `components/menu/business-menu.ts`, built from `can()` (a
+Run-only business sees its agents, Settings and Billing). `run-intake.ts` holds the industry and result a Run business works towards.
 Later stages reuse `entitled()`, `assertEntitled()`, `hasProduct()` and `pathAllowed()`; add new paths to `ROUTE_RULES`.
 
 ## Services (per person, migration 0090)
 
 The owner chooses what each person may use on Team → person → Services (`setServices` in `modules/business`):
 Sales, Calls, Texting, Research, Marketing and AI agents (`services.ts`). Stored on `identity.users.services`; null
-means no limit, which is everyone until an owner switches something off. Services only take away: the business's
-products and the person's role still apply, and a service never widens a role (`docs/decisions/0002-per-person-services.md`).
+means no limit, which is everyone until an owner switches something off. The business's
+products always apply. Switching on a service outside someone's main role gives them that department's job as well (below).
 
 - **Per permission:** `PERMISSION_SERVICES` names each permission's services (typed over every permission). `can()`
   refuses a permission whose services are all off. `calls.make` is the permission for placing a call (Calls service).
@@ -64,6 +64,24 @@ products and the person's role still apply, and a service never widens a role (`
   `identity.session_lookup` returns the list, so it applies from the person's next request.
 - `servicesForRole()` (permissions.ts) lists what the owner can switch for a role in this business. When every offered
   service is on, the list is stored as null, so a product added later reaches the person.
+
+## Several jobs for one person (migration 0125, decision 0007)
+
+`identity.users.also_roles` holds the other roles an owner switched on for someone, beside `users.role`. `jobs.ts` turns
+switches into roles (`alsoRolesFor`), and `actingRole()` picks the ONE role a request runs as, from the section of the app
+it is for. So `can()` and the database's department policies always see one ordinary role, and nothing in them changed.
+Only the person's owner can change the list, never their own; owner, super admin and AI agents can't be given this way
+(`users_also_roles_valid`, `identity.guard_parts`). Audited as `team.jobs_changed`; event `user.jobs_changed`.
+
+## Parts: what each level can see (migration 0125, decision 0007)
+
+`parts.ts` lists every part of the platform that can be switched. Four switches stand in a line, each only taking away from
+the one above: the release switch (super admin, on / soon / off for everyone), one business (super admin), a reseller's
+customers (all or one), and one person (their owner). `identity.parts_off_for()` adds them up and `session_lookup` returns
+the total, so a change applies on the next click. `can()` refuses permissions, the guard refuses pages
+(`reason: part_off`), `partRefusal()` refuses actions, and background jobs skip businesses whose part is off.
+Reading and saving is in `part-switches.ts`; screens are `/console/releases`, `/sms/customers` and Team → person.
+A new part goes in `PARTS` and starts on "soon" with a row in `identity.part_releases`.
 
 On a business's own address (white-label), `signIn({ onlyTenant })` and the guard accept only that business's people.
 

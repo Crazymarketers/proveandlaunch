@@ -6,11 +6,13 @@
  */
 
 import "server-only";
-import type { BusinessRole } from "./permissions";
+import type { AssignableRole, BusinessRole, Role } from "./permissions";
+import { jobsOf } from "./jobs";
 import type { Queryable } from "@/shared/db/client";
 import { readProducts, type Product, type Products } from "./entitlements";
 import type { RunIntake } from "./run-intake";
 import { readServices, type Service } from "./services";
+import { readPartsOff, type PartKey } from "./parts";
 import { AccountExists, isAccountClash } from "./errors";
 
 /**
@@ -108,12 +110,14 @@ export async function seatsInUse(q: Queryable, tenantId: string): Promise<number
 /**
  * A user as other modules see them: role, business, status, MFA and last sign-in. Never the email or password hash.
  */
-/** One person. `services` is what the owner gave them (migration 0090); null means no limit. */
-export type UserRecord = { id: string; name: string; role: string; tenantId: string | null; status: string; mfa: boolean; lastLoginAt: Date | null; services: readonly Service[] | null };
-type UserRow = { id: string; name: string; role: string; tenant_id: string | null; status: string; mfa_enabled: boolean; last_login_at: Date | null; services: string[] | null };
+/** One person. `services` is what the owner gave them (migration 0090); null means no limit. `partsOff` is what the owner switched off (0125). */
+export type UserRecord = { id: string; name: string; role: string; tenantId: string | null; status: string; mfa: boolean; lastLoginAt: Date | null; services: readonly Service[] | null; partsOff: string[];
+  /** Every role they hold, main one first (./jobs, migration 0125). */
+  jobs: readonly Role[] };
+type UserRow = { id: string; name: string; role: string; tenant_id: string | null; status: string; mfa_enabled: boolean; last_login_at: Date | null; services: string[] | null; parts_off: string[] | null; also_roles: string[] | null };
 const toUser = (u: UserRow): UserRecord => ({ id: u.id, name: u.name, role: u.role, tenantId: u.tenant_id, status: u.status, mfa: u.mfa_enabled, lastLoginAt: u.last_login_at,
-  services: readServices(u.services) });
-const USER_COLS = "id, name, role, tenant_id, status, mfa_enabled, last_login_at, services";
+  services: readServices(u.services), partsOff: readPartsOff(u.parts_off), jobs: jobsOf(u.role as Role, u.also_roles) });
+const USER_COLS = "id, name, role, tenant_id, status, mfa_enabled, last_login_at, services, parts_off, also_roles";
 
 /** A business's people, owners first. */
 export async function listPeople(q: Queryable, tenantId: string): Promise<UserRecord[]> {
@@ -161,6 +165,20 @@ export async function tenantIdsByName(q: Queryable, text: string, limit = 500): 
  */
 export async function setServices(q: Queryable, userId: string, services: readonly Service[] | null): Promise<void> {
   await q.query("update identity.users set services = $2 where id = $1", [userId, services ? [...services] : null]);
+}
+/**
+ * Sets the parts an owner switched off for someone (null: none). Callers check team.manage as for {@link setServices};
+ * the database checks the same (identity.guard_parts, migration 0125).
+ */
+export async function setPersonParts(q: Queryable, userId: string, off: readonly PartKey[] | null): Promise<void> {
+  await q.query("update identity.users set parts_off = $2 where id = $1", [userId, off?.length ? [...off] : null]);
+}
+/**
+ * Sets the other roles someone holds beside their main one (./jobs). Callers check team.manage as for {@link setServices};
+ * the database checks the same and refuses owners (identity.guard_parts, migration 0125).
+ */
+export async function setAlsoRoles(q: Queryable, userId: string, roles: readonly AssignableRole[]): Promise<void> {
+  await q.query("update identity.users set also_roles = $2 where id = $1", [userId, roles.length ? [...roles] : null]);
 }
 /** Callers must check canAssignRole first. */
 export async function setRole(q: Queryable, userId: string, role: BusinessRole): Promise<void> {

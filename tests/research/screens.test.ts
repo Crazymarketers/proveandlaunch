@@ -374,21 +374,21 @@ describe("sales playbook panel", () => {
 
 describe("navigation", () => {
   it("the sales app has no research navigation at all", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("components/sales/SalesShell.tsx", "utf8");
-    const nav = src.slice(src.indexOf("const NAV"), src.indexOf("];", src.indexOf("const NAV")));
-    expect(nav).not.toMatch(/research|marketing|experiment|persona|learning/i);
+    const { businessMenu } = await import("@/components/menu/business-menu");
+    const menu = businessMenu({ userId: "u", tenantId: "t", role: "sales", products: { prove: true, launch: true, run: true, sms: true } });
+    expect(JSON.stringify(menu)).not.toMatch(/research|\/marketing|experiment|persona|learning/i);
     // And no sales page links into the research workspace.
     const { execSync } = await import("node:child_process");
     expect(execSync("grep -rlE '/marketing/|/app/research|/console/research' app/sales components/sales || true").toString().trim()).toBe("");
   });
 
-  it("the owner and the super admin console each get a Research entry", async () => {
-    const { readFileSync } = await import("node:fs");
-    // The owner's menu comes from navFor (product switches, migration 0068): Research shows when Prove is on.
-    const { navFor } = await import("@/modules/identity/entitlements");
-    expect(navFor({ prove: true, launch: true, run: false })).toContainEqual({ href: "/app/research", label: "Research" });
-    expect(navFor({ prove: false, launch: true, run: false })).not.toContainEqual({ href: "/app/research", label: "Research" });
-    expect(readFileSync("components/ui/ConsoleShell.tsx", "utf8")).toContain('href: "/console/research", label: "Research engines"');
+  it("the owner and the super admin console each get Prove (research)", async () => {
+    // Research shows in the owner's menu when Prove is on (product switches, migration 0068).
+    const { businessMenu } = await import("@/components/menu/business-menu");
+    const { consoleMenu } = await import("@/components/menu/console-menu");
+    const labels = (prove: boolean) => businessMenu({ userId: "u", tenantId: "t", role: "owner", products: { prove, launch: true, run: false } }).map((x) => x.label);
+    expect(labels(true)).toContain("Prove");
+    expect(labels(false)).not.toContain("Prove");
+    expect(consoleMenu({ userId: "u", tenantId: null, role: "super_admin" }).find((x) => x.key === "prove")?.items[0]).toMatchObject({ href: "/console/research", label: "Research engines" });
   });
 });

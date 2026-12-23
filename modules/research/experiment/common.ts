@@ -4,6 +4,7 @@
  */
 import "server-only";
 import { z } from "zod";
+import { EXPERIMENT_PARTS, partRefusal, type Actor } from "@/modules/identity";
 import { assertWritable } from "@/modules/billing";
 import { researchSettings } from "@/modules/admin";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
@@ -92,4 +93,11 @@ export function auditShape(p: z.output<typeof CreateExperimentSchema>): Record<s
   if (p.modelType === "market")
     return { modelType: p.modelType, markets: p.inputs.markets.length, horizonMonths: p.inputs.horizonMonths, personaCount: p.inputs.personaCount, competitors: p.competitors.length };
   return { modelType: p.modelType, personaCount: p.inputs.personaCount, rounds: p.inputs.rounds, options: p.inputs.options.length, competitors: p.competitors.length };
+}
+
+/** Refuses a kind of test that someone above this person switched off (modules/identity/parts.ts). */
+export function kindOn(actor: Actor, model: string): void {
+  const part = EXPERIMENT_PARTS[model as keyof typeof EXPERIMENT_PARTS];   // the buyer panel has no switch of its own
+  const no = part && partRefusal(actor, part);
+  if (no) refuse(no);
 }

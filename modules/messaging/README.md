@@ -81,6 +81,13 @@ six-month `consent_storage` notice through `consent_storage_due` and purges past
 Branding: `business.my_reseller_brand()` (modules/business/white-label.ts `resellerBrand`). Audit: `reseller.price_set`,
 `reseller.price_removed`, `reseller.contact_set`. Tests: `tests/messaging/reseller-prices.test.ts`, gateway `PriceTableTest`.
 
+## Switches (migration 0125)
+
+`feature_on()` also asks whether the part is on for the business (`messaging.feature_part` maps features to parts), so
+the gateway, voice, email, bills and USSD stop with the switch. A reseller's owner switches parts for their customers on
+Credits → Customers (`setCustomerParts`). Repeat sends and scheduled reports check the person's own switches too.
+Support and the wallet belong to no part.
+
 ## Tables
 
 Business (tenant_id, forced RLS): `smpp_logins` (since 0106 each row is one person's SMS sign-in: `user_id`, the owner's on/off `status` and addresses, the super admin's `platform_locked`, `http_any`; written only through `set_sms_signin` / `set_sms_signin_state`, see `signins.ts` and decision 0004), `api_keys`, `sender_ids`, `messages`, `message_texts` (encrypted,
@@ -183,3 +190,7 @@ the partner's id). `console-views.test.ts`: the console reads are platform only,
 overview function gives a business, a system job and the gateway nothing. `unreachable.test.ts` and `unreachable-actions.test.ts`: skips
 (charged, free, blocked, recheck, spam never skipped), learning by days, isolation (no business sees the list; the app
 never reads a number) and the super admin's audited actions. The RLS and backup tests also cover the schema.
+
+Open sender names (0124, decision 0005): `sender_ok` takes any well-formed name with no approval; it still refuses generic and authority names (`sender_generic`, same lists as `genericSenderProblem`), another business's protected name or look-alike (`sender_protected`, key `sender_key` = `senderKey`, not granted to the app), and a phone number that isn't the business's own reply number or approved number (`sender_number_mine`). `sender_allowed` still needs a documented name for transactional and OTP texts (owner, 22 Dec 2026). `my_sender_problem(sender)` tells the screens what to change (`SENDER_PROBLEMS`). Voice uploads (`uploadVoiceFile`): the browser converts any format to 8 kHz mono mu-law WAV (`phone-audio.ts`, `app/sms/voice/convert.ts`); the server rebuilds every file from its audio alone (PCM WAV converted, phone WAV re-headed, MP3 cut to whole frames) before encrypting it. Tests: `tests/messaging/open-senders.test.ts`, `tests/messaging/phone-audio.test.ts`.
+
+Send SMS prices (`mySendPrices`, `SEND_NETWORKS`): the business's own price per part on each Nigerian network, by class, via `my_price`, for the page's live estimate before the check. Test: `tests/messaging/send-prices.test.ts`.

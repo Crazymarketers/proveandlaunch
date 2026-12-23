@@ -12,7 +12,7 @@ import { publish } from "@/shared/events/outbox";
 import * as R from "../repo";
 import * as L from "../layer-repo";
 import { refuse } from "../tx";
-import { MAX_ATTEMPTS, TOKEN_OP, settings } from "./common";
+import { MAX_ATTEMPTS, TOKEN_OP, settings, kindOn } from "./common";
 import { computeEstimate } from "./cost";
 
 // ---------- Desired outcome: variant runs ----------
@@ -37,6 +37,7 @@ export async function variantRunCredits(q: Queryable, tenantId: string, baseId: 
  * checks the round's total against the balance, the budget and the active-run limit first.
  */
 export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experiment, change: { brief: string; audience: R.Experiment["audience"] }, groupFromId?: string): Promise<{ experimentId: string; credits: number }> {
+  kindOn(actor, base.modelType);
   const s = await settings();
   const tenantId = base.tenantId;
   // groupFromId: run with another experiment's approved focus group (a saved group) instead of the base run's own.

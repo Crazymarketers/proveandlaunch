@@ -38,7 +38,8 @@ Type: **Anton** for display headlines (uppercase), **Inter** for UI (14px base),
 | `ConfirmDialog` | design: title, description, **reason (saved in the audit log)**, **Type “X” to confirm**, Cancel / verb button | For destructive actions |
 | `Toast` | `.toast` with **Undo** | |
 | `Field` | `.field`, `.flabel`, `.input`, `.help` | Visible label on every input |
-| `MarketingShell` (`components/marketing/`) | `.app.v3.pc`, `.side`, `.nav-group` | Business-side frame for Marketing (`/marketing`) and SMS (`/sms`). Long menus are split under small mono `.nav-group` headings (Marketing: Research / Campaigns / Results, owner's choice 14 Dec 2026) rather than one long list. SMS is its own area with its own short menu, not a Marketing tab. |
+| `MarketingShell` (`components/marketing/`) | `.app.v3.pc`, `.side`, `.nav-group` | Business-side frame for Marketing (`/marketing`) and SMS (`/sms`). Every shell draws the same side menu (`components/menu/SideMenu.tsx`, next row). |
+| `SideMenu` (`components/menu/`) | `.nav`, `.nav-sec`, `.nav-sub`, `.nav-fold`, `.nav-sub2`, `.nav-soon`, `.nav-n` | Five products (Prove, Launch, Run, Messaging, Voice) with a plain word under each, then the shared part. The open product lists what it can do; long ones fold into groups; what isn't built is marked Soon. The same menu on every screen (owner, 22 Dec 2026, decision 0006). |
 
 ## The five states
 

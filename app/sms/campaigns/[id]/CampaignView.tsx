@@ -8,7 +8,7 @@
  * decides what is charged; the breakdown is the server's own figure.
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";

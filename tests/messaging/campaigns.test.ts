@@ -85,9 +85,11 @@ describe("text rules shared with the gateway", () => {
 
 describe("campaigns", () => {
   let cid: string;
-  it("a marketing member makes a draft from an approved sender name; a salesperson can't", async () => {
+  it("a marketing member makes a draft under a well-formed sender name; a salesperson can't", async () => {
     await expect(M.createCampaign(rep, meta, { name: "Sale", sender: "ShopNG", class: "marketing", text: "Hi" })).rejects.toThrow(ForbiddenError);
-    no(await M.createCampaign(member, meta, { name: "Sale", sender: "NotOurs", class: "marketing", text: "Hi" }));
+    // Any name may be used since 0124, but not one no network can carry or a generic one.
+    no(await M.createCampaign(member, meta, { name: "Sale", sender: "Not!Ours", class: "marketing", text: "Hi" }));
+    no(await M.createCampaign(member, meta, { name: "Sale", sender: "Info", class: "marketing", text: "Hi" }));
     no(await M.createCampaign(member, meta, { name: "Sale", sender: "ShopNG", class: "otp", text: "Hi" }));
     const { campaign } = ok(await M.createCampaign(member, meta, { name: "Sale", sender: "ShopNG", class: "marketing", text: "a".repeat(200) }));
     expect(campaign).toMatchObject({ status: "draft", parts: 2, encoding: "gsm7", recipients: 0 });

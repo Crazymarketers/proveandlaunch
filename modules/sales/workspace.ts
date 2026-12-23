@@ -6,7 +6,7 @@
 
 import "server-only";
 import { z } from "zod";
-import { sellsHere, type Actor } from "@/modules/identity";
+import { sells, sellsHere, type Actor } from "@/modules/identity";
 import { listPeople } from "@/modules/identity";
 import { isOptedOut } from "@/modules/privacy";
 import { log, ok, refuse, run, type Meta, type Result, writable } from "./common";
@@ -73,10 +73,10 @@ async function ownerNames(c: Who, ids: string[]): Promise<Map<string, string>> {
 
 /** Active people who sell: the owner and salespeople, with how many open leads each holds. */
 export async function teamSellers(c: Who): Promise<{ id: string; name: string; role: string; open: number }[]> {
-  const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sellsHere(u.role));
+  const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sells(u));
   const counts = (await c.q.query<{ owner_id: string; n: number }>("select owner_id, count(*)::int n from sales.leads where tenant_id = $1 and stage not in ('won','lost') group by owner_id", [c.tenantId])).rows;
   const by = new Map(counts.map((r) => [r.owner_id, r.n]));
-  return people.map((u) => ({ id: u.id, name: u.name, role: u.role, open: by.get(u.id) ?? 0 }));
+  return people.map((u) => ({ id: u.id, name: u.name, role: u.jobs.find((r) => sellsHere(r)) ?? u.role, open: by.get(u.id) ?? 0 }));
 }
 
 /** The ways a person can agree to texts, kept in step with migration 0112's check (finding IND-004). */

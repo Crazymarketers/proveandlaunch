@@ -24,7 +24,7 @@ export function SendersView({ senders, networks, manage }: { senders: MySender[]
   return (
     <div className="stack s28">
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS</span><h1 className="display d-m">Sender IDs</h1>
-        <p className="lede">The name people see your texts come from. Each one is checked and registered before you can use it, usually within a day.</p></div>
+        <p className="lede">You can send under any name you type on Send SMS. Registering a name here is optional: we ask the networks to carry it, so it’s less likely to be changed or dropped.</p></div>
         <div className="ph-r">{manage && <button type="button" className="btn lime" onClick={() => setAsk(true)}>Request a sender name</button>}</div></div>
       {senders.length ? <section className="panel" aria-label="Your sender names"><div className="list">
         {senders.map((s) => { const [label, tag] = STATE[s.status]; return (

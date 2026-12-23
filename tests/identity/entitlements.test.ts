@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { can, notEntitled, PERMISSIONS, type Actor } from "@/modules/identity/permissions";
 import {
-  APPS, DEFAULT_PRODUCTS, NO_PRODUCTS, PERMISSION_PRODUCTS, PRODUCT_INFO, PRODUCTS, assertEntitled, entitled, hasAnyProduct, isOnly, navFor, ownerHome, pathAllowed,
+  APPS, DEFAULT_PRODUCTS, NO_PRODUCTS, PERMISSION_PRODUCTS, PRODUCT_INFO, PRODUCTS, assertEntitled, entitled, hasAnyProduct, isOnly, ownerHome, pathAllowed,
   pathProducts, productList, readProducts, smsHome, type Products,
 } from "@/modules/identity/entitlements";
 import { ForbiddenError } from "@/modules/identity/errors";
@@ -109,21 +109,10 @@ describe("sections of the app", () => {
   });
 });
 
-describe("the owner's menu", () => {
-  it("shows a Run-only business exactly Today, Results, Agents, Approvals, Specialist, Settings and Billing", () => {
-    expect(navFor(RUN_ONLY).map((n) => n.label)).toEqual(["Today", "Results", "Agents", "Approvals", "Specialist", "Settings", "Billing"]);
+describe("where an owner lands", () => {
+  it("is Today for a Run-only business and the dashboard otherwise", () => {
     expect(ownerHome(RUN_ONLY)).toBe("/app/today");
-  });
-  it("shows the sections of every product a business has, and none of the others", () => {
-    expect(navFor(LAUNCH_ONLY).map((n) => n.label)).toEqual(["Dashboard", "Team", "Sales", "Settings", "Billing", "Activity"]);
-    expect(navFor(PROVE_ONLY).map((n) => n.label)).toEqual(["Dashboard", "Team", "Research", "Marketing", "Settings", "Billing", "Activity"]);
-    expect(navFor(ALL).map((n) => n.label)).toEqual(["Dashboard", "Today", "Results", "Agents", "Approvals", "Specialist", "Team", "Sales", "Research", "Marketing", "Settings", "Billing", "Activity"]);
     expect(ownerHome(ALL)).toBe("/app");
-  });
-  it("only links to sections the server would open", () => {
-    for (const p of [RUN_ONLY, LAUNCH_ONLY, PROVE_ONLY, ALL, P(true, false, true), P(false, true, true)]) {
-      for (const n of navFor(p)) expect(pathAllowed(p, n.href), n.href).toBe(true);
-    }
   });
 });
 

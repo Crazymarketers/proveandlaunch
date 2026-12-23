@@ -19,7 +19,7 @@
  * if it waits for a person, a hand-off.
  */
 
-import { getTenant } from "@/modules/identity";
+import { getTenant, tenantsWithoutPart } from "@/modules/identity";
 import { assistantServiceToken } from "@/modules/integrations";
 import { hashSubject, isOptedOut } from "@/modules/privacy";
 import { SYSTEM_USER_ID, withPlatform, withSystem } from "@/shared/db/tenant";
@@ -119,18 +119,22 @@ export async function startPlanning(tenantId: string, agentId: string, trigger: 
   });
 }
 
+/** Businesses whose AI agents are switched off (modules/identity/parts.ts): nothing is planned or done for them meanwhile. */
+const runOff = () => asPlatform(async (q) => [...(await tenantsWithoutPart(q, "run"))]);
+
 /**
  * Starts today's planning cycle for every active agent that hasn't had one yet (UTC day), and the weekly cycle on
  * Mondays. Called by the scheduled job every few minutes, so each agent plans once a day without anyone asking.
  */
 export async function startDuePlanning(max = 50): Promise<number> {
+  const off = await runOff();
   const due = await asPlatform(async (q) => (await q.query<{ tenant_id: string; id: string; trigger: string }>(
     `select a.tenant_id, a.id, t.trigger from agents.hired a
        cross join lateral (select 'daily' trigger union all select 'weekly' where extract(isodow from now()) = 1) t
-     where a.status = 'active' and ($1::uuid[] is null or a.tenant_id = any($1::uuid[]))
+     where a.status = 'active' and ($1::uuid[] is null or a.tenant_id = any($1::uuid[])) and a.tenant_id <> all($3::uuid[])
        and not exists (select 1 from agents.runs r where r.tenant_id = a.tenant_id and r.agent_id = a.id and r.trigger = t.trigger
                        and r.created_at >= date_trunc('day', now()))
-     order by a.created_at limit $2`, [jobTenants, max])).rows);
+     order by a.created_at limit $2`, [jobTenants, max, off])).rows);
   let started = 0;
   for (const d of due) if ((await startPlanning(d.tenant_id, d.id, d.trigger)).ok) started++;
   return started;
@@ -350,8 +354,9 @@ export async function stepDown(q: Queryable, tenantId: string, agentId: string, 
 /** Runs due agent jobs (called by the scheduled job). Engines and tools are only ever called from here. */
 export async function runAgentJobs(max = 20): Promise<{ done: number; failed: number }> {
   let done = 0, failed = 0;
+  const off = await runOff();
   for (let i = 0; i < max; i++) {
-    const job = await asPlatform((q) => R.claim(q, jobTenants));
+    const job = await asPlatform((q) => R.claim(q, jobTenants, off));
     if (!job) break;
     try {
       const r = job.operation === "plan" ? await plan(job).then(() => "done" as const) : await execute(job);

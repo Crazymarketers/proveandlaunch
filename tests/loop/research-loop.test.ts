@@ -389,6 +389,18 @@ describe("3–5. sales → learning → research", () => {
     expect(err(await Learning.insight(otherLead, id))).toMatch(/doesn’t exist/);
   });
 
+  it("a refreshed persona set is noted on what sales heard, only for that business (F-035: the database refused it)", async () => {
+    const segment = `Clinics ${randomUUID().slice(0, 6)}`;
+    for (const b of [t, o]) await db("insert into learning.changes(tenant_id, model_type, segment, text) values ($1, 'buyer_panel', $2, 'Heard on calls')", [b, segment]);
+    await withPlatform(PLATFORM_ACTOR, (q) => publish(q, { type: "research.personas_refreshed", tenantId: t, payload: { segment, personaIds: [randomUUID(), randomUUID()], groundingVersion: 3 } } as never));
+    await drain();
+    const set = async (b: string) => (await db<{ p: string | null }>("select persona_set p from learning.changes where tenant_id = $1 and segment = $2", [b, segment]))[0].p;
+    expect(await set(t)).toBe("v3 · 2 personas");
+    expect(await set(o)).toBeNull();
+    // Only that column opened up: the words themselves stay fixed.
+    await expect(withPlatform(PLATFORM_ACTOR, (q) => q.query("update learning.changes set text = 'x' where tenant_id = $1", [t]))).rejects.toThrow(/permission denied/);
+  });
+
   it("dashboards: owner sees revenue influenced and return; loop stages and signal sources; reps get nothing", async () => {
     const s = ok(await Learning.ownerSummary(owner));
     expect(s.revenueInfluencedCents).toBeGreaterThanOrEqual(120000);

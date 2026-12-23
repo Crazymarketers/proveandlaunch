@@ -37,9 +37,11 @@ export function changeOwner(actor: Actor, meta: Meta, input: { tenantId: string;
     if (!check.ok) refuse(check.reason);
     if (next.status !== "active") refuse("Only someone who has accepted their invitation can become the owner.");
     if (next.role === "owner") return ok(`${next.name} is already an owner`);
+    // The database clears services, parts and extra jobs with every role change, so nothing chosen for the old role returns.
     await Dir.setRole(q, next.id, "owner");
     for (const o of owners) await Dir.setRole(q, o.id, "sales");
-    await log(q, meta, { action: "owner.changed", tenantId: t.id, reason: p.reason, field: "Owner", before: owners.map((o) => o.name).join(", ") || "—", after: next.name, targetType: "user", targetId: next.id });
+    await log(q, meta, { action: "owner.changed", tenantId: t.id, reason: p.reason, field: "Owner", before: owners.map((o) => o.name).join(", ") || "—", after: next.name, targetType: "user", targetId: next.id,
+      label: `${next.name} is now the owner of ${t.name}. Services, parts and extra jobs chosen for ${[next, ...owners].map((o) => o.name).join(" and ")} start over` });
     await publish(q, { type: "user.role_changed", tenantId: t.id, payload: { userId: next.id, from: next.role, to: "owner" } });
     for (const o of owners) await publish(q, { type: "user.role_changed", tenantId: t.id, payload: { userId: o.id, from: "owner", to: "sales" } });
     return ok(`${next.name} is now the owner of ${t.name}`);

@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import * as M from "@/modules/marketing";
 import { can } from "@/modules/identity/permissions";
 import { ago } from "@/shared/format";

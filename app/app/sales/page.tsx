@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import * as S from "@/modules/sales";
 import { shortDate } from "@/shared/format";

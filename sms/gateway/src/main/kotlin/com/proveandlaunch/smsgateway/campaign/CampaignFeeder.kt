@@ -15,6 +15,7 @@ import com.proveandlaunch.smsgateway.auth.IpAllowList
 import com.proveandlaunch.smsgateway.ops.AuditSink
 import com.proveandlaunch.smsgateway.policy.PromoHours
 import com.proveandlaunch.smsgateway.policy.RuleLevel
+import com.proveandlaunch.smsgateway.policy.SenderName
 import com.proveandlaunch.smsgateway.policy.TokenBucket
 import com.proveandlaunch.smsgateway.text.SmsText
 import java.time.Clock
@@ -115,7 +116,7 @@ class CampaignFeeder(
         val text = texts.getOrPut(c.id) { openText(c.tenantId, "campaign:${c.id}", c.textEnc) }
         // The whole campaign's text and sender, checked once before any number (finding S-069): a blocked text or
         // sender pauses it, and a held one waits for the super admin instead of charging and holding every number.
-        if (c.senders.none { it.equals(c.sender.trim(), ignoreCase = true) }) return pause(c, "bad_sender")
+        if (!SenderName.valid(c.sender.trim())) return pause(c, "bad_sender")
         when (pipeline.reviewText(c.sender, text, c.cls)) {
             RuleLevel.BLOCK -> return pause(c, "blocked")
             RuleLevel.HOLD -> if (!c.reviewed) return pause(c, "review")

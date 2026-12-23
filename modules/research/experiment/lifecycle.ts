@@ -19,7 +19,7 @@ import * as L from "../layer-repo";
 import { experimentsThisMonth, modelPaused, planLimitsFor } from "../limits";
 import { CreateExperimentSchema, MODEL_LABELS, STATUS_LABELS, businessView, isFinal, type BusinessResult, type ExperimentStatus, type ModelType } from "../types";
 import { tx, refuse, ok, assertStorageReady, type Result } from "../tx";
-import { ExperimentSummary, HOURLY_LIMIT, Meta, NOT_FOUND, NO_AV_ADS, PAUSED, asPlatform, auditShape, mediaAnalysisOn, mustGet, settings, statusOf, writable } from "./common";
+import { ExperimentSummary, HOURLY_LIMIT, Meta, NOT_FOUND, NO_AV_ADS, PAUSED, asPlatform, auditShape, mediaAnalysisOn, mustGet, settings, statusOf, writable, kindOn } from "./common";
 import { mediaReady } from "./running";
 import { refundHeld } from "./cost";
 
@@ -35,6 +35,7 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
     if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) >= HOURLY_LIMIT)
       refuse(`Your business has set up ${HOURLY_LIMIT} experiments in the last hour. Try again later.`);
     if (await modelPaused(c.q, p.modelType)) refuse(PAUSED(p.modelType));
+    kindOn(actor, p.modelType);
     const limits = await planLimitsFor(c.q, c.tenantId, s);
     if ((await experimentsThisMonth(c.q, c.tenantId)) >= limits.maxExperimentsMonth)
       refuse(`Your plan includes ${limits.maxExperimentsMonth} experiments a month, and you've used them all this month. They reset on the 1st, or change plan in Billing.`);
@@ -101,6 +102,8 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     const e = await mustGet(c, experimentId, true);
     if (e.status !== "draft" && !(e.status === "failed" && !e.startedAt) && e.status !== "awaiting_approval")
       refuse(e.status === "preparing" ? "This experiment is already being prepared." : "This experiment has already been run. Copy it to prepare it again.");
+    // Before the fee: preparing what can't be run afterwards would only waste credits.
+    kindOn(actor, e.modelType);
     if (await modelPaused(c.q, e.modelType)) refuse(PAUSED(e.modelType));
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     await mediaReady(c, e.inputs);

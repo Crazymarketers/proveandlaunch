@@ -201,6 +201,14 @@ describe("ad copy from the ads module (events)", () => {
     // The drafter still can't approve it.
     await expect(M.decide(member, meta, { approvalId: mine[0].id, decision: "approve" })).rejects.toBeInstanceOf(ForbiddenError);
   });
+  it("files it for someone whose marketing job is their second one (S-428)", async () => {
+    const draftId = randomUUID(), seller = await makeUser(member.tenantId, "sales");
+    await withPlatform(PLATFORM_ACTOR, (q) => q.query("update identity.users set also_roles = '{marketing_member}' where id = $1", [seller]));
+    await withTenant(ctx(member), (q) => publish(q, { type: "ad.draft_created", payload: { draftId, experimentId: randomUUID(), optionLabel: "Second job", submittedBy: seller } }));
+    M.registerMarketingConsumers();
+    await dispatchEvents();
+    expect(ok(await M.inbox(lead)).some((x) => x.sourceRef?.id === draftId)).toBe(true);
+  });
   it("ignores a drafter who isn't in the Marketing department", async () => {
     const draftId = randomUUID();
     await withTenant(ctx(owner), (q) => publish(q, { type: "ad.draft_created", payload: { draftId, experimentId: randomUUID(), optionLabel: "X", submittedBy: rep.userId } }));
@@ -218,6 +226,15 @@ describe("department budget", () => {
     ok(await M.setBudget(owner, meta, { monthlyCredits: 100 }));
     expect((await audits(t, "marketing.budget_set")).at(-1)?.metadata).toMatchObject({ after: "100 credits a month" });
     await expect(withTenant(ctx(lead), (q) => q.query("update marketing.budgets set monthly_credits = 5000 where tenant_id = $1", [t]))).rejects.toThrow();
+  });
+  it("the owner can remove the limit and set it again (F-034: emptying the field used to crash)", async () => {
+    expect(ok(await M.setBudget(owner, meta, { monthlyCredits: null }))).toEqual({ monthlyCredits: null });
+    expect((await audits(t, "marketing.budget_set")).at(-1)?.metadata).toMatchObject({ before: "100 credits a month", after: "No limit" });
+    expect(ok(await M.budget(lead))).toMatchObject({ limit: null, left: null });
+    // Removing the limit gave nobody a right to delete the row, and a lead still can't change it in the database.
+    await expect(withTenant(ctx(owner), (q) => q.query("delete from marketing.budgets where tenant_id = $1", [t]))).rejects.toThrow(/permission denied/);
+    await expect(withTenant(ctx(lead), (q) => q.query("update marketing.budgets set monthly_credits = 5000 where tenant_id = $1", [t]))).rejects.toThrow();
+    ok(await M.setBudget(owner, meta, { monthlyCredits: 100 }));
   });
   it("members see what's left", async () => {
     await withTenant(ctx(member), (q) => M.recordResearchSpend(q, member, { experimentId: randomUUID(), credits: 30 }));

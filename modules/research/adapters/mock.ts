@@ -464,7 +464,7 @@ function transcript(s: State): TranscriptInput {
 }
 
 /** The demo engine: deterministic, no network and no cost. Used until real engines are connected, and in tests. */
-export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): ResearchEngine {
+export function mockEngine(o: EngineOptions & { durationMs?: number; seed?: number } = {}): ResearchEngine {
   const now = o.now ?? Date.now;
   const durationMs = o.durationMs ?? MOCK_DURATION_MS;
   const status = (s: State): EngineStatus => {
@@ -482,7 +482,8 @@ export function mockEngine(o: EngineOptions & { durationMs?: number } = {}): Res
       const inputs = plan.inputs;
       if (plan.modelType === "idea_test" && !isIdeaTestInputs(inputs)) throw new Error("An Idea test needs its own inputs");
       // Seeded by the brief plus a random part, so two runs of the same brief differ a little, like real simulations.
-      const seed = createHash("sha256").update(plan.brief).update(randomBytes(8)).digest().readUInt32BE(0);
+      // A test that needs the same result every time passes `seed`: at random, now and then all 10 personas say yes.
+      const seed = o.seed ?? createHash("sha256").update(plan.brief).update(randomBytes(8)).digest().readUInt32BE(0);
       const a = plan.audience;
       if ((plan.modelType === "ad_test") !== isAdTestInputs(inputs)) throw new Error("These inputs are for another research model");
       const st: State = {

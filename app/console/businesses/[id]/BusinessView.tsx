@@ -15,6 +15,7 @@ import { money, num } from "@/shared/format";
 import * as A from "../../actions";
 import { statusCls } from "../BusinessesView";
 import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/modules/identity/entitlements";
+import { undoCredit } from "./undo-credit";
 
 type KV = readonly [string, string];
 /** What the business detail page passes in. */
@@ -327,7 +328,10 @@ function CreditsDialog({ b, onClose, ask, run }: {
     setE1(a); setE2(c); setE3(d);
     if (a || c || d) return;
     const go = () => run(A.adjustCredits({ tenantId: b.id, kind, amount, reason: why.trim(), typed: b.name, code }), {
-      undo: (r) => A.reverseCredits({ tenantId: b.id, entryId: String(r.data?.entryId ?? "") }),
+      undo: (r) => {
+        const u = undoCredit(r.data);
+        return "cancelRequest" in u ? A.decideCreditRequest({ id: u.cancelRequest, decision: "cancel" }) : A.reverseCredits({ tenantId: b.id, entryId: u.reverseEntry });
+      },
     });
     if (neg || amount > 10000) {
       onClose();

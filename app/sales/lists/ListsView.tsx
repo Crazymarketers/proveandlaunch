@@ -2,7 +2,7 @@
  * Prospect lists view (client): lists, the chosen list's people and "add this list to a sequence".
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { useCallback, useMemo, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { SequenceStart } from "@/components/sales/SequenceStart";
@@ -72,7 +72,7 @@ export function ListsView({ lists, cur, rows, companiesOnly, kpis, seq }: {
                 <input className="input" style={{ maxWidth: 240 }} placeholder="Search name or company" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search this list" />
               </div>
               {shown.length > 0 ? (
-                <div className="tbl-wrap" style={{ border: 0 }}>
+                <div className="tbl-wrap" role="region" aria-label="People on this list" tabIndex={0} style={{ border: 0 }}>
                   <table className="tbl">
                     <thead><tr><th><span className="sr-only">Select</span></th><th>Person</th><th>Why they match</th><th>Contact</th><th>Status</th></tr></thead>
                     <tbody>{shown.map((p) => (

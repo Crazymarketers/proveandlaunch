@@ -30,3 +30,5 @@
 - Research roles land on `/marketing/research`; marketing-only pages still refuse them on the server.
 - **Reversing:** the migration header lists what to restore; it only works while nobody holds a new role.
 - Tests: `tests/db/extended-roles.test.ts` (database), `tests/sales/extended-roles.test.ts` (sales module), and the full matrix in `tests/identity/permissions.test.ts`.
+
+> 22 Dec 2026: one person can hold several of these roles at once, see [0007](0007-switches-at-every-level.md).

@@ -24,6 +24,7 @@ import { balance } from "@/modules/billing";
 import { asBusiness, asPlatform } from "./access";
 import { allowanceRefusal } from "./allowances";
 import { normaliseMsisdn } from "./numbers";
+import { muLawData, muLawWav, pcmWavToPhone } from "./phone-audio";
 import { featureRefusal } from "./features";
 import { assertWritable, ReadOnlyAccount } from "@/modules/billing";
 import type { Meta, Result } from "./index";
@@ -117,14 +118,39 @@ export function audioInfo(b: Uint8Array): { mime: "audio/mpeg" | "audio/wav"; se
   return frames ? { mime: "audio/mpeg", seconds: Math.max(1, Math.ceil(samples / hz)) } : null;
 }
 
-/** A WAV's length from its fmt and data chunks; null unless it is plain PCM with a header that adds up. */
+/** [b] rebuilt from its audio alone (see uploadVoiceFile), or null if nothing playable is left. */
+function rebuiltAudio(b: Uint8Array, mime: "audio/mpeg" | "audio/wav"): Uint8Array | null {
+  if (mime === "audio/wav") {
+    const pcm = pcmWavToPhone(b);
+    if (pcm) return pcm;
+    const codes = muLawData(b);
+    return codes && codes.length ? muLawWav(codes) : null;
+  }
+  let at = 0;
+  if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33 && b.length > 10) at = 10 + ((b[6] & 0x7f) << 21 | (b[7] & 0x7f) << 14 | (b[8] & 0x7f) << 7 | (b[9] & 0x7f));
+  const start = at;
+  // Whole frames only, the same frame rules as audioInfo; a cut-short last frame and an ID3v1 tag are left out.
+  while (at + 4 <= b.length && b[at] === 0xff && (b[at + 1] & 0xfe) === 0xfa) {
+    const kbps = MP3_KBPS[b[at + 2] >> 4], rate = MP3_HZ[(b[at + 2] >> 2) & 3];
+    if (!kbps || !rate) break;
+    const len = Math.floor((144 * kbps * 1000) / rate) + ((b[at + 2] >> 1) & 1);
+    if (at + len > b.length) break;
+    at += len;
+  }
+  return at > start ? b.slice(start, at) : null;
+}
+
+/** A WAV's length from its fmt and data chunks; null unless it is plain PCM or phone mu-law with a header that adds up. */
 function wavInfo(b: Uint8Array, ascii: (at: number, n: number) => string, u16: (at: number) => number, u32: (at: number) => number) {
   let at = 12, fmt: { ch: number; rate: number; byteRate: number; bits: number } | null = null;
   while (at + 8 <= b.length) {
     const id = ascii(at, 4), size = u32(at + 4);
     if (id === "fmt " && size >= 16) {
       fmt = { ch: u16(at + 10), rate: u32(at + 12), byteRate: u32(at + 16), bits: u16(at + 22) };
-      if (u16(at + 8) !== 1 || fmt.ch < 1 || fmt.ch > 2 || fmt.rate < 8000 || fmt.rate > 48000 || ![8, 16].includes(fmt.bits)
+      // Phone-quality mu-law (format 7, phone-audio.ts) is the stored form: 8 kHz, mono, 8 bits, exactly.
+      if (u16(at + 8) === 7) {
+        if (fmt.ch !== 1 || fmt.rate !== 8000 || fmt.bits !== 8 || fmt.byteRate !== 8000) return null;
+      } else if (u16(at + 8) !== 1 || fmt.ch < 1 || fmt.ch > 2 || fmt.rate < 8000 || fmt.rate > 48000 || ![8, 16].includes(fmt.bits)
         || fmt.byteRate !== (fmt.rate * fmt.ch * fmt.bits) / 8) return null;
     } else if (id === "data") {
       if (!fmt) return null;
@@ -167,24 +193,33 @@ export function saveVoiceText(actor: Actor, meta: Meta, input: unknown): Promise
 }
 
 /**
- * Saves an uploaded recording (sms.send): MP3 or WAV, checked by its first bytes, at most 1 MB and two minutes,
- * encrypted with the business's own key before it is stored. Audited.
+ * Saves an uploaded recording (sms.send): MP3 or WAV, checked by its own bytes, at most 1 MB and two minutes,
+ * encrypted with the business's own key before it is stored. Audited. The browser turns any format it can play into
+ * phone-quality WAV first (owner, 22 Dec 2026: "If they upload MP3, you should convert it to wave so that it reduces
+ * the size"); a plain WAV that arrives as it is gets the same conversion here, so it is stored at 8 KB a second. An MP3
+ * the browser couldn't convert is still taken as it is (the server can't decode MP3).
  */
 export function uploadVoiceFile(actor: Actor, meta: Meta, input: { name: unknown; bytes: Uint8Array }): Promise<Result<{ id: string }>> {
   const name = ClipName.safeParse(input.name);
   if (!name.success) return Promise.resolve(fail(name.error.issues[0].message, "name"));
   if (!input.bytes?.length) return Promise.resolve(fail("Choose a recording.", "file"));
-  if (input.bytes.length > VOICE_MAX_BYTES) return Promise.resolve(fail("That file is over 1 MB. Save it as an MP3 at a lower quality, or shorten it.", "file"));
-  const info = audioInfo(input.bytes);
-  if (!info) return Promise.resolve(fail("That isn’t an MP3 or WAV recording. Export it as MP3 and try again.", "file"));
+  if (input.bytes.length > VOICE_MAX_BYTES) return Promise.resolve(fail("That recording is too long to store. Keep it under two minutes.", "file"));
+  const first = audioInfo(input.bytes);
+  if (!first) return Promise.resolve(fail("We couldn’t read that recording. Try an MP3 or WAV file.", "file"));
+  // Every file is rebuilt from its audio alone (S-421): a plain PCM WAV becomes phone-quality WAV, a phone WAV gets a
+  // fresh header, an MP3 keeps only its frames. Tags, extra chunks and anything hidden after the audio are dropped,
+  // so a file that skipped the browser's conversion still can't store anything but sound.
+  const bytes = rebuiltAudio(input.bytes, first.mime);
+  const info = bytes && audioInfo(bytes);
+  if (!info) return Promise.resolve(fail("We couldn’t read that recording. Try an MP3 or WAV file.", "file"));
   if (info.seconds > VOICE_MAX_SECONDS) return Promise.resolve(fail("That recording plays for over two minutes. Shorten it.", "file"));
   if (!recordingsKeyReady()) return Promise.resolve(fail("Recordings can’t be stored yet. Nothing was saved; ask platform support."));
   return asBusiness(actor, "sms.send", async (q, tenantId) => {
     if (!await underClipLimit(q, tenantId)) return fail(`You have ${VOICE_CLIPS_MAX} saved voice messages. Delete one first.`);
     const id = (await q.query<{ id: string }>("select gen_random_uuid()::text id")).rows[0].id;
     await q.query(`insert into messaging.voice_clips(id, tenant_id, name, kind, mime, bytes, audio_enc, seconds, created_by)
-      values ($1,$2,$3,'file',$4,$5,$6,$7,app.current_user_id())`, [id, tenantId, name.data, info.mime, input.bytes.length, Buffer.from(encryptVoiceClip(input.bytes, tenantId, id)), info.seconds]);
-    await audit(q, { action: "sms.voice_saved", targetType: "voice_clip", targetId: id, ...meta4(meta), metadata: { kind: "file", seconds: info.seconds, bytes: input.bytes.length } });
+      values ($1,$2,$3,'file',$4,$5,$6,$7,app.current_user_id())`, [id, tenantId, name.data, info.mime, bytes.length, Buffer.from(encryptVoiceClip(bytes, tenantId, id)), info.seconds]);
+    await audit(q, { action: "sms.voice_saved", targetType: "voice_clip", targetId: id, ...meta4(meta), metadata: { kind: "file", seconds: info.seconds, bytes: bytes.length, uploadedBytes: input.bytes.length, mime: info.mime } });
     return { ok: true, message: "Recording saved.", data: { id } };
   });
 }

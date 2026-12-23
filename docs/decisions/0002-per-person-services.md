@@ -1,5 +1,8 @@
 # 0002: Per-person services
 
+> Replaced in part by [0007](0007-switches-at-every-level.md) (22 Dec 2026): a service outside someone's role now gives
+> them that department's job as well.
+
 **Date:** 2026-12-20 · **Status:** accepted (owner's request: "everything should be determined by the admin") · **Migration:** `0090_user_services.sql`
 
 ## Context

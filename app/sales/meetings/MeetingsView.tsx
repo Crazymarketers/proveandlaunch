@@ -3,7 +3,7 @@
  * and the prep for the selected one: why they said yes, last touch, agenda, what to watch for, and the actions.
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";

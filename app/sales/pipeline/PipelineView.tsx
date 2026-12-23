@@ -2,7 +2,7 @@
  * Pipeline view (client): board, table and follow-ups. Salespeople see their own leads; the owner sees everyone's.
  */
 "use client";
-import Link from "next/link";
+import { PartLink as Link } from "@/components/parts/PartLink";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";
@@ -127,7 +127,7 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
           )}
 
           {view === "table" && (shown.length ? (
-            <div className="tbl-wrap">
+            <div className="tbl-wrap" role="region" aria-label="Leads" tabIndex={0}>
               <table className="tbl">
                 <thead><tr><th>Lead</th><th>Company</th><th>Sales stage</th><th>Last call outcome</th><th className="r">Value</th>{team && <th>Owner</th>}<th>Next follow-up</th><th><span className="sr-only">Call</span></th></tr></thead>
                 <tbody>{shown.map((l) => (
@@ -148,7 +148,7 @@ export function PipelineView({ view, team, leads }: { view: "board" | "table" | 
           ) : <div className="panel empty"><b>No leads match</b><button type="button" className="btn ghost sm" onClick={() => setQ("")}>Clear search</button></div>)}
 
           {view === "accounts" && (accounts.length ? (
-            <div className="tbl-wrap">
+            <div className="tbl-wrap" role="region" aria-label="Accounts" tabIndex={0}>
               <table className="tbl">
                 <thead><tr><th>Account</th><th className="num">Leads</th><th>Stages</th><th className="r">Open value</th>{team && <th>Owners</th>}<th>Next follow-up</th></tr></thead>
                 <tbody>{accounts.map((a) => {

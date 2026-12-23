@@ -7,7 +7,10 @@
 import { ForbiddenError } from "./errors";
 import { entitled, type Product, type Products } from "./entitlements";
 import { PERMISSION_SERVICES, SERVICES, SERVICE_INFO, serviceAllowed, type Service, type Services } from "./services";
+import { PART_KEYS, partAllows, partInfo, partOn, type PartKey, type PartsOff } from "./parts";
 export { ForbiddenError } from "./errors";
+// The request guard checks pages with it, next to can(); it reaches the identity module through this file.
+export { partPathAllowed } from "./parts";
 
 /**
  * Roles inside a business. The CMO role was replaced by the Marketing department (migration 0034); the sales and research
@@ -73,10 +76,22 @@ export function roleLabel(role: Role | string): string {
 export type Actor = {
   userId: string; tenantId: string | null; role: Role; products?: Products;
   /**
+   * Every role this person holds, main one first (./jobs). `role` is the one this request acts in, chosen by the request
+   * guard; `can()` and the database look only at that one. Missing means just `role`.
+   */
+  jobs?: readonly Role[];
+  /**
    * The services the owner gave this person (./services). Null or missing means no limit, which is what owners, platform
    * staff, people the owner never limited and trusted internal callers carry.
    */
   services?: Services;
+  /**
+   * Parts switched off for this person by the super admin, a reseller or their owner (./parts), releases included. A
+   * session always carries it; missing means none, for trusted internal callers and tests.
+   */
+  partsOff?: PartsOff;
+  /** Parts not released yet, for the greyed "Soon" entries in an owner's menu. Never decides access. */
+  partsSoon?: PartsOff;
   /**
    * Platform staff only: the console permissions their staff role gives them (migration 0098). Null or missing means a
    * full admin, which is every staff account without a role, plus trusted internal callers and tests.
@@ -193,8 +208,8 @@ const PLATFORM_PERMS = new Set<Permission>(PERMISSIONS.filter((p) => p.startsWit
 
 /**
  * Server-side permission check. Tenant permissions need a target in the actor's own business, the business must have
- * the product the permission belongs to switched on (./entitlements), and the owner must not have switched the
- * permission's service off for this person (./services).
+ * the product the permission belongs to switched on (./entitlements), the owner must not have switched the
+ * permission's service off for this person (./services), and nobody above may have switched its part off (./parts).
  */
 export function can(actor: Actor, perm: Permission, target?: { tenantId?: string | null }): boolean {
   if (!(RULES[perm] as readonly Role[]).includes(actor.role)) return false;
@@ -202,7 +217,7 @@ export function can(actor: Actor, perm: Permission, target?: { tenantId?: string
   if (PLATFORM_PERMS.has(perm)) return actor.role === "super_admin" && (actor.staffPerms == null || actor.staffPerms.includes(perm));
   if (!actor.tenantId || !target?.tenantId) return false;
   if (target.tenantId !== actor.tenantId) return false;
-  return entitled(actor.products, perm) && serviceAllowed(actor.services, perm);
+  return entitled(actor.products, perm) && serviceAllowed(actor.services, perm) && partAllows(actor.partsOff, perm);
 }
 
 /**
@@ -231,6 +246,17 @@ export function servicesForRole(role: Role, products: Products): Service[] {
   return SERVICES.filter((s) => products[SERVICE_INFO[s].product as Product] === true
     // Shared permissions (playbooks, sales totals) don't count: a rep reading playbooks isn't doing research.
     && PERMISSIONS.some((p) => PERMISSION_SERVICES[p]?.length === 1 && PERMISSION_SERVICES[p]![0] === s && roleAllows(role, p)));
+}
+
+/**
+ * The parts an owner can switch for someone in this role (or these jobs): inside a service the business has, usable by the role, and not
+ * already off for the owner's own business. What the role can't open is left out, so no switch does nothing.
+ */
+export function partsForRole(roles: Role | readonly Role[], products: Products, ownersOff: PartsOff): PartKey[] {
+  return PART_KEYS.filter((k) => {
+    const { person, built } = partInfo(k);
+    return built && !!person && products[SERVICE_INFO[person.service].product as Product] === true && [roles].flat().some((r) => roleAllows(r, person.perm)) && partOn(ownersOff, k);
+  });
 }
 
 /**
