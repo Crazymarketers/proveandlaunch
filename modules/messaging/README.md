@@ -131,6 +131,15 @@ numbers too; test keys never check; one-time codes are skipped only for numbers 
 context only, from the jobs route) learns the list from finished messages a partner took, counting only undelivered codes about the number
 (`reach_settings.counted_codes`) and expired texts only when switched on.
 
+Since 0126 `number_reach` is the book of every number a partner was given, delivered or not: `delivered_count` and
+`failed_count` (all time), `failures` (counted failed texts since the last delivery), `failure_days`, `first_seen_at`.
+Rows are never deleted by the roll-up; "Forget" zeroes the failures and keeps the counts. A number is unreachable when
+`failures >= reach_settings.min_failures` (default 5, the owner's "stop after the fifth"), on at least
+`min_failure_days` (default 2) UTC days, at least `min_span_days` (default 1) apart, within `recheck_days`. A switched-off
+phone's texts expire and aren't counted unless `count_expired` is on. While the book is being rebuilt from the start
+(`reach_settings.rebuilt` false) only numbers blocked by hand are skipped. The console lists all, delivering,
+unreachable, watching and blocked numbers, four digits hidden.
+
 Sender status per network (0116, `sender-networks.ts`): `sender_networks` (sender_id, network, status submitted/approved/refused, a note the business reads; platform writes, the business reads its own; a trigger keeps the business equal to the sender name's) and `sender_ids.loa_signed_on`, `registry` (mef, comreg), `registry_ref`. Information only: the country approval still lets a name send. Consent per number (0116): `contacts.consent_at`, `consent_how`, `consent_words`, set on every upload and copied by splits; `contactConsent` looks one number up (audited without it). Events: audit `sms.sender_network_set`, `sms.sender_registry_set`, `sms.consent_looked_up`.
 
 Address book (0095): `contact_groups` and `contacts` (tenant_id, forced RLS, support gate, department scope like campaigns; the group's department and maker come from the session). Campaigns gained `repeat_every`, `repeat_total`, `repeat_made`, `repeat_next_at`, `repeat_of`, `repeat_no`: `releaseRepeats` (jobs route) makes each copy a day ahead as the person who started the series, and ends it if the first send was paused, stopped or held, or the person lost `sms.send`. `my_warn_words()` returns only the super admin's warn words; `my_credit_value()` the value of a credit.

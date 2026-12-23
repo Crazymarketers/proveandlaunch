@@ -35,46 +35,65 @@ export const REACH_PAGE = 50;
 
 // ---------- The rules and the list ----------
 
-/** When a number counts as unreachable (messaging.reach_settings), and how current the list is. */
+/**
+ * When a number counts as unreachable (messaging.reach_settings), and how current the book is. The main rule is a
+ * count of failed texts since the number's last delivery (`minFailures`, the owner's "fifth time", 23 Dec 2026); the
+ * day and span rules are safeguards so one bad hour on a partner can't list a good number.
+ */
 export type ReachRules = {
-  minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean;
+  minFailures: number; minFailureDays: number;
+  /** False while the book is being rebuilt from the start (0126): until then only blocked numbers are skipped. */
+  rebuilt: boolean; minSpanDays: number; recheckDays: number; countExpired: boolean;
   /** Undelivered codes that count against a number. */
   countedCodes: string[];
   /** When the scheduled check last read delivery results, and up to which finish time. */
   rolledAt: Date | null; rolledTo: Date;
 };
 
-/** The list's size by kind, with the rules. */
-export type ReachOverview = { unreachable: number; watching: number; blocked: number; rules: ReachRules };
+/**
+ * The book's size by kind, with the rules. `total` is every number a partner was ever given (migration 0126);
+ * `delivering` have delivered with no counted failure since.
+ */
+export type ReachOverview = { total: number; delivering: number; unreachable: number; watching: number; blocked: number; rules: ReachRules };
 
 /** Counts and rules for the console. */
 export function reachOverview(actor: Actor): Promise<ReachOverview> {
   return asPlatform(actor, async (q) => {
-    const [c] = (await q.query<{ unreachable: string; watching: string; blocked: string; rolled_at: Date | null; rolled_to: Date }>(
-      "select unreachable::text, watching::text, blocked::text, rolled_at, rolled_to from messaging.reach_counts()")).rows;
-    const [s] = (await q.query<{ min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean; counted_codes: string[] }>(
-      "select min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings")).rows;
-    return { unreachable: Number(c.unreachable), watching: Number(c.watching), blocked: Number(c.blocked),
-      rules: { minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired, countedCodes: s.counted_codes,
+    const [c] = (await q.query<{ total: string; delivering: string; unreachable: string; watching: string; blocked: string; rolled_at: Date | null; rolled_to: Date }>(
+      "select total::text, delivering::text, unreachable::text, watching::text, blocked::text, rolled_at, rolled_to from messaging.reach_counts()")).rows;
+    const [s] = (await q.query<{ rebuilt: boolean; min_failures: number; min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean; counted_codes: string[] }>(
+      "select rebuilt, min_failures, min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings")).rows;
+    return { total: Number(c.total), delivering: Number(c.delivering), unreachable: Number(c.unreachable), watching: Number(c.watching), blocked: Number(c.blocked),
+      rules: { rebuilt: s.rebuilt, minFailures: s.min_failures, minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired, countedCodes: s.counted_codes,
         rolledAt: c.rolled_at, rolledTo: c.rolled_to } };
   });
 }
 
-/** One number on the list. `number` has its last three digits hidden, except in a lookup of a number the admin typed. */
+/** One number in the book. `number` has its last three digits hidden, except in a lookup of a number the admin typed. */
 export type ReachEntry = {
-  number: string; country: string | null; network: string | null; failureDays: number; firstFailedAt: Date | null; lastFailedAt: Date | null;
+  number: string; country: string | null; network: string | null;
+  /** Counted failed texts since the last delivery, and on how many different days. */
+  failures: number; failureDays: number;
+  /** All time: texts delivered, and texts that failed or expired for any reason. */
+  deliveredCount: number; failedCount: number; firstSeenAt: Date | null;
+  firstFailedAt: Date | null; lastFailedAt: Date | null;
   lastDeliveredAt: Date | null; blocked: boolean; blockNote: string | null; blockedAt: Date | null;
-  /** unreachable or blocked: not sent for a checked business; watching: failed, not yet enough to count. */
-  state: "unreachable" | "blocked" | "watching";
+  /**
+   * unreachable or blocked: not sent for a checked business; watching: failed, not yet enough to count;
+   * delivering: delivered, no counted failure since; seen: given to a partner, no delivery or counted failure yet.
+   */
+  state: "unreachable" | "blocked" | "watching" | "delivering" | "seen";
 };
-type RawEntry = { country: string | null; network: string | null; failure_days: number; first_failed_at: Date | null; last_failed_at: Date | null;
+type RawEntry = { country: string | null; network: string | null; failure_days: number; failures: number; delivered_count: number; failed_count: number;
+  first_seen_at: Date | null; first_failed_at: Date | null; last_failed_at: Date | null;
   last_delivered_at: Date | null; blocked: boolean; block_note: string | null; blocked_at: Date | null; state: ReachEntry["state"] };
-const toEntry = (number: string, r: RawEntry): ReachEntry => ({ number, country: r.country, network: r.network, failureDays: r.failure_days,
+const toEntry = (number: string, r: RawEntry): ReachEntry => ({ number, country: r.country, network: r.network, failures: r.failures, failureDays: r.failure_days,
+  deliveredCount: r.delivered_count, failedCount: r.failed_count, firstSeenAt: r.first_seen_at,
   firstFailedAt: r.first_failed_at, lastFailedAt: r.last_failed_at, lastDeliveredAt: r.last_delivered_at, blocked: r.blocked,
   blockNote: r.block_note, blockedAt: r.blocked_at, state: r.state });
 
 const ListFilter = z.object({
-  kind: z.enum(["unreachable", "watching", "blocked"]).catch("unreachable"),
+  kind: z.enum(["all", "delivering", "unreachable", "watching", "blocked"]).catch("all"),
   country: z.string().regex(/^[A-Z]{2}$/).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 }).strip();
@@ -92,7 +111,7 @@ export function listReach(actor: Actor, input: ReachFilter = {}): Promise<{ rows
   });
 }
 
-/** Looks one number up. Null when the number isn't valid; `entry` null when it has never failed or been blocked. */
+/** Looks one number up. Null when the number isn't valid; `entry` null when no partner was ever given it and it isn't blocked. */
 export function lookupNumber(actor: Actor, raw: string): Promise<{ number: string; entry: ReachEntry | null } | null> {
   return asPlatform(actor, async (q) => {
     const n = normaliseMsisdn(String(raw ?? "").slice(0, 40));
@@ -168,7 +187,9 @@ async function oneNumber(actor: Actor, meta: Meta, input: unknown, fn: "messagin
 }
 
 const Rules = z.object({
-  minFailureDays: z.number().int().min(2, "Use 2 to 30 days.").max(30, "Use 2 to 30 days."),
+  // The owner's rule (23 Dec 2026): stop after this many failed texts since the last delivery.
+  minFailures: z.number().int().min(1, "Use 1 to 100 failed texts.").max(100, "Use 1 to 100 failed texts."),
+  minFailureDays: z.number().int().min(1, "Use 1 to 30 days.").max(30, "Use 1 to 30 days."),
   minSpanDays: z.number().int().min(0, "Use 0 to 180 days.").max(180, "Use 0 to 180 days."),
   recheckDays: z.number().int().min(7, "Use 7 to 365 days.").max(365, "Use 7 to 365 days."),
   countExpired: z.boolean(),
@@ -183,9 +204,9 @@ export function setReachRules(actor: Actor, meta: Meta, input: unknown): Promise
   return asPlatform(actor, async (q) => {
     const p = Rules.safeParse(input);
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the rules.", p.error.issues[0]?.path.join("."));
-    const [was] = (await q.query("select min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings for update")).rows;
-    await q.query("update messaging.reach_settings set min_failure_days = $1, min_span_days = $2, recheck_days = $3, count_expired = $4, counted_codes = $5, updated_by = $6, updated_at = now()",
-      [p.data.minFailureDays, p.data.minSpanDays, p.data.recheckDays, p.data.countExpired, p.data.countedCodes, actor.userId]);
+    const [was] = (await q.query("select min_failures, min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings for update")).rows;
+    await q.query("update messaging.reach_settings set min_failure_days = $1, min_span_days = $2, recheck_days = $3, count_expired = $4, counted_codes = $5, updated_by = $6, min_failures = $7, updated_at = now()",
+      [p.data.minFailureDays, p.data.minSpanDays, p.data.recheckDays, p.data.countExpired, p.data.countedCodes, actor.userId, p.data.minFailures]);
     const { reason, ...now } = p.data;
     await audit(q, { tenantId: null, action: "sms.reach_rules_set", targetType: "sms_reach_settings", reason, ...meta4(meta), metadata: { was, now } });
     return { ok: true, message: "Rules saved. The next texts are checked with them.", data: undefined };
