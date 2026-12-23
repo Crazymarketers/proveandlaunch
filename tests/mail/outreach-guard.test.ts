@@ -18,7 +18,7 @@ const PORTS = Object.keys(OPERATIONS) as Port[];
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
-    if (f === "node_modules" || f.startsWith(".")) return [];
+    if (f === "node_modules" || f === "tests" || f.startsWith(".")) return [];   // tests may call the mailer directly
     return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx)$/.test(p) ? [p] : [];
   });
 }
@@ -55,7 +55,7 @@ describe("only account, admin and billing code sends platform email", () => {
 
   it("no sales, AI, research or app code imports the mailer", () => {
     const bad: string[] = [];
-    for (const dir of ["app", "modules", "components"])
+    for (const dir of ["app", "products", "platform", "components"])
       for (const f of files(join(ROOT, dir))) {
         const rel = relative(ROOT, f);
         if (readFileSync(f, "utf8").match(MAILER) && !allowed(rel)) bad.push(rel);
@@ -64,8 +64,8 @@ describe("only account, admin and billing code sends platform email", () => {
   });
 
   it("nothing outside the integrations module touches the email adapter", () => {
-    const bad = ["app", "modules", "components", "shared"].flatMap((d) => files(join(ROOT, d)))
-      .filter((f) => !f.includes(join("modules", "integrations")) && /adapters\/resend/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
+    const bad = ["app", "products", "platform", "components", "shared"].flatMap((d) => files(join(ROOT, d)))
+      .filter((f) => !f.includes(join("platform", "integrations")) && /adapters\/resend/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
     expect(bad).toEqual([]);
   });
 });
