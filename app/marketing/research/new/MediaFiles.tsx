@@ -51,6 +51,8 @@ export async function addFiles(list: File[], o: { room: number; kinds: MediaKind
   }
 }
 
+const SLOW = "This is taking longer than usual. You can carry on, or remove it and upload it again.";
+
 type Props = {
   id: string; label: string; help: string; files: FileRef[]; kinds: MediaKind[]; max: number; required?: boolean;
   /** Functional update, because uploads finish after the form has moved on. */
@@ -68,13 +70,18 @@ export function MediaFiles({ id, label, help, files, kinds, max, required, updat
     if (!checking) return;
     let tries = 0;
     const t = setInterval(async () => {
-      if (++tries > 120) { clearInterval(t); return; }
+      if (++tries > 120) {
+        clearInterval(t);
+        // Said out loud, or the file would read "Looking and listening" for ever. It stays on the form: the check may still finish.
+        update((fs) => fs.map((f) => (f.status === "checking" ? { ...f, error: SLOW } : f)));
+        return;
+      }
       const r = await mediaStatusAction(checking.split(",")).catch(() => null);
       if (!r?.ok || !live.current) return;
       for (const a of r.data) {
         if (a.status !== "ready" && a.status !== "refused") continue;
         const s = await mediaEvidenceAction(a.assetId).catch(() => null);
-        update((fs) => fs.map((f) => (f.assetId !== a.assetId ? f : s?.ok ? { ...f, status: "ready", summary: s.data }
+        update((fs) => fs.map((f) => (f.assetId !== a.assetId ? f : s?.ok ? { ...f, status: "ready", summary: s.data, error: undefined }
           : { ...f, status: a.status === "ready" ? "ready" : "refused", error: s && !s.ok ? s.error : undefined })));
       }
     }, 5000);
@@ -103,7 +110,7 @@ export function MediaFiles({ id, label, help, files, kinds, max, required, updat
               <button type="button" className="btn ghost sm" onClick={() => remove(f)} disabled={f.status === "uploading"}>Remove<span className="sr-only"> {f.name}</span></button>
             </div>
             {f.status === "uploading" && <div className="bar thin" role="progressbar" aria-label={`Uploading ${f.name}`} aria-valuenow={f.pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${f.pct}%` }} /></div>}
-            {f.status === "checking" && <span className="small muted">We’re checking it and noting what it shows and says. This usually takes a minute or two; you can carry on.</span>}
+            {f.status === "checking" && !f.error && <span className="small muted">We’re checking it and noting what it shows and says. This usually takes a minute or two; you can carry on.</span>}
             {f.error && <p className="ferr" role="alert">{f.error}</p>}
             {f.summary && <details>
               <summary className="small"><b>What we saw and heard</b></summary>

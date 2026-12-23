@@ -1,6 +1,6 @@
 # Five-product review, 23 December 2026
 
-Working notes behind findings F-040 to F-046 and S-432 to S-434, kept so later fixes can find the evidence. Paths are from
+Working notes behind findings F-040 to F-046 and S-437 to S-439, kept so later fixes can find the evidence. Paths are from
 before the products got their own folders (`modules/sales` is now `products/launch/sales`, and so on).
 
 - D1 dashboard hard-coded $0 pipeline/deals/calls (app/app/page.tsx:72,88, NoDeals) - owner always sees "No deals yet"

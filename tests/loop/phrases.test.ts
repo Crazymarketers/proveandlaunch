@@ -19,6 +19,9 @@ describe("categorise (learning)", () => {
   it("puts objections into the fixed categories", () => {
     expect(categorise("Price feels high for a small team")).toBe("price");
     expect(categorise("We can't justify the monthly cost")).toBe("price");
+    // An amount on its own is about money, in any of the currencies our businesses sell in.
+    expect(categorise("$500 a month is steep")).toBe("price");
+    expect(categorise("They quoted us ₦200,000")).toBe("price");
     expect(categorise("Maybe next quarter")).toBe("timing");
     expect(categorise("Worried it won't fit current tools")).toBe("fit");
     expect(categorise("Not sure customers will trust it")).toBe("trust");

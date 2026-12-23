@@ -13,9 +13,9 @@ const ROOT = join(__dirname, "../..");
 const ALLOWED: Record<string, [number, string]> = {
   "platform/admin/commands/common.ts": [1, "the console's before and after figures"],
   "platform/business/overview.ts": [4, "the owner's screens"],
-  "platform/integrations/numbers.ts": [1, "buying a number: provider call before the charge (S-433)"],
+  "platform/integrations/numbers.ts": [1, "buying a number: provider call before the charge (S-438)"],
   "platform/integrations/telephony.ts": [1, "stops a call starting with no credits; the call is charged when it ends"],
-  "platform/integrations/texting.ts": [2, "sending a text and registering: provider call before the charge (S-433)"],
+  "platform/integrations/texting.ts": [2, "sending a text and registering: provider call before the charge (S-438)"],
   "products/messaging/messaging/resellers.ts": [1, "the reseller's page"],
   "products/messaging/messaging/wallet.ts": [1, "the wallet page"],
 };

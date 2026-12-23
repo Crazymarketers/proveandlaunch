@@ -85,7 +85,7 @@ export async function sendBusinessText(q: Queryable, p: { leadId: string; userId
   const segments = segmentsOf(body);
   const credits = segments * (await priceOf(q, "sms"));
   // Not under the spend lock: it would be held through the provider's call (up to 20 seconds), stopping every other
-  // charge and the SMS gateway for this business. Two at once can overspend by one text (finding S-433).
+  // charge and the SMS gateway for this business. Two at once can overspend by one text (finding S-438).
   if ((await Ledger.balance(q, tenantId)) < credits) throw new TelephonyRefused("Your business is out of credits. Ask your owner to top up.");
   const profile = await messagingProfileFor(q, tenantId);
   let r;

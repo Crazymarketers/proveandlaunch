@@ -99,9 +99,11 @@ export async function purgeExpiredAdImages(q: Queryable, limit = 200): Promise<n
   const rows = (await q.query<{ id: string; tenant_id: string; storage: string }>(
     "select id, tenant_id, storage from research.ad_assets where delete_after < now() order by delete_after limit $1", [limit])).rows;
   const b = bucket();
+  let deleted = 0;
   for (const r of rows) {
     if (r.storage === "r2") { if (!b) continue; await b.delete(keyOf(r.tenant_id, r.id)); }
     await q.query("delete from research.ad_assets where id = $1", [r.id]);
+    deleted++;
   }
-  return rows.length;
+  return deleted; // not rows.length: files in the bucket are left for a server that can reach it
 }
