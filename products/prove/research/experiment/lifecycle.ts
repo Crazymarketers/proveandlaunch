@@ -110,7 +110,7 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     await writable(c);
     const fee = s.prepareFeeCredits;
     if (fee > 0) {
-      if ((await Ledger.balance(c.q, c.tenantId)) < fee) refuse("Your business doesn’t have enough credits to prepare this research. Top up and try again.");
+      if ((await Ledger.spendableBalance(c.q, c.tenantId)) < fee) refuse("Your business doesn’t have enough credits to prepare this research. Top up and try again.");
       await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -fee, reason: "Research: evidence and personas", kind: "usage", actorUserId: c.userId, op: "research_prepare", units: 1 });
       await L.setPrepareFee(c.q, c.tenantId, e.id, fee);
     }

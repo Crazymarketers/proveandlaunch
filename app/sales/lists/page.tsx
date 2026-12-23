@@ -1,5 +1,5 @@
 /**
- * Page `/sales/lists`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales/lists`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
@@ -7,7 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesOnly } from "../page-guard";
 import { ListsView } from "./ListsView";
 import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
 
@@ -16,7 +16,7 @@ const SOURCE: Record<string, [string, string]> = { search: ["From search", "tag"
 
 /** Design: Prospects-lists. People added from search, ads or the owner, with the reason each one matches. */
 export default async function Lists({ searchParams }: { searchParams: Promise<{ list?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { list } = await searchParams;
   const all = data(await S.lists(actor));
   const picked = list ?? all[0]?.id;

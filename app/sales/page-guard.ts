@@ -17,6 +17,17 @@ export async function salesPage(): Promise<Actor | null> {
   return can(actor, "sales.workspace", { tenantId: actor.tenantId }) ? actor : null;
 }
 
+/**
+ * What each sales page calls: the same guard, answered with a 403 for a role that doesn't sell. The layout already
+ * shows that person the restricted state, but Next runs the page beside it, and a page that carried on without an
+ * actor crashed and filed a false code bug for the automatic fixer.
+ */
+export async function salesOnly(): Promise<Actor> {
+  const actor = await salesPage();
+  if (!actor) forbidden();
+  return actor;
+}
+
 /** Whether the person sees every seller's work (owner, sales co-admin, sales manager). Reps see their own. */
 export const seesTeam = (actor: Actor): boolean => can(actor, "sales.team", { tenantId: actor.tenantId });
 

@@ -74,6 +74,8 @@ const Activity = z.object({
   notes: z.string().max(2000, "Keep notes under 2,000 characters.").default(""),
   nextStep: z.string().trim().max(200, "Keep the next step under 200 characters.").optional(),
   nextAt: z.string().datetime({ offset: true, message: "Pick a date and time." }).optional().nullable(),
+  /** Set when recording how a past meeting went: its next date is a follow-up, not a new booking. */
+  held: z.boolean().optional(),
 });
 
 const ORDER: Stage[] = ["new", "contacted", "meeting", "proposal"];
@@ -114,7 +116,8 @@ async function applyActivity(c: Ctx, input: z.input<typeof Activity>): Promise<s
   await R.updateLead(c.q, c.tenantId, l.id, { stage: next, lastOutcome: outcome ?? undefined, nextStep: a.nextStep, nextAt: a.nextAt === undefined ? undefined : a.nextAt ? new Date(a.nextAt) : null });
   if (next && next !== l.stage) await publish(c.q, { type: "lead.stage_changed", payload: { leadId: l.id, from: l.stage, to: next } });
   if (a.kind === "call") await publish(c.q, { type: "call.logged", payload: { leadId: l.id, outcome: outcome ?? "none", ...(callResult ? { result: callResult } : {}) } });
-  if (a.kind === "meeting" && a.nextAt) await publish(c.q, { type: "meeting.booked", payload: { leadId: l.id, meetingId: `${l.id}:${a.nextAt}`, at: a.nextAt } });
+  // Learning counts meeting.booked as a good result, so a no-show with a follow-up date must not publish one.
+  if (a.kind === "meeting" && a.nextAt && !a.held) await publish(c.q, { type: "meeting.booked", payload: { leadId: l.id, meetingId: `${l.id}:${a.nextAt}`, at: a.nextAt } });
   if (outcome) await publish(c.q, { type: "outcome.tagged", payload: { leadId: l.id, tag: outcome } });
   const tags = [callResult ? CALL_RESULT_LABEL[callResult] : null, outcome ? OUTCOME_LABEL[outcome] : null].filter(Boolean);
   return [`${KIND_LABEL[a.kind]} logged`, ...tags].join(" · ");
@@ -127,7 +130,10 @@ const Move = z.object({
   lostReason: z.string().trim().max(200).optional(),
 });
 
-/** Moves a lead to a stage. Won and lost are audited and published; a loss needs a reason. */
+/**
+ * Moves a lead to a stage. Won and lost are audited and published; a loss needs a reason. Correcting the value or the
+ * reason of a deal that is already closed publishes nothing: the learning loop counts every deal.won as another win.
+ */
 export function moveStage(actor: Actor, meta: Meta, input: z.input<typeof Move>): Promise<Result<undefined>> {
   return run(actor, "sales.workspace", async (c) => {
     await writable(c);
@@ -138,9 +144,11 @@ export function moveStage(actor: Actor, meta: Meta, input: z.input<typeof Move>)
     const valueCents = m.value !== undefined ? Math.round(m.value * 100) : undefined;
     await R.updateLead(c.q, c.tenantId, l.id, { stage: m.stage, valueCents, lostReason: m.stage === "lost" ? m.lostReason! : null });
     await R.addActivity(c.q, c.tenantId, { leadId: l.id, userId: c.userId, kind: "stage", outcome: null, notes: `${STAGE_LABEL[l.stage]} → ${STAGE_LABEL[m.stage]}${m.lostReason ? `: ${m.lostReason}` : ""}` });
-    if (m.stage !== l.stage) await publish(c.q, { type: "lead.stage_changed", payload: { leadId: l.id, from: l.stage, to: m.stage } });
-    if (m.stage === "won") await publish(c.q, { type: "deal.won", payload: { dealId: l.id, value: (valueCents ?? l.valueCents) / 100 } });
-    if (m.stage === "lost") await publish(c.q, { type: "deal.lost", payload: { dealId: l.id, reason: m.lostReason! } });
+    if (m.stage !== l.stage) {
+      await publish(c.q, { type: "lead.stage_changed", payload: { leadId: l.id, from: l.stage, to: m.stage } });
+      if (m.stage === "won") await publish(c.q, { type: "deal.won", payload: { dealId: l.id, value: (valueCents ?? l.valueCents) / 100 } });
+      if (m.stage === "lost") await publish(c.q, { type: "deal.lost", payload: { dealId: l.id, reason: m.lostReason! } });
+    }
     await log(c, meta, { action: "lead.stage_changed", targetType: "lead", targetId: l.id, label: `Moved ${l.name} to ${STAGE_LABEL[m.stage]}`,
       field: "Stage", before: STAGE_LABEL[l.stage], after: STAGE_LABEL[m.stage] });
     return ok(undefined, `${l.name} moved to ${STAGE_LABEL[m.stage]}`);
@@ -220,33 +228,51 @@ export function leadDetail(actor: Actor, leadId: string) {
   });
 }
 
+/** The first moment of this month, in the server's time (UTC). */
+const startOfMonth = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), 1);
+
+/** Pipeline totals for one person or the team: what's open, each stage in count and money, and this month's wins and calls. */
+export type PipelineSummary = {
+  total: number; open: R.Sum; wonThisMonth: R.Sum; callsThisMonth: number; stages: ({ key: Stage; label: string } & R.Sum)[];
+};
+/**
+ * The figures at the top of the owner's home. A salesperson gets their own; the owner and sales managers get the
+ * team's. Added up in SQL, because the screens' lead lists stop at a few hundred rows and a total from one would be short.
+ */
+export function pipelineSummary(actor: Actor): Promise<Result<PipelineSummary>> {
+  return read(actor, async (c) => {
+    const who = c.seesTeam ? null : c.userId;
+    const since = startOfMonth();
+    const t = await R.pipelineTotals(c.q, c.tenantId, who, since);
+    const calls = await R.activityCounts(c.q, c.tenantId, who, since);
+    return { total: t.stages.reduce((n, s) => n + s.count, 0), open: t.open, wonThisMonth: t.won, callsThisMonth: calls.filter((x) => x.kind === "call").reduce((n, x) => n + x.n, 0),
+      stages: t.stages.map((s) => ({ ...s, label: STAGE_LABEL[s.key] })) };
+  });
+}
+
 /** My dashboard: today's follow-ups, this month's results and outcome tags. The owner sees the whole team. */
 export function dashboard(actor: Actor) {
   return read(actor, async (c) => {
     const who = c.seesTeam ? null : c.userId;
-    const all = await R.leads(c.q, c.tenantId, who);
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = startOfMonth(now);
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const open = all.filter((l) => l.stage !== "won" && l.stage !== "lost");
-    const wonThisMonth = all.filter((l) => l.stage === "won" && l.updatedAt >= monthStart);
+    const totals = await R.pipelineTotals(c.q, c.tenantId, who, monthStart);
     const counts = await R.activityCounts(c.q, c.tenantId, who, monthStart);
     const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, counts.filter((x) => x.outcome === o).reduce((a, x) => a + x.n, 0)])) as Record<Outcome, number>;
     const kinds = (k: string) => counts.filter((x) => x.kind === k).reduce((a, x) => a + x.n, 0);
-    // Open deals by forecast category; a deal nobody has forecast yet counts as pipeline, as in most CRMs.
-    const sum = (ls: LeadRow[]) => ({ count: ls.length, valueCents: ls.reduce((a, l) => a + l.valueCents, 0) });
-    const forecast = Object.fromEntries(FORECASTS.map((k) => [k, sum(open.filter((l) => (l.forecast ?? "pipeline") === k))])) as Record<Forecast, { count: number; valueCents: number }>;
     const slow = await R.untouchedInbound(c.q, c.tenantId, who, new Date(now.getTime() - SPEED_TO_LEAD_MINUTES * 60_000));
     return {
-      forecast,
+      forecast: totals.forecast,
       slowToLead: slow.map((l) => ({ ...l, waitingMinutes: Math.floor((now.getTime() - l.createdAt.getTime()) / 60_000) })),
-      open: open.length,
-      byStage: STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s], count: all.filter((l) => l.stage === s).length })),
-      won: { count: wonThisMonth.length, valueCents: wonThisMonth.reduce((a, l) => a + l.valueCents, 0) },
+      open: totals.open.count,
+      byStage: totals.stages.map((s) => ({ key: s.key, label: STAGE_LABEL[s.key], count: s.count })),
+      won: totals.won,
       calls: kinds("call"), meetings: kinds("meeting"), emails: kinds("email"),
       outcomes,
-      dueToday: open.filter((l) => l.nextAt && l.nextAt < endOfDay).sort((a, b) => +a.nextAt! - +b.nextAt!).slice(0, 8),
-      untouched: open.filter((l) => l.stage === "new").slice(0, 5),
+      due: await R.dueCounts(c.q, c.tenantId, who, endOfDay),
+      dueToday: await R.dueLeads(c.q, c.tenantId, who, endOfDay, 8),
+      untouched: await R.newLeads(c.q, c.tenantId, who, 5),
       recent: await R.recentActivity(c.q, c.tenantId, who, 8),
       upcomingMeetings: await upcoming(c.q, c.tenantId, who, 7, 8),
       meetingsBooked: await bookedSince(c.q, c.tenantId, who, monthStart),
@@ -258,17 +284,16 @@ export function dashboard(actor: Actor) {
 export function teamSales(actor: Actor) {
   return run(actor, "business.settings", async (c) => {
     const all = await R.leads(c.q, c.tenantId, null, 2000);
+    // Each seller's figures come from every lead, not from the 2,000 newest the deals table shows.
+    const totals = await R.sellerTotals(c.q, c.tenantId);
     const people = (await listPeople(c.q, c.tenantId)).filter((u) => u.status === "active" && sells(u));
     const names = new Map(people.map((u) => [u.id, u.name]));
-    for (const id of await userNames(c.q, all.map((l) => l.ownerId)).then((m) => [...m])) names.set(id[0], id[1]);
-    const ids = [...new Set([...people.map((p) => p.id), ...all.map((l) => l.ownerId)])];
-    const open = (l: LeadRow) => l.stage !== "won" && l.stage !== "lost";
+    for (const id of await userNames(c.q, [...totals.keys()]).then((m) => [...m])) names.set(id[0], id[1]);
+    const ids = [...new Set([...people.map((p) => p.id), ...totals.keys()])];
     const counts = await R.activityCounts(c.q, c.tenantId, null, new Date(Date.now() - 90 * 86400000));
     return ok({
       team: ids.map((id) => {
-        const mine = all.filter((l) => l.ownerId === id);
-        return { id, name: names.get(id) ?? "—", accounts: new Set(mine.map((l) => l.companyId)).size, open: mine.filter(open).length,
-          openValueCents: mine.filter(open).reduce((a, l) => a + l.valueCents, 0), won: mine.filter((l) => l.stage === "won").length };
+        return { id, name: names.get(id) ?? "—", ...(totals.get(id) ?? { accounts: 0, open: 0, openValueCents: 0, won: 0 }) };
       }).filter((r) => r.accounts > 0 || people.some((p) => p.id === r.id && p.id !== c.userId)),
       tags: OUTCOMES.map((o) => ({ key: o, label: OUTCOME_LABEL[o], count: counts.filter((x) => x.outcome === o).reduce((a, x) => a + x.n, 0) })),
       deals: all.map((l) => ({ id: l.id, name: l.name, company: l.company, owner: names.get(l.ownerId) ?? "—", ownerId: l.ownerId, stage: l.stage, stageLabel: STAGE_LABEL[l.stage],
@@ -285,7 +310,9 @@ export function markOptedOut(actor: Actor, meta: Meta, input: { leadId: string }
   return run(actor, "sales.workspace", async (c) => {
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     if (!l.email && !l.phone) refuse("Reveal their email or phone first, so there’s something to block.");
-    if (await isOptedOut(c.q, { email: l.email, phone: l.phone })) return ok(undefined, `${l.name} is already on the opt-out list.`);
+    // Already done only when every address we hold is on the list; one of two would leave the other open.
+    const listed = async (p: { email?: string | null; phone?: string | null }) => !(p.email ?? p.phone) || await isOptedOut(c.q, p);
+    if (await listed({ email: l.email }) && await listed({ phone: l.phone })) return ok(undefined, `${l.name} is already on the opt-out list.`);
     return ok(undefined, await optOutLead(c, meta, l.id));
   });
 }

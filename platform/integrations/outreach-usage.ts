@@ -35,7 +35,7 @@ export async function countLentEmail(q: Queryable, providerKey: string, tenantId
   const blocks = Math.floor(row.emails_unbilled / EMAILS_PER_CHARGE);
   if (!blocks) return 0;
   const each = Math.max(0, Math.ceil((await priceBook(q)).ops.find((o) => o.key === "sequence_emails")?.credits ?? DEFAULT_CREDITS));
-  const affordable = each ? Math.min(blocks, Math.floor((await Ledger.balance(q, tenantId)) / each)) : blocks;
+  const affordable = each ? Math.min(blocks, Math.floor((await Ledger.spendableBalance(q, tenantId)) / each)) : blocks;
   if (!affordable) return 0;
   const credits = affordable * each;
   if (credits) await Ledger.addEntry(q, { tenantId, delta: -credits, reason: `Sequence emails on the shared account: ${affordable * EMAILS_PER_CHARGE}`, kind: "usage",

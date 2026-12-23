@@ -15,6 +15,7 @@ import { isOptedOut, recordOptOut } from "@/platform/privacy";
 import { outreach, OutreachRefused, ProviderError, ProviderUnavailable, type Enrolment, type OutreachStatus, type SequenceReadiness } from "@/platform/integrations";
 import { Id, log, ok, read, refuse, run, type Ctx, type Meta, type Result, writable } from "./common";
 import { ownLead } from "./leads";
+import { toE164 } from "./phone";
 import * as R from "./repo";
 
 /** Plain words for each sequence enrolment status. */
@@ -241,6 +242,12 @@ export async function applySequenceEvent(q: Queryable, e: DeliveredEvent): Promi
     await R.addSuppression(q, tenantId, l.email.toLowerCase(), e.type === "email.bounced" ? "Bounced" : "Unsubscribed", null);
     if (e.type === "prospect.unsubscribed") {
       await recordOptOut(q, { email: l.email, note: fromMailbox(p) ? "Asked to stop in a reply" : "Unsubscribed via an email sequence" });
+      // "Stop calling me", written in an email, is about the phone as much as the email.
+      const phone = p.channel === "call" ? toE164(l.phone) : null;
+      if (phone) {
+        await R.addSuppression(q, tenantId, phone, "Asked not to be called", null);
+        await recordOptOut(q, { phone, note: "Asked not to be called, in a reply" });
+      }
       if (l.stage !== "won") await R.updateLead(q, tenantId, l.id, { stage: "lost", lostReason: "Unsubscribed", nextStep: "", nextAt: null });
     }
   }

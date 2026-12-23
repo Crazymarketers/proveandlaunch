@@ -22,7 +22,7 @@ import * as Billing from "@/platform/billing";
 import * as Pay from "@/platform/billing";
 import { assertWritable, ReadOnlyAccount } from "@/platform/billing";
 import { priceBook } from "@/platform/admin";
-import { reassignOpenLeads } from "@/products/launch/sales";
+import { exportBook, reassignOpenLeads } from "@/products/launch/sales";
 import { getBranding, saveBranding } from "./settings";
 import { activity } from "./overview";
 import * as WL from "./white-label";
@@ -476,15 +476,23 @@ export function setRequireMfa(actor: Actor, meta: Meta, input: { on: boolean; ty
 
 const csvCell = (x: unknown) => { let s = String(x ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
 
-/** "Export everything": accounts, contacts, deals, calls and notes. Those arrive with the sales module (Phase 3); the file has their columns now. */
+/**
+ * "Export everything": one file of accounts, contacts and deals, one of calls and notes. The rows come from the sales
+ * module's own export. Owner-only, needs the business name typed, and audited, because it hands out customer details.
+ */
 export function exportData(actor: Actor, meta: Meta, input: { typed: string }) {
   return run(actor, "business.settings", async (q, tenantId) => {
     await typedName(q, tenantId, input.typed);
-    const rows: unknown[][] = [["Account", "Contact", "Email", "Deal", "Stage", "Value"]];
-    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
-    await log(q, meta, { action: "business.data_exported", targetType: "business", targetId: tenantId, field: "Rows", after: String(rows.length - 1),
+    const book = await exportBook(q, tenantId);
+    const csv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    const files = [
+      { filename: "business-data.csv", csv: csv(["Account", "Contact", "Email", "Phone", "Deal", "Stage", "Value", "Do not contact"], book.contacts.map((c) => [c.account, c.contact, c.email, c.phone, c.deal, c.stage, c.value, c.doNotContact])) },
+      { filename: "business-activity.csv", csv: csv(["When (UTC)", "Contact", "Account", "What", "Call result", "Outcome", "Notes", "By"],
+        book.activity.map((a) => [a.at.toISOString().replace("T", " ").slice(0, 19), a.contact, a.account, a.what, a.callResult, a.outcome, a.notes, a.by])) },
+    ];
+    await log(q, meta, { action: "business.data_exported", targetType: "business", targetId: tenantId, field: "Rows", after: String(book.contacts.length + book.activity.length),
       label: "Data exported · accounts, contacts, deals, calls" });
-    return ok("Export started", { csv, filename: "business-data.csv" });
+    return ok("Export started", { files });
   });
 }
 

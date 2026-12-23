@@ -36,7 +36,8 @@ export async function adjustCredits(actor: Actor, meta: Meta, input: { tenantId:
       reason: Reason, typed: z.string().optional(), code: z.string().optional() }).parse(input);
     const t = await tenant(q, p.tenantId);
     const neg = p.kind === "fix" || p.kind === "refund";
-    const bal = await balance(q, t.id);
+    // Taking credits away follows the same rule as spending them: under the business's spend lock (S-025).
+    const bal = neg ? await Ledger.spendableBalance(q, t.id) : await balance(q, t.id);
     if (neg && p.amount > bal) refuse(`They have ${num(bal)} credits. Enter that or less.`);
     // Large or negative changes need the business name typed (design rule).
     if ((neg || p.amount > 10000) && (p.typed ?? "").trim() !== t.name) refuse(`Type “${t.name}” exactly to confirm.`);

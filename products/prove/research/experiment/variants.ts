@@ -64,7 +64,10 @@ export async function queueVariantRun(q: Queryable, actor: Actor, base: R.Experi
   return { experimentId: id, credits: est.credits };
 }
 
-/** The business's credit balance. */
+/**
+ * The credits a business can spend now, for the check just before a rerun or a round is charged. Takes the spend lock
+ * for the rest of the transaction (finding S-025), so call it only where the charge follows.
+ */
 export async function creditBalance(q: Queryable, tenantId: string): Promise<number> {
-  return Ledger.balance(q, tenantId);
+  return Ledger.spendableBalance(q, tenantId);
 }

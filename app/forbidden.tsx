@@ -42,6 +42,14 @@ export default async function Forbidden() {
             <p className="small">{me.role === "owner" ? "Contact support if your business needs it." : "Ask your owner if you need it."} Nothing you saved in it is lost.</p>
             <Link className="btn lime" href="/">Back to your workspace</Link>
           </div>
+        ) : me && !inConsole ? (
+          // Someone in a business opening another department's page. The console's words would make no sense to them.
+          <div className="panel empty" style={{ margin: "40px auto", maxWidth: 560 }}>
+            <span className="eyebrow">Not in your role</span>
+            <h1 className="h1">Your role doesn’t include this page.</h1>
+            <p className="small">{me.role === "owner" ? "It isn’t part of what your business has. Open Billing to see your plan, or contact support." : "Ask your owner if you need something from it."}</p>
+            <Link className="btn lime" href="/">Back to your workspace</Link>
+          </div>
         ) : <PermissionDenied />}
       </main>
     </div>

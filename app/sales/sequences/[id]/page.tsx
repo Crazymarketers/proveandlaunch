@@ -1,5 +1,5 @@
 /**
- * Page `/sales/sequences/[id]`. Permission checked on the server: `sales.workspace` (via salesPage). Everyone in sales
+ * Page `/sales/sequences/[id]`. Permission checked on the server: `sales.workspace` (via salesOnly). Everyone in sales
  * can open a sequence; only the owner can change it (the editor is read-only for others, and saveSequence refuses them).
  */
 
@@ -8,14 +8,14 @@ import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage } from "../../page-guard";
+import { data, salesOnly } from "../../page-guard";
 import { SequenceEditorView } from "./SequenceEditorView";
 
 export const metadata: Metadata = { title: "Sequence editor" };
 
 /** Design: Follow-up sequences → Edit (3.15). The steps, in order, and the stop rules that are always on. */
 export default async function SequenceEdit({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { id } = await params;
   const seqId = decodeURIComponent(id);
   if (!seqId || seqId.length > 200) notFound();

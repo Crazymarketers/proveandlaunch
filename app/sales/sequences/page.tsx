@@ -1,5 +1,5 @@
 /**
- * Page `/sales/sequences`. Permission checked on the server: `sales.workspace` (via salesPage). Everyone in sales sees
+ * Page `/sales/sequences`. Permission checked on the server: `sales.workspace` (via salesOnly). Everyone in sales sees
  * the library; only the owner changes sequences (checked again by each action). A salesperson's numbers and
  * enrolments cover only their own leads.
  */
@@ -10,7 +10,7 @@ import * as S from "@/products/launch/sales";
 import * as AP from "@/platform/ai/autopilot";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage } from "../page-guard";
+import { data, salesOnly } from "../page-guard";
 import { SequenceActions } from "./SequenceActions";
 
 export const metadata: Metadata = { title: "Sequences" };
@@ -22,7 +22,7 @@ const ST_CLS: Record<string, string> = { active: "tag lime", paused: "tag", repl
 
 /** Design: Follow-up sequences (3.14). The library with each sequence's numbers, the builder, enrolments, after-call presets and A/B tests. */
 export default async function Sequences({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const sp = await searchParams;
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "library";
   const [res, ap, running, sh] = await Promise.all([S.sequenceLibrary(actor), AP.settings(actor), AP.runsRunning(actor),

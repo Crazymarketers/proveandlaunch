@@ -1,5 +1,5 @@
 /**
- * Page `/sales/conversations/[id]`. Permission checked on the server: `sales.workspace` (via salesPage), then the call
+ * Page `/sales/conversations/[id]`. Permission checked on the server: `sales.workspace` (via salesOnly), then the call
  * must be the person's own (the owner: anyone's on the team). Opening it reads the transcript, which is audited.
  */
 
@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import * as AI from "@/platform/ai";
 import { requestMeta } from "@/shared/security/request-context";
-import { data, salesPage } from "../../page-guard";
+import { data, salesOnly } from "../../page-guard";
 import { CallDetail } from "./CallDetail";
 
 export const metadata: Metadata = { title: "Call detail" };
@@ -16,7 +16,7 @@ const when = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", d
 
 /** Design: Conversations → Call (3.11). Recording, transcript and the AI summary to approve. */
 export default async function Call({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { id } = await params;
   const c = data(await S.conversation(actor, id));
   if (!c) notFound();

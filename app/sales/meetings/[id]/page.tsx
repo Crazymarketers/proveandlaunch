@@ -1,5 +1,5 @@
 /**
- * Page `/sales/meetings/[id]`. Permission checked on the server: `sales.workspace` (via salesPage), then the meeting
+ * Page `/sales/meetings/[id]`. Permission checked on the server: `sales.workspace` (via salesOnly), then the meeting
  * must be the person's own (the owner: anyone's on the team); otherwise "not found".
  */
 
@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage } from "../../page-guard";
+import { data, salesOnly } from "../../page-guard";
 import { meetingSel } from "../detail";
 import { MeetingDetail } from "./MeetingDetail";
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Meeting" };
 
 /** Design: Meetings → Meeting (3.13). Brief, agenda, likely questions and the outcome after the meeting. */
 export default async function Meeting({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { id } = await params;
   const m = data(await S.meetingDetail(actor, id));
   if (!m) notFound();

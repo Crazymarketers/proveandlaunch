@@ -245,6 +245,49 @@ export async function getLead(q: Queryable, tenantId: string, id: string): Promi
 export async function leads(q: Queryable, tenantId: string, ownerId: string | null, limit = 500): Promise<LeadRow[]> {
   return (await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) order by l.updated_at desc limit $3`, [tenantId, ownerId, limit])).rows.map(toLead);
 }
+/** A number of deals and what they add up to. */
+export type Sum = { count: number; valueCents: number };
+const OPEN = "stage not in ('won','lost')";
+/**
+ * Pipeline totals over every lead of one person (ownerId) or, with null, the whole business: each stage, everything
+ * open, open deals by forecast category, and deals won since a date. One grouped query, so a big business isn't
+ * counted from a shortened list. Won deals are dated by closed_at (migration 0127), never by their last edit.
+ */
+export async function pipelineTotals(q: Queryable, tenantId: string, ownerId: string | null, wonSince: Date): Promise<{ stages: ({ key: Stage } & Sum)[]; open: Sum; won: Sum; forecast: Record<Forecast, Sum> }> {
+  const rows = (await q.query<{ stage: Stage; forecast: Forecast; n: number; v: string; won_n: number; won_v: string }>(`
+    select stage, coalesce(forecast, 'pipeline') forecast, count(*)::int n, coalesce(sum(value_cents), 0) v,
+      count(*) filter (where stage = 'won' and closed_at >= $3)::int won_n, coalesce(sum(value_cents) filter (where stage = 'won' and closed_at >= $3), 0) won_v
+    from sales.leads where tenant_id = $1 and ($2::uuid is null or owner_id = $2) group by 1, 2`, [tenantId, ownerId, wonSince])).rows;
+  const sum = (rs: typeof rows): Sum => ({ count: rs.reduce((a, r) => a + r.n, 0), valueCents: rs.reduce((a, r) => a + Number(r.v), 0) });
+  const open = rows.filter((r) => r.stage !== "won" && r.stage !== "lost");
+  return {
+    stages: STAGES.map((key) => ({ key, ...sum(rows.filter((r) => r.stage === key)) })),
+    open: sum(open),
+    won: { count: rows.reduce((a, r) => a + r.won_n, 0), valueCents: rows.reduce((a, r) => a + Number(r.won_v), 0) },
+    // A deal nobody has forecast yet counts as pipeline, as in most CRMs.
+    forecast: Object.fromEntries(FORECASTS.map((k) => [k, sum(open.filter((r) => r.forecast === k))])) as Record<Forecast, Sum>,
+  };
+}
+/** Each seller's accounts, open deals and wins, over every lead in the business. Keyed by the lead owner's id. */
+export async function sellerTotals(q: Queryable, tenantId: string): Promise<Map<string, { accounts: number; open: number; openValueCents: number; won: number }>> {
+  const rows = (await q.query<{ owner_id: string; accounts: number; open: number; v: string; won: number }>(`select owner_id, count(distinct company_id)::int accounts,
+    count(*) filter (where ${OPEN})::int open, coalesce(sum(value_cents) filter (where ${OPEN}), 0) v, count(*) filter (where stage = 'won')::int won
+    from sales.leads where tenant_id = $1 group by owner_id`, [tenantId])).rows;
+  return new Map(rows.map((r) => [r.owner_id, { accounts: r.accounts, open: r.open, openValueCents: Number(r.v), won: r.won }]));
+}
+/** Open leads whose next step is due before a time, soonest first. */
+export async function dueLeads(q: Queryable, tenantId: string, ownerId: string | null, before: Date, limit: number): Promise<LeadRow[]> {
+  return (await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) and l.${OPEN} and l.next_at < $3 order by l.next_at limit $4`, [tenantId, ownerId, before, limit])).rows.map(toLead);
+}
+/** How many open leads have a next step due before a time, and how many of those are already late. */
+export async function dueCounts(q: Queryable, tenantId: string, ownerId: string | null, before: Date): Promise<{ total: number; overdue: number }> {
+  return (await q.query<{ total: number; overdue: number }>(`select count(*)::int total, count(*) filter (where next_at < now())::int overdue
+    from sales.leads where tenant_id = $1 and ($2::uuid is null or owner_id = $2) and ${OPEN} and next_at < $3`, [tenantId, ownerId, before])).rows[0];
+}
+/** Leads nobody has worked yet, most recently added or changed first. */
+export async function newLeads(q: Queryable, tenantId: string, ownerId: string | null, limit: number): Promise<LeadRow[]> {
+  return (await q.query<LeadDb>(`${LEAD_SELECT} where l.tenant_id = $1 and ($2::uuid is null or l.owner_id = $2) and l.stage = 'new' order by l.updated_at desc limit $3`, [tenantId, ownerId, limit])).rows.map(toLead);
+}
 /** Updates the given lead fields. Column names come from a fixed map. */
 export async function updateLead(q: Queryable, tenantId: string, id: string, p: { stage?: Stage; valueCents?: number; nextStep?: string; nextAt?: Date | null; lastOutcome?: Outcome; lostReason?: string | null; ownerId?: string; forecast?: Forecast | null; closeOn?: string | null }) {
   const cols: Record<string, string> = { stage: "stage", valueCents: "value_cents", nextStep: "next_step", nextAt: "next_at", lastOutcome: "last_outcome", lostReason: "lost_reason", ownerId: "owner_id", forecast: "forecast", closeOn: "close_on" };

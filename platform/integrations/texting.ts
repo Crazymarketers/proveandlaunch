@@ -84,6 +84,8 @@ export async function sendBusinessText(q: Queryable, p: { leadId: string; userId
   if (!number) throw new TelephonyRefused("None of your business’s numbers is registered for texting yet.");
   const segments = segmentsOf(body);
   const credits = segments * (await priceOf(q, "sms"));
+  // Not under the spend lock: it would be held through the provider's call (up to 20 seconds), stopping every other
+  // charge and the SMS gateway for this business. Two at once can overspend by one text (finding S-433).
   if ((await Ledger.balance(q, tenantId)) < credits) throw new TelephonyRefused("Your business is out of credits. Ask your owner to top up.");
   const profile = await messagingProfileFor(q, tenantId);
   let r;
@@ -313,7 +315,7 @@ export async function chargeDueRegistrations(max = 200): Promise<{ charged: numb
       const row = (await q.query<{ next_charge_at: Date }>("select next_charge_at from integrations.texting_registrations where status = 'approved' and next_charge_at <= now() for update")).rows[0];
       if (!row) return null;
       const price = await priceOf(q, "text_registration_monthly");
-      if ((await Ledger.balance(q, d.tenant_id)) >= price) {
+      if ((await Ledger.spendableBalance(q, d.tenant_id)) >= price) {
         if (price) await Ledger.addEntry(q, { tenantId: d.tenant_id, delta: -price, reason: "Text registration: monthly carrier fee", kind: "usage", actorUserId: null, op: "text_registration_monthly", units: 1 });
         await q.query(`update integrations.texting_registrations set monthly_credits = $1,
           next_charge_at = greatest(next_charge_at, now() - interval '1 month') + interval '1 month'`, [price]);

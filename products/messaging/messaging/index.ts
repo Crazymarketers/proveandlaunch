@@ -26,6 +26,7 @@ import { raiseAlert } from "@/platform/admin";
 import { alertBigCampaign, noteBigCampaign } from "./notices";
 import { SENSITIVE_HIDDEN, sensitiveRefusal } from "./sensitive";
 import { allowanceRefusal, resumeRefusal } from "./allowances";
+import { nextRepeat } from "./repeat";
 
 /** What every messaging action returns. */
 export type Result<T = undefined> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };
@@ -664,15 +665,6 @@ export function addGroupsToCampaign(actor: Actor, meta: Meta, input: unknown): P
       metadata: { groups: ids, added, optedOut, consentConfirmed: true } });
     return done(`${added.toLocaleString("en")} numbers added from ${ids.length === 1 ? "the group" : `${ids.length} groups`}.`, { added, optedOut, repeated, total });
   }));
-}
-
-/** When the next send of a series is due: `made` sends after the first, a day, week or calendar month apart. */
-function nextRepeat(first: Date, every: "day" | "week" | "month", made: number): Date {
-  const d = new Date(first);
-  if (every === "day") d.setUTCDate(d.getUTCDate() + made);
-  else if (every === "week") d.setUTCDate(d.getUTCDate() + 7 * made);
-  else d.setUTCMonth(d.getUTCMonth() + made);
-  return d;
 }
 
 /** How long a series may run from its first send (finding S-242): about three months. */

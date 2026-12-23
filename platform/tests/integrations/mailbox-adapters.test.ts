@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { buildMessage, cleanSnippet, encodeWord, isClearOptOut, mailbox, messageIds, newMessageId, parseHeaders, plainText, fromAddress } from "@/platform/integrations/adapters/mime";
+import { buildMessage, cleanSnippet, encodeWord, isClearOptOut, mailbox, messageIds, newMessageId, parseHeaders, plainText, fromAddress, stopsCalls } from "@/platform/integrations/adapters/mime";
 import { gmail, gmailScopes, GMAIL_READ, GMAIL_SEND } from "@/platform/integrations/adapters/gmail";
 import { outlookMail, OUTLOOK_SCOPES } from "@/platform/integrations/adapters/outlook-mail";
 import { imapSmtp, isSafeHost, PRESETS, type Credentials } from "@/platform/integrations/adapters/imap-smtp";
@@ -76,8 +76,10 @@ describe("reading replies (untrusted input)", () => {
     expect(cleanSnippet("<script>alert(1)</script> thanks &amp; bye")).toBe("alert(1) thanks & bye");
   });
   it("opts out only on a clear ask, never on a guess", () => {
-    for (const s of ["STOP", "Unsubscribe", "please remove me", "Remove me from your list please", "Don't email me again", "stop emailing me", "Take me off"]) expect(isClearOptOut(s), s).toBe(true);
-    for (const s of ["", "Can't stop thinking about this, let's talk", "Not now, maybe in Q2", "Please remove the old pricing and resend", "Who are you?", "x".repeat(200)]) expect(isClearOptOut(s), s).toBe(false);
+    for (const s of ["STOP", "Unsubscribe", "please remove me", "Remove me from your list please", "Don't email me again", "stop emailing me", "Take me off", "Stop calling me", "Please don’t call me again", "stop texting us", "Not interested, please remove me from your list"]) expect(isClearOptOut(s), s).toBe(true);
+    for (const s of ["Stop calling me", "Don't text us again"]) expect(stopsCalls(s), s).toBe(true);
+    for (const s of ["STOP", "Don't email me again"]) expect(stopsCalls(s), s).toBe(false);
+    for (const s of ["", "Can't stop thinking about this, let's talk", "Not now, maybe in Q2", "Please remove the old pricing and resend", "Who are you?", "Don't call me on Tuesday", "Not interested", "x".repeat(200)]) expect(isClearOptOut(s), s).toBe(false);
   });
 });
 

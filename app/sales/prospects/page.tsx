@@ -1,11 +1,11 @@
 /**
- * Page `/sales/prospects`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales/prospects`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
 import * as S from "@/products/launch/sales";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesOnly } from "../page-guard";
 import { SearchView } from "./SearchView";
 
 export const metadata: Metadata = { title: "Find prospects" };
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Find prospects" };
  */
 export default async function FindProspects({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { saved: open } = await searchParams;
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const lists = data(await S.lists(actor)).map((l) => ({ id: l.id, name: l.name }));
   const cost = data(await S.revealCost(actor));
   const saved = data(await S.signalSearches(actor)).map((s) => ({ id: s.id, name: s.name, why: s.why, cadence: s.cadence, paused: s.paused, pausedReason: s.pausedReason,

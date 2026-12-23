@@ -1,18 +1,18 @@
 /**
- * Page `/sales/pipeline`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales/pipeline`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
 import * as S from "@/products/launch/sales";
 import { due } from "@/shared/format";
-import { data, salesPage, seesTeam } from "../page-guard";
+import { data, salesOnly, seesTeam } from "../page-guard";
 import { PipelineView } from "./PipelineView";
 
 export const metadata: Metadata = { title: "Pipeline" };
 
 /** Design: Pipeline-mel7 (board, table and follow-ups). Salespeople see their own leads; the owner sees everyone's, with owners named. */
 export default async function Pipeline({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { view } = await searchParams;
   const p = data(await S.pipeline(actor));
   return (

@@ -177,6 +177,14 @@ export async function isApproved(q: Queryable, approvalId: string): Promise<bool
   return (await R.getApproval(q, approvalId))?.status === "approved";
 }
 
+/**
+ * The newest request another module filed for one piece of work, or null: its reference, or that reference followed by
+ * ":…" for a repeat after a "no". The module asks here instead of remembering an id, which it can lose or let go stale.
+ */
+export async function latestApprovalFor(q: Queryable, ref: { module: string; id: string }): Promise<{ id: string; status: R.ApprovalRow["status"] } | null> {
+  return R.latestBySource(q, ref);
+}
+
 // ---------- Reading ----------
 type Named<T> = T & { submittedByName: string; decidedByName: string | null };
 async function withNames<T extends { submittedBy: string; decidedBy: string | null }>(q: Queryable, rows: T[]): Promise<Named<T>[]> {

@@ -111,7 +111,7 @@ export function logMeetingOutcome(actor: Actor, meta: Meta, input: z.input<typeo
     await c.q.query("update sales.meetings set outcome = $2, outcome_at = now(), outcome_by = $3, updated_at = now() where id = $1", [m.id, p.data.outcome, c.userId]);
     const label = MEETING_OUTCOME_LABEL[p.data.outcome];
     await logActivityIn(c, {
-      leadId: m.leadId, kind: "meeting", outcome: p.data.buyer as Outcome | null, notes: `${m.title}: ${label}${p.data.notes.trim() ? `. ${p.data.notes.trim()}` : ""}`.slice(0, 2000),
+      leadId: m.leadId, kind: "meeting", held: true, outcome: p.data.buyer as Outcome | null, notes: `${m.title}: ${label}${p.data.notes.trim() ? `. ${p.data.notes.trim()}` : ""}`.slice(0, 2000),
       nextStep: p.data.outcome === "no_show" ? "Recover the no-show: propose new times" : p.data.outcome === "needs_follow_up" ? "Follow up after the meeting" : undefined,
       nextAt: p.data.outcome === "no_show" || p.data.outcome === "needs_follow_up" ? new Date(Date.now() + DAY).toISOString() : undefined,
     });

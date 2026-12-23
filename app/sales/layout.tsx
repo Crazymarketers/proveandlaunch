@@ -24,7 +24,8 @@ export default async function SalesLayout({ children }: { children: ReactNode })
           <span className="eyebrow">Restricted</span>
           <h1 className="h1">Only salespeople and the owner can open the sales app</h1>
           <span className="small">Your role doesn’t include selling. Ask the owner if you need something from here.</span>
-          <Link className="btn lime" href="/app">Back to your dashboard</Link>
+          {/* The site root knows each role's own home; /app is the owner's and would refuse them again. */}
+          <Link className="btn lime" href="/">Back to your workspace</Link>
         </main>
       </div>
     );
