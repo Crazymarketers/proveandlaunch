@@ -10,12 +10,13 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .sandbox import ToolFailed, run_tool
+from .sandbox import ToolFailed, ToolTimedOut, run_tool
 
 HOOK = (0.0, 1.0, 2.0, 3.0)
 MIN_GAP = 0.4
 MAX_FRAMES = {"standard": 12, "deep": 24}
-# Sound often runs on after the last picture, and ffmpeg then gives no frame and no error: look a little earlier.
+# Sound often runs on after the last picture, and ffmpeg then gives no frame (version 6, silently) or
+# an error (version 7, in the image): either way, look a little earlier.
 EARLIER = (0.0, 0.5, 2.0, 5.0)
 STORYBOARD_FRAMES = 12  # every frame standard mode picks, so the end of the ad (the call to action) is always on it
 _PTS = re.compile(rb"pts_time:\s*([0-9.]+)")
@@ -78,8 +79,13 @@ def extract(path: Path, picks: list[Pick], out: Path, width: int = 768) -> list[
     for i, p in enumerate(picks):
         f = out / f"frame_{i:02d}.jpg"
         for back in EARLIER:
-            run_tool("ffmpeg", ["-ss", f"{max(0.0, p.t - back):.3f}", "-i", str(path), "-frames:v", "1", "-an", "-sn", "-map_metadata", "-1",
-                                "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", "-y", str(f)], cwd=out)
+            try:
+                run_tool("ffmpeg", ["-ss", f"{max(0.0, p.t - back):.3f}", "-i", str(path), "-frames:v", "1", "-an", "-sn", "-map_metadata", "-1",
+                                    "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", "-y", str(f)], cwd=out)
+            except ToolTimedOut:
+                raise
+            except ToolFailed:
+                f.unlink(missing_ok=True)  # never keep half a picture
             if f.is_file():
                 break
         if not f.is_file():

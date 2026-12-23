@@ -10,7 +10,7 @@ from PIL import Image
 
 from media_core import audio, frames as F, images
 from media_core.probe import probe
-from media_core.sandbox import Limits, ToolFailed, run_tool
+from media_core.sandbox import Limits, ToolFailed, ToolTimedOut, run_tool
 from media_core.sniff import sniff
 
 
@@ -117,6 +117,25 @@ class TestFrames:
                         "-pix_fmt", "yuv420p", "-y", str(src)], check=True)
         files = F.extract(src, [F.Pick(0.0, "hook"), F.Pick(3.75, "end")], tmp_path / "f")
         assert len(files) == 2 and all(f.is_file() for f in files)
+
+    def test_looks_earlier_when_ffmpeg_calls_a_missing_picture_an_error(self, tmp_path, monkeypatch):
+        """ffmpeg 7 (in the image) fails when there is no picture at that time; ffmpeg 6 says nothing. Both mean: look earlier."""
+        def run(tool, args, cwd):
+            if float(args[1]) > 2:
+                raise ToolFailed("no picture there")
+            Path(args[-1]).write_bytes(b"jpeg")
+        monkeypatch.setattr(F, "run_tool", run)
+        assert len(F.extract(tmp_path / "ad.mp4", [F.Pick(3.75, "end")], tmp_path / "f")) == 1
+
+    def test_a_file_that_takes_too_long_is_not_tried_again(self, tmp_path, monkeypatch):
+        calls = []
+        def run(tool, args, cwd):
+            calls.append(args)
+            raise ToolTimedOut("The file took too long to read.")
+        monkeypatch.setattr(F, "run_tool", run)
+        with pytest.raises(ToolTimedOut):
+            F.extract(tmp_path / "ad.mp4", [F.Pick(3.75, "end")], tmp_path / "f")
+        assert len(calls) == 1
 
 
 class TestImages:
