@@ -1,6 +1,7 @@
 /**
- * Console unreachable numbers (client): the list's size, the businesses checked against it and what that saved them,
- * a search for one number (with unblock and forget), the list itself (masked), and the rules. Every change asks for a
+ * Console unreachable numbers (client): the number book's size, the businesses checked against it and what that saved
+ * them, a search for one number (with unblock and forget), the book itself (every number a partner was given,
+ * delivered or not, masked), and the rules. Every change asks for a
  * reason and is checked and audited on the server (modules/messaging/reach.ts); hiding a button here is never the
  * control. Uses the console's existing panels, tables, tabs and dialogs, so nothing is restyled.
  */
@@ -13,10 +14,18 @@ import type { ReachBusiness, ReachEntry, ReachMode, ReachOverview, ReachSavings 
 import { blockNumbers, forgetNumber, setBusinessReach, setReachRules, unblockNumber } from "../actions";
 import { ago, credits, n, network } from "../format";
 
-type Kind = "unreachable" | "watching" | "blocked";
-const KINDS: [Kind, string][] = [["unreachable", "Unreachable"], ["watching", "Being watched"], ["blocked", "Blocked"]];
+type Kind = "all" | "delivering" | "unreachable" | "watching" | "blocked";
+const KINDS: [Kind, string][] = [["all", "All numbers"], ["delivering", "Delivering"], ["unreachable", "Unreachable"], ["watching", "Being watched"], ["blocked", "Blocked"]];
 const MODE_WORDS: Record<ReachMode, string> = { off: "Not checked", charged: "Checked · skipped texts charged", free: "Checked · skipped texts free" };
-const STATE: Record<ReachEntry["state"], [string, string]> = { unreachable: ["Not sent", "alert"], blocked: ["Blocked", "alert"], watching: ["Still sent", "warn"] };
+const STATE: Record<ReachEntry["state"], [string, string]> = { unreachable: ["Not sent", "alert"], blocked: ["Blocked", "alert"], watching: ["Still sent", "warn"],
+  delivering: ["Delivering", "ok"], seen: ["No answer yet", ""] };
+const EMPTY: Record<Kind, [string, string]> = {
+  all: ["No numbers yet", "The book fills from real delivery results as texts go out, every few minutes."],
+  delivering: ["No delivering numbers yet", "Numbers appear here once a text to them is delivered."],
+  unreachable: ["No unreachable numbers yet", "A number lands here once it fails as many times as your rule says."],
+  watching: ["No numbers being watched", "Numbers that failed, but not yet enough times to stop, show here."],
+  blocked: ["No blocked numbers", "Block numbers a network or a business tells you are dead."],
+};
 const day = (d: Date | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const int = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
 
@@ -45,13 +54,13 @@ export function NumbersView({ overview, list, kind, country, checked, savings, s
   return (
     <>
       <div className="ph"><div className="ph-l"><span className="eyebrow">SMS gateway</span><h1 className="display d-m">Unreachable numbers</h1>
-        <p className="lede">Numbers that never receive texts. Businesses you check against this list don’t send to them, so nobody pays a partner for a text that can’t arrive.</p></div>
+        <p className="lede">Every number we have sent to, delivered or not. Businesses you check don’t send to numbers that keep failing, so nobody pays a partner for a text that can’t arrive.</p></div>
         <div className="ph-r"><button type="button" className="btn lime" onClick={() => setBlock(true)}>Block numbers</button></div></div>
       {tabs}
       <div className="kpis k4">
+        <div className="kpi"><span className="eyebrow">Numbers in the book</span><b>{n(overview.total)}</b><span className="delta">{n(overview.delivering)} delivering</span></div>
         <div className="kpi"><span className="eyebrow">Unreachable</span><b>{n(overview.unreachable)}</b><span className="delta">not sent for checked businesses</span></div>
-        <div className="kpi"><span className="eyebrow">Being watched</span><b>{n(overview.watching)}</b><span className="delta">failed, not enough to count yet</span></div>
-        <div className="kpi"><span className="eyebrow">Blocked</span><b>{n(overview.blocked)}</b><span className="delta">by hand</span></div>
+        <div className="kpi"><span className="eyebrow">Being watched</span><b>{n(overview.watching)}</b><span className="delta">failed, not enough to stop yet · {n(overview.blocked)} blocked by hand</span></div>
         <div className="kpi"><span className="eyebrow">Skipped ({savingsDays} days)</span><b>{n(total.skipped)}</b>
           <span className="delta">{credits(total.waived)} credits saved for businesses · {credits(total.charged)} charged</span></div>
       </div>
@@ -80,37 +89,37 @@ export function NumbersView({ overview, list, kind, country, checked, savings, s
           <button type="submit" className="btn ghost">Find number</button>
         </div>
         {found === null && <p className="small" role="status">That isn’t a phone number. Type it with its country code.</p>}
-        {found && !found.entry && <p className="small" role="status"><span className="num">+{found.number}</span> has no failures on record and isn’t blocked. Texts to it go out as usual.</p>}
+        {found && !found.entry && <p className="small" role="status"><span className="num">+{found.number}</span> hasn’t been sent to yet and isn’t blocked. Texts to it go out as usual.</p>}
         {found?.entry && <div className="li" role="status" style={{ marginTop: 12 }}><span className="grow"><b className="small"><span className="num">+{found.number}</span> · {STATE[found.entry.state][0]}</b>
-          <small>{found.entry.failureDays} failed day{found.entry.failureDays === 1 ? "" : "s"}{found.entry.lastFailedAt ? ` · last failed ${day(found.entry.lastFailedAt)}` : ""} · last delivered {day(found.entry.lastDeliveredAt)}{found.entry.blockNote ? ` · blocked: ${found.entry.blockNote}` : ""}</small></span>
+          <small>{n(found.entry.deliveredCount)} delivered · {n(found.entry.failedCount)} failed in all · {found.entry.failures} failed since its last delivery, on {found.entry.failureDays} day{found.entry.failureDays === 1 ? "" : "s"}{found.entry.lastFailedAt ? ` · last failed ${day(found.entry.lastFailedAt)}` : ""} · last delivered {day(found.entry.lastDeliveredAt)}{found.entry.blockNote ? ` · blocked: ${found.entry.blockNote}` : ""}</small></span>
           <span className="row" style={{ gap: 8 }}>
             {found.entry.blocked && <button type="button" className="btn ghost sm" onClick={() => setOne({ number: found.number, action: "unblock" })}>Unblock</button>}
             {found.entry.failureDays > 0 && <button type="button" className="btn ghost sm" onClick={() => setOne({ number: found.number, action: "forget" })}>Forget failures</button>}
           </span></div>}
       </form>
 
-      <section className="panel" aria-labelledby="nr-l"><div className="panel-h"><h2 className="h2" id="nr-l">The list</h2><span className="small muted">last three digits hidden</span></div>
+      <section className="panel" aria-labelledby="nr-l"><div className="panel-h"><h2 className="h2" id="nr-l">The number book</h2><span className="small muted">last four digits hidden</span></div>
         <nav className="tabs" aria-label="Which numbers">{KINDS.map(([k, label]) => <Link key={k} href={href({ kind: k, page: undefined })} className={"tab" + (k === kind ? " on" : "")} aria-current={k === kind ? "page" : undefined}>{label}</Link>)}</nav>
         {list.rows.length ? <>
-          <div className="tbl-wrap wide-only" role="region" aria-labelledby="nr-l" tabIndex={0}><table className="tbl"><thead><tr><th>Number</th><th>Network</th><th className="r">Failed days</th><th>First failed</th><th>Last failed</th><th>Last delivered</th><th>{kind === "blocked" ? "Why" : "Texts"}</th></tr></thead><tbody>
+          <div className="tbl-wrap wide-only" role="region" aria-labelledby="nr-l" tabIndex={0}><table className="tbl"><thead><tr><th>Number</th><th>Network</th><th className="r">Delivered</th><th className="r">Failed</th><th className="r">Failed since delivery</th><th>Last failed</th><th>Last delivered</th><th>{kind === "blocked" ? "Why" : "Texts"}</th></tr></thead><tbody>
             {list.rows.map((e, i) => <tr key={`${e.number}-${i}`}><td className="num">+{e.number}</td><td>{e.network ? network(e.network) : "—"}{e.country && e.country !== "NG" ? ` (${e.country})` : ""}</td>
-              <td className="r num">{e.failureDays}</td><td className="small">{day(e.firstFailedAt)}</td><td className="small">{day(e.lastFailedAt)}</td><td className="small">{day(e.lastDeliveredAt)}</td>
+              <td className="r num">{n(e.deliveredCount)}</td><td className="r num">{n(e.failedCount)}</td><td className="r num">{e.failures}</td><td className="small">{day(e.lastFailedAt)}</td><td className="small">{day(e.lastDeliveredAt)}</td>
               <td className="small">{kind === "blocked" ? `${e.blockNote ?? ""} · ${ago(e.blockedAt)}` : <span className={"st " + STATE[e.state][1]}>{STATE[e.state][0]}</span>}</td></tr>)}
           </tbody></table></div>
           <div className="narrow-only list">{list.rows.map((e, i) => <div className="li" key={`${e.number}-${i}`}><span className="grow"><b className="small"><span className="num">+{e.number}</span> · {e.network ? network(e.network) : "—"}</b>
-            <small>{kind === "blocked" ? `Blocked ${ago(e.blockedAt)}${e.blockNote ? ` · ${e.blockNote}` : ""}` : `${e.failureDays} failed days · last ${day(e.lastFailedAt)}`}</small></span></div>)}</div>
+            <small>{kind === "blocked" ? `Blocked ${ago(e.blockedAt)}${e.blockNote ? ` · ${e.blockNote}` : ""}` : `${STATE[e.state][0]} · ${n(e.deliveredCount)} delivered · ${n(e.failedCount)} failed · ${e.failures} since delivery`}</small></span></div>)}</div>
           <div className="row" style={{ gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
             {list.page > 1 && <Link className="btn ghost sm" href={href({ page: list.page - 1 })}>Show newer</Link>}
             {list.more && <Link className="btn ghost sm" href={href({ page: list.page + 1 })}>Show older</Link>}</div>
-        </> : <div className="empty"><b className="h2">{kind === "blocked" ? "No blocked numbers" : kind === "watching" ? "No numbers being watched" : "No unreachable numbers yet"}</b>
-          <span className="small">{kind === "blocked" ? "Block numbers a network or a business tells you are dead." : "The list fills from real delivery results as texts go out, every few minutes."}</span>
+        </> : <div className="empty"><b className="h2">{EMPTY[kind][0]}</b>
+          <span className="small">{EMPTY[kind][1]}</span>
           {kind === "blocked" && <button type="button" className="btn ghost" onClick={() => setBlock(true)}>Block numbers</button>}</div>}
       </section>
 
       <section className="panel" aria-labelledby="nr-r"><div className="panel-h"><h2 className="h2" id="nr-r">When a number counts</h2>
         <button type="button" className="btn ghost sm" onClick={() => setRules(true)}>Change rules</button></div>
-        <div className="list"><div className="li"><span className="grow"><b className="small">Failed on {r.minFailureDays} different days, at least {r.minSpanDays} days apart from first to last, with no delivery since</b>
-          <small>Undelivered codes that count: <span className="mono">{r.countedCodes.join(", ")}</span> · {r.countExpired ? "texts that expired unanswered count too" : "expired texts don’t count"} · one-time codes skipped only when blocked by hand · let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
+        <div className="list"><div className="li"><span className="grow"><b className="small">Stop after {r.minFailures} failed text{r.minFailures === 1 ? "" : "s"} with no delivery between, on at least {r.minFailureDays} different day{r.minFailureDays === 1 ? "" : "s"}{r.minSpanDays ? `, ${r.minSpanDays} days apart from first to last` : ""}</b>
+          <small>A phone that is only switched off isn’t counted: its texts expire, and {r.countExpired ? "you have chosen to count expired texts, so it can be listed" : "expired texts don’t count"} · undelivered codes that count: <span className="mono">{r.countedCodes.join(", ")}</span> · one-time codes skipped only when blocked by hand ·{r.rebuilt ? "" : " still reading past texts, so only blocked numbers are skipped for now ·"} let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
       </section>
 
       {block && <BlockDialog onClose={() => setBlock(false)} submit={(v) => runForm(run, blockNumbers(v), () => setBlock(false))} />}
@@ -178,23 +187,24 @@ function OneDialog({ start, onClose, submit }: { start: { number: string; action
 }
 
 function RulesDialog({ start, onClose, submit }: { start: ReachOverview["rules"]; onClose: () => void;
-  submit: Submit<{ minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean; countedCodes: string[]; reason: string }> }) {
-  const [v, setV] = useState({ minFailureDays: String(start.minFailureDays), minSpanDays: String(start.minSpanDays), recheckDays: String(start.recheckDays), countExpired: start.countExpired, codes: start.countedCodes.join(", "), reason: "" });
-  const field = (k: "minFailureDays" | "minSpanDays" | "recheckDays", label: string, hint: string) => (
+  submit: Submit<{ minFailures: number; minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean; countedCodes: string[]; reason: string }> }) {
+  const [v, setV] = useState({ minFailures: String(start.minFailures), minFailureDays: String(start.minFailureDays), minSpanDays: String(start.minSpanDays), recheckDays: String(start.recheckDays), countExpired: start.countExpired, codes: start.countedCodes.join(", "), reason: "" });
+  const field = (k: "minFailures" | "minFailureDays" | "minSpanDays" | "recheckDays", label: string, hint: string) => (
     <div className="field"><label htmlFor={`rr-${k}`}>{label}</label><input id={`rr-${k}`} name={k} className="input num" inputMode="numeric" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /><small className="muted">{hint}</small></div>);
   return (
     <FormDialog eyebrow="Unreachable numbers" title="When a number counts" verb="Save rules" onClose={onClose} wide
       onSubmit={async () => {
-        const nums = { minFailureDays: int(v.minFailureDays), minSpanDays: int(v.minSpanDays), recheckDays: int(v.recheckDays) };
+        const nums = { minFailures: int(v.minFailures), minFailureDays: int(v.minFailureDays), minSpanDays: int(v.minSpanDays), recheckDays: int(v.recheckDays) };
         const bad = (Object.keys(nums) as (keyof typeof nums)[]).find((k) => Number.isNaN(nums[k]));
-        if (bad) return { error: "Use whole numbers of days.", field: bad };
+        if (bad) return { error: "Use whole numbers.", field: bad };
         const countedCodes = v.codes.split(/[\s,]+/).map((c) => c.trim()).filter(Boolean);
         if (!countedCodes.length) return { error: "Keep at least one code.", field: "countedCodes" };
         if (!v.reason.trim()) return { error: "Say why the rules change.", field: "reason" };
         return submit({ ...nums, countExpired: v.countExpired, countedCodes, reason: v.reason.trim() });
       }}>
       <div style={FIELDS_GRID}>
-        {field("minFailureDays", "Failed on at least (days)", "Different days, 2 to 30. One bad day counts once.")}
+        {field("minFailures", "Stop after (failed texts)", "Since the number’s last delivery, 1 to 100.")}
+        {field("minFailureDays", "On at least (different days)", "1 to 30. 2 or more stops one bad hour on a partner from listing good numbers.")}
         {field("minSpanDays", "Spread over at least (days)", "From first to last failure, 0 to 180.")}
         {field("recheckDays", "Let through again after (days)", "Since its last failure, 7 to 365. Numbers get new owners.")}
       </div>
