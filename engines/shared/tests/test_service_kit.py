@@ -517,6 +517,15 @@ def test_a_provider_that_stays_busy_fails_the_run_after_a_few_tries(make_client,
     assert body["status"] == "failed" and route.call_count == 3
 
 
+@respx.mock
+def test_an_answer_lost_on_the_way_is_not_asked_for_again(make_client, monkeypatch):
+    """A 502 comes from a proxy, perhaps after the model finished: asking again could pay twice outside the budget."""
+    monkeypatch.setattr("engine_service.gateway.RETRY_WAITS", (0.01, 0.01))
+    route = respx.post(UPSTREAM).mock(return_value=httpx.Response(502))
+    c = make_client("live")
+    assert wait(c, start(c, "echo", {"calls": 1}).json()["run_id"])["status"] == "failed" and route.call_count == 1
+
+
 def test_retry_waits_follow_the_provider_but_never_for_long():
     from engine_service.gateway import retry_wait
     assert retry_wait(httpx.Response(429, headers={"Retry-After": "7"}), 2.0) == 7

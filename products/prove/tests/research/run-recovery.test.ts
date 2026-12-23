@@ -11,6 +11,7 @@ import * as Reruns from "@/products/prove/research/reruns";
 import * as Chat from "@/products/prove/research/chat";
 import { setEngineForTests } from "@/products/prove/research/engine";
 import { mockEngine } from "@/products/prove/research/adapters/mock";
+import { setEvidenceSourcesForTests } from "@/products/prove/research/evidence";
 import type { ResearchEngine } from "@/products/prove/research/contract";
 import { setResearchSettings } from "@/platform/admin/commands";
 import { DEFAULT_RESEARCH_SETTINGS } from "@/platform/admin/research-settings";
@@ -201,6 +202,117 @@ describe("background jobs that are cut off", () => {
     await drain();
     expect(await statusOf(id)).toBe("failed");
     expect((await db<{ status: string }>("select status from research.jobs where experiment_id = $1", [id]))[0].status).toBe("failed");
+  });
+});
+
+describe("each try keeps to itself (security review of the Prove pull request, 23 Dec 2026)", () => {
+  /** Takes this many jobs of this business, without moving the clock. */
+  async function step(n = 1) {
+    Research.setJobTenantsForTests([t]);
+    try { await Research.runResearchJobs(n); } finally { Research.setJobTenantsForTests(null); }
+  }
+  const refOf = async (id: string) => (await db<{ r: string | null }>("select engine_ref r from research.experiments where id = $1", [id]))[0].r;
+  const runIt = async (id: string) => ok(await Research.run(lead, meta, id, { acceptedEstimateId: ok(await Research.estimateCost(lead, id)).estimateId }));
+  /** An experiment whose run is going on the engine. */
+  async function running() {
+    const id = await created();
+    ok(await Research.prepare(lead, meta, id));
+    await drain();
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    await runIt(id);
+    await step();
+    expect(await refOf(id)).toBeTruthy();
+    return id;
+  }
+  /** Puts an already finished job back as if the worker had been cut off on its last try, just before it said "done". */
+  const cutOffAfter = (id: string, op: string) => db("update research.jobs set status = 'running', attempts = max_attempts, started_at = now() - interval '6 minutes' where id = (select min(id) from research.jobs where experiment_id = $1 and operation = $2)", [id, op]);
+  /** The demo engine, remembering which of its runs it was told to stop. */
+  function watched() {
+    const stopped: string[] = [];
+    setEngineForTests({ ...engine, async cancel(ref) { stopped.push(ref.experimentId); return engine.cancel(ref); } });
+    return stopped;
+  }
+
+  it("stopping a run and running it again straight away stops the first run on the engine, not the second", async () => {
+    const stopped = watched();
+    const id = await running();
+    const first = await refOf(id);
+    ok(await Research.cancel(lead, meta, id));
+    await runIt(id);
+    await drain();
+    expect(stopped).toEqual([first]);
+    expect(await statusOf(id)).toBe("complete");
+  });
+
+  it("a preparation that was stopped can't hand its focus group to the next one", async () => {
+    const id = await created();
+    let reads = 0;
+    setEvidenceSourcesForTests([{ key: "market", gather: async () => {
+      // While the first preparation is reading, the person stops it and asks again.
+      if (++reads === 1) { ok(await Research.cancel(lead, meta, id)); ok(await Research.prepare(lead, meta, id)); }
+      return [];
+    } }]);
+    try {
+      ok(await Research.prepare(lead, meta, id));
+      await step();
+      expect(await statusOf(id)).toBe("preparing");
+      await drain();
+      expect(reads).toBe(2);
+      expect(await statusOf(id)).toBe("awaiting_approval");
+    } finally { setEvidenceSourcesForTests(null); }
+  });
+
+  it("an old preparation that is given up on doesn't fail the new one or give its fee back", async () => {
+    await withFee(async () => {
+      const before = await balance();
+      const id = await created();
+      ok(await Research.prepare(lead, meta, id));
+      ok(await Research.cancel(lead, meta, id));
+      ok(await Research.prepare(lead, meta, id));
+      await cutOffAfter(id, "prepare");
+      await drain();
+      expect(await statusOf(id)).toBe("awaiting_approval");
+      expect(await balance()).toBe(before - FEE);
+    });
+  });
+
+  it("work that was finished before the cut-off stays finished", async () => {
+    const id = await created();
+    ok(await Research.prepare(lead, meta, id));
+    await drain();
+    await cutOffAfter(id, "prepare");
+    await drain();
+    expect(await statusOf(id)).toBe("awaiting_approval");
+  });
+
+  it("a run given up on while it was starting is stopped on the engine too", async () => {
+    const stopped = watched();
+    const id = await running();
+    const ref = await refOf(id);
+    // The engine had been told to start, but the worker was cut off before it wrote that down.
+    await db("update research.experiments set status = 'queued', started_at = null where id = $1", [id]);
+    await db("update research.jobs set status = 'done' where experiment_id = $1", [id]);
+    await cutOffAfter(id, "start");
+    await drain();
+    expect(await statusOf(id)).toBe("failed");
+    expect(stopped).toEqual([ref]);
+  });
+
+  it("gives back the fee that was charged for that try, whatever the fee is now", async () => {
+    await withFee(async () => {
+      const before = await balance();
+      const id = await created();
+      ok(await Research.prepare(lead, meta, id));
+      await drain();
+      ok(await Research.prepare(lead, meta, id));
+      ok(await setResearchSettings(admin, meta, { prepareFeeCredits: FEE * 4 }) as never);
+      ok(await Research.cancel(lead, meta, id));
+      expect(await balance()).toBe(before - FEE);
+      ok(await Research.prepare(lead, meta, id));
+      ok(await setResearchSettings(admin, meta, { prepareFeeCredits: 0 }) as never);
+      ok(await Research.cancel(lead, meta, id));
+      expect(await balance()).toBe(before - FEE);
+    });
   });
 });
 

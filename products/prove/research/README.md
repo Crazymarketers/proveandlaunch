@@ -106,6 +106,10 @@ Consumes `learning.grounding_updated` (`research.grounding`) to refresh personas
 
 ## Live activity while a focus group is built
 
+Every time an experiment is prepared or run its `attempt` goes up, and each job remembers the one it was made for: a job
+left over from a stopped try does nothing to the next one, and a `cancel` job carries the engine run it must stop
+(migration 0128). When a try fails or is stopped while preparing, exactly the fee it was charged comes back.
+
 "Build focus group" queues the `prepare` job and, once the answer has gone back, starts it straight away
 (`prepareNow`, run through Next's `after()`, the Worker's `waitUntil`); the scheduled worker stays as the backup. Each
 step writes a line to `research.prepare_log` from its own short transaction, so the screen (`experimentActivity().log`,

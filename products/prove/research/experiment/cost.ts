@@ -79,14 +79,10 @@ export async function refundHeld(q: Queryable, tenantId: string, id: string, rea
 
 /**
  * Gives back the prepare fee of a preparation that failed or was stopped: the business got no focus group for it, and
- * it pays again when it tries again. Every earlier failed try was already given back, so with no focus group the whole
- * recorded fee is this try's. With one (it was being built again) only this try's fee goes back.
+ * it pays again when it tries again. Exactly what this try was charged, so a fee changed since then, or an earlier
+ * preparation that did finish, makes no difference.
  */
-export async function refundPrepareFee(q: Queryable, e: R.Experiment, s: ResearchSettings): Promise<void> {
-  if (e.prepareFee <= 0) return;
-  const builtBefore = (await L.focusGroup(q, e.tenantId, e.id)) !== null;
-  const back = builtBefore ? Math.min(e.prepareFee, s.prepareFeeCredits) : e.prepareFee;
-  if (back <= 0) return;
-  await L.setPrepareFee(q, e.tenantId, e.id, -back);
-  await Ledger.addEntry(q, { tenantId: e.tenantId, delta: back, reason: "Research: evidence and personas not finished, credits returned", kind: "refund", actorUserId: null, op: "research_prepare" });
+export async function refundPrepareFee(q: Queryable, e: Pick<R.Experiment, "id" | "tenantId">): Promise<void> {
+  const back = await L.takeBackPrepareFee(q, e.tenantId, e.id);
+  if (back > 0) await Ledger.addEntry(q, { tenantId: e.tenantId, delta: back, reason: "Research: evidence and personas not finished, credits returned", kind: "refund", actorUserId: null, op: "research_prepare" });
 }

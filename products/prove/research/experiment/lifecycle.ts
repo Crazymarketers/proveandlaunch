@@ -108,8 +108,8 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     if (fee > 0) {
       if ((await Ledger.spendableBalance(c.q, c.tenantId)) < fee) refuse("Your business doesn’t have enough credits to prepare this research. Top up and try again.");
       await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -fee, reason: "Research: evidence and personas", kind: "usage", actorUserId: c.userId, op: "research_prepare", units: 1 });
-      await L.setPrepareFee(c.q, c.tenantId, e.id, fee);
     }
+    await L.chargePrepareFee(c.q, c.tenantId, e.id, fee);
     await L.setStatus(c.q, c.tenantId, e.id, "preparing", ["draft", "failed", "awaiting_approval", "cancelled"]);
     await L.clearPrepareLog(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "prepare", maxAttempts: 3 });
@@ -163,16 +163,15 @@ export async function followUp(actor: Actor, meta: Meta, experimentId: string): 
 }
 
 /** Stops a queued or running experiment. The engine is told in the background; credits held for it are returned. */
-export async function cancel(actor: Actor, meta: Meta, experimentId: string): Promise<Result<ExperimentStatus>> {
-  const s = await settings();
+export function cancel(actor: Actor, meta: Meta, experimentId: string): Promise<Result<ExperimentStatus>> {
   return tx(actor, async (c) => {
     const e = await mustGet(c, experimentId, true);
     if (isFinal(e.status)) refuse("This experiment has already finished, so there’s nothing to cancel.");
     if (e.status === "draft" || e.status === "awaiting_approval") refuse("This experiment hasn’t been started.");
     await R.finish(c.q, c.tenantId, e.id, { status: "cancelled" });
     await refundHeld(c.q, c.tenantId, e.id, "Research cancelled: credits returned");
-    if (e.status === "preparing") await refundPrepareFee(c.q, e, s);
-    if (e.engineRef) await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3 });
+    if (e.status === "preparing") await refundPrepareFee(c.q, e);
+    if (e.engineKey && e.engineRef) await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3, engine: { engineKey: e.engineKey, engineRef: e.engineRef } });
     await audit(c.q, { action: "research.experiment_cancelled", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { at: e.status } });
     await publish(c.q, { type: "research.experiment_cancelled", payload: { experimentId: e.id } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Research run cancelled");

@@ -28,9 +28,9 @@ from .usage_log import emit
 HOST = "127.0.0.1"
 # Fields some hosted models accept that local servers (Ollama) refuse with a 400, e.g. sent by upstream Concordia.
 LOCAL_UNSUPPORTED = ("reasoning_effort", "verbosity")
-# Answers that mean "busy, ask again": nothing was generated, so asking again never pays twice for one answer. A 500 or
-# a timeout is not here, because the provider may already have done (and charged for) the work.
-BUSY = (429, 502, 503, 529)
+# Answers that mean "busy, ask again": nothing was generated, so asking again never pays twice for one answer. A 500, a
+# 502 (a proxy giving up on a provider that may have finished) or a timeout is not here: that work may be done and charged.
+BUSY = (429, 503, 529)
 RETRY_WAITS = (2.0, 8.0)  # seconds before the second and third try
 MAX_WAIT = 30.0  # a provider asking for longer would leave a run sitting on its time limit
 

@@ -68,7 +68,7 @@ export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): Resear
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" };
     if (tenantId) headers["x-tenant-id"] = tenantId;
     if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await f(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+    const res = await f(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
     if (res.status === 404) throw new EngineNotFound();
     if (res.status === 503) throw new EngineNotConfigured();
     if (!res.ok && !okStatuses.includes(res.status)) throw new EngineHttpError(res.status);

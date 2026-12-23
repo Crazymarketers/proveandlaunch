@@ -64,7 +64,7 @@ export function presidioMasker(c: PresidioConfig): Masker {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (c.token) headers.authorization = `Bearer ${c.token}`;
   const post = async (url: string, body: unknown) => {
-    const res = await f(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(c.timeoutMs ?? 8000), redirect: "error" });
+    const res = await f(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(c.timeoutMs ?? 8000), redirect: "manual" });
     if (!res.ok) throw new Error(`The masking service answered ${res.status}`);
     return res.json() as Promise<unknown>;
   };

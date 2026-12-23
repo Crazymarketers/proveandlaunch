@@ -100,7 +100,7 @@ export function tinytroupeEngine(o: EngineOptions & { fetch?: typeof fetch; base
     if (!base || !token) throw new EngineUnavailable("The TinyTroupe engine service is not configured");
     return { base, token };
   };
-  const doFetch = (url: string, init: RequestInit) => (o.fetch ?? fetch)(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+  const doFetch = (url: string, init: RequestInit) => (o.fetch ?? fetch)(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
 
   async function call(method: string, path: string, tenantId: string | null, body?: unknown, raw?: { bytes: Uint8Array; type: string }): Promise<Response> {
     const { base, token } = cfg();

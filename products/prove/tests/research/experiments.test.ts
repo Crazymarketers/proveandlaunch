@@ -161,7 +161,7 @@ describe("creating an experiment", () => {
     await accept(busyOwner);
     await db(`insert into research.experiments(tenant_id, created_by, model_type, brief, audience)
       select $1, $2, 'buyer_panel', 'A test brief that is long enough', '{}' from generate_series(1, $3)`, [busy, busyOwner.userId, Research.HOURLY_LIMIT]);
-    expect(err(await Research.createExperiment(busyOwner, meta, INPUT))).toMatch(/last hour/);
+    expect(err(await Research.createExperiment(busyOwner, meta, INPUT))).toMatch(/experiments an hour/);
   });
 
   it("refuses while the account is read-only after an unpaid bill", async () => {

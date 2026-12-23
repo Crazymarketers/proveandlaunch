@@ -18,7 +18,8 @@ import type { Comparison, Prediction } from "./validation";
 
 /** Moves an experiment to a status if it's in one of the expected statuses. False if it wasn't. */
 export async function setStatus(q: Queryable, tenantId: string, id: string, status: Status, from: Status[]): Promise<boolean> {
-  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, finished_at = null, updated_at = now()
+  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, finished_at = null, updated_at = now(),
+    attempt = attempt + case when $3 = 'preparing' then 1 else 0 end
     where tenant_id = $1 and id = $2 and status = any($4::text[])`, [tenantId, id, status, from]);
   return (r.rowCount ?? 0) === 1;
 }
@@ -27,9 +28,16 @@ export async function failPrepare(q: Queryable, tenantId: string, id: string, er
   await q.query(`update research.experiments set status = 'failed', error = $3, finished_at = now(), updated_at = now()
     where tenant_id = $1 and id = $2 and status = 'preparing'`, [tenantId, id, error]);
 }
-/** Adds to the prepare fee an experiment has been charged (a negative amount takes a returned fee off again). */
-export async function setPrepareFee(q: Queryable, tenantId: string, id: string, fee: number): Promise<void> {
-  await q.query("update research.experiments set prepare_fee = prepare_fee + $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, fee]);
+/** Records what this try's preparation was charged (0 when preparing is free), on top of what earlier ones cost. */
+export async function chargePrepareFee(q: Queryable, tenantId: string, id: string, fee: number): Promise<void> {
+  await q.query("update research.experiments set prepare_fee = prepare_fee + $3, prepare_fee_try = $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, fee]);
+}
+/** Takes this try's fee off again because it didn't finish. Returns how much that was; a second call returns 0. */
+export async function takeBackPrepareFee(q: Queryable, tenantId: string, id: string): Promise<number> {
+  const r = await q.query<{ fee: number }>(`update research.experiments e set prepare_fee = greatest(0, prepare_fee - x.fee), prepare_fee_try = 0, updated_at = now()
+    from (select prepare_fee_try fee from research.experiments where tenant_id = $1 and id = $2 for update) x
+    where e.tenant_id = $1 and e.id = $2 and x.fee > 0 returning x.fee`, [tenantId, id]);
+  return r.rows[0]?.fee ?? 0;
 }
 /** Stores (or clears) a run's cost estimate. */
 export async function saveEstimate(q: Queryable, tenantId: string, id: string, e: Estimate | null): Promise<void> {
