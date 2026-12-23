@@ -61,7 +61,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   // These older tests check the day rules (0094), so the text count (0126) is set to 1 here; its own tests set it.
-  await asOwner("update messaging.reach_settings set min_failures = 1, min_failure_days = 4, min_span_days = 7, recheck_days = 90, count_expired = true");
+  await asOwner("update messaging.reach_settings set min_failures = 1, min_failure_days = 4, min_span_days = 7, recheck_days = 90, count_expired = true, rebuilt = true");
 });
 
 describe("skipping listed numbers when sending", () => {
@@ -320,12 +320,23 @@ describe("learning the list from delivery results", () => {
     expect(await row(dead)).toMatchObject({ failures: 0, failure_days: 0, delivered_count: 1, failed_count: 5 });
     expect(await state(dead)).toBeNull();
     // The console's book lists it as delivering, masked; the bad-hour number as watched.
-    const masked = (x: string) => `${x.slice(0, -3)}xxx`;
+    const masked = (x: string) => `${x.slice(0, -4)}xxxx`;
     const kind = async (k: string) => (await withPlatform({ userId: randomUUID() }, (q) =>
       q.query<{ number_masked: string; state: string }>("select number_masked, state from messaging.reach_list($1, null, 0, 100)", [k]))).rows;
     expect(await kind("delivering")).toContainEqual({ number_masked: masked(dead), state: "delivering" });
     expect((await kind("watching")).map((r) => r.number_masked)).toContain(masked(badHour));
     expect((await kind("all")).length).toBeGreaterThan(0);
+  });
+
+  it("while the book is being rebuilt, only numbers blocked by hand are skipped (S-433)", async () => {
+    const dead = number(), blocked = number();
+    await makeUnreachable(dead);
+    await db("select messaging.reach_block($1::bigint[], 'x', null)", [[blocked]]);
+    await asOwner("update messaging.reach_settings set rebuilt = false");
+    expect(await state(dead)).toBeNull();
+    expect(await state(blocked)).toBe("blocked");
+    await asOwner("update messaging.reach_settings set rebuilt = true");
+    expect(await state(dead)).toBe("unreachable");
   });
 
   it("forgetting a number sends to it again; unblocking keeps its learned failures", async () => {
@@ -376,7 +387,7 @@ describe("who may see and change the list", () => {
     await makeUnreachable(n);
     await expect(db("select msisdn from messaging.number_reach limit 1")).rejects.toThrow(/permission denied/);
     const listed = await db<{ number_masked: string }>("select number_masked from messaging.reach_list('unreachable', 'NG', 0, 100)");
-    expect(listed.map((x) => x.number_masked)).toContain(`${n.slice(0, -3)}xxx`);
+    expect(listed.map((x) => x.number_masked)).toContain(`${n.slice(0, -4)}xxxx`);
     expect(JSON.stringify(listed)).not.toContain(n);
     // The roll-up is for the scheduled check only, never a person's session.
     await expect(withPlatform({ userId: randomUUID() }, (q) => q.query("select messaging.roll_number_reach(10)"))).rejects.toThrow(/scheduled check/);

@@ -41,7 +41,9 @@ export const REACH_PAGE = 50;
  * day and span rules are safeguards so one bad hour on a partner can't list a good number.
  */
 export type ReachRules = {
-  minFailures: number; minFailureDays: number; minSpanDays: number; recheckDays: number; countExpired: boolean;
+  minFailures: number; minFailureDays: number;
+  /** False while the book is being rebuilt from the start (0126): until then only blocked numbers are skipped. */
+  rebuilt: boolean; minSpanDays: number; recheckDays: number; countExpired: boolean;
   /** Undelivered codes that count against a number. */
   countedCodes: string[];
   /** When the scheduled check last read delivery results, and up to which finish time. */
@@ -59,10 +61,10 @@ export function reachOverview(actor: Actor): Promise<ReachOverview> {
   return asPlatform(actor, async (q) => {
     const [c] = (await q.query<{ total: string; delivering: string; unreachable: string; watching: string; blocked: string; rolled_at: Date | null; rolled_to: Date }>(
       "select total::text, delivering::text, unreachable::text, watching::text, blocked::text, rolled_at, rolled_to from messaging.reach_counts()")).rows;
-    const [s] = (await q.query<{ min_failures: number; min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean; counted_codes: string[] }>(
-      "select min_failures, min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings")).rows;
+    const [s] = (await q.query<{ rebuilt: boolean; min_failures: number; min_failure_days: number; min_span_days: number; recheck_days: number; count_expired: boolean; counted_codes: string[] }>(
+      "select rebuilt, min_failures, min_failure_days, min_span_days, recheck_days, count_expired, counted_codes from messaging.reach_settings")).rows;
     return { total: Number(c.total), delivering: Number(c.delivering), unreachable: Number(c.unreachable), watching: Number(c.watching), blocked: Number(c.blocked),
-      rules: { minFailures: s.min_failures, minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired, countedCodes: s.counted_codes,
+      rules: { rebuilt: s.rebuilt, minFailures: s.min_failures, minFailureDays: s.min_failure_days, minSpanDays: s.min_span_days, recheckDays: s.recheck_days, countExpired: s.count_expired, countedCodes: s.counted_codes,
         rolledAt: c.rolled_at, rolledTo: c.rolled_to } };
   });
 }

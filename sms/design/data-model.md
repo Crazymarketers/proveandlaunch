@@ -35,7 +35,9 @@ owner opened (support gate). Message text: only through an audited action.
 | `partner_health` | Per partner, per network, per hour: sent, delivered, failed, report delay, score |
 
 Unreachable numbers (0094): `number_reach` (msisdn bigint key, failure days, first/last failure, last delivery,
-blocked), `reach_settings` (one row), `reach_businesses` (tenant_id, charge_skipped). `messages.waived_ucr` holds what
+blocked; since 0126 also failures since delivery, delivered_count, failed_count, first_seen_at, and a row for every
+number a partner was given), `reach_settings` (one row; 0126 adds min_failures, default 5, and rebuilt),
+`reach_businesses` (tenant_id, charge_skipped). `messages.waived_ucr` holds what
 a free skip would have cost.
 
 ## The gateway's database role

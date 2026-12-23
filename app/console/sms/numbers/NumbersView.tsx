@@ -98,7 +98,7 @@ export function NumbersView({ overview, list, kind, country, checked, savings, s
           </span></div>}
       </form>
 
-      <section className="panel" aria-labelledby="nr-l"><div className="panel-h"><h2 className="h2" id="nr-l">The number book</h2><span className="small muted">last three digits hidden</span></div>
+      <section className="panel" aria-labelledby="nr-l"><div className="panel-h"><h2 className="h2" id="nr-l">The number book</h2><span className="small muted">last four digits hidden</span></div>
         <nav className="tabs" aria-label="Which numbers">{KINDS.map(([k, label]) => <Link key={k} href={href({ kind: k, page: undefined })} className={"tab" + (k === kind ? " on" : "")} aria-current={k === kind ? "page" : undefined}>{label}</Link>)}</nav>
         {list.rows.length ? <>
           <div className="tbl-wrap wide-only" role="region" aria-labelledby="nr-l" tabIndex={0}><table className="tbl"><thead><tr><th>Number</th><th>Network</th><th className="r">Delivered</th><th className="r">Failed</th><th className="r">Failed since delivery</th><th>Last failed</th><th>Last delivered</th><th>{kind === "blocked" ? "Why" : "Texts"}</th></tr></thead><tbody>
@@ -119,7 +119,7 @@ export function NumbersView({ overview, list, kind, country, checked, savings, s
       <section className="panel" aria-labelledby="nr-r"><div className="panel-h"><h2 className="h2" id="nr-r">When a number counts</h2>
         <button type="button" className="btn ghost sm" onClick={() => setRules(true)}>Change rules</button></div>
         <div className="list"><div className="li"><span className="grow"><b className="small">Stop after {r.minFailures} failed text{r.minFailures === 1 ? "" : "s"} with no delivery between, on at least {r.minFailureDays} different day{r.minFailureDays === 1 ? "" : "s"}{r.minSpanDays ? `, ${r.minSpanDays} days apart from first to last` : ""}</b>
-          <small>A phone that is only switched off isn’t counted: its texts expire, and {r.countExpired ? "you have chosen to count expired texts, so it can be listed" : "expired texts don’t count"} · undelivered codes that count: <span className="mono">{r.countedCodes.join(", ")}</span> · one-time codes skipped only when blocked by hand · let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
+          <small>A phone that is only switched off isn’t counted: its texts expire, and {r.countExpired ? "you have chosen to count expired texts, so it can be listed" : "expired texts don’t count"} · undelivered codes that count: <span className="mono">{r.countedCodes.join(", ")}</span> · one-time codes skipped only when blocked by hand ·{r.rebuilt ? "" : " still reading past texts, so only blocked numbers are skipped for now ·"} let through again {r.recheckDays} days after its last failure · any delivery takes it off at once · updated {ago(r.rolledAt)}</small></span></div></div>
       </section>
 
       {block && <BlockDialog onClose={() => setBlock(false)} submit={(v) => runForm(run, blockNumbers(v), () => setBlock(false))} />}

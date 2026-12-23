@@ -15,10 +15,12 @@
 --        turns that on, so a phone off for a weekend is never listed;
 --      - those failures must fall on at least `min_failure_days` different days (now 2 by default, and it can be 1),
 --        so one bad hour on a partner, which fails thousands of texts at once, can't list a good number.
---    min_span_days defaults to 0 now: the count of failed texts is the main rule.
+--    min_span_days is 1 by default: the first and last counted failure at least a day apart. The count of failed
+--    texts is the main rule; days and span are the safeguards.
 --  * rebuilds the book from every message still kept (2 years): the learned rows are cleared and the roll-up's
 --    cursor goes back to the start, so delivered numbers seen before this change are counted too. Numbers the super
---    admin blocked by hand keep their block. (When this was written no live business was checked against the list
+--    admin blocked by hand keep their block. Until the roll-up has caught up (reach_settings.rebuilt), only blocked
+--    numbers are skipped, so half-built counts never skip anyone. (When this was written no live business was checked against the list
 --    and no gateway was sending, so nothing that was being skipped changes.)
 --
 -- Whether a checked business is billed for the texts the rule skips is unchanged: reach_businesses.charge_skipped,
@@ -29,8 +31,9 @@
 --
 -- Numbered 0126: main ends at 0125.
 -- Undo: alter table messaging.number_reach drop column failures, drop column delivered_count, drop column
--- failed_count, drop column first_seen_at; alter table messaging.reach_settings drop column min_failures; drop index
--- messaging.number_reach_seen, messaging.number_reach_delivering; then run 0094's definitions of number_state,
+-- failed_count, drop column first_seen_at; alter table messaging.reach_settings drop column min_failures, drop column
+-- rebuilt; drop index messaging.number_reach_seen, messaging.number_reach_delivering, and recreate 0094's
+-- number_reach_failed and number_reach_blocked; then run 0094's definitions of number_state,
 -- roll_number_reach, reach_list, reach_lookup, reach_counts, reach_unblock and reach_forget again, and delete the rows
 -- with failure_days = 0 that are not blocked.
 
@@ -47,9 +50,14 @@ grant select (failures, delivered_count, failed_count, first_seen_at) on messagi
 
 -- Rows with nothing to remember are kept now (they are the delivering numbers), so the index that found them for
 -- deletion goes. The console lists all numbers by when they were last seen, and delivering ones by last delivery.
+-- Every index matches its query's order exactly (desc nulls last), or Postgres sorts the whole book for each page.
 drop index if exists messaging.number_reach_spent;
-create index number_reach_seen on messaging.number_reach(updated_at desc, msisdn);
-create index number_reach_delivering on messaging.number_reach(last_delivered_at desc, msisdn) where failures = 0 and not blocked;
+drop index if exists messaging.number_reach_failed;
+drop index if exists messaging.number_reach_blocked;
+create index number_reach_seen on messaging.number_reach(updated_at desc nulls last, msisdn);
+create index number_reach_delivering on messaging.number_reach(last_delivered_at desc nulls last, msisdn) where failures = 0 and not blocked;
+create index number_reach_failed on messaging.number_reach(last_failed_at desc nulls last, msisdn) where failure_days > 0 and not blocked;
+create index number_reach_blocked on messaging.number_reach(blocked_at desc nulls last, msisdn) where blocked;
 
 -- ---------- The rule ----------
 
@@ -59,15 +67,22 @@ alter table messaging.reach_settings
 alter table messaging.reach_settings drop constraint if exists reach_settings_min_failure_days_check;
 alter table messaging.reach_settings add constraint reach_settings_min_failure_days_check check (min_failure_days between 1 and 30);
 alter table messaging.reach_settings alter column min_failure_days set default 2;
-alter table messaging.reach_settings alter column min_span_days set default 0;
-update messaging.reach_settings set min_failures = 5, min_failure_days = 2, min_span_days = 0;
+-- Failures at least a day apart from first to last (S-432): one bad hour on a partner either side of midnight is two
+-- UTC days, and must not list a number on its own.
+alter table messaging.reach_settings alter column min_span_days set default 1;
+-- Only settings still at 0094's defaults change; anything the super admin chose stays.
+update messaging.reach_settings set min_failure_days = 2, min_span_days = 1
+ where min_failure_days = 4 and min_span_days = 7 and recheck_days = 90;
+-- While the book is rebuilt from the start (below) its counts are incomplete, so nothing learned is skipped until the
+-- roll-up has caught up (S-433); numbers blocked by hand are skipped throughout.
+alter table messaging.reach_settings add column rebuilt boolean not null default true;
 grant update (min_failures) on messaging.reach_settings to proveandlaunch_app;
 
 -- Rebuild from the start (see the header). Blocked rows keep their block and lose only their learned counts.
 delete from messaging.number_reach where not blocked;
 update messaging.number_reach set failure_days = 0, first_failed_at = null, last_failed_at = null, last_delivered_at = null,
   failures = 0, delivered_count = 0, failed_count = 0, updated_at = now();
-update messaging.reach_settings set rolled_to = 'epoch', rolled_id = 0;
+update messaging.reach_settings set rolled_to = 'epoch', rolled_id = 0, rebuilt = false;
 
 /*
  * Why a number is not sent to, or null. 'blocked': the super admin blocked it. 'unreachable': at least min_failures
@@ -79,6 +94,7 @@ create or replace function messaging.number_state(p_msisdn bigint, p_class text)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select case when r.blocked then 'blocked'
               when p_class = 'otp' then null
+              when not s.rebuilt then null
               when r.failures >= s.min_failures
                and r.failure_days >= s.min_failure_days
                and r.last_failed_at - r.first_failed_at >= make_interval(days => s.min_span_days)
@@ -163,11 +179,13 @@ begin
   select (select count(*) from batch), l.done_at, l.id into n, v_to, v_id
     from (select 1) one
     left join lateral (select b.done_at, b.id from batch b order by b.done_at desc, b.id desc limit 1) l on true;
+  -- A batch smaller than asked for means it has read up to 15 minutes ago: the book is complete again.
   if n = 0 then
-    update messaging.reach_settings set rolled_at = now();
+    update messaging.reach_settings set rolled_at = now(), rebuilt = true;
     return 0;
   end if;
-  update messaging.reach_settings set rolled_to = v_to, rolled_id = v_id, rolled_at = now();
+  update messaging.reach_settings set rolled_to = v_to, rolled_id = v_id, rolled_at = now(),
+    rebuilt = rebuilt or n < least(greatest(p_limit, 1), 100000);
   return n;
 end $$;
 
@@ -179,6 +197,24 @@ end $$;
  * and 'blocked'. Numbers come back with their last three digits hidden, never whole. Signature changed from 0094
  * (more columns), so the old one is dropped first.
  */
+-- The console's row for each number in p_ids, in the given order, masked. Internal: only reach_list calls it.
+create or replace function messaging.reach_rows(p_ids bigint[])
+returns table (number_masked text, country text, network text, failure_days int, failures int, delivered_count int, failed_count int,
+               first_seen_at timestamptz, first_failed_at timestamptz, last_failed_at timestamptz, last_delivered_at timestamptz,
+               blocked boolean, block_note text, blocked_at timestamptz, state text, ord bigint)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select left(r.msisdn::text, -4) || 'xxxx', r.country, r.network, r.failure_days::int, r.failures, r.delivered_count, r.failed_count,
+         r.first_seen_at, r.first_failed_at, r.last_failed_at, r.last_delivered_at, r.blocked, r.block_note, r.blocked_at,
+         case when r.blocked then 'blocked'
+              when messaging.number_state(r.msisdn, 'marketing') is not null then 'unreachable'
+              when r.failures > 0 then 'watching'
+              when r.last_delivered_at is not null then 'delivering'
+              else 'seen' end,
+         i.ord
+    from unnest(p_ids) with ordinality i(id, ord) join messaging.number_reach r on r.msisdn = i.id
+$$;
+revoke all on function messaging.reach_rows(bigint[]) from public;
+
 drop function if exists messaging.reach_list(text, text, int, int);
 create function messaging.reach_list(p_kind text, p_country text, p_offset int, p_limit int)
 returns table (number_masked text, country text, network text, failure_days int, failures int, delivered_count int, failed_count int,
@@ -188,27 +224,33 @@ language plpgsql stable security definer set search_path = pg_catalog, pg_temp a
 declare v_off int := greatest(coalesce(p_offset, 0), 0); v_lim int := least(greatest(coalesce(p_limit, 50), 1), 100);
 begin
   perform messaging.reach_admin();
-  return query
-  select left(r.msisdn::text, -3) || 'xxx', r.country, r.network, r.failure_days::int, r.failures, r.delivered_count, r.failed_count,
-         r.first_seen_at, r.first_failed_at, r.last_failed_at, r.last_delivered_at, r.blocked, r.block_note, r.blocked_at,
-         case when r.blocked then 'blocked'
-              when messaging.number_state(r.msisdn, 'marketing') is not null then 'unreachable'
-              when r.failures > 0 then 'watching'
-              when r.last_delivered_at is not null then 'delivering'
-              else 'seen' end
-    from messaging.number_reach r
-   where (p_country is null or r.country = p_country)
-     and case p_kind
-           when 'blocked' then r.blocked
-           when 'delivering' then r.failures = 0 and not r.blocked and r.last_delivered_at is not null
-           when 'unreachable' then not r.blocked and r.failures > 0 and messaging.number_state(r.msisdn, 'marketing') is not null
-           when 'watching' then not r.blocked and r.failures > 0 and messaging.number_state(r.msisdn, 'marketing') is null
-           else true end
-   order by case p_kind when 'blocked' then r.blocked_at
-                        when 'delivering' then r.last_delivered_at
-                        when 'all' then r.updated_at
-                        else r.last_failed_at end desc nulls last, r.msisdn
-   offset v_off limit v_lim;
+  -- One query per kind, each ordered exactly like its index, so a page reads 50 rows, not the whole book (S-434).
+  -- Four digits hidden (S-436): the book holds every customer number, not only failing ones.
+  if p_kind = 'blocked' then
+    return query select x.number_masked, x.country, x.network, x.failure_days, x.failures, x.delivered_count, x.failed_count, x.first_seen_at, x.first_failed_at, x.last_failed_at, x.last_delivered_at, x.blocked, x.block_note, x.blocked_at, x.state
+      from messaging.reach_rows(array(
+      select r.msisdn from messaging.number_reach r where r.blocked and (p_country is null or r.country = p_country)
+       order by r.blocked_at desc nulls last, r.msisdn offset v_off limit v_lim)) x order by x.ord;
+  elsif p_kind = 'delivering' then
+    return query select x.number_masked, x.country, x.network, x.failure_days, x.failures, x.delivered_count, x.failed_count, x.first_seen_at, x.first_failed_at, x.last_failed_at, x.last_delivered_at, x.blocked, x.block_note, x.blocked_at, x.state
+      from messaging.reach_rows(array(
+      select r.msisdn from messaging.number_reach r
+       where r.failures = 0 and not r.blocked and r.last_delivered_at is not null and (p_country is null or r.country = p_country)
+       order by r.last_delivered_at desc nulls last, r.msisdn offset v_off limit v_lim)) x order by x.ord;
+  elsif p_kind in ('unreachable', 'watching') then
+    -- failure_days > 0 and not blocked match the partial index number_reach_failed.
+    return query select x.number_masked, x.country, x.network, x.failure_days, x.failures, x.delivered_count, x.failed_count, x.first_seen_at, x.first_failed_at, x.last_failed_at, x.last_delivered_at, x.blocked, x.block_note, x.blocked_at, x.state
+      from messaging.reach_rows(array(
+      select r.msisdn from messaging.number_reach r
+       where r.failure_days > 0 and not r.blocked and (p_country is null or r.country = p_country)
+         and (messaging.number_state(r.msisdn, 'marketing') is not null) = (p_kind = 'unreachable')
+       order by r.last_failed_at desc nulls last, r.msisdn offset v_off limit v_lim)) x order by x.ord;
+  else
+    return query select x.number_masked, x.country, x.network, x.failure_days, x.failures, x.delivered_count, x.failed_count, x.first_seen_at, x.first_failed_at, x.last_failed_at, x.last_delivered_at, x.blocked, x.block_note, x.blocked_at, x.state
+      from messaging.reach_rows(array(
+      select r.msisdn from messaging.number_reach r where (p_country is null or r.country = p_country)
+       order by r.updated_at desc nulls last, r.msisdn offset v_off limit v_lim)) x order by x.ord;
+  end if;
 end $$;
 revoke all on function messaging.reach_list(text, text, int, int) from public;
 grant execute on function messaging.reach_list(text, text, int, int) to proveandlaunch_app;
@@ -243,13 +285,20 @@ language plpgsql stable security definer set search_path = pg_catalog, pg_temp a
 begin
   perform messaging.reach_admin();
   return query
-  select count(*),
+  -- The unreachable test written out against one settings row, not a definer call per number (S-434).
+  select count(r.msisdn),
          count(*) filter (where not r.blocked and r.failures = 0 and r.last_delivered_at is not null),
-         count(*) filter (where not r.blocked and r.failures > 0 and messaging.number_state(r.msisdn, 'marketing') = 'unreachable'),
-         count(*) filter (where not r.blocked and r.failures > 0 and messaging.number_state(r.msisdn, 'marketing') is null),
+         count(*) filter (where not r.blocked and r.failures > 0 and x.live),
+         count(*) filter (where not r.blocked and r.failures > 0 and not x.live),
          count(*) filter (where r.blocked),
-         (select s.rolled_at from messaging.reach_settings s), (select s.rolled_to from messaging.reach_settings s)
-    from messaging.number_reach r;
+         s.rolled_at, s.rolled_to
+    -- A left join, so an empty book still answers with its zeros and the cursor.
+    from messaging.reach_settings s
+    left join messaging.number_reach r on true
+    left join lateral (select s.rebuilt and r.failures >= s.min_failures and r.failure_days >= s.min_failure_days
+                               and r.last_failed_at - r.first_failed_at >= make_interval(days => s.min_span_days)
+                               and r.last_failed_at > now() - make_interval(days => s.recheck_days) live) x on true
+   group by s.rolled_at, s.rolled_to;
 end $$;
 revoke all on function messaging.reach_counts() from public;
 grant execute on function messaging.reach_counts() to proveandlaunch_app;

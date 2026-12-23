@@ -66,7 +66,7 @@ describe("unreachable numbers: the super admin's controls", () => {
     const found = await M.lookupNumber(admin, `0${a.slice(3)}`);
     expect(found).toMatchObject({ number: a, entry: { state: "blocked", blocked: true, blockNote: "Network says dead" } });
     const listed = await M.listReach(admin, { kind: "blocked" });
-    expect(listed.rows.map((x) => x.number)).toContain(`${a.slice(0, -3)}xxx`);
+    expect(listed.rows.map((x) => x.number)).toContain(`${a.slice(0, -4)}xxxx`);
     expect(await M.unblockNumber(admin, meta, { number: a, reason: "Owner says it works" })).toMatchObject({ ok: true });
     expect(await M.lookupNumber(admin, a)).toEqual({ number: a, entry: null });
     expect(await M.unblockNumber(admin, meta, { number: a, reason: "again" })).toMatchObject({ ok: false });
