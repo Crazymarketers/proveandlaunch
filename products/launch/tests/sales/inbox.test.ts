@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import * as S from "@/products/launch/sales";
 import { ForbiddenError } from "@/platform/identity/errors";
 import type { Actor } from "@/platform/identity/permissions";
-import { withPlatform } from "@/shared/db/tenant";
+import { withPlatform, withSystem, withTenant } from "@/shared/db/tenant";
+import { isOptedOut, recordOptOut } from "@/platform/privacy";
 import { encryptForTenant } from "@/shared/security/crypto";
 import { PLATFORM_ACTOR, makeTenant, makeUser } from "../../../../tests/helpers/fixtures";
 
@@ -73,7 +74,15 @@ describe("sorting replies", () => {
     ["Please stop texting us.", "unsub"],
     ["Don’t call me again", "unsub"],
     ["Hello, kindly take us off your list. We have no need for this and never signed up for it.", "unsub"],
+    ["Do not contact me at this address", "unsub"],
+    ["Please do not contact me in the future.", "unsub"],
+    ["Don't email me at this address again", "unsub"],
+    ["Do not contact.", "unsub"],
+    ["Do not contact this office again", "unsub"],
+    ["dont contact me again, we are busy", "unsub"],
     ["Don't call me on Tuesday, Wednesday at 3pm works", "meeting"],
+    ["We stop messages at 5pm, let's talk tomorrow", "meeting"],
+    ["Don't worry I'm interested", "interested"],
   ])("“%s” is %s", (text, kind) => {
     expect(S.classifyReply(text).kind).toBe(kind);
   });
@@ -98,6 +107,32 @@ describe("a stop request in someone's own words", () => {
     const after = await find();
     expect(after).toMatchObject({ kind: "unsub", optedOut: true });
     expect(after.tabs).not.toContain("need");
+  });
+});
+
+describe("an opt-out covers every address we hold", () => {
+  it("isn't done while the email can still be written to, even if the phone was stopped before", async () => {
+    const l = await lead(t, rep.userId, "Femi Cole");
+    const phone = "+1212555" + String(Math.floor(Math.random() * 9000) + 1000);
+    await db("update sales.contacts set phone = $2 where id = (select contact_id from sales.leads where id = $1)", [l, phone]);
+    await withTenant({ tenantId: t, userId: rep.userId, role: "sales" }, (q) => recordOptOut(q, { phone, note: "Replied STOP to a text" }));
+    const id = await reply(t, l, "Replied: Please unsubscribe me from all of these, I have asked twice before and nobody has answered.");
+    const find = async () => ok(await S.inbox(rep)).items.find((i) => i.id === id)!;
+    expect((await find()).optedOut).toBe(false);
+    ok(await S.markOptedOut(rep, meta, { leadId: l }));
+    expect((await find()).optedOut).toBe(true);
+  });
+
+  it("blocks the phone too when an email reply asks us not to call", async () => {
+    const l = await lead(t, rep.userId, "Ngozi Obi");
+    const phone = "+1212556" + String(Math.floor(Math.random() * 9000) + 1000);
+    await db("update sales.contacts set phone = $2 where id = (select contact_id from sales.leads where id = $1)", [l, phone]);
+    const send = (id: number, channel: "email" | "call") => withSystem(t, (q) => S.applySequenceEvent(q, { id, type: "prospect.unsubscribed", tenantId: t, payload: { leadId: l, channel, source: "mailbox" } } as never));
+    const blocked = () => withTenant({ tenantId: t, userId: rep.userId, role: "sales" }, (q) => isOptedOut(q, { phone }));
+    await send(9_000_000_001, "email");
+    expect(await blocked()).toBe(false);
+    await send(9_000_000_002, "call");
+    expect(await blocked()).toBe(true);
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { type Actor } from "@/platform/identity";
-import { approvalStatus, checkRunBudget, recordResearchSpend, submitForApproval } from "@/products/launch/marketing";
+import { checkRunBudget, latestApprovalFor, recordResearchSpend, submitForApproval } from "@/products/launch/marketing";
 import * as Ledger from "@/platform/billing";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
@@ -48,30 +48,33 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
       refuse(`The cost has changed. This run will cost up to ${est.credits} credits. Check it and run again.`);
     }
     // The marketing department's monthly budget. Members may run within it; over it, a lead approves first (the owner
-    // sets the budget and is never stopped). The approval is kept with this estimate, so pressing run again after the
+    // sets the budget and is never stopped). The approval is found by this estimate's reference, so pressing run again after the
     // decision goes through, and a changed cost needs a new approval.
-    const prior = e.estimate?.estimateId === est.estimateId ? e.estimate.approvalId : undefined;
+    const ref = { module: "research", id: `${e.id}:${est.estimateId}` };
+    const last = await latestApprovalFor(c.q, ref);
+    const prior = last?.id;
     const budget = await checkRunBudget(c.q, c.actor, est.credits, { approvalId: prior });
     if (!budget.ok) {
       // A request that was turned down or withdrawn is over: pressing run again asks afresh, or nobody would be asked.
       // The new request's reference names the old one, so two clicks still file only one.
-      const before = prior ? await approvalStatus(c.q, prior) : null;
-      const turnedDown = before === "rejected", again = turnedDown || before === "withdrawn";
+      const turnedDown = last?.status === "rejected", again = turnedDown || last?.status === "withdrawn";
       const approvalId = (again ? null : prior) ?? (await submitForApproval(c.q, c.actor, {
         kind: "over_budget_run", title: `Research run over budget (${est.credits} credits)`, experimentId: e.id, credits: est.credits,
         payload: { modelType: e.modelType, credits: est.credits, leftThisMonth: budget.left, personas: est.personas, rounds: est.rounds },
-        sourceRef: { module: "research", id: `${e.id}:${est.estimateId}${again ? `:${prior!.slice(0, 8)}` : ""}` },
+        sourceRef: again ? { ...ref, id: `${ref.id}:${last!.id.slice(0, 8)}` } : ref,
       }, c.userId, meta)) ?? undefined;
       await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId });
       // Not thrown: the approval request is kept.
       return { ok: false, field: "budget", error: `This run needs up to ${est.credits} credits and your marketing budget has ${budget.left} left this month. ${turnedDown ? "The last request was turned down. " : ""}We've asked a marketing lead to approve it. Run it again once it's approved.` };
     }
+    // A request still waiting or turned down didn't allow this run (the budget did), so it isn't recorded as if it had.
+    const approved = last?.status === "approved" ? prior : undefined;
     if ((await Ledger.spendableBalance(c.q, c.tenantId)) < est.credits) refuse(`This run needs up to ${est.credits} credits and your business doesn’t have enough. Top up and try again.`);
     await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -est.credits, reason: "Research run (held; unused credits come back)", kind: "usage", actorUserId: c.userId,
       op: TOKEN_OP, units: Math.ceil(est.tokens / 1000) });
-    await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId: prior });
+    await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId: approved });
     await L.hold(c.q, c.tenantId, e.id, est.credits);
-    await recordResearchSpend(c.q, c.actor, { experimentId: e.id, credits: est.credits, approvalId: prior ?? null });
+    await recordResearchSpend(c.q, c.actor, { experimentId: e.id, credits: est.credits, approvalId: approved ?? null });
     await R.markQueued(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "start", maxAttempts: MAX_ATTEMPTS });
     await audit(c.q, { action: "research.experiment_run", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent,

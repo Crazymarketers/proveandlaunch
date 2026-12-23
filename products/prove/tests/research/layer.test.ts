@@ -505,6 +505,8 @@ describe("7b. the marketing department's monthly budget", () => {
     const [first] = await waiting();
     ok(await Marketing.decide(lead, meta, { approvalId: first.id, decision: "reject", note: "Not this month" }));
     expect(await waiting()).toHaveLength(0);
+    // Opening the cost page again must not make us forget the request (it saves the estimate afresh).
+    ok(await Research.estimateCost(member, id));
     // Before: the refused request was reused for ever, so the person was told a lead had been asked when nobody had.
     expect(err(await press())).toMatch(/turned down/i);
     const [second] = await waiting();
@@ -512,6 +514,7 @@ describe("7b. the marketing department's monthly budget", () => {
     await press();
     expect(await waiting()).toHaveLength(1);
     ok(await Marketing.decide(lead, meta, { approvalId: second.id, decision: "approve" }));
+    ok(await Research.estimateCost(member, id));
     ok(await press());
   });
 

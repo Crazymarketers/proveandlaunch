@@ -146,6 +146,9 @@ describe("exporting the business's data", () => {
     const b = await biz(), other = await biz();
     const id = await lead(b, b.rep.userId, "Lee Park", "Acme");
     ok(await S.moveStage(b.rep, meta, { leadId: id, stage: "proposal", value: 1234.5 }));
+    await S.markOptedOut(other.rep, meta, { leadId: await lead(other, other.rep.userId, "Asked To Stop") });
+    const stop = await lead(b, b.rep.userId, "Zed Stop", "Zeta");
+    ok(await S.markOptedOut(b.rep, meta, { leadId: stop }));
     ok(await S.logActivity(b.rep, meta, { leadId: id, kind: "call", callResult: "voicemail", notes: "Left a message" }));
     // Revealed but not a lead: theirs to keep. Only seen in a search: masked partner data they never bought, so left out.
     await db(`insert into sales.contacts(tenant_id, company_id, ref, name, title, phone, revealed_at)
@@ -156,9 +159,12 @@ describe("exporting the business's data", () => {
     const files = r.data!.files as { filename: string; csv: string }[];
     expect(files.map((f) => f.filename)).toEqual(["business-data.csv", "business-activity.csv"]);
     const lines = files[0].csv.split("\n");
-    expect(lines).toHaveLength(3);
-    expect(lines).toContainEqual(expect.stringMatching(/^"Acme","Lee Park","[^"]+@acme-prospect\.com","","Lee Park · Acme","Proposal sent","1234\.50"$/));
-    expect(lines).toContainEqual(expect.stringContaining(`"Acme","'=HYPERLINK(1)","","'+12125550123","",""`));
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toMatch(/"Do not contact"$/);
+    // Whoever loads this file elsewhere must see who may not be written to.
+    expect(lines).toContainEqual(expect.stringMatching(/"Zed Stop".*"Lost","0\.00","Yes"$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^"Acme","Lee Park","[^"]+@acme-prospect\.com","","Lee Park · Acme","Proposal sent","1234\.50",""$/));
+    expect(lines).toContainEqual(expect.stringContaining(`"Acme","'=HYPERLINK(1)","","'+12125550123","","",""`));
     expect(JSON.stringify(files)).not.toMatch(/Someone Else|Only Searched/);
     expect(files[1].csv).toMatch(/"Lee Park","Acme","Call","Left a voicemail","","Left a message"/);
   });

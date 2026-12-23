@@ -486,7 +486,7 @@ export function exportData(actor: Actor, meta: Meta, input: { typed: string }) {
     const book = await exportBook(q, tenantId);
     const csv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
     const files = [
-      { filename: "business-data.csv", csv: csv(["Account", "Contact", "Email", "Phone", "Deal", "Stage", "Value"], book.contacts.map((c) => [c.account, c.contact, c.email, c.phone, c.deal, c.stage, c.value])) },
+      { filename: "business-data.csv", csv: csv(["Account", "Contact", "Email", "Phone", "Deal", "Stage", "Value", "Do not contact"], book.contacts.map((c) => [c.account, c.contact, c.email, c.phone, c.deal, c.stage, c.value, c.doNotContact])) },
       { filename: "business-activity.csv", csv: csv(["When (UTC)", "Contact", "Account", "What", "Call result", "Outcome", "Notes", "By"],
         book.activity.map((a) => [a.at.toISOString().replace("T", " ").slice(0, 19), a.contact, a.account, a.what, a.callResult, a.outcome, a.notes, a.by])) },
     ];

@@ -102,7 +102,8 @@ export async function buyNumber(q: Queryable, actor: Actor, p: { e164: string; c
   if (p.credits !== price) refuse(`The monthly price is now ${price} credits. Check it and confirm again.`);
   const held = (await q.query<{ n: number }>("select count(*)::int n from integrations.phone_numbers where status in ('ordering','active','suspended')")).rows[0].n;
   if (held >= MAX_NUMBERS) refuse(`A business can hold up to ${MAX_NUMBERS} numbers. Release one first.`);
-  if ((await Ledger.spendableBalance(q, tenantId)) < price) refuse("Your business doesn’t have enough credits for the first month. Top up first.");
+  // Not under the spend lock, which would be held through the provider's calls (finding S-433).
+  if ((await Ledger.balance(q, tenantId)) < price) refuse("Your business doesn’t have enough credits for the first month. Top up first.");
   const profile = await messagingProfile(q, tenantId);
   const r = await invoke(q, "calling", "orderNumber", [{ e164: p.e164, messagingProfileId: profile }], { payload: { step: "order_number" } });
   if (r.value.status === "failure") refuse("That number was taken a moment ago. Pick another.");

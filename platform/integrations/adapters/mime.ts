@@ -156,6 +156,9 @@ export function plainText(headers: Map<string, string>, body: string): string {
   return /^text\/html/i.test(type) ? text.replace(/<br\s*\/?>|<\/p>/gi, "\n") : text;
 }
 
+/** Whether a clear stop request is about the phone ("stop calling me", "don't text us"), so the number is stopped too, not only the email. */
+export const stopsCalls = (snippet: string): boolean => /\b(call|calling|text|texting|phone|phoning)\b/i.test(snippet);
+
 /**
  * A short reply that clearly asks us to stop ("stop", "unsubscribe", "remove me", "please don't email me again").
  * Anything less clear is left for a person: we never opt someone out on a guess, and never ignore a clear ask.

@@ -39,6 +39,12 @@ export async function insertApproval(q: Queryable, a: { tenantId: string; kind: 
   return r.rows[0]?.id ?? null;
 }
 
+/** The newest approval filed under a source reference or a repeat of it. References are ids, so they hold no wildcard. */
+export async function latestBySource(q: Queryable, ref: SourceRef): Promise<{ id: string; status: Status } | null> {
+  return (await q.query<{ id: string; status: Status }>(`select id, status from marketing.approvals where tenant_id = app.current_tenant() and source_module = $1
+    and (source_id = $2 or starts_with(source_id, $2 || ':')) order by created_at desc, id limit 1`, [ref.module, ref.id])).rows[0] ?? null;
+}
+
 /** One approval, optionally locked for update. */
 export async function getApproval(q: Queryable, id: string, lock = false): Promise<ApprovalRow | null> {
   const r = await q.query<Raw>(`select ${COLS} from marketing.approvals where id = $1${lock ? " for update" : ""}`, [id]);

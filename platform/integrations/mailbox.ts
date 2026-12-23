@@ -33,7 +33,7 @@ import { OUTLOOK_KEY } from "./adapters/outlook-mail";
 import { Credentials, IMAP_SMTP_KEY, PRESETS, isSafeHost, presetOf } from "./adapters/imap-smtp";
 import { GOOGLE_CLIENT_ID_ENV } from "./adapters/google-calendar";
 import { MICROSOFT_CLIENT_ID_ENV } from "./adapters/microsoft-calendar";
-import { isAddress, isClearOptOut, newMessageId } from "./adapters/mime";
+import { isAddress, isClearOptOut, newMessageId, stopsCalls } from "./adapters/mime";
 import { decryptForTenant, encryptForTenant } from "@/shared/security/crypto";
 import { companyRejected, companySender, companyToken, type CompanyMailKey } from "./company-mail";
 import { MICROSOFT_365_MAIL_KEY } from "./adapters/company-mail";
@@ -390,7 +390,7 @@ export async function checkReplies(q: Queryable): Promise<{ replies: number; opt
       optOuts++;
       await recordOptOut(q, { email: r.from, note: "Asked to stop in a reply" });
       await audit(q, { action: "mailbox.reply_opt_out", targetType: t.lead_id ? "lead" : "mailbox_message", targetId: t.lead_id ?? ins.rows[0].id, metadata: { providerKey: key } });
-      await publish(q, { type: "prospect.unsubscribed", payload: { leadId: t.lead_id, channel: "email", source: "mailbox" } });
+      await publish(q, { type: "prospect.unsubscribed", payload: { leadId: t.lead_id, channel: stopsCalls(r.snippet ?? "") ? "call" : "email", source: "mailbox" } });
     }
   }
   await markChecked(null);

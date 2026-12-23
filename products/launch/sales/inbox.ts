@@ -46,18 +46,21 @@ export const INBOX_TABS: [InboxTab, string][] = [["need", "Needs a person"], ["i
 
 const has = (re: RegExp, s: string) => re.test(s);
 
-/** A stop request in any words or channel. "Don't call me on Tuesday" is about the time, so a time after it doesn't count. */
+/**
+ * A stop request in any words or channel. "Don't call me on Tuesday" is about the time, not the calls, so a phone verb
+ * followed by a time doesn't count; writing verbs have no such exception ("do not contact me in the future").
+ */
 const STOP = new RegExp([
   "unsubscribe", "(remove|take) (me|us) (off|from)", "remove me", "^stop\\b",
-  "stop (emailing|contacting|sending|messaging|calling|texting|phoning|ringing|(the |these |your |all )?(emails|calls|texts|messages))",
-  "(do not|don't|never) (email|contact|call|text|phone|ring|message) (me|us)\\b(?! (on|at|before|after|until|between|during|today|tomorrow|this|next|in)\\b)",
-  "do not (email|contact|call|text)$",
+  "stop (emailing|contacting|sending|messaging|calling|texting|phoning|ringing)", "(?<!(we|i|they) )stop (the |these |your |all )?(emails|calls|texts|messages)",
+  "(do not|don't|dont|never) (email|contact|message|text)\\b",
+  "(do not|don't|dont|never) (call|phone|ring)\\b(?!( me| us)? (on (mon|tues|wednes|thurs|fri|satur|sun)|(at|before|after|until|between) \\d|today|tomorrow|this (morning|afternoon|evening|week)|next (week|month)))",
 ].join("|"));
 /**
  * Turning the offer down. The word "not" (or "no longer", "don't") must stand within three words of what it turns
  * down, and never across "but": "not sure yet but interested" is interest.
  */
-const DECLINED = /\b(not|no longer|never|isn't|aren't|don't|doesn't|won't)( (?!but\b|only\b)[\w']+){0,4} (interested|keen|sound good|look good)|\bno interest\b|\bno,? thank(s| you)\b(?! for)|\bpass on (this|it)\b|\bnot for (us|me)\b/;
+const DECLINED = /\b(not|no longer|never|isn't|aren't|don't|doesn't|won't)( (?!but\b|only\b|worry\b)[\w']+){0,4} (interested|keen|sound good|look good)|\bno interest\b|\bno,? thank(s| you)\b(?! for)|\bpass on (this|it)\b|\bnot for (us|me)\b/;
 const LATER = /not (interested )?(right )?now|not interested at the moment|maybe later|next quarter|next year|circle back|not the right time|reach out (again )?in|check back/;
 
 /**
@@ -146,7 +149,9 @@ async function load(c: Ctx, box?: string): Promise<{ items: InboxItem[]; boxes: 
     const done = new Set((await c.q.query<{ activity_id: string }>("select activity_id from sales.inbox_done where tenant_id = $1", [c.tenantId])).rows.map((r) => Number(r.activity_id)));
     const mine = await myMailbox.messages(c.q, leadIds);
     const known = [...leads.values()];
-    const out = new Set([...await optedOutPeople(c.q, known)].map((i) => known[i].id));
+    // Every address we hold has to be on the list: a phone stopped by text says nothing about the email.
+    const emails = await optedOutPeople(c.q, known.map((l) => ({ email: l.email }))), phones = await optedOutPeople(c.q, known.map((l) => ({ phone: l.phone })));
+    const out = new Set(known.filter((l, i) => (l.email || l.phone) && (!l.email || emails.has(i)) && (!l.phone || phones.has(i))).map((l) => l.id));
     const want = !box || box === "all" || !c.seesTeam ? null : box === "mine" ? c.userId : box;
     const items: InboxItem[] = [];
     for (const a of acts) {

@@ -84,7 +84,9 @@ export async function sendBusinessText(q: Queryable, p: { leadId: string; userId
   if (!number) throw new TelephonyRefused("None of your business’s numbers is registered for texting yet.");
   const segments = segmentsOf(body);
   const credits = segments * (await priceOf(q, "sms"));
-  if ((await Ledger.spendableBalance(q, tenantId)) < credits) throw new TelephonyRefused("Your business is out of credits. Ask your owner to top up.");
+  // Not under the spend lock: it would be held through the provider's call (up to 20 seconds), stopping every other
+  // charge and the SMS gateway for this business. Two at once can overspend by one text (finding S-433).
+  if ((await Ledger.balance(q, tenantId)) < credits) throw new TelephonyRefused("Your business is out of credits. Ask your owner to top up.");
   const profile = await messagingProfileFor(q, tenantId);
   let r;
   try { r = await invoke(q, "calling", "sendBusinessText", [{ to: p.to, from: number.e164, body, messagingProfileId: profile }], { payload: { leadId: p.leadId } }); }
@@ -243,7 +245,7 @@ export async function submitRegistration(q: Queryable, actor: Actor, tenantId: s
     // The carriers bill us about $61 per registration (pricing review 2026-12-05), so it is charged once, up front.
     // Checked before anything is sent: a business that can't pay doesn't start a registration we'd pay for.
     const price = await priceOf(tq, "text_registration");
-    if (r.charged_credits == null && liveCalling() && (await Ledger.spendableBalance(tq, tenantId)) < price)
+    if (r.charged_credits == null && liveCalling() && (await Ledger.balance(tq, tenantId)) < price)
       throw new TelephonyRefused(`Text registration costs ${price} credits and this business doesn’t have enough. Ask the owner to top up first.`);
     const brand = await invoke(tq, "calling", "registerBrand", [{ legalName: d.legalName, displayName: d.displayName, ein: d.ein.replace(/\D/g, ""), entityType: d.entityType,
       vertical: d.vertical, website: d.website, email: d.email, phone: d.phone, street: d.street, city: d.city, state: d.state, postalCode: d.postalCode, country: "US" }], { payload: { step: "10dlc_brand" } });

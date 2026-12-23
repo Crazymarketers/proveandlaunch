@@ -310,7 +310,9 @@ export function markOptedOut(actor: Actor, meta: Meta, input: { leadId: string }
   return run(actor, "sales.workspace", async (c) => {
     const l = (await ownLead(c, input.leadId, { forWrite: true }))!;
     if (!l.email && !l.phone) refuse("Reveal their email or phone first, so there’s something to block.");
-    if (await isOptedOut(c.q, { email: l.email, phone: l.phone })) return ok(undefined, `${l.name} is already on the opt-out list.`);
+    // Already done only when every address we hold is on the list; one of two would leave the other open.
+    const listed = async (p: { email?: string | null; phone?: string | null }) => !(p.email ?? p.phone) || await isOptedOut(c.q, p);
+    if (await listed({ email: l.email }) && await listed({ phone: l.phone })) return ok(undefined, `${l.name} is already on the opt-out list.`);
     return ok(undefined, await optOutLead(c, meta, l.id));
   });
 }
