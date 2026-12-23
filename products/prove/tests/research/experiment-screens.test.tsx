@@ -54,4 +54,30 @@ describe("page structure", () => {
     const files = ["app/marketing/learning/LearningView.tsx", "app/marketing/approvals/page.tsx"];
     for (const f of files) for (const m of readFileSync(join(ROOT, f), "utf8").matchAll(/className="tbl-wrap"([^>]*)>/g)) expect(m[1], f).toMatch(/role="region".*aria-label=.*tabIndex=\{0\}/);
   });
+  it("the wizard's step list scrolls sideways on a phone, so the keyboard can reach it", () => {
+    expect(readFileSync(join(ROOT, "app/marketing/research/new/NewExperiment.tsx"), "utf8")).toMatch(/<ol className="steps"[^>]*tabIndex=\{0\}/);
+  });
+  it("a notice's button moves under its words on a phone instead of squashing them", () => {
+    expect(readFileSync(join(ROOT, "styles/proveandlaunch.css"), "utf8")).toMatch(/@media \(max-width:760px\)\{\.notice\{flex-wrap:wrap\}\.notice>\.grow\{flex:1 1 200px\}/);
+  });
+  it("the exported PDF keeps its dark verdict and score bars, and fits a phone", () => {
+    const page = readFileSync(join(ROOT, "app/marketing/experiments/[experimentId]/results/print/page.tsx"), "utf8");
+    expect(page).toContain("print-color-adjust:exact");
+    expect(page).toContain("body,.app,.main{background:#fff!important}");
+    expect(page).toMatch(/className="stack s20" style=\{\{[^}]*width: "100%"[^}]*minWidth: 0/);
+  });
+});
+
+describe("a long line in the live log", () => {
+  it("ends at a whole word and shows that there was more", async () => {
+    const { logText } = await import("@/products/prove/research/layer-repo");
+    const long = "You suggested Dental clinics. We kept them (4 of 10 people) and added owner, person who would use it every day, finance or budget holder, IT or operations gatekeeper, loyal to how it is done today, so the decision is tested from every side.";
+    const cut = logText(long);
+    expect(cut.length).toBeLessThanOrEqual(200);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(long.startsWith(cut.slice(0, -1))).toBe(true);
+    expect(long[cut.length - 1]).toMatch(/[\s,]/);
+    expect(logText("Short line")).toBe("Short line");
+    expect(logText("x".repeat(300)).length).toBeLessThanOrEqual(200);
+  });
 });

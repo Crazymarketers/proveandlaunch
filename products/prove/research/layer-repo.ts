@@ -247,10 +247,19 @@ export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: num
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;
 
-/** Adds a line to an experiment's preparation log (text already in the business's own words, cut to 200 characters). */
+/** Longest line the preparation log's table accepts (migration 0080). */
+const LOG_TEXT_MAX = 200;
+/** Fits a line into the log: a long one ends at a whole word with "…", so nobody reads a sentence cut off mid-word. */
+export function logText(text: string): string {
+  if (text.length <= LOG_TEXT_MAX) return text;
+  const room = text.slice(0, LOG_TEXT_MAX), end = room.search(/[\s,;:]+\S*$/);
+  return `${end > 0 ? room.slice(0, end) : room.slice(0, LOG_TEXT_MAX - 1)}…`;
+}
+
+/** Adds a line to an experiment's preparation log (text already in the business's own words, fitted by `logText`). */
 export async function addPrepareLine(q: Queryable, tenantId: string, experimentId: string, l: { step: PrepareStep; text: string; done?: number; total?: number }): Promise<void> {
   await q.query("insert into research.prepare_log(tenant_id, experiment_id, step, text, done, total) values ($1, $2, $3, $4, $5, $6)",
-    [tenantId, experimentId, l.step, l.text.slice(0, 200), l.done ?? null, l.total ?? null]);
+    [tenantId, experimentId, l.step, logText(l.text), l.done ?? null, l.total ?? null]);
 }
 /** Clears an experiment's preparation log (a new preparation starts afresh). */
 export async function clearPrepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<void> {

@@ -802,6 +802,10 @@ a.li:hover{background:var(--tint)} a.li:hover b{text-decoration:underline}
 .input[type=file]::file-selector-button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:3px;padding:6px 12px;margin-right:12px;cursor:pointer}
 /* Phones: only the current step keeps its label, so the whole bar fits at 375 px (S-161). */
 @media (max-width:760px){.steps .step:not(.on) .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+/* Phones: a notice's button drops under its words; beside them it left the words one per line (five-product review). */
+@media (max-width:760px){.notice{flex-wrap:wrap}.notice>.grow{flex:1 1 200px}}
+/* Phones: the console's wider name column left a score bar about 10 px; the bar gets the room back. */
+@media (max-width:760px){.pc .hbar{grid-template-columns:minmax(72px,104px) minmax(0,1fr) 32px}}
 
 /* ===== product menu (components/menu, 22 Dec 2026) =====
    One heading per product; the open one lists its pages under it, set in from the edge by a rule. Same ink, lime and greys. */

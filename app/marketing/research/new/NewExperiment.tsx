@@ -151,7 +151,8 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
         <Link className="btn" href="/marketing/research">Back to research</Link>
       </div>
       <div className="onb two">
-      <ol className="steps" aria-label="Steps" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {/* On a phone the list scrolls sideways, so it takes focus: otherwise the keyboard can't reach the later steps. */}
+      <ol className="steps" aria-label="Steps" tabIndex={0} style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {STEPS.map((l, i) => (
           <li key={l} className={"stp" + (i === step ? " on" : i < step ? " done" : "")} aria-current={i === step ? "step" : undefined}>
             <b aria-hidden="true">{i < step ? "✓" : i + 1}</b>{l}{i < step && <span className="sr-only"> (done)</span>}</li>))}
