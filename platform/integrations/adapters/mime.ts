@@ -161,9 +161,10 @@ export function plainText(headers: Map<string, string>, body: string): string {
  * Anything less clear is left for a person: we never opt someone out on a guess, and never ignore a clear ask.
  */
 export function isClearOptOut(snippet: string): boolean {
-  const s = snippet.toLowerCase().replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  const s = snippet.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!s || s.length > 160) return false;
   return /^(please )?(stop|unsubscribe|opt out|remove me|take me off|remove)( (me|this|from|it|now|please|your list|the list|list|mailing list|emails?))*( please)?$/.test(s)
-    || /^(please )?(do not|don't|dont) (contact|email|e mail|message) me( again| anymore| any more)?( please)?$/.test(s)
-    || /^(not interested )?(please )?(stop emailing|stop contacting|stop sending)( me)?( please)?$/.test(s);
+    || /^(please )?(do not|don't|dont) (contact|email|e mail|message|call|text|phone) (me|us)( again| anymore| any more)?( please)?$/.test(s)
+    || /^(not interested )?(please )?stop (emailing|contacting|sending|calling|texting|messaging|phoning)( me| us)?( please)?$/.test(s)
+    || /^not interested (please )?(unsubscribe|remove me|take me off)( (me|from|your list|the list|please))*$/.test(s);
 }

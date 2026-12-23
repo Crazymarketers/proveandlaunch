@@ -10,6 +10,7 @@ import { useRun } from "@/components/console/useRun";
 import { AutoFollowUpDialog, type AfuPreset } from "@/components/sales/AutoFollowUpDialog";
 import { TextDialog } from "@/components/sales/TextDialog";
 import { RemindDialog } from "@/components/sales/RemindDialog";
+import { markOptedOut } from "../actions";
 import { markReplyDone, setReminder, tagOutcome } from "../workspace-actions";
 import type { ReplyAction, ReplySel } from "./detail";
 import { ReplyBox } from "./ReplyBox";
@@ -33,6 +34,7 @@ function ActionRow({ a, leadId, fire, pending }: { a: ReplyAction; leadId: strin
       {a.kind === "done" && <span className="tag ok">Done</span>}
       {a.kind === "link" && <Link className="btn sm" href={a.href!}>Open</Link>}
       {a.kind === "tag" && <button type="button" className="btn sm" disabled={pending} onClick={() => fire(tagOutcome({ leadId, outcome: a.outcome!, notes: `Outcome from their reply: ${a.label.replace("Tag outcome: ", "")}` }))}>Apply</button>}
+      {a.kind === "optout" && <button type="button" className="btn sm" disabled={pending} onClick={() => fire(markOptedOut({ leadId }))}>Add</button>}
       {a.kind === "task" && <button type="button" className="btn sm" disabled={pending} onClick={() => fire(setReminder({ leadId, what: "Answer their reply", at: inDays(a.inDays ?? 0) }))}>Do it</button>}
     </div>
   );

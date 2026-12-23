@@ -354,7 +354,7 @@ export async function runCallSummaries(max = 10): Promise<{ written: number; ski
     await withSystem(s.tenant_id, async (q) => {
       // Checked again where the charge is made (S-120): the model call can take a minute, and the cap or the balance may
       // have been used up meanwhile. Then the summary stays queued, uncharged, for the next run.
-      if (pre.price && ((await Ledger.balance(q, s.tenant_id)) < pre.price || !(await aiCapAllows(q, s.tenant_id, pre.price)))) return;
+      if (pre.price && ((await Ledger.spendableBalance(q, s.tenant_id)) < pre.price || !(await aiCapAllows(q, s.tenant_id, pre.price)))) return;
       if (!(await R.fillCallSummary(q, s.tenant_id, s.id, { status: "draft", content, sources, flags: built.flags, engine: model.engine, credits: pre.price }))) return;
       if (pre.price) await Ledger.addEntry(q, { tenantId: s.tenant_id, delta: -pre.price, reason: `AI assistant: call summary for ${pre.facts.lead.name}`, kind: "usage", actorUserId: null, op: CALL_SUMMARY_OP, units: 1 });
       await publish(q, { type: "ai.suggestion_created", payload: { suggestionId: s.id, leadId: s.lead_id, kind: "call_summary" } });

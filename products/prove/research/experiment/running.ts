@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { type Actor } from "@/platform/identity";
-import { checkRunBudget, recordResearchSpend, submitForApproval } from "@/products/launch/marketing";
+import { approvalStatus, checkRunBudget, recordResearchSpend, submitForApproval } from "@/products/launch/marketing";
 import * as Ledger from "@/platform/billing";
 import { audit } from "@/shared/security/audit";
 import { publish } from "@/shared/events/outbox";
@@ -53,16 +53,20 @@ export async function run(actor: Actor, meta: Meta, experimentId: string, accept
     const prior = e.estimate?.estimateId === est.estimateId ? e.estimate.approvalId : undefined;
     const budget = await checkRunBudget(c.q, c.actor, est.credits, { approvalId: prior });
     if (!budget.ok) {
-      const approvalId = prior ?? (await submitForApproval(c.q, c.actor, {
+      // A request that was turned down or withdrawn is over: pressing run again asks afresh, or nobody would be asked.
+      // The new request's reference names the old one, so two clicks still file only one.
+      const before = prior ? await approvalStatus(c.q, prior) : null;
+      const turnedDown = before === "rejected", again = turnedDown || before === "withdrawn";
+      const approvalId = (again ? null : prior) ?? (await submitForApproval(c.q, c.actor, {
         kind: "over_budget_run", title: `Research run over budget (${est.credits} credits)`, experimentId: e.id, credits: est.credits,
         payload: { modelType: e.modelType, credits: est.credits, leftThisMonth: budget.left, personas: est.personas, rounds: est.rounds },
-        sourceRef: { module: "research", id: `${e.id}:${est.estimateId}` },
+        sourceRef: { module: "research", id: `${e.id}:${est.estimateId}${again ? `:${prior!.slice(0, 8)}` : ""}` },
       }, c.userId, meta)) ?? undefined;
       await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId });
       // Not thrown: the approval request is kept.
-      return { ok: false, field: "budget", error: `This run needs up to ${est.credits} credits and your marketing budget has ${budget.left} left this month. We've asked a marketing lead to approve it. Run it again once it's approved.` };
+      return { ok: false, field: "budget", error: `This run needs up to ${est.credits} credits and your marketing budget has ${budget.left} left this month. ${turnedDown ? "The last request was turned down. " : ""}We've asked a marketing lead to approve it. Run it again once it's approved.` };
     }
-    if ((await Ledger.balance(c.q, c.tenantId)) < est.credits) refuse(`This run needs up to ${est.credits} credits and your business doesn’t have enough. Top up and try again.`);
+    if ((await Ledger.spendableBalance(c.q, c.tenantId)) < est.credits) refuse(`This run needs up to ${est.credits} credits and your business doesn’t have enough. Top up and try again.`);
     await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -est.credits, reason: "Research run (held; unused credits come back)", kind: "usage", actorUserId: c.userId,
       op: TOKEN_OP, units: Math.ceil(est.tokens / 1000) });
     await L.saveEstimate(c.q, c.tenantId, e.id, { ...est, approvalId: prior });

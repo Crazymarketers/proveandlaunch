@@ -1,5 +1,5 @@
 /**
- * Page `/sales/floor`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted
+ * Page `/sales/floor`. Permission checked on the server: `sales.workspace` (via salesOnly; others see the restricted
  * state from the sales layout). A salesperson works their own leads; the owner sees the whole team's and can assign.
  */
 
@@ -10,7 +10,7 @@ import * as AP from "@/platform/ai/autopilot";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesOnly } from "../page-guard";
 import { FloorView, type FloorSel } from "./FloorView";
 
 export const metadata: Metadata = { title: "Sales Floor" };
@@ -19,7 +19,7 @@ const isDemo = (company: string) => company.endsWith("(demo)");
 
 /** Design: Sales Floor and dialer (3.5). Queue on the left, the selected person in the middle, the phone and help on the right. */
 export default async function Floor({ searchParams }: { searchParams: Promise<{ lead?: string; tab?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const sp = await searchParams;
   const [fl, sh, searches, setup, ap, running] = await Promise.all([
     S.floor(actor),

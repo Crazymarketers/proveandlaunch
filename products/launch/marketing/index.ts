@@ -177,6 +177,12 @@ export async function isApproved(q: Queryable, approvalId: string): Promise<bool
   return (await R.getApproval(q, approvalId))?.status === "approved";
 }
 
+/** Where an approval stands, or null for an unknown one, so a module that filed it can tell "waiting" from "turned down". */
+export async function approvalStatus(q: Queryable, approvalId: string): Promise<R.ApprovalRow["status"] | null> {
+  if (!Id.safeParse(approvalId).success) return null;
+  return (await R.getApproval(q, approvalId))?.status ?? null;
+}
+
 // ---------- Reading ----------
 type Named<T> = T & { submittedByName: string; decidedByName: string | null };
 async function withNames<T extends { submittedBy: string; decidedBy: string | null }>(q: Queryable, rows: T[]): Promise<Named<T>[]> {

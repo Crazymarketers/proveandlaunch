@@ -1,5 +1,5 @@
 /**
- * Page `/sales/import`. Permission checked on the server: `sales.workspace` (via salesPage; the layout shows others the
+ * Page `/sales/import`. Permission checked on the server: `sales.workspace` (via salesOnly; the layout shows others the
  * restricted state). The owner also sees their launched ads (`ads.report`) to tie ad leads to.
  */
 
@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import * as Ads from "@/products/launch/ads";
 import { can } from "@/platform/identity/permissions";
-import { salesPage } from "../page-guard";
+import { salesOnly } from "../page-guard";
 import { ImportForm } from "./ImportForm";
 
 export const metadata: Metadata = { title: "Import leads" };
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Import leads" };
  * One primary action: Import leads.
  */
 export default async function ImportLeads() {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const isOwner = actor.role === "owner" && can(actor, "ads.report", { tenantId: actor.tenantId });
   const ls = isOwner ? await Ads.launches(actor) : null;
   const ads = ls?.ok ? ls.data.map((l) => ({ id: l.id, label: `${l.headline} · ${l.channelLabel}` })) : [];

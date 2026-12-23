@@ -1,5 +1,5 @@
 /**
- * Page `/sales/settings`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales/settings`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
@@ -7,7 +7,7 @@ import { phoneLine } from "@/platform/integrations";
 import * as S from "@/products/launch/sales";
 import { MailboxCard, MAILBOX_CONNECT_ERRORS } from "@/components/sales/MailboxCard";
 import { asActor } from "@/shared/security/guard";
-import { salesPage } from "../page-guard";
+import { salesOnly } from "../page-guard";
 import { PhoneLineCard } from "./PhoneLineCard";
 import { ProfileView } from "./ProfileView";
 import * as P from "@/platform/identity/profile";
@@ -35,7 +35,7 @@ const MAILBOX_KEYS = ["Gmail", "Outlook", "ImapSmtp"];
  * place a salesperson sees that name, because it's their own account. Tokens never reach this page.
  */
 export default async function SalesSettings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const sp = await searchParams;
   const line = await asActor(actor, (q) => phoneLine.mine(q));
   // The sign-in callback returns here with ?connect_error= for whichever account was being connected (?via= says which).

@@ -1,19 +1,19 @@
 /**
- * Page `/sales/prospects/[id]`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales/prospects/[id]`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import { when } from "@/shared/format";
-import { data, salesPage } from "../../page-guard";
+import { data, salesOnly } from "../../page-guard";
 import { CompanyView } from "./CompanyView";
 
 export const metadata: Metadata = { title: "Company" };
 
 /** Design: flow-sales-company (approved). Facts, why now, and the people there, hidden until revealed. */
 export default async function Company({ params }: { params: Promise<{ id: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { id } = await params;
   const d = data(await S.companyDetail(actor, id));
   if (!d) notFound();

@@ -102,7 +102,7 @@ export async function buyNumber(q: Queryable, actor: Actor, p: { e164: string; c
   if (p.credits !== price) refuse(`The monthly price is now ${price} credits. Check it and confirm again.`);
   const held = (await q.query<{ n: number }>("select count(*)::int n from integrations.phone_numbers where status in ('ordering','active','suspended')")).rows[0].n;
   if (held >= MAX_NUMBERS) refuse(`A business can hold up to ${MAX_NUMBERS} numbers. Release one first.`);
-  if ((await Ledger.balance(q, tenantId)) < price) refuse("Your business doesn’t have enough credits for the first month. Top up first.");
+  if ((await Ledger.spendableBalance(q, tenantId)) < price) refuse("Your business doesn’t have enough credits for the first month. Top up first.");
   const profile = await messagingProfile(q, tenantId);
   const r = await invoke(q, "calling", "orderNumber", [{ e164: p.e164, messagingProfileId: profile }], { payload: { step: "order_number" } });
   if (r.value.status === "failure") refuse("That number was taken a moment ago. Pick another.");
@@ -156,7 +156,7 @@ export async function chargeDueNumbers(max = 200): Promise<{ charged: number; su
       const n = (await q.query<Row>("select * from integrations.phone_numbers where id = $1 and status in ('active','suspended') and next_charge_at <= now() for update", [d.id])).rows[0];
       if (!n) return null;
       const price = await priceOf(q, "number");
-      if ((await Ledger.balance(q, d.tenant_id)) >= price) {
+      if ((await Ledger.spendableBalance(q, d.tenant_id)) >= price) {
         if (price) await Ledger.addEntry(q, { tenantId: d.tenant_id, delta: -price, reason: `Phone number ${n.e164.slice(-4).padStart(8, "•")}: monthly`, kind: "usage", actorUserId: null, op: "number", units: 1 });
         await q.query("update integrations.phone_numbers set status = 'active', monthly_credits = $2, next_charge_at = greatest(next_charge_at, now() - interval '1 month') + interval '1 month' where id = $1", [n.id, price]);
         return "charged";

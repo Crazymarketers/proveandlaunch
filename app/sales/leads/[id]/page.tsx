@@ -1,13 +1,13 @@
 /**
  * Page `/sales/leads/[id]`. Design: Lead-z369. Contact, why now, next step, history, and logging calls with outcome tags.
- * Permission checked on the server: `sales.workspace` (salesPage); the sales module keeps salespeople to their own leads.
+ * Permission checked on the server: `sales.workspace` (salesOnly); the sales module keeps salespeople to their own leads.
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import * as S from "@/products/launch/sales";
 import * as AI from "@/platform/ai";
 import { due, whenWithTime } from "@/shared/format";
-import { data, salesPage, seesTeam } from "../../page-guard";
+import { data, salesOnly, seesTeam } from "../../page-guard";
 import { LeadView } from "./LeadView";
 import type { AssistantData } from "./AssistantPanel";
 import type { CalendarView, MeetingView } from "./MeetingPanel";
@@ -19,7 +19,7 @@ import type { InvoiceData } from "./InvoicePanel";
 export const metadata: Metadata = { title: "Lead" };
 
 export default async function Lead({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { id } = await params;
   const d = data(await S.leadDetail(actor, id));
   if (!d) notFound();

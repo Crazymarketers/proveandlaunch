@@ -493,6 +493,28 @@ describe("7b. the marketing department's monthly budget", () => {
     expect(rows).toEqual([{ credits: est.credits, approval_id: a.id }]);
   });
 
+  it("asks again when a run is tried after a lead said no, and says it was turned down", async () => {
+    const { bOwner, lead, member } = await team();
+    ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));
+    const id = await prepared(member);
+    ok(await Research.approveFocusGroup(lead, meta, id));
+    const est = ok(await Research.estimateCost(member, id));
+    const press = () => Research.run(member, meta, id, { acceptedEstimateId: est.estimateId });
+    const waiting = async () => ok(await Marketing.inbox(lead)).filter((x) => x.experimentId === id);
+    await press();
+    const [first] = await waiting();
+    ok(await Marketing.decide(lead, meta, { approvalId: first.id, decision: "reject", note: "Not this month" }));
+    expect(await waiting()).toHaveLength(0);
+    // Before: the refused request was reused for ever, so the person was told a lead had been asked when nobody had.
+    expect(err(await press())).toMatch(/turned down/i);
+    const [second] = await waiting();
+    expect(second.id).not.toBe(first.id);
+    await press();
+    expect(await waiting()).toHaveLength(1);
+    ok(await Marketing.decide(lead, meta, { approvalId: second.id, decision: "approve" }));
+    ok(await press());
+  });
+
   it("the owner is never stopped by the budget, and a cancelled run gives its budget back", async () => {
     const { biz, bOwner } = await team();
     ok(await Marketing.setBudget(bOwner, meta, { monthlyCredits: 1 }));

@@ -35,9 +35,9 @@ export function outcomeLedger(actor: Actor): Promise<Result<LedgerRow[]>> {
         from sales.meetings m join sales.leads l on l.id = m.lead_id join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
         where m.tenant_id = $1 and m.outcome is not null and m.outcome <> 'no_show' and m.outcome_at > now() - interval '90 days'
       union all
-      select l.updated_at, 'Deal won', ct.name, co.name, l.owner_id, l.value_cents, l.id
+      select l.closed_at, 'Deal won', ct.name, co.name, l.owner_id, l.value_cents, l.id
         from sales.leads l join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
-        where l.tenant_id = $1 and l.stage = 'won' and l.updated_at > now() - interval '90 days'
+        where l.tenant_id = $1 and l.stage = 'won' and l.closed_at > now() - interval '90 days'
       union all
       select a.at, 'Interested buyer', ct.name, co.name, l.owner_id, 0, l.id
         from sales.activities a join sales.leads l on l.id = a.lead_id join sales.contacts ct on ct.id = l.contact_id join sales.companies co on co.id = l.company_id
@@ -55,7 +55,7 @@ export type Roi = { won30: number; won90: number; units30: number; units90: numb
  */
 export function roi(actor: Actor): Promise<Result<Roi>> {
   return owner(actor, async (c) => {
-    const won = async (days: number) => Number((await c.q.query<{ v: string }>("select coalesce(sum(value_cents),0) v from sales.leads where tenant_id = $1 and stage = 'won' and updated_at > now() - make_interval(days => $2)", [c.tenantId, days])).rows[0].v);
+    const won = async (days: number) => Number((await c.q.query<{ v: string }>("select coalesce(sum(value_cents),0) v from sales.leads where tenant_id = $1 and stage = 'won' and closed_at > now() - make_interval(days => $2)", [c.tenantId, days])).rows[0].v);
     const units = async (days: number) => (await usageByOp(c.q, c.tenantId, new Date(Date.now() - days * DAY), new Date())).reduce((a, u) => a + u.credits, 0);
     const acct = await getAccount(c.q, c.tenantId).catch(() => null);
     const t = await getTenant(c.q, c.tenantId);

@@ -1,5 +1,5 @@
 /**
- * Page `/sales`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted state).
+ * Page `/sales`. Permission checked on the server: `sales.workspace` (via salesOnly; others get a 403 and see the restricted state).
  */
 
 import type { Metadata } from "next";
@@ -10,7 +10,7 @@ import { ago, dayLong, time } from "@/shared/format";
 import * as AP from "@/platform/ai/autopilot";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage, seesTeam } from "./page-guard";
+import { data, salesOnly, seesTeam } from "./page-guard";
 import { OverviewActions } from "./OverviewActions";
 
 export const metadata: Metadata = { title: "My day" };
@@ -20,7 +20,7 @@ const KIND_TAG: Record<string, string> = { call: "tag ink", meeting: "tag lime",
 
 /** Design: Home-xtw7, salesperson view. The owner opening the sales app sees the same page for the whole team. */
 export default async function MyDay() {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const d = data(await S.dashboard(actor));
   const [hot, drafts, wk, ap, running, sh] = await Promise.all([AI.hotLeads(actor).then(data), AI.waiting(actor).then(data), S.weekOverview(actor).then(data), AP.settings(actor).then(data), AP.runsRunning(actor).then(data),
     withTenant({ tenantId: actor.tenantId!, userId: actor.userId, role: actor.role as "sales" }, (q) => shell(q, actor.tenantId!, actor.userId))]);
@@ -28,7 +28,7 @@ export default async function MyDay() {
   const team = seesTeam(actor);
   const owner = actor.role === "owner";
   const now = new Date();
-  const overdue = d.dueToday.filter((l) => l.nextAt! < now).length;
+  const { total: due, overdue } = d.due;
   const empty = d.open === 0 && d.won.count === 0;
 
   return (
@@ -37,7 +37,7 @@ export default async function MyDay() {
         <div className="band-copy">
           <span className="eyebrow">{dayLong(now)}{team ? " · Whole team" : ""}</span>
           <h1 className="display d-l" style={{ whiteSpace: "pre-line" }}>
-            {empty ? "Your day starts\nwith a list." : d.dueToday.length ? `${d.dueToday.length} ${d.dueToday.length === 1 ? "person is" : "people are"}\nwaiting on you.` : `${d.untouched.length || d.open} ${(d.untouched.length || d.open) === 1 ? "person is" : "people are"}\nready to talk.`}
+            {empty ? "Your day starts\nwith a list." : due ? `${due} ${due === 1 ? "person is" : "people are"}\nwaiting on you.` : `${d.untouched.length || d.open} ${(d.untouched.length || d.open) === 1 ? "person is" : "people are"}\nready to talk.`}
           </h1>
           <p className="lead-p">{empty ? "Pick people from a prospect list and add them as leads. Each one comes with the reason to call." : "Follow-ups first, then the newest leads. Every call gets an outcome tag so the team learns what works."}</p>
           {empty ? <div className="row"><Link className="btn lime" href="/sales/lists">Open prospect lists</Link><Link className="btn ghost" href="/sales/floor">Open Sales Floor</Link></div>
@@ -85,7 +85,7 @@ export default async function MyDay() {
 
       <div className="kpis k4">
         <Link className="kpi btnk" href="/sales/pipeline" style={{ textDecoration: "none" }}><span className="eyebrow">Open leads</span><b>{d.open}</b><span className="delta">{d.byStage.find((s) => s.key === "new")!.count} not contacted yet</span></Link>
-        <Link className="kpi btnk" href="/sales/pipeline?view=follow" style={{ textDecoration: "none" }}><span className="eyebrow">Follow-ups due</span><b>{d.dueToday.length}</b><span className={"delta" + (overdue ? " down" : "")}>{overdue ? `${overdue} overdue` : "today"}</span></Link>
+        <Link className="kpi btnk" href="/sales/pipeline?view=follow" style={{ textDecoration: "none" }}><span className="eyebrow">Follow-ups due</span><b>{due}</b><span className={"delta" + (overdue ? " down" : "")}>{overdue ? `${overdue} overdue` : "today"}</span></Link>
         <div className="kpi"><span className="eyebrow">Calls this month</span><b>{d.calls}</b><span className="delta">{d.meetingsBooked} {d.meetingsBooked === 1 ? "meeting" : "meetings"} booked</span></div>
         <div className="kpi"><span className="eyebrow">Won this month</span><b>{money(d.won.valueCents)}</b><span className="delta">{d.won.count} {d.won.count === 1 ? "deal" : "deals"}</span></div>
       </div>

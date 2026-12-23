@@ -1,5 +1,5 @@
 /**
- * Page `/sales/conversations`. Permission checked on the server: `sales.workspace` (via salesPage). A salesperson sees
+ * Page `/sales/conversations`. Permission checked on the server: `sales.workspace` (via salesOnly). A salesperson sees
  * their own calls (row-level security); the owner sees the team's and can switch to their own.
  */
 
@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
 import * as S from "@/products/launch/sales";
 import * as AI from "@/platform/ai";
-import { data, salesPage, seesTeam } from "../page-guard";
+import { data, salesOnly, seesTeam } from "../page-guard";
 
 export const metadata: Metadata = { title: "Conversations" };
 
@@ -20,7 +20,7 @@ const when = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", d
 
 /** Design: Conversations (3.10). Call history, calls whose AI summary waits for review, and a link to the phone settings. */
 export default async function Conversations({ searchParams }: { searchParams: Promise<{ tab?: string; who?: string; rep?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const sp = await searchParams;
   const owner = actor.role === "owner";
   const team = seesTeam(actor);

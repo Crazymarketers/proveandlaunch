@@ -59,6 +59,21 @@ describe("sorting replies", () => {
     ["Do you do HIPAA work?", "question"],
     ["Not the right time, maybe next quarter.", "notnow"],
     ["Thanks", "other"],
+    // Declines were read as buying signals because the words "interested" and "sounds good" appear in them (23 Dec 2026 review).
+    ["Not interested.", "objection"],
+    ["We’re not really interested, thanks.", "objection"],
+    ["I don't think we would be interested in this", "objection"],
+    ["No thanks, we'll pass on this one", "objection"],
+    ["Not interested in a call next week", "objection"],
+    ["Not interested right now, maybe next quarter", "notnow"],
+    ["Not sure yet but interested, send me the details", "interested"],
+    ["Don't worry, we're still interested", "interested"],
+    // Asking us to stop calling or texting is a stop request too, whatever the channel it came in on.
+    ["Stop calling me", "unsub"],
+    ["Please stop texting us.", "unsub"],
+    ["Don’t call me again", "unsub"],
+    ["Hello, kindly take us off your list. We have no need for this and never signed up for it.", "unsub"],
+    ["Don't call me on Tuesday, Wednesday at 3pm works", "meeting"],
   ])("“%s” is %s", (text, kind) => {
     expect(S.classifyReply(text).kind).toBe(kind);
   });
@@ -69,6 +84,20 @@ describe("sorting replies", () => {
     expect(S.tabsFor("interested", false)).toEqual(["all", "need", "interested"]);
     expect(S.tabsFor("ooo", false)).toEqual(["all", "ooo"]);
     expect(S.tabsFor("question", true)).toEqual(["all", "handled", "questions"]);
+  });
+});
+
+describe("a stop request in someone's own words", () => {
+  it("stays with a person until the opt-out is really recorded, then says it is", async () => {
+    const l = await lead(t, rep.userId, "Grace Bello");
+    const id = await reply(t, l, "Replied: Hello, kindly take us off your list. We have no need for this and never signed up for it.");
+    const find = async () => ok(await S.inbox(rep)).items.find((i) => i.id === id)!;
+    // Nothing has put them on the list yet, so it must not claim to be done.
+    expect(await find()).toMatchObject({ kind: "unsub", optedOut: false, tabs: expect.arrayContaining(["need", "optout"]) });
+    ok(await S.markOptedOut(rep, meta, { leadId: l }));
+    const after = await find();
+    expect(after).toMatchObject({ kind: "unsub", optedOut: true });
+    expect(after.tabs).not.toContain("need");
   });
 });
 

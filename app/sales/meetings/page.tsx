@@ -1,5 +1,5 @@
 /**
- * Page `/sales/meetings`. Permission checked on the server: `sales.workspace` (via salesPage). A salesperson sees their
+ * Page `/sales/meetings`. Permission checked on the server: `sales.workspace` (via salesOnly). A salesperson sees their
  * own meetings (row-level security); the owner sees the team's.
  */
 
@@ -8,7 +8,7 @@ import * as S from "@/products/launch/sales";
 import * as AP from "@/platform/ai/autopilot";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
-import { data, salesPage, seesTeam } from "../page-guard";
+import { data, salesOnly, seesTeam } from "../page-guard";
 import { meetingSel } from "./detail";
 import { MeetingsView } from "./MeetingsView";
 
@@ -17,7 +17,7 @@ const TABS = ["upcoming", "needs", "routing", "outcomes"] as const;
 
 /** Design: Meetings (3.12). The week's numbers, the list by tab and the prep for the selected meeting. */
 export default async function Meetings({ searchParams }: { searchParams: Promise<{ tab?: string; m?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const sp = await searchParams;
   const tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as (typeof TABS)[number]) : "upcoming";
   const [res, cal, ap, running, sh] = await Promise.all([S.meetingBoard(actor), S.myCalendar(actor).catch(() => null), AP.settings(actor), AP.runsRunning(actor),

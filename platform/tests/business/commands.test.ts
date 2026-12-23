@@ -200,7 +200,9 @@ describe("settings", () => {
     expect(await B.exportData(owner, meta, { typed: "x" })).toEqual({ ok: false, error: `Type “${name}” exactly to confirm.` });
     const r = await B.exportData(owner, meta, { typed: name });
     if (!r.ok) throw new Error(r.error);
-    expect(String(r.data!.csv).split("\n")[0]).toBe('"Account","Contact","Email","Deal","Stage","Value"');
+    const files = r.data!.files as { filename: string; csv: string }[];
+    expect(files[0].csv.split("\n")[0]).toBe('"Account","Contact","Email","Phone","Deal","Stage","Value"');
+    expect(files[1].csv.split("\n")[0]).toBe('"When (UTC)","Contact","Account","What","Call result","Outcome","Notes","By"');
     expect(await lastAudit(tenant, "business.data_exported")).toBeTruthy();
   });
 

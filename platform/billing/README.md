@@ -65,3 +65,4 @@ Tests: `platform/tests/billing/`, `products/messaging/tests/messaging/wallet.tes
 | 2026-12-13 | One spend lock per business: `spendableBalance()` for every spend check (AI, lookups, signal search, research chat) and the SMS gateway's `billing.sms_balance_ucr` | Two charges at once could both spend the last credits (finding S-025) | 99 |
 | 2026-12-21 | SMS wallet: Paystack/Flutterwave top-ups, promo codes, referrals, second person for large or repeated console credits, code on every money change (migration 0096) | BetaSMS spec phase 2; security review S-248 to S-259 | 115 |
 | 2026-12-21 | SMS resellers: reseller and super reseller, customers by sign-up link or console, unit transfers, credit on credit, monthly fee by traffic (migration 0097) | BetaSMS spec phase 3; security review S-260 to S-272 | 115 |
+| 2026-12-23 | Every charge now checks `spendableBalance()`; `tests/architecture/spend-check.test.ts` fails if a new one uses `balance()` |

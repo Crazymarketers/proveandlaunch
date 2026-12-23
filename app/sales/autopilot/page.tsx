@@ -1,5 +1,5 @@
 /**
- * Page `/sales/autopilot`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted
+ * Page `/sales/autopilot`. Permission checked on the server: `sales.workspace` (via salesOnly; others see the restricted
  * state from the sales layout). The owner sees the whole team's queue and sets the company rules; a salesperson sees
  * their own drafts and picks their own autonomy under the owner's ceiling.
  */
@@ -9,14 +9,14 @@ import * as AP from "@/platform/ai/autopilot";
 import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
-import { data, salesPage } from "../page-guard";
+import { data, salesOnly } from "../page-guard";
 import { AutopilotView } from "./AutopilotView";
 
 export const metadata: Metadata = { title: "Autopilot" };
 
 /** Design: Autopilot (3.3). Approval queue, autonomy matrix, guardrails, live activity and capacity. */
 export default async function Autopilot({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const actor = (await salesPage())!;
+  const actor = await salesOnly();
   const { tab } = await searchParams;
   const [s, queue, act, cap, running, sh] = await Promise.all([
     AP.settings(actor), AP.queue(actor), AP.activity(actor), AP.capacity(actor), AP.runsRunning(actor),

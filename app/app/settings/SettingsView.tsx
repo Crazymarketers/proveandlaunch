@@ -82,7 +82,7 @@ export function SettingsView({ base, requireMfa, closing, options, connections, 
       () => run(A.setRequireMfa({ on: false, typed: base.name })));
   };
   const exp = () => ask({ title: "Export all business data?", description: "The file holds customer names, emails and phone numbers. The export is recorded in Activity.", verb: "Export data", typeToConfirm: base.name },
-    () => run(A.exportData({ typed: base.name }), { onOk: (r) => download(String(r.data?.csv ?? ""), String(r.data?.filename ?? "business-data.csv"), toast) }));
+    () => run(A.exportData({ typed: base.name }), { onOk: (r) => { for (const f of (r.data?.files ?? []) as { filename: string; csv: string }[]) download(f.csv, f.filename, toast); } }));
   const closeB = () => ask({ title: `Ask to close ${base.name}?`, description: "Your team keeps working until Prove and Launch confirms. After that, everything is kept for 30 days.", verb: "Request closing", danger: true, typeToConfirm: base.name },
     () => run(A.requestClosing({ typed: base.name })));
   const onTabKey = (e: KeyboardEvent, i: number) => {

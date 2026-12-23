@@ -17,6 +17,7 @@ import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/platform/identity";
 import { myMailbox, type MailMessage } from "@/platform/integrations";
+import { optedOutPeople } from "@/platform/privacy";
 import { log, ok, refuse, run, writable, type Ctx, type Meta, type Result } from "./common";
 import * as R from "./repo";
 import { teamSellers } from "./workspace";
@@ -32,7 +33,7 @@ export const REPLY_KIND: Record<ReplyKind, { label: string; tag: string; why: st
   notnow: { label: "Not now", tag: "tag ghost", why: "Asks to come back later." },
   referral: { label: "Referral", tag: "tag syn", why: "Points you to someone else." },
   ooo: { label: "Out of office", tag: "tag ghost", why: "An automatic away message." },
-  unsub: { label: "Unsubscribe", tag: "tag alert", why: "Asked to stop. They’re on the do-not-contact list and won’t be emailed again." },
+  unsub: { label: "Unsubscribe", tag: "tag alert", why: "Asked not to be contacted." },
   bounce: { label: "Bounced", tag: "tag alert", why: "The email didn’t arrive. The address is on the do-not-contact list." },
   other: { label: "Reply", tag: "tag", why: "We couldn’t sort this one, so a person should read it." },
 };
@@ -45,13 +46,28 @@ export const INBOX_TABS: [InboxTab, string][] = [["need", "Needs a person"], ["i
 
 const has = (re: RegExp, s: string) => re.test(s);
 
+/** A stop request in any words or channel. "Don't call me on Tuesday" is about the time, so a time after it doesn't count. */
+const STOP = new RegExp([
+  "unsubscribe", "(remove|take) (me|us) (off|from)", "remove me", "^stop\\b",
+  "stop (emailing|contacting|sending|messaging|calling|texting|phoning|ringing|(the |these |your |all )?(emails|calls|texts|messages))",
+  "(do not|don't|never) (email|contact|call|text|phone|ring|message) (me|us)\\b(?! (on|at|before|after|until|between|during|today|tomorrow|this|next|in)\\b)",
+  "do not (email|contact|call|text)$",
+].join("|"));
 /**
- * Sorts a reply by plain phrases, most decisive first: a bounce, a stop request, an away message, a referral, a time to
- * meet, a concern, "later", interest, then any question. Returns the kind and short facts pulled from the text.
+ * Turning the offer down. The word "not" (or "no longer", "don't") must stand within three words of what it turns
+ * down, and never across "but": "not sure yet but interested" is interest.
+ */
+const DECLINED = /\b(not|no longer|never|isn't|aren't|don't|doesn't|won't)( (?!but\b|only\b)[\w']+){0,4} (interested|keen|sound good|look good)|\bno interest\b|\bno,? thank(s| you)\b(?! for)|\bpass on (this|it)\b|\bnot for (us|me)\b/;
+const LATER = /not (interested )?(right )?now|not interested at the moment|maybe later|next quarter|next year|circle back|not the right time|reach out (again )?in|check back/;
+
+/**
+ * Sorts a reply by plain phrases, most decisive first: a bounce, a stop request, an away message, a referral, a "no",
+ * a time to meet, a concern, "later", interest, then any question. A "no" comes before a time to meet and before
+ * interest because it uses the same words ("not interested in a call next week"). Returns the kind and short facts.
  */
 export function classifyReply(text: string): { kind: ReplyKind; facts: string[] } {
   const t = text.replace(/\s+/g, " ").trim();
-  const l = t.toLowerCase();
+  const l = t.toLowerCase().replace(/[’‘]/g, "'"); // phones type curly apostrophes
   const facts: string[] = [];
   const questions = t.split(/(?<=[?.!])\s+/).filter((x) => x.includes("?")).slice(0, 3);
   for (const q of questions) facts.push(`Asked: ${q.slice(0, 140)}`);
@@ -59,23 +75,27 @@ export function classifyReply(text: string): { kind: ReplyKind; facts: string[] 
   let kind: ReplyKind = "other";
   if (!t) kind = "other";
   else if (has(/delivery (has )?failed|undeliverable|address not found|mailbox (unavailable|not found)|could not be delivered|recipient rejected/, l)) kind = "bounce";
-  else if (has(/unsubscribe|remove me|take me off|stop (emailing|contacting|sending|messaging)|do not (email|contact)|don'?t (email|contact) me|^stop\b/, l)) kind = "unsub";
+  else if (has(STOP, l)) kind = "unsub";
   else if (has(/out of (the )?office|on (annual |parental )?leave|on vacation|on holiday|away until|limited access to (my )?email|automatic reply|auto-?reply/, l)) kind = "ooo";
   else if (has(/(should|could) (also )?(loop in|talk to|reach out to|speak (to|with)|contact)|the right person|better person|is the person (to|for)|cc'?ing|i'?ve copied|copying in|forwarding (this|you) to|handles (this|that)/, l)) kind = "referral";
+  else if (has(DECLINED, l)) kind = has(LATER, l) ? "notnow" : "objection";
   else if (has(/\b(meet|meeting|call|chat|demo|talk)\b/, l) && has(/monday|tuesday|wednesday|thursday|friday|next week|tomorrow|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|works for me|free on|available on/, l)) kind = "meeting";
   else if (has(/too expensive|out of (our )?budget|no budget|not a (fit|priority)|already (have|use|work with)|went badly|not keen|concerned|worried|not convinced/, l)) kind = "objection";
-  else if (has(/not now|maybe later|next quarter|next year|circle back|not the right time|reach out (again )?in|check back/, l)) kind = "notnow";
+  else if (has(LATER, l)) kind = "notnow";
   else if (has(/interested|sounds good|timing is (actually )?good|tell me more|send (me |over )?(the )?(pricing|details|more|info)|keen to|let'?s (talk|do it|chat)|looks good|happy to (chat|talk)/, l)) kind = "interested";
   else if (questions.length) kind = "question";
   if (kind === "interested" || kind === "meeting") facts.push(`Buying signal: “${t.slice(0, 80)}${t.length > 80 ? "…" : ""}”`);
   return { kind, facts: facts.slice(0, 4) };
 }
 
-/** Which tabs a reply belongs to. */
-export function tabsFor(kind: ReplyKind, done: boolean): InboxTab[] {
+/**
+ * Which tabs a reply belongs to. A stop request nobody has recorded yet (`optedOut` false) still needs a person: the
+ * mailbox job records only a clear, short "stop" by itself, so a longer one waits for someone to confirm it.
+ */
+export function tabsFor(kind: ReplyKind, done: boolean, optedOut = true): InboxTab[] {
   const tabs: InboxTab[] = ["all"];
   if (done) tabs.push("handled");
-  else if (kind !== "ooo" && kind !== "unsub" && kind !== "bounce") tabs.push("need");
+  else if (kind !== "ooo" && kind !== "bounce" && (kind !== "unsub" || !optedOut)) tabs.push("need");
   if (kind === "interested" || kind === "meeting") tabs.push("interested");
   if (kind === "question" || kind === "objection" || kind === "notnow") tabs.push("questions");
   if (kind === "referral") tabs.push("referral");
@@ -88,6 +108,8 @@ export function tabsFor(kind: ReplyKind, done: boolean): InboxTab[] {
 export type InboxItem = {
   id: number; leadId: string; name: string; title: string; company: string; email: string | null; ownerId: string; ownerName: string; at: Date; done: boolean;
   kind: ReplyKind; facts: string[]; tabs: InboxTab[]; text: string | null; textNote: string | null; source: "mailbox" | "sequence" | "demo"; stage: R.Stage; smsConsent: boolean;
+  /** Whether the person really is on the opt-out list. The screen says so only when this is true. */
+  optedOut: boolean;
 };
 
 type Act = { id: string; lead_id: string; at: Date; notes: string };
@@ -123,6 +145,8 @@ async function load(c: Ctx, box?: string): Promise<{ items: InboxItem[]; boxes: 
     const consent = new Set((await c.q.query<{ id: string }>("select id from sales.leads where tenant_id = $1 and id = any($2::uuid[]) and sms_consent_at is not null", [c.tenantId, leadIds])).rows.map((r) => r.id));
     const done = new Set((await c.q.query<{ activity_id: string }>("select activity_id from sales.inbox_done where tenant_id = $1", [c.tenantId])).rows.map((r) => Number(r.activity_id)));
     const mine = await myMailbox.messages(c.q, leadIds);
+    const known = [...leads.values()];
+    const out = new Set([...await optedOutPeople(c.q, known)].map((i) => known[i].id));
     const want = !box || box === "all" || !c.seesTeam ? null : box === "mine" ? c.userId : box;
     const items: InboxItem[] = [];
     for (const a of acts) {
@@ -137,8 +161,9 @@ async function load(c: Ctx, box?: string): Promise<{ items: InboxItem[]; boxes: 
         ? (l.ownerId === c.userId ? "The words of this reply aren’t available here. Read it in your mailbox." : `This reply is in ${ownerName}’s mailbox. Only they can read it here.`)
         : sorted.kind === "bounce" || sorted.kind === "unsub" ? null : "This reply came in through the email sequence. Read it in the mailbox the sequence sends from.";
       const isDone = done.has(Number(a.id));
+      const optedOut = out.has(l.id);
       items.push({ id: Number(a.id), leadId: l.id, name: l.name, title: l.title, company: l.company, email: l.email, ownerId: l.ownerId, ownerName, at: a.at, done: isDone,
-        kind: sorted.kind, facts: sorted.facts, tabs: tabsFor(sorted.kind, isDone), text, textNote, source, stage: l.stage, smsConsent: consent.has(l.id) });
+        kind: sorted.kind, facts: sorted.facts, tabs: tabsFor(sorted.kind, isDone, optedOut), text, textNote, source, stage: l.stage, smsConsent: consent.has(l.id), optedOut });
     }
     return { items, boxes };
   }
