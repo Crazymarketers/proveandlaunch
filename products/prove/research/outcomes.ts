@@ -18,6 +18,7 @@ import * as R from "./repo";
 import * as O from "./repo-outcomes";
 import { checkRunBudget, planRoundLimit } from "./ports";
 import { creditBalance, queueVariantRun, variantRunCredits } from "./index";
+import { newExperimentsAllowed, settings } from "./experiment/common";
 import { tx, refuse, ok, type Ctx, type Result } from "./tx";
 import { isFinal, type Lever, type Status } from "./types";
 import {
@@ -58,13 +59,26 @@ async function measureInto(c: Ctx, target: Target, v: O.Variant): Promise<void> 
   await O.measureVariant(c.q, c.tenantId, v.id, m.ok ? { measured: m.value, progress: m.progress, met: m.met, display: m.display } : { measured: null, progress: null, met: null, display: m.reason.slice(0, 200) });
 }
 
+/** The round table's own limit (migration 0042). Rounds that didn't finish use up a number but not the plan's rounds. */
+const LAST_ROUND = 10;
+
+/** The changes and runs that count: every variant whose run finished. The rest say nothing about whether a change works. */
+async function finishedRuns(c: Ctx, vs: O.Variant[]): Promise<Set<string>> {
+  const done = new Set(await R.completeOf(c.q, c.tenantId, vs.flatMap((v) => (v.experimentId ? [v.experimentId] : []))));
+  return new Set(vs.filter((v) => v.experimentId && done.has(v.experimentId)).map((v) => v.id));
+}
+
 /** The next round's changes, from the best version so far. False when there is nothing new left to try. */
 async function propose(c: Ctx, goal: O.Goal, roundNo: number, proposedBy: string | null): Promise<boolean> {
   const vs = await O.variants(c.q, c.tenantId, goal.id);
   const best = vs.find((v) => v.id === goal.bestVariantId) ?? vs[0];
   const be = best?.experimentId ? await R.get(c.q, c.tenantId, best.experimentId) : null;
   if (!be?.result) return false;
-  const changes = proposeChanges(be.result, vs.map((v) => v.change ?? "").filter(Boolean), CHANGES_PER_ROUND);
+  // Tried means its run finished, or the team unticked it. A change whose run failed or was stopped can be tried again.
+  const counted = await finishedRuns(c, vs);
+  const tried = vs.filter((v) => counted.has(v.id) || !v.included).map((v) => v.change ?? "").filter(Boolean);
+  if (roundNo > LAST_ROUND) return false;
+  const changes = proposeChanges(be.result, tried, CHANGES_PER_ROUND);
   if (!changes.length) return false;
   const credits = await roundCredits(c, be, changes.length);
   if (credits === null) return false;
@@ -97,7 +111,9 @@ async function settle(c: Ctx, goalId: string): Promise<void> {
 
   // Best so far, and the best after each completed round (for "has it flattened?").
   const all = await O.variants(c.q, c.tenantId, goal.id);
-  const done = (await O.rounds(c.q, c.tenantId, goal.id)).filter((r) => r.status === "complete").sort((a, b) => a.round - b.round);
+  // A round where no run finished measured nothing: counting it would call two failures "flattened out".
+  const counted = await finishedRuns(c, all);
+  const done = (await O.rounds(c.q, c.tenantId, goal.id)).filter((r) => r.status === "complete" && all.some((v) => v.roundId === r.id && counted.has(v.id))).sort((a, b) => a.round - b.round);
   const history: number[] = [];
   let best: O.Variant | null = null;
   for (const r of done) {
@@ -105,10 +121,10 @@ async function settle(c: Ctx, goalId: string): Promise<void> {
     history.push(best?.progress ?? -Infinity);
   }
   if (best && best.id !== goal.bestVariantId) await O.setBest(c.q, c.tenantId, goal.id, best.id);
-  const roundsDone = running.round;
+  const roundsDone = done.filter((r) => r.round > 0).length;
   const stop = stopReason(history, !!best?.met, roundsDone, goal.maxRounds);
   if (stop) return finish(c, { ...goal, bestVariantId: best?.id ?? goal.bestVariantId }, stop, roundsDone);
-  if (!(await propose(c, { ...goal, bestVariantId: best?.id ?? goal.bestVariantId }, roundsDone + 1, null))) await finish(c, goal, "flattened", roundsDone);
+  if (!(await propose(c, { ...goal, bestVariantId: best?.id ?? goal.bestVariantId }, running.round + 1, null))) await finish(c, goal, "flattened", roundsDone);
 }
 
 const StartSchema = z.object({ target: TargetSchema }).strict();
@@ -153,7 +169,8 @@ const ApproveSchema = z.object({
 }).strict();
 
 /** A marketing lead says yes to the proposed round: each ticked change becomes its own run. */
-export function approveRound(actor: Actor, meta: Meta, goalId: string, input: z.input<typeof ApproveSchema>): Promise<Result<{ round: number; experiments: string[] }>> {
+export async function approveRound(actor: Actor, meta: Meta, goalId: string, input: z.input<typeof ApproveSchema>): Promise<Result<{ round: number; experiments: string[] }>> {
+  const s = await settings();
   return tx(actor, async (c) => {
     const p = ApproveSchema.parse(input);
     const goal = (await O.getGoal(c.q, c.tenantId, goalId, true)) ?? refuse(NOT_FOUND);
@@ -168,6 +185,7 @@ export function approveRound(actor: Actor, meta: Meta, goalId: string, input: z.
     if (!base) refuse("The version these changes build on is missing. Stop this target and set a new one.");
     // Serialise per business (the same lock as any run), so two clicks can't both pass the limits or spend the same credits.
     await c.q.query("select pg_advisory_xact_lock(hashtextextended('research.active:' || $1, 0))", [c.tenantId]);
+    await newExperimentsAllowed(c, actor, base!.modelType, p.keep.length, s);
     const credits = (await roundCredits(c, base!, p.keep.length)) ?? refuse("The run these changes build on has no approved focus group, so it can’t be varied.");
     if (credits !== p.acceptedCredits) refuse(`This round now costs up to ${credits} credits. Check the estimate and say yes again.`, "acceptedCredits");
     if ((await checkRunBudget(c.q, actor, credits)) === "needs_approval") refuse("This round is over your marketing budget. Ask the business owner to raise it, then try again.");
@@ -225,9 +243,10 @@ export function getOutcome(actor: Actor, goalId: string): Promise<Result<GoalVie
       };
     };
     const rounds: RoundView[] = rs.map((r) => ({ round: r.round, status: r.status, estimateCredits: r.estimateCredits, approvedAt: r.approvedAt, variants: vs.filter((v) => v.roundId === r.id).map(view) }));
-    const tried = rounds.filter((r) => r.round > 0 && r.status === "complete").flatMap((r) => r.variants.filter((v) => v.included));
+    const measured = rounds.filter((r) => r.round > 0 && r.status === "complete" && r.variants.some((v) => v.experimentStatus === "complete"));
+    const tried = measured.flatMap((r) => r.variants.filter((v) => v.included && v.experimentStatus === "complete"));
     const finished = goal.status !== "active";
-    const roundsDone = rounds.filter((r) => r.round > 0 && r.status === "complete").length;
+    const roundsDone = measured.length;
     const best = goal.bestVariantId && byId.get(goal.bestVariantId) ? view(byId.get(goal.bestVariantId)!) : null;
     const summary = tried.length ? summarise(tried.filter((v) => v.lever).map((v) => ({ lever: v.lever!, change: v.change, delta: v.delta }))) : null;
     const finishedNote = !finished ? null : goal.status === "reached"

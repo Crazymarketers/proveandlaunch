@@ -22,7 +22,8 @@ export type ResearchCall = { tenantId: string; userId: string | null; purpose: E
 export async function askJson(llm: RunLlm, system: string, user: string, h: Http, o: { maxTokens?: number; temperature?: number }, who: ResearchCall): Promise<{ json: Record<string, unknown>; tokens: number }> {
   return call(who.purpose, { tenantId: who.tenantId, userId: who.userId }, async (signal) => {
     const once = (jsonMode: boolean) => h(`${llm.base_url.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST", signal, // the gateway's deadline (MODEL_LIMITS.timeoutMs) cuts the call off redirect: "manual",
+      method: "POST", signal, // the gateway's deadline (MODEL_LIMITS.timeoutMs) cuts the call off
+      redirect: "manual", // the key and the brief go only to the address the super admin set, never where it points us
       headers: { authorization: `Bearer ${llm.api_key}`, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ model: llm.model, temperature: o.temperature ?? 0.2, max_tokens: o.maxTokens ?? 3000, ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
         messages: [{ role: "system", content: system }, { role: "user", content: user }] }),

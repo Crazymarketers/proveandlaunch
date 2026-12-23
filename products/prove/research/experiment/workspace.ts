@@ -7,6 +7,7 @@
 import "server-only";
 import { assertCan, type Actor } from "@/platform/identity";
 import { withTenant } from "@/shared/db/tenant";
+import * as L from "../layer-repo";
 import * as R from "../repo";
 import { researchCredits } from "@/platform/billing";
 import { experimentsThisMonth, monthStart, planLimitsFor, type PlanLimits } from "../limits";
@@ -18,8 +19,8 @@ import { ExperimentSummary, mediaAnalysisOn, mustGet, settings, statusOf } from 
 
 // ---------- The research workspace screens ----------
 
-/** The library's search and filters. */
-export type LibraryFilter = { search?: string; model?: string; status?: string };
+/** The library's search and filters, and which stretch of it to read. Status "running" means any stage of a run. */
+export type LibraryFilter = { search?: string; model?: string; status?: string; ids?: string[]; limit?: number; offset?: number };
 /** An experiment in the library, with its one-line verdict. */
 export type LibraryRow = ExperimentSummary & { verdict: string | null };
 /** The library: every experiment of the business, searchable by brief, filtered by model and status. */
@@ -28,7 +29,7 @@ export function library(actor: Actor, f: LibraryFilter): Promise<Result<LibraryR
     const text = (f.search ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 100) || undefined;
     const modelType = MODEL_TYPES.find((m) => m === f.model) ?? modelByKey(f.model)?.modelType;
     const status = STATUSES.find((x) => x === f.status);
-    return ok((await R.search(c.q, c.tenantId, { text, modelType, status })).map((e) => ({
+    return ok((await R.search(c.q, c.tenantId, { text, modelType, status, running: f.status === "running", ids: f.ids?.filter((x) => R.isId(x)) }, Math.min(f.limit ?? 200, 200), Math.max(0, f.offset ?? 0))).map((e) => ({
       id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
       percent: e.percent, createdBy: e.createdBy, createdAt: e.createdAt, finishedAt: e.finishedAt, studyId: e.studyId, verdict: e.verdict,
     })));
@@ -38,7 +39,9 @@ export function library(actor: Actor, f: LibraryFilter): Promise<Result<LibraryR
 /** Whether a protocol stage is done, running now or still to come. */
 export type StageState = "done" | "now" | "next";
 /** An experiment's live progress through each protocol stage. */
-export type Progress = ExperimentStatus & { id: string; modelType: ModelType; modelName: string; briefPreview: string; stages: { key: string; label: string; state: StageState }[]; resultsReady: boolean };
+export type Progress = ExperimentStatus & { id: string; modelType: ModelType; modelName: string; briefPreview: string; stages: { key: string; label: string; state: StageState }[]; resultsReady: boolean;
+  /** It got as far as a run, so a stopped or failed one can be run again without building the focus group again. */
+  ran: boolean };
 /** Live progress through the run protocol: each stage done, current or still to come. */
 export function progress(actor: Actor, experimentId: string): Promise<Result<Progress>> {
   return tx(actor, async (c) => {
@@ -49,7 +52,8 @@ export function progress(actor: Actor, experimentId: string): Promise<Result<Pro
       const state: StageState = e.status === "complete" ? "done" : isActive(e.status) && e.status !== "queued" ? (i < at ? "done" : i === at ? "now" : "next") : "next";
       return { key: k, label: STATUS_LABELS[k], state };
     });
-    return ok({ ...statusOf(e), id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief.slice(0, 160), stages, resultsReady: e.status === "complete" });
+    return ok({ ...statusOf(e), id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief.slice(0, 160), stages, resultsReady: e.status === "complete",
+      ran: R.gotToRun(e, await L.focusGroup(c.q, c.tenantId, e.id)) });
   });
 }
 
@@ -98,14 +102,15 @@ export async function ownerOverview(actor: Actor): Promise<Result<OwnerOverview>
   assertCan(actor, "research.owner_summary", { tenantId: actor.tenantId });
   const tenantId = actor.tenantId!;
   return withTenant({ tenantId, userId: actor.userId, role: "owner" }, async (q) => {
-    const all = await R.search(q, tenantId, {}, 1000);
     const from = monthStart();
+    const counts = await R.countsByModel(q, tenantId, from);
+    const total = (k: "all" | "recent" | "running") => counts.reduce((n, x) => n + x[k], 0);
     const credits = await researchCredits(q, tenantId, from, new Date(Date.now() + 60_000));
     return ok({
-      experimentsThisMonth: all.filter((e) => e.createdAt >= from).length, experimentsAllTime: all.length, creditsThisMonth: credits,
-      running: all.filter((e) => isActive(e.status)).length,
-      byModel: RESEARCH_MODELS.map((m) => ({ name: m.name, question: m.question, count: all.filter((e) => e.modelType === m.modelType).length })),
-      recent: all.slice(0, 5).map((e) => ({ id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
+      experimentsThisMonth: total("recent"), experimentsAllTime: total("all"), creditsThisMonth: credits,
+      running: total("running"),
+      byModel: RESEARCH_MODELS.map((m) => ({ name: m.name, question: m.question, count: counts.find((x) => x.modelType === m.modelType)?.all ?? 0 })),
+      recent: (await R.list(q, tenantId, 5)).map((e) => ({ id: e.id, modelType: e.modelType, modelName: modelName(e.modelType), briefPreview: e.brief, status: e.status, statusLabel: STATUS_LABELS[e.status],
         percent: e.percent, createdBy: e.createdBy, createdAt: e.createdAt, finishedAt: e.finishedAt, studyId: e.studyId })),
     });
   });

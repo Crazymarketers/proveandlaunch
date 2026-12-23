@@ -37,7 +37,7 @@ export async function mediaCall<T>(c: MediaConf, method: "GET" | "POST" | "PUT",
   if (tenantId) headers["x-tenant-id"] = tenantId;
   if (body !== undefined) headers["content-type"] = "application/json";
   if (raw) headers["content-type"] = "application/octet-stream";
-  const res = await c.f(`${c.baseUrl}${path}`, { method, headers, body: raw ? (raw as BodyInit) : body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+  const res = await c.f(`${c.baseUrl}${path}`, { method, headers, body: raw ? (raw as BodyInit) : body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
   if (res.status === 429) throw new Busy();
   if (res.status === 404) throw new Gone();
   if (!res.ok) throw new Error(`Media service answered HTTP ${res.status}`);

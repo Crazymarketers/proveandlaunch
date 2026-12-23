@@ -32,6 +32,10 @@ class ToolFailed(Exception):
     """A decoder refused the file, crashed, or ran out of time or memory. The message is safe to show."""
 
 
+class ToolTimedOut(ToolFailed):
+    """It ran out of time. Kept apart so a caller that tries again another way doesn't wait that long several times."""
+
+
 def _limit(limits: Limits):
     def apply() -> None:
         resource.setrlimit(resource.RLIMIT_AS, (limits.memory_bytes, limits.memory_bytes))
@@ -51,7 +55,7 @@ def run_tool(tool: str, args: list[str], cwd: Path, limits: Limits = Limits()) -
         p = subprocess.run(argv, cwd=cwd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, stdin=subprocess.DEVNULL,
                            capture_output=True, timeout=limits.wall_seconds, preexec_fn=_limit(limits), check=False)
     except subprocess.TimeoutExpired:
-        raise ToolFailed("The file took too long to read.") from None
+        raise ToolTimedOut("The file took too long to read.") from None
     if p.returncode != 0:
         raise ToolFailed("The file couldn’t be read. It may be damaged or use an unsupported codec.")
     return p

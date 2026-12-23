@@ -42,7 +42,6 @@ type RunView = {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
 /** Which engine service a model runs on: engine key, research model, scenario name and the env var with its base URL. */
-/** How to reach one engine service: its key, base URL, token and timeout. */
 export type HttpEngineConfig = {
   key: string;
   modelType: ModelType;
@@ -54,7 +53,7 @@ export type HttpEngineConfig = {
 /** The engine service answered with an HTTP error status. */
 export class EngineHttpError extends Error { constructor(public status: number) { super(`Research engine answered HTTP ${status}`); } }
 
-/** A generic engine adapter for the engine services' shared HTTP API (create, run, status, results, cancel). Every call carries the service token and the business id.. */
+/** A generic engine adapter for the engine services' shared HTTP API (create, run, status, results, cancel). Every call carries the service token and the business id. */
 export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): ResearchEngine {
   const f = o.fetch ?? fetch;
   const conf = () => {
@@ -69,7 +68,7 @@ export function httpEngine(cfg: HttpEngineConfig, o: EngineOptions = {}): Resear
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" };
     if (tenantId) headers["x-tenant-id"] = tenantId;
     if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await f(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+    const res = await f(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
     if (res.status === 404) throw new EngineNotFound();
     if (res.status === 503) throw new EngineNotConfigured();
     if (!res.ok && !okStatuses.includes(res.status)) throw new EngineHttpError(res.status);

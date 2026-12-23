@@ -35,6 +35,28 @@ describe("batched reads give the same numbers", () => {
     expect(many.get(exps[2])!.leads).toBe(0);
   });
 
+  it("a reply counts as positive only while the rep hasn't tagged it as a no", async () => {
+    const t = await makeTenant();
+    const u = await makeUser(t, "owner");
+    const e = randomUUID();
+    let ev = Math.floor(Math.random() * 1e9);
+    const signal = (lead: string, kind: string, outcome: string | null, minsAgo: number) => asOwner(
+      `insert into learning.signals(tenant_id, event_id, experiment_id, lead_id, kind, outcome, segment, at)
+       values ($1, $2, $3, $4, $5, $6, 'A', now() - make_interval(mins => $7))`, [t, ev++, e, lead, kind, outcome, minsAgo]);
+    const [untagged, no, turned, cooled] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    for (const l of [untagged, no, turned, cooled]) await signal(l, "email_replied", null, 60);
+    await signal(no, "outcome_tagged", "wrong_fit", 50);          // "not for us"
+    await signal(turned, "outcome_tagged", "not_now", 50);        // came round later
+    await signal(turned, "outcome_tagged", "interested", 10);
+    await signal(cooled, "outcome_tagged", "interested", 50);     // was keen, then said no
+    await signal(cooled, "outcome_tagged", "too_expensive", 10);
+    const ctx = { tenantId: t, userId: u, role: "owner" as const };
+    const one = await withTenant(ctx, (q) => statsFor(q, t, e));
+    expect(one.positive).toBe(2); // the untagged reply and the one that came round
+    expect(one.segments).toEqual([{ segment: "A", contacted: 4, meetings: 0, positive: 2 }]);
+    expect((await withTenant(ctx, (q) => statsSummaryMany(q, t, [e]))).get(e)!.positive).toBe(2);
+  });
+
   it("providerHealthMany matches providerHealth for every partner", async () => {
     const keys = await withPlatform(PLATFORM_ACTOR, async (q) => (await q.query<{ key: string; id: string }>("select key, id from integrations.providers order by sort limit 6")).rows);
     for (const [i, p] of keys.entries())

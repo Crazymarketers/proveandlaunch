@@ -16,12 +16,12 @@ import { ImageRefused, assetsBelong, purgeExpiredAdImages, storeAdImage, touchAs
 import { mediaBelongs, touchMedia } from "../media/store";
 import * as R from "../repo";
 import * as L from "../layer-repo";
-import { experimentsThisMonth, modelPaused, planLimitsFor } from "../limits";
+import { modelPaused } from "../limits";
 import { CreateExperimentSchema, MODEL_LABELS, STATUS_LABELS, businessView, isFinal, type BusinessResult, type ExperimentStatus, type ModelType } from "../types";
 import { tx, refuse, ok, assertStorageReady, type Result } from "../tx";
-import { ExperimentSummary, HOURLY_LIMIT, Meta, NOT_FOUND, NO_AV_ADS, PAUSED, asPlatform, auditShape, mediaAnalysisOn, mustGet, settings, statusOf, writable, kindOn } from "./common";
+import { ExperimentSummary, Meta, NOT_FOUND, NO_AV_ADS, PAUSED, asPlatform, auditShape, mediaAnalysisOn, mustGet, newExperimentsAllowed, settings, statusOf, writable, kindOn } from "./common";
 import { mediaReady } from "./running";
-import { refundHeld } from "./cost";
+import { refundHeld, refundPrepareFee } from "./cost";
 
 // ---------- Experiments ----------
 
@@ -32,13 +32,7 @@ export async function createExperiment(actor: Actor, meta: Meta, input: z.input<
     const p = CreateExperimentSchema.parse(input);
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
     await writable(c);
-    if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) >= HOURLY_LIMIT)
-      refuse(`Your business has set up ${HOURLY_LIMIT} experiments in the last hour. Try again later.`);
-    if (await modelPaused(c.q, p.modelType)) refuse(PAUSED(p.modelType));
-    kindOn(actor, p.modelType);
-    const limits = await planLimitsFor(c.q, c.tenantId, s);
-    if ((await experimentsThisMonth(c.q, c.tenantId)) >= limits.maxExperimentsMonth)
-      refuse(`Your plan includes ${limits.maxExperimentsMonth} experiments a month, and you've used them all this month. They reset on the 1st, or change plan in Billing.`);
+    const limits = await newExperimentsAllowed(c, actor, p.modelType, 1, s);
     if (p.modelType === "ad_test") {
       if (p.inputs.ads.length > limits.maxAdsPerTest) refuse(`Your plan allows up to ${limits.maxAdsPerTest} ads per Ad test.`, "inputs.ads");
       const ids = p.inputs.ads.flatMap((a) => (a.imageAssetId ? [a.imageAssetId] : []));
@@ -94,13 +88,15 @@ export function purgeAdImages(): Promise<number> {
 
 /**
  * Starts preparing: evidence is gathered and personas drafted in the background, then the focus group waits for approval.
- * The prepare fee (a platform setting, 0 by default) is charged here, whether or not the run is approved later.
+ * The prepare fee (a platform setting, 0 by default) is charged here, whether or not the run is approved later; it comes
+ * back if this try fails or is stopped. Anything that failed or was stopped before it ran can be prepared again.
  */
 export async function prepare(actor: Actor, meta: Meta, experimentId: string): Promise<Result<ExperimentStatus>> {
   const s = await settings();
   return tx(actor, async (c) => {
     const e = await mustGet(c, experimentId, true);
-    if (e.status !== "draft" && !(e.status === "failed" && !e.startedAt) && e.status !== "awaiting_approval")
+    const stoppedWhilePreparing = e.status === "cancelled" && !e.queuedAt && !e.startedAt;
+    if (e.status !== "draft" && !(e.status === "failed" && !e.startedAt) && e.status !== "awaiting_approval" && !stoppedWhilePreparing)
       refuse(e.status === "preparing" ? "This experiment is already being prepared." : "This experiment has already been run. Copy it to prepare it again.");
     // Before the fee: preparing what can't be run afterwards would only waste credits.
     kindOn(actor, e.modelType);
@@ -112,9 +108,9 @@ export async function prepare(actor: Actor, meta: Meta, experimentId: string): P
     if (fee > 0) {
       if ((await Ledger.spendableBalance(c.q, c.tenantId)) < fee) refuse("Your business doesn’t have enough credits to prepare this research. Top up and try again.");
       await Ledger.addEntry(c.q, { tenantId: c.tenantId, delta: -fee, reason: "Research: evidence and personas", kind: "usage", actorUserId: c.userId, op: "research_prepare", units: 1 });
-      await L.setPrepareFee(c.q, c.tenantId, e.id, fee);
     }
-    await L.setStatus(c.q, c.tenantId, e.id, "preparing", ["draft", "failed", "awaiting_approval"]);
+    await L.chargePrepareFee(c.q, c.tenantId, e.id, fee);
+    await L.setStatus(c.q, c.tenantId, e.id, "preparing", ["draft", "failed", "awaiting_approval", "cancelled"]);
     await L.clearPrepareLog(c.q, c.tenantId, e.id);
     await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "prepare", maxAttempts: 3 });
     await audit(c.q, { action: "research.experiment_prepared", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { fee } });
@@ -149,14 +145,14 @@ export function getResults(actor: Actor, experimentId: string): Promise<Result<B
 }
 
 /** "Run a follow-up": a new draft with the same brief, audience and inputs, linked to the finished one it came from. */
-export function followUp(actor: Actor, meta: Meta, experimentId: string): Promise<Result<{ experimentId: string }>> {
+export async function followUp(actor: Actor, meta: Meta, experimentId: string): Promise<Result<{ experimentId: string }>> {
+  const s = await settings();
   return tx(actor, async (c) => {
     const e = await mustGet(c, experimentId);
     if (e.status !== "complete") refuse("You can run a follow-up once this experiment has finished.");
     await assertWritable(c.q, c.tenantId, actor.role === "owner" ? "owner" : "team");
     await assertCurrentConsent(c.q, c.tenantId, c.userId);
-    if ((await R.createdSince(c.q, c.tenantId, new Date(Date.now() - 3600_000))) >= HOURLY_LIMIT)
-      refuse(`Your business has set up ${HOURLY_LIMIT} experiments in the last hour. Try again later.`);
+    await newExperimentsAllowed(c, actor, e.modelType, 1, s);
     const id = await R.insert(c.q, c.tenantId, { createdBy: c.userId, modelType: e.modelType, brief: e.brief, audience: e.audience, inputs: e.inputs, competitors: e.competitors, parentId: e.id });
     await audit(c.q, { action: "research.experiment_created", targetType: "research_experiment", targetId: id, ip: meta.ip, userAgent: meta.userAgent,
       metadata: { modelType: e.modelType, followUpOf: e.id } });
@@ -174,7 +170,8 @@ export function cancel(actor: Actor, meta: Meta, experimentId: string): Promise<
     if (e.status === "draft" || e.status === "awaiting_approval") refuse("This experiment hasn’t been started.");
     await R.finish(c.q, c.tenantId, e.id, { status: "cancelled" });
     await refundHeld(c.q, c.tenantId, e.id, "Research cancelled: credits returned");
-    if (e.engineRef) await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3 });
+    if (e.status === "preparing") await refundPrepareFee(c.q, e);
+    if (e.engineKey && e.engineRef) await R.enqueue(c.q, c.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3, engine: { engineKey: e.engineKey, engineRef: e.engineRef } });
     await audit(c.q, { action: "research.experiment_cancelled", targetType: "research_experiment", targetId: e.id, ip: meta.ip, userAgent: meta.userAgent, metadata: { at: e.status } });
     await publish(c.q, { type: "research.experiment_cancelled", payload: { experimentId: e.id } });
     return ok(statusOf((await R.get(c.q, c.tenantId, e.id))!), "Research run cancelled");

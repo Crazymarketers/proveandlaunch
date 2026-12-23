@@ -11,7 +11,7 @@ from engine_service.research.reaction import ReactionHooks, ReactionPlan, run_re
 from engine_service.testing import fake_context
 from engine_service.research.testing import ScriptedChat, reaction_plan
 
-FIXTURE = Path(__file__).resolve().parents[3] / "tests/research/fixtures/reaction-answer.json"
+FIXTURE = Path(__file__).resolve().parents[3] / "products/prove/tests/research/fixtures/reaction-answer.json"
 
 
 @pytest.fixture

@@ -18,7 +18,8 @@ import type { Comparison, Prediction } from "./validation";
 
 /** Moves an experiment to a status if it's in one of the expected statuses. False if it wasn't. */
 export async function setStatus(q: Queryable, tenantId: string, id: string, status: Status, from: Status[]): Promise<boolean> {
-  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, updated_at = now()
+  const r = await q.query(`update research.experiments set status = $3, percent = 0, error = null, finished_at = null, updated_at = now(),
+    attempt = attempt + case when $3 = 'preparing' then 1 else 0 end
     where tenant_id = $1 and id = $2 and status = any($4::text[])`, [tenantId, id, status, from]);
   return (r.rowCount ?? 0) === 1;
 }
@@ -27,9 +28,16 @@ export async function failPrepare(q: Queryable, tenantId: string, id: string, er
   await q.query(`update research.experiments set status = 'failed', error = $3, finished_at = now(), updated_at = now()
     where tenant_id = $1 and id = $2 and status = 'preparing'`, [tenantId, id, error]);
 }
-/** Adds the prepare fee to an experiment. */
-export async function setPrepareFee(q: Queryable, tenantId: string, id: string, fee: number): Promise<void> {
-  await q.query("update research.experiments set prepare_fee = prepare_fee + $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, fee]);
+/** Records what this try's preparation was charged (0 when preparing is free), on top of what earlier ones cost. */
+export async function chargePrepareFee(q: Queryable, tenantId: string, id: string, fee: number): Promise<void> {
+  await q.query("update research.experiments set prepare_fee = prepare_fee + $3, prepare_fee_try = $3, updated_at = now() where tenant_id = $1 and id = $2", [tenantId, id, fee]);
+}
+/** Takes this try's fee off again because it didn't finish. Returns how much that was; a second call returns 0. */
+export async function takeBackPrepareFee(q: Queryable, tenantId: string, id: string): Promise<number> {
+  const r = await q.query<{ fee: number }>(`update research.experiments e set prepare_fee = greatest(0, prepare_fee - x.fee), prepare_fee_try = 0, updated_at = now()
+    from (select prepare_fee_try fee from research.experiments where tenant_id = $1 and id = $2 for update) x
+    where e.tenant_id = $1 and e.id = $2 and x.fee > 0 returning x.fee`, [tenantId, id]);
+  return r.rows[0]?.fee ?? 0;
 }
 /** Stores (or clears) a run's cost estimate. */
 export async function saveEstimate(q: Queryable, tenantId: string, id: string, e: Estimate | null): Promise<void> {
@@ -103,6 +111,12 @@ export async function getPersona(q: Queryable, tenantId: string, id: string): Pr
   const r = await q.query<PersonaDb>("select * from research.personas where tenant_id = $1 and id = $2", [tenantId, id]);
   return r.rows[0] ? toPersona(r.rows[0]) : null;
 }
+/** Several personas by id, in one query: a focus group can hold hundreds, and one query each made its page slow. */
+export async function personasById(q: Queryable, tenantId: string, ids: string[]): Promise<Map<string, Persona>> {
+  if (!ids.length) return new Map();
+  const r = await q.query<PersonaDb>("select * from research.personas where tenant_id = $1 and id = any($2::uuid[])", [tenantId, ids]);
+  return new Map(r.rows.map((x) => [x.id, toPersona(x)]));
+}
 /** Active personas, optionally for one segment. */
 export async function activePersonas(q: Queryable, tenantId: string, segment?: string): Promise<Persona[]> {
   return (await q.query<PersonaDb>(`select * from research.personas where tenant_id = $1 and status = 'active' and ($2::text is null or lower(segment) = lower($2))
@@ -136,7 +150,12 @@ export async function proposeFocusGroup(q: Queryable, tenantId: string, experime
   const id = (await q.query<{ id: string }>(`insert into research.focus_groups(tenant_id, experiment_id) values ($1,$2)
     on conflict (experiment_id) do update set status = 'proposed', snapshot = null, approved_by = null, approved_at = null, updated_at = now() returning id`, [tenantId, experimentId])).rows[0].id;
   await q.query("delete from research.focus_group_members where tenant_id = $1 and focus_group_id = $2", [tenantId, id]);
-  for (const m of members) await addMember(q, tenantId, id, m.personaId, m.groupName);
+  const people = [...new Map(members.map((m) => [m.personaId, m.groupName]))]; // a person once, in the last group named
+  // One statement for the whole group: a Market test can bring hundreds of people.
+  await q.query(`insert into research.focus_group_members(tenant_id, focus_group_id, persona_id, group_name)
+    select $1, $2, p, g from unnest($3::uuid[], $4::text[]) as m(p, g)
+    on conflict (focus_group_id, persona_id) do update set group_name = excluded.group_name`,
+  [tenantId, id, people.map(([p]) => p), people.map(([, g]) => g)]);
   return id;
 }
 /** Adds a persona to a focus group. */
@@ -236,10 +255,19 @@ export type PrepareLine = { at: Date; step: PrepareStep; text: string; done: num
 /** Most lines kept per experiment: a long log is cut from the start. */
 export const PREPARE_LOG_MAX = 60;
 
-/** Adds a line to an experiment's preparation log (text already in the business's own words, cut to 200 characters). */
+/** Longest line the preparation log's table accepts (migration 0080). */
+const LOG_TEXT_MAX = 200;
+/** Fits a line into the log: a long one ends at a whole word with "…", so nobody reads a sentence cut off mid-word. */
+export function logText(text: string): string {
+  if (text.length <= LOG_TEXT_MAX) return text;
+  const room = text.slice(0, LOG_TEXT_MAX), end = room.search(/[\s,;:]+\S*$/);
+  return `${end > 0 ? room.slice(0, end) : room.slice(0, LOG_TEXT_MAX - 1)}…`;
+}
+
+/** Adds a line to an experiment's preparation log (text already in the business's own words, fitted by `logText`). */
 export async function addPrepareLine(q: Queryable, tenantId: string, experimentId: string, l: { step: PrepareStep; text: string; done?: number; total?: number }): Promise<void> {
   await q.query("insert into research.prepare_log(tenant_id, experiment_id, step, text, done, total) values ($1, $2, $3, $4, $5, $6)",
-    [tenantId, experimentId, l.step, l.text.slice(0, 200), l.done ?? null, l.total ?? null]);
+    [tenantId, experimentId, l.step, logText(l.text), l.done ?? null, l.total ?? null]);
 }
 /** Clears an experiment's preparation log (a new preparation starts afresh). */
 export async function clearPrepareLog(q: Queryable, tenantId: string, experimentId: string): Promise<void> {

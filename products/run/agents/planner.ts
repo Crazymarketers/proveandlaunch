@@ -50,7 +50,7 @@ export function langGraphPlanner(c: { url: string; token?: string | null; fetch?
     async plan(input) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (c.token) headers.authorization = `Bearer ${c.token}`;
-      const res = await f(`${c.url.replace(/\/$/, "")}/plan`, { method: "POST", headers, body: JSON.stringify(input), signal: AbortSignal.timeout(c.timeoutMs ?? 15_000), redirect: "error" });
+      const res = await f(`${c.url.replace(/\/$/, "")}/plan`, { method: "POST", headers, body: JSON.stringify(input), signal: AbortSignal.timeout(c.timeoutMs ?? 15_000), redirect: "manual" });
       if (!res.ok) throw new Error(`The orchestrator service answered ${res.status}`);
       const parsed = Answer.safeParse(await res.json());
       if (!parsed.success) throw new Error("The orchestrator service gave a plan we can't read");

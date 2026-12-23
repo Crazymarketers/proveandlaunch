@@ -15,6 +15,14 @@ export const SCORE_IMPRESSIONS = 1000; // an ad counts once it had this many imp
 
 const CONTACT_KINDS = ["call_made", "call_connected", "email_sent", "email_replied", "meeting_booked", "meeting_held", "outcome_tagged"];
 
+/**
+ * Each lead's latest outcome tag, to join as `t`, and what makes a lead positive: that tag says so, or they replied and
+ * nobody has tagged them yet. Counting every reply made "not interested" replies look like good news.
+ */
+const LATEST_TAG = `tag as (select distinct on (experiment_id, lead_id) experiment_id, lead_id, outcome from learning.signals
+        where tenant_id = $1 and experiment_id = any($2::uuid[]) and kind = 'outcome_tagged' and outcome is not null order by experiment_id, lead_id, at desc, id desc)`;
+const POSITIVE = "count(distinct s.lead_id) filter (where t.outcome = 'interested' or (t.outcome is null and s.kind = 'email_replied'))::int positive";
+
 /** What happened to the leads from one experiment: contacts, replies, meetings, deals, revenue and outcome tags. */
 export type Stats = {
   leads: number; contacted: number; positive: number; meetings: number; dealsWon: number; revenueCents: number;
@@ -27,13 +35,14 @@ export type Stats = {
 /** segment '' = every segment; otherwise only leads in that segment ("Dental clinics · 11–50"). */
 export async function statsFor(q: Queryable, tenantId: string, experimentId: string, segment = ""): Promise<Stats> {
   const s = (await q.query<{ leads: number; contacted: number; positive: number; meetings: number; won: number; revenue: string; last: Date | null }>(`
-    with won as (select distinct on (lead_id) lead_id, value_cents from learning.signals where tenant_id = $1 and experiment_id = $2 and ($4 = '' or segment = $4) and kind = 'deal_won' order by lead_id, at desc)
-    select count(distinct lead_id)::int leads,
-      count(distinct lead_id) filter (where kind = any($3))::int contacted,
-      count(distinct lead_id) filter (where outcome = 'interested' or kind = 'email_replied')::int positive,
-      count(distinct lead_id) filter (where kind in ('meeting_booked','meeting_held'))::int meetings,
-      (select count(*) from won)::int won, (select coalesce(sum(value_cents), 0) from won)::text revenue, max(at) last
-    from learning.signals where tenant_id = $1 and experiment_id = $2 and ($4 = '' or segment = $4)`, [tenantId, experimentId, CONTACT_KINDS, segment])).rows[0];
+    with ${LATEST_TAG}, won as (select distinct on (lead_id) lead_id, value_cents from learning.signals where tenant_id = $1 and experiment_id = any($2::uuid[]) and ($4 = '' or segment = $4) and kind = 'deal_won' order by lead_id, at desc)
+    select count(distinct s.lead_id)::int leads,
+      count(distinct s.lead_id) filter (where s.kind = any($3))::int contacted,
+      ${POSITIVE},
+      count(distinct s.lead_id) filter (where s.kind in ('meeting_booked','meeting_held'))::int meetings,
+      (select count(*) from won)::int won, (select coalesce(sum(value_cents), 0) from won)::text revenue, max(s.at) last
+    from learning.signals s left join tag t on t.experiment_id = s.experiment_id and t.lead_id = s.lead_id
+    where s.tenant_id = $1 and s.experiment_id = any($2::uuid[]) and ($4 = '' or s.segment = $4)`, [tenantId, [experimentId], CONTACT_KINDS, segment])).rows[0];
   // Each lead counts once, with its latest outcome tag and the latest thing the customer said.
   const tags = (await q.query<{ lead_id: string; outcome: string; segment: string }>(`
     select distinct on (lead_id) lead_id, outcome, segment from learning.signals
@@ -58,10 +67,12 @@ export async function statsFor(q: Queryable, tenantId: string, experimentId: str
     cats.set(cat, c);
   }
   const segments = (await q.query<{ segment: string; contacted: number; meetings: number; positive: number }>(`
-    select segment, count(distinct lead_id) filter (where kind = any($3))::int contacted,
-      count(distinct lead_id) filter (where kind in ('meeting_booked','meeting_held'))::int meetings,
-      count(distinct lead_id) filter (where outcome = 'interested' or kind = 'email_replied')::int positive
-    from learning.signals where tenant_id = $1 and experiment_id = $2 and segment <> '' and ($4 = '' or segment = $4) group by segment`, [tenantId, experimentId, CONTACT_KINDS, segment])).rows;
+    with ${LATEST_TAG}
+    select s.segment, count(distinct s.lead_id) filter (where s.kind = any($3))::int contacted,
+      count(distinct s.lead_id) filter (where s.kind in ('meeting_booked','meeting_held'))::int meetings,
+      ${POSITIVE}
+    from learning.signals s left join tag t on t.experiment_id = s.experiment_id and t.lead_id = s.lead_id
+    where s.tenant_id = $1 and s.experiment_id = any($2::uuid[]) and s.segment <> '' and ($4 = '' or s.segment = $4) group by s.segment`, [tenantId, [experimentId], CONTACT_KINDS, segment])).rows;
   return {
     leads: s.leads, contacted: s.contacted, positive: s.positive, meetings: s.meetings, dealsWon: s.won, revenueCents: Number(s.revenue),
     tagged: tags.length, outcomes: [...outcomes].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count),
@@ -83,15 +94,16 @@ export async function statsSummaryMany(q: Queryable, tenantId: string, experimen
   const out = new Map<string, StatsSummary>();
   if (!experimentIds.length) return out;
   const rows = (await q.query<{ experiment_id: string; leads: number; contacted: number; positive: number; meetings: number; won: number; revenue: string; last: Date | null }>(`
-    with won as (select distinct on (experiment_id, lead_id) experiment_id, lead_id, value_cents from learning.signals
+    with ${LATEST_TAG}, won as (select distinct on (experiment_id, lead_id) experiment_id, lead_id, value_cents from learning.signals
         where tenant_id = $1 and experiment_id = any($2::uuid[]) and kind = 'deal_won' order by experiment_id, lead_id, at desc),
       w as (select experiment_id, count(*)::int won, coalesce(sum(value_cents), 0)::text revenue from won group by experiment_id)
-    select s.experiment_id, count(distinct lead_id)::int leads,
-      count(distinct lead_id) filter (where kind = any($3))::int contacted,
-      count(distinct lead_id) filter (where outcome = 'interested' or kind = 'email_replied')::int positive,
-      count(distinct lead_id) filter (where kind in ('meeting_booked','meeting_held'))::int meetings,
-      coalesce(max(w.won), 0)::int won, coalesce(max(w.revenue), '0') revenue, max(at) last
+    select s.experiment_id, count(distinct s.lead_id)::int leads,
+      count(distinct s.lead_id) filter (where s.kind = any($3))::int contacted,
+      ${POSITIVE},
+      count(distinct s.lead_id) filter (where s.kind in ('meeting_booked','meeting_held'))::int meetings,
+      coalesce(max(w.won), 0)::int won, coalesce(max(w.revenue), '0') revenue, max(s.at) last
     from learning.signals s left join w on w.experiment_id = s.experiment_id
+      left join tag t on t.experiment_id = s.experiment_id and t.lead_id = s.lead_id
     where s.tenant_id = $1 and s.experiment_id = any($2::uuid[]) group by s.experiment_id`, [tenantId, experimentIds, CONTACT_KINDS])).rows;
   const tagged = new Map((await q.query<{ experiment_id: string; n: number }>(`select experiment_id, count(distinct lead_id)::int n from learning.signals
     where tenant_id = $1 and experiment_id = any($2::uuid[]) and kind = 'outcome_tagged' and outcome is not null group by experiment_id`, [tenantId, experimentIds])).rows

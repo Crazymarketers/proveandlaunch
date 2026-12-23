@@ -195,16 +195,18 @@ export function ModelInputs({ model, i, set, update, caps, media = true }: { mod
   const setAd = (n: number, p: Partial<Ad>) => set({ ads: i.ads.map((a, k) => (k === n ? { ...a, ...p } : a)) });
   const adFiles = (n: number) => (fn: (fs: FileRef[]) => FileRef[]) => update((cur) => ({ ads: cur.ads.map((a, k) => (k === n ? { ...a, file: fn(a.file) } : a)) }));
   const ownFiles = (fn: (fs: FileRef[]) => FileRef[]) => update((cur) => ({ media: fn(cur.media) }));
+  // An upload finishes later: it changes only the image of the ad as it is then, so words typed meanwhile stay.
+  const setImage = (n: number, p: Pick<Ad, "imageAssetId" | "imageName">) => update((cur) => ({ ads: cur.ads.map((a, k) => (k === n ? { ...a, ...p } : a)) }));
   const upload = async (n: number, file: File | undefined) => {
     if (!file) return;
-    setAd(n, { imageAssetId: "", imageName: "Uploading…" });
+    setImage(n, { imageAssetId: "", imageName: "Uploading…" });
     // Big images are shrunk here first: the server takes 1.5 MB and refuses larger requests before our code runs.
     const fitted = await fitAdImage(file);
-    if (!fitted) { setAd(n, { imageAssetId: "", imageName: "We couldn’t read that image or bring it under 1.5 MB. Try a PNG, JPEG or WebP." }); return; }
+    if (!fitted) { setImage(n, { imageAssetId: "", imageName: "We couldn’t read that image or bring it under 1.5 MB. Try a PNG, JPEG or WebP." }); return; }
     const fd = new FormData(); fd.set("image", fitted);
     const r = await uploadAdImageAction(fd).catch(() => ({ ok: false as const, error: "The upload didn’t go through. Check your connection and try again." }));
-    if (r.ok) setAd(n, { imageAssetId: r.data.assetId, imageName: fitted === file ? file.name : `${file.name} (made smaller to fit)` });
-    else setAd(n, { imageAssetId: "", imageName: r.error });
+    if (r.ok) setImage(n, { imageAssetId: r.data.assetId, imageName: fitted === file ? file.name : `${file.name} (made smaller to fit)` });
+    else setImage(n, { imageAssetId: "", imageName: r.error });
   };
   const num = (k: "personas" | "rounds", label: string, min: number, max: number, help: string) => (
     <F id={`m-${k}`} label={label} help={help}>

@@ -38,10 +38,10 @@ def ctx(tmp_path, **kw):
     return FakeContext(assets=[Asset(0, img, "image/png")], **kw)
 
 
-@pytest.mark.skipif(ROOT is None or not (ROOT / "tests/research/fixtures/goal-weights.json").is_file(),
+@pytest.mark.skipif(ROOT is None or not (ROOT / "products/prove/tests/research/fixtures/goal-weights.json").is_file(),
                     reason="the app's fixtures are not in the engine image")
 def test_goal_weights_match_the_app():
-    app = json.loads((ROOT / "tests/research/fixtures/goal-weights.json").read_text())
+    app = json.loads((ROOT / "products/prove/tests/research/fixtures/goal-weights.json").read_text())
     assert app == GOAL_WEIGHTS
 
 

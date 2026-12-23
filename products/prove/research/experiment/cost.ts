@@ -76,3 +76,13 @@ export async function refundHeld(q: Queryable, tenantId: string, id: string, rea
   }
   return back;
 }
+
+/**
+ * Gives back the prepare fee of a preparation that failed or was stopped: the business got no focus group for it, and
+ * it pays again when it tries again. Exactly what this try was charged, so a fee changed since then, or an earlier
+ * preparation that did finish, makes no difference.
+ */
+export async function refundPrepareFee(q: Queryable, e: Pick<R.Experiment, "id" | "tenantId">): Promise<void> {
+  const back = await L.takeBackPrepareFee(q, e.tenantId, e.id);
+  if (back > 0) await Ledger.addEntry(q, { tenantId: e.tenantId, delta: back, reason: "Research: evidence and personas not finished, credits returned", kind: "refund", actorUserId: null, op: "research_prepare" });
+}

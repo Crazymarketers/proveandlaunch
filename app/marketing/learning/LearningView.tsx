@@ -53,7 +53,7 @@ export function LearningView({ p }: { p: LearningPage }) {
                 <p className="small muted">No integration reports these for {sel.modelName.toLowerCase()} experiments, so a marketing lead logs them here. The latest entry counts.</p>
                 {p.canRecordSignal ? <ManualSignalForm experimentId={sel.experimentId} /> : <p className="small">Only a marketing lead or the owner can log results. You can see them below.</p>}
                 {sel.manual.entries.length ? (
-                  <div className="tbl-wrap"><table className="tbl">
+                  <div className="tbl-wrap" role="region" aria-label="Logged post-launch results" tabIndex={0}><table className="tbl">
                     <caption className="sr-only">Logged post-launch results</caption>
                     <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">What happened</th><th scope="col" className="r">Number</th></tr></thead>
                     <tbody>{sel.manual.entries.map((e) => (
@@ -104,7 +104,7 @@ function Prediction({ sel }: { sel: NonNullable<LearningPage["selected"]> }) {
       {!sel.insight.hidden && sel.insight.headline && (
         <div className="pad"><p className="small"><b>What sales heard:</b> {sel.insight.headline}, across {num(sel.insight.leadsTagged)} leads. Summaries only; no single call is shown.</p></div>
       )}
-      <div className="tbl-wrap"><table className="tbl">
+      <div className="tbl-wrap" role="region" aria-label="Prediction vs reality" tabIndex={0}><table className="tbl">
         <caption className="sr-only">What the model predicted next to what actually happened</caption>
         <thead><tr><th scope="col">Question</th><th scope="col">Predicted</th><th scope="col">What happened</th><th scope="col">Result</th></tr></thead>
         <tbody>{sel.rows.map((r) => (
@@ -134,7 +134,7 @@ export function AdByAd({ sel }: { sel: NonNullable<LearningPage["selected"]> }) 
     <section className="panel" aria-labelledby="ad-real-h">
       <div className="panel-h"><h2 className="h2" id="ad-real-h">Ad by ad: predicted vs real</h2><span className="small muted">{sel.name}</span></div>
       <div className="pad"><p className="small">{line}</p></div>
-      <div className="tbl-wrap"><table className="tbl">
+      <div className="tbl-wrap" role="region" aria-label="Ad by ad: predicted vs real" tabIndex={0}><table className="tbl">
         <caption className="sr-only">Each ad’s predicted rank and scores next to its real impressions, clicks and click rate</caption>
         <thead><tr><th scope="col">Ad</th><th scope="col">Predicted</th><th scope="col">Audience score</th><th scope="col">Expert review</th><th scope="col">Impressions</th><th scope="col">Click rate</th><th scope="col">Real rank</th></tr></thead>
         <tbody>{rows.map((r) => (
@@ -175,7 +175,7 @@ function Sources({ rows }: { rows: LearningPage["sources"] }) {
   return (
     <section className="panel" aria-labelledby="src-h">
       <div className="panel-h"><h2 className="h2" id="src-h">Data feeding the loop</h2></div>
-      <div className="tbl-wrap"><table className="tbl">
+      <div className="tbl-wrap" role="region" aria-label="Data feeding the loop" tabIndex={0}><table className="tbl">
         <caption className="sr-only">Results counted by source, and when each last came in</caption>
         <thead><tr><th scope="col">Source</th><th scope="col" className="r">Count</th><th scope="col">Last synced</th></tr></thead>
         <tbody>{rows.map((s) => (

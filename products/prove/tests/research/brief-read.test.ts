@@ -180,3 +180,14 @@ describe("the rules read (pure)", () => {
     expect(audienceIn("We sell an app to help people. Our customers are landlords in Lagos.")).toBe("Landlords in Lagos");
   });
 });
+
+describe("the call to the research AI model", () => {
+  it("never follows a redirect: the key stays with the address the super admin set", async () => {
+    const seen: RequestInit[] = [];
+    setBriefReadForTests({ llm: async () => LLM, http: async (_u, init) => { seen.push(init); return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } }); } });
+    const r = ok(await Research.readTypedBrief(owner, meta, { brief: SPOKEN, modelType: "ad_test" }));
+    expect(r.basis).toBe("rules");
+    expect(seen.length).toBeGreaterThan(0);
+    for (const i of seen) expect(i.redirect).toBe("manual");
+  });
+});

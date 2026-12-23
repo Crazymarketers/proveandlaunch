@@ -24,6 +24,7 @@ import * as R from "./repo";
 import * as L from "./layer-repo";
 import { checkRunBudget } from "./ports";
 import { creditBalance, kindOn, queueVariantRun, variantRunCredits, type Meta } from "./index";
+import { newExperimentsAllowed, settings } from "./experiment/common";
 import { insightsFrom, type Calibration, type Forecast, type Improvement } from "./insights";
 import { applyChange } from "./outcome-target";
 import { tx, refuse, ok, type Ctx, type Result } from "./tx";
@@ -163,7 +164,8 @@ export type RerunStarted = { reruns: string[]; experiments: string[]; prepare: s
  * Reruns a finished experiment with the chosen improvements. The owner or a lead starts them now; a member's become
  * requests. Refused when the estimate changed since it was shown, or over budget, credits or the active-run limit.
  */
-export function startRerun(actor: Actor, meta: Meta, experimentId: string, input: RerunInput): Promise<Result<RerunStarted>> {
+export async function startRerun(actor: Actor, meta: Meta, experimentId: string, input: RerunInput): Promise<Result<RerunStarted>> {
+  const s = await settings();
   return tx(actor, async (c) => {
     const p = RerunSchema.parse(input);
     const { base, improvements } = await loadBase(c, experimentId, true);
@@ -174,7 +176,10 @@ export function startRerun(actor: Actor, meta: Meta, experimentId: string, input
     if (credits !== p.acceptedCredits) refuse(`This now costs up to ${credits} credits. Check the estimate and try again.`, "acceptedCredits");
     const startNow = can(actor, "research.rerun.start", { tenantId: actor.tenantId });
     const out: RerunStarted = { reruns: [], experiments: [], prepare: [], requested: !startNow };
-    if (startNow) await guardSpend(c, actor, credits, p.group === "new" ? 0 : chosen.length);
+    if (startNow) {
+      await guardSpend(c, actor, credits, p.group === "new" ? 0 : chosen.length);
+      await newExperimentsAllowed(c, actor, base.modelType, chosen.length, s);
+    }
     for (const imp of chosen) {
       const run = startNow ? await launch(c, actor, base, imp, p.group, p.savedFrom) : null;
       const id = await L.insertRerun(c.q, c.tenantId, { baseId: base.id, rank: imp.rank, lever: imp.lever ?? null, change: imp.change.slice(0, 300), proposal: imp.proposal?.slice(0, 600) ?? null,
@@ -203,7 +208,8 @@ async function guardSpend(c: Ctx, actor: Actor, credits: number, runs: number): 
 const DecideSchema = z.object({ start: z.boolean(), acceptedCredits: z.number().int().min(0) }).strict();
 
 /** The owner or a lead starts (or declines) a member's requested rerun. Nobody decides their own request. */
-export function decideRerun(actor: Actor, meta: Meta, rerunId: string, input: z.input<typeof DecideSchema>): Promise<Result<{ experimentId: string | null; prepare: boolean }>> {
+export async function decideRerun(actor: Actor, meta: Meta, rerunId: string, input: z.input<typeof DecideSchema>): Promise<Result<{ experimentId: string | null; prepare: boolean }>> {
+  const s = await settings();
   return tx<{ experimentId: string | null; prepare: boolean }>(actor, async (c) => {
     const p = DecideSchema.parse(input);
     const r = (await L.getRerun(c.q, c.tenantId, rerunId, true)) ?? refuse("That rerun doesn’t exist.");
@@ -220,6 +226,7 @@ export function decideRerun(actor: Actor, meta: Meta, rerunId: string, input: z.
     const credits = (await costOf(c, base, r.groupChoice, r.groupFrom ?? undefined, 1)) ?? refuse("That focus group can’t be used any more. Decline this rerun and ask for a new one.");
     if (credits !== p.acceptedCredits) refuse(`This now costs up to ${credits} credits. Check the estimate and try again.`, "acceptedCredits");
     await guardSpend(c, actor, credits, r.groupChoice === "new" ? 0 : 1);
+    await newExperimentsAllowed(c, actor, base.modelType, 1, s);
     // The improvement as it was asked for (the result's list doesn't change, but the request carries its own words).
     const imp: Improvement = improvements.find((x) => x.rank === r.rank && x.change === r.change)
       ?? { rank: r.rank, change: r.change, why: "", lever: r.lever, proposal: r.proposal, answers: null, forecast: r.forecast };

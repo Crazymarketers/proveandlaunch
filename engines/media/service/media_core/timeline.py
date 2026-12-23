@@ -37,19 +37,23 @@ def build(*, kind: str, duration: float, frames: list[dict], speech: dict | None
     events.sort(key=lambda e: (e["t"], e["type"]))
     flags: list[dict] = []
     visual = kind in ("video", "image") and frames
+    # Frames somebody described. The rest (no vision model, or one it skipped) prove nothing is missing from the ad.
+    looked = {i for i, f in enumerate(frames) if "brand_visible" in f and not f.get("missing")}
 
     if visual and kind == "video":
         hook = [i for i, f in enumerate(frames) if f["t"] <= 3.0]
-        if hook and not any(frames[i].get("product_visible") or frames[i].get("brand_visible") or frames[i].get("people") for i in hook):
+        if hook and looked.issuperset(hook) and not any(frames[i].get("product_visible") or frames[i].get("brand_visible") or frames[i].get("people") for i in hook):
             flags.append(_flag("hook_empty", "high", 0, 3, "In the first 3 seconds there is no product, brand or person on screen; people may scroll past.", hook))
         brand = next((i for i, f in enumerate(frames) if f.get("brand_visible")), None)
         if brand is None:
-            flags.append(_flag("brand_missing", "high", 0, duration, "No brand or logo was seen in any frame we looked at."))
+            if looked:
+                flags.append(_flag("brand_missing", "high", 0, duration, "No brand or logo was seen in any frame we looked at."))
         elif frames[brand]["t"] > 5.0:
             flags.append(_flag("brand_late", "medium", 0, frames[brand]["t"], f"The brand first appears at {fmt(frames[brand]['t'])}.", [brand]))
         cta = [i for i, f in enumerate(frames) if f.get("cta_visible")]
         if not cta:
-            flags.append(_flag("cta_missing", "high", max(0, duration - 3), duration, "No call to action was seen on screen."))
+            if len(frames) - 1 in looked:  # calls to action sit at the end
+                flags.append(_flag("cta_missing", "high", max(0, duration - 3), duration, "No call to action was seen on screen."))
         else:
             span = frames[cta[-1]]["t"] - frames[cta[0]]["t"]
             if len(cta) == 1 or span < 1.5:
@@ -73,7 +77,7 @@ def build(*, kind: str, duration: float, frames: list[dict], speech: dict | None
                                f"The voice says {', '.join(sorted(said))} at {fmt(s['from'])} but the screen shows {', '.join(sorted(same_unit))}.", near, [li]))
 
     # Sound-off: how much of what is said also appears as text.
-    if kind == "video" and segs and frames:
+    if kind == "video" and segs and looked:
         spoken = {w.lower() for s in segs for w in _WORD.findall(s["text"])} - STOP
         shown_words = {w.lower() for f in frames for t in (f.get("text_on_screen") or []) for w in _WORD.findall(t)}
         share = len(spoken & shown_words) / len(spoken) if spoken else 1.0

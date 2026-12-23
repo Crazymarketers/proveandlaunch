@@ -23,18 +23,16 @@ const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean
 /** How long Continue waits for the brief to be read before carrying on without it (the AI model can be slow). */
 const READ_WAIT_MS = 30_000;
 
-/**
- * The new experiment wizard. Steps 1–3 are checked here as the person types (blur) and again on the server when the draft
- * is saved; the draft is saved on leaving Inputs, so nothing is lost if they stop at the review steps.
- * After that the shared research layer takes over (PrepareAndRun): build the focus group, review and approve it, see the
- * most it will cost, run. The rail follows along: Personas while building and reviewing, Cost once approved.
- */
 /** Whether the person still has to accept the AI simulation notice (checked on the server when the page loads). */
 export type Consent = { required: boolean; version: number; changed: boolean };
 
 /**
  * The new experiment wizard: choose a model, write the brief, add inputs, accept the AI notice if needed, review the
  * focus group and cost, then run.
+ *
+ * Steps 1–3 are checked here as the person types (blur) and again on the server when the draft is saved; the draft is
+ * saved on leaving Inputs, so nothing is lost if they stop at the review steps. After that the shared research layer
+ * takes over (PrepareAndRun). The rail follows along: Personas while building and reviewing, Cost once approved.
  */
 export function NewExperiment({ model: start, models, limits, consent, canApprove, start: again }: { model: ResearchModel; models: ResearchModel[]; limits: WorkspaceLimits; consent: Consent; canApprove: boolean;
   /** "Start again with this brief": an earlier experiment's brief, audience and inputs to begin from. */
@@ -153,7 +151,8 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
         <Link className="btn" href="/marketing/research">Back to research</Link>
       </div>
       <div className="onb two">
-      <ol className="steps" aria-label="Steps" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {/* On a phone the list scrolls sideways, so it takes focus: otherwise the keyboard can't reach the later steps. */}
+      <ol className="steps" aria-label="Steps" tabIndex={0} style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {STEPS.map((l, i) => (
           <li key={l} className={"stp" + (i === step ? " on" : i < step ? " done" : "")} aria-current={i === step ? "step" : undefined}>
             <b aria-hidden="true">{i < step ? "✓" : i + 1}</b>{l}{i < step && <span className="sr-only"> (done)</span>}</li>))}
@@ -180,7 +179,7 @@ export function NewExperiment({ model: start, models, limits, consent, canApprov
               onChange={(v) => { setF((cur) => ({ ...cur, brief: v })); setErr((cur) => ({ ...cur, brief: undefined, form: undefined })); setId(null); }} />
           </BriefAssistant>
           <div className="opts" role="group" aria-label="Research model">{models.map((m) => (
-            <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
+            <button key={m.key} type="button" className={"opt" + (m.key === model.key ? " on" : "")} aria-pressed={m.key === model.key} onClick={() => { if (m.key === model.key) return; /* picking it again must not clear its ads and inputs */ setModel(m); setInp(fresh(m.key)); setId(null); }}><b>{m.name}</b><span className="small muted">{m.question}</span></button>))}</div>
         </>}
         {step === 1 && <>
           <h2 className="h2">Who should react?</h2>

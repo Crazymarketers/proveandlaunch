@@ -9,6 +9,8 @@ import { resultsPage } from "@/products/prove/research/results-page";
 import { hasBuyerProfile } from "@/products/prove/research";
 import { listChats, GROUP_SIZE } from "@/products/prove/research/chat";
 import * as Learning from "@/products/prove/learning";
+import { STOP_LABELS } from "@/products/prove/research/outcome-target";
+import { isActive } from "@/products/prove/research/types";
 import * as V from "@/products/prove/research/results-view";
 import { SimulationFooter, SimulationNotice } from "@/components/research/Disclaimer";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
@@ -59,9 +61,9 @@ export default async function ResultsPage({ params, searchParams }: Props) {
 
   // Not finished yet: show where it stands, with no results to misread.
   if (!r) {
-    const running = !["draft", "failed", "cancelled", "complete"].includes(e.status);
+    const running = isActive(e.status), notRun = ["draft", "preparing", "awaiting_approval"].includes(e.status);
     return (
-      <main id="main" className="stack s28">
+      <div className="stack s28">
         {header}
         {running && (
           <section className="panel pad stack" aria-labelledby="run-h">
@@ -71,16 +73,16 @@ export default async function ResultsPage({ params, searchParams }: Props) {
             <span className="small muted">This page updates by itself. Results appear here when the run finishes.</span>
           </section>
         )}
-        {e.status === "draft" && (
-          <section className="panel empty"><h2 className="h2">This experiment hasn’t been run yet</h2><span className="small">Run it to see what the simulated buyers think.</span><Link className="btn lime" href={`/marketing/experiments/${e.id}`}>Open the experiment</Link></section>
+        {notRun && (
+          <section className="panel empty"><h2 className="h2">This experiment hasn’t been run yet</h2><span className="small">{e.status === "awaiting_approval" ? "Its focus group is ready to review. Once it’s approved you can run it." : e.status === "preparing" ? "Its focus group is being built." : "Run it to see what the simulated buyers think."}</span><Link className="btn lime" href={`/marketing/experiments/${e.id}`}>Open the experiment</Link></section>
         )}
         {(e.status === "failed" || e.status === "cancelled") && (
-          <section className="panel empty" role="alert"><h2 className="h2">{e.status === "failed" ? "This run didn’t finish" : "This run was cancelled"}</h2>
-            <span className="small">{e.error ?? "There are no results to show."} You aren’t charged for a run that didn’t finish.</span>
-            <Link className="btn lime" href={`/marketing/experiments/${e.id}`}>Open the experiment</Link></section>
+          <section className="panel empty" role="alert"><h2 className="h2">{e.status === "failed" ? "This experiment didn’t finish" : "This experiment was stopped"}</h2>
+            <span className="small">{e.error ?? "There are no results to show."} You aren’t charged for a run that didn’t finish. Your brief is kept, so you can try again.</span>
+            <Link className="btn lime" href={`/marketing/experiments/${e.id}`}>Try again</Link></section>
         )}
         <SimulationFooter />
-      </main>
+      </div>
     );
   }
 
@@ -105,7 +107,7 @@ export default async function ResultsPage({ params, searchParams }: Props) {
   const winner = V.scoreboard(r)[0]?.kind === "option" ? V.scoreboard(r)[0].label : null;
 
   return (
-    <main id="main" className="stack s28">
+    <div className="stack s28">
       {header}
       <SimulationNotice />
       <Verdict r={r} trackRecord={track} />
@@ -124,7 +126,7 @@ export default async function ResultsPage({ params, searchParams }: Props) {
         <section className="panel" aria-labelledby="goals-h">
           <div className="panel-h"><h2 className="h2" id="goals-h">Desired outcomes</h2></div>
           <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-            {goals.map((g) => <li key={g.goalId} className="li"><span className="grow"><b>{g.targetText}</b></span><span className={`tag ${g.status === "reached" ? "ok" : ""}`}>{g.status === "active" ? "In progress" : g.status}</span><Link className="btn ghost sm" href={`/marketing/experiments/${e.id}/outcome?goal=${g.goalId}`}>Open</Link></li>)}
+            {goals.map((g) => <li key={g.goalId} className="li"><span className="grow"><b>{g.targetText}</b></span><span className={`tag ${g.status === "reached" ? "ok" : ""}`}>{g.status === "active" ? "In progress" : STOP_LABELS[g.status]}</span><Link className="btn ghost sm" href={`/marketing/experiments/${e.id}/outcome?goal=${g.goalId}`}>Open</Link></li>)}
           </ul>
         </section>
       )}
@@ -140,6 +142,6 @@ export default async function ResultsPage({ params, searchParams }: Props) {
           objections: persona.objections, reasoning: persona.reasoning, interview: persona.interview,
         }} />
       )}
-    </main>
+    </div>
   );
 }

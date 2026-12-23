@@ -41,6 +41,7 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
   }, [initial.id]);
   const active = ACTIVE.has(p.status);
   const beforeRun = p.status === "draft" || p.status === "preparing" || p.status === "awaiting_approval";
+  const ended = p.status === "failed" || p.status === "cancelled";
 
   useEffect(() => {
     if (!active) return;
@@ -61,16 +62,18 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
   return (
     <div className="stack s16">
       <div className="ti-h">
-        <div><span className="eyebrow">{p.modelName} model · Experiment</span><h1>{p.status === "complete" ? "Results are ready" : p.status === "failed" ? "The run couldn’t finish" : p.status === "cancelled" ? "Experiment stopped" : p.status === "draft" ? "Not started yet" : p.status === "preparing" ? "Building the focus group" : p.status === "awaiting_approval" ? (phase === "cost" ? "Ready to run" : "Waiting for approval") : "Running your test"}</h1>
+        <div><span className="eyebrow">{p.modelName} model · Experiment</span><h1>{p.status === "complete" ? "Results are ready" : p.status === "failed" ? (p.ran ? "The run couldn’t finish" : "The focus group couldn’t be built") : p.status === "cancelled" ? "Experiment stopped" : p.status === "draft" ? "Not started yet" : p.status === "preparing" ? "Building the focus group" : p.status === "awaiting_approval" ? (phase === "cost" ? "Ready to run" : "Waiting for approval") : "Running your test"}</h1>
           <p>{p.briefPreview}</p></div>
         <span className="row" style={{ gap: 6 }}>
           <Link className="btn" href="/marketing/experiments">All experiments</Link>
           {p.resultsReady && <Link className="btn lime" href={`/marketing/experiments/${p.id}/results`}>See results →</Link>}
-          {(p.status === "failed" || p.status === "cancelled") && <Link className="btn lime" href="/marketing/research/new">Start a new experiment</Link>}
         </span>
       </div>
 
-      {beforeRun && <section className="panel pad"><PrepareAndRun id={p.id} status={p.status} canApprove={canApprove} onPhase={setPhase} onStarted={started} /></section>}
+      {p.status === "failed" && p.error && <p className="ferr" role="alert" style={{ margin: 0 }}>{p.error}</p>}
+
+      {/* A stopped or failed experiment can be tried again right here: its brief, and its group if approved, are kept. */}
+      {(beforeRun || ended) && <section className="panel pad"><PrepareAndRun key={ended ? p.status : "before"} id={p.id} status={p.status} ran={p.ran} canApprove={canApprove} onPhase={setPhase} onStarted={started} /></section>}
 
       <section className="panel pad stack s16" aria-labelledby="pr-h">
         <div className="row between"><h2 className="h2" id="pr-h">Progress</h2>{statusTag(p.status, p.label)}</div>
@@ -85,13 +88,12 @@ export function LiveProgress({ initial, canApprove }: { initial: Progress; canAp
               <span className="small muted">{s.state === "done" ? "Done" : s.state === "now" ? "Now" : "Next"}</span>
             </li>))}
         </ol>
-        {p.status === "failed" && p.error && <p className="ferr" role="alert">{p.error}</p>}
         {err && <p className="ferr" role="alert">{err}</p>}
         <div className="row"><span className="small muted">Updated {ago(p.updatedAt)}</span><span className="sp" />
           {active && <button type="button" className="btn ghost" onClick={stop}>Stop experiment</button>}</div>
       </section>
-      {/* Before the run, PrepareAndRun carries the panel; from then on it sits under the progress. */}
-      {!beforeRun && <WhatsHappening id={p.id} refreshKey={`${p.status}:${p.percent}`} />}
+      {/* Before a run, and after one stopped, PrepareAndRun carries the panel; otherwise it sits under the progress. */}
+      {!beforeRun && !ended && <WhatsHappening id={p.id} refreshKey={`${p.status}:${p.percent}`} />}
       {dialog}
     </div>
   );

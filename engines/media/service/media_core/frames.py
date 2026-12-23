@@ -10,11 +10,15 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .sandbox import run_tool
+from .sandbox import ToolFailed, ToolTimedOut, run_tool
 
 HOOK = (0.0, 1.0, 2.0, 3.0)
 MIN_GAP = 0.4
 MAX_FRAMES = {"standard": 12, "deep": 24}
+# Sound often runs on after the last picture, and ffmpeg then gives no frame (version 6, silently) or
+# an error (version 7, in the image): either way, look a little earlier.
+EARLIER = (0.0, 0.5, 2.0, 5.0)
+STORYBOARD_FRAMES = 12  # every frame standard mode picks, so the end of the ad (the call to action) is always on it
 _PTS = re.compile(rb"pts_time:\s*([0-9.]+)")
 
 
@@ -74,15 +78,32 @@ def extract(path: Path, picks: list[Pick], out: Path, width: int = 768) -> list[
     files = []
     for i, p in enumerate(picks):
         f = out / f"frame_{i:02d}.jpg"
-        run_tool("ffmpeg", ["-ss", f"{p.t:.3f}", "-i", str(path), "-frames:v", "1", "-an", "-sn", "-map_metadata", "-1",
-                            "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", "-y", str(f)], cwd=out)
+        for back in EARLIER:
+            try:
+                run_tool("ffmpeg", ["-ss", f"{max(0.0, p.t - back):.3f}", "-i", str(path), "-frames:v", "1", "-an", "-sn", "-map_metadata", "-1",
+                                    "-vf", f"scale='min({width},iw)':-2", "-q:v", "4", "-y", str(f)], cwd=out)
+            except ToolTimedOut:
+                raise
+            except ToolFailed:
+                f.unlink(missing_ok=True)  # never keep half a picture
+            if f.is_file():
+                break
+        if not f.is_file():
+            raise ToolFailed("The file couldn’t be read. It may be damaged or use an unsupported codec.")
         files.append(f)
     return files
 
 
+def on_storyboard(n: int) -> list[int]:
+    """Which of n frames go on the storyboard: all of them, or an even spread that keeps the first and the last."""
+    if n <= STORYBOARD_FRAMES:
+        return list(range(n))
+    return [round(i * (n - 1) / (STORYBOARD_FRAMES - 1)) for i in range(STORYBOARD_FRAMES)]
+
+
 def storyboard(frames: list[Path], times: list[float], out: Path, cols: int = 3, cell: int = 320) -> Path:
-    """Up to 9 frames tiled left to right, top to bottom, each with its timestamp printed in the corner."""
-    frames, times = frames[:9], times[:9]
+    """Up to STORYBOARD_FRAMES frames tiled left to right, top to bottom, each with its timestamp printed in the corner."""
+    frames, times = frames[:STORYBOARD_FRAMES], times[:STORYBOARD_FRAMES]
     imgs = [Image.open(f).convert("RGB") for f in frames]
     ratio = max((im.height / im.width for im in imgs), default=0.5625)
     ch = int(cell * ratio)

@@ -15,7 +15,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 // Checked in this order: the first match wins ("already use another tool" is a competitor, not a fit problem).
 const RULES: [Category, RegExp][] = [
   ["competitor", /\b(already (use|have|got|work with)|another (tool|provider|vendor|company|system)|competitor|current provider|happy with (our|what))\b/i],
-  ["price", /\b(price|pric(ey|y)|cost|costs|costly|expensive|cheap|afford|budget|money|monthly fee|fees?|\$|justify|roi|too much)\b/i],
+  ["price", /\b(price|pric(ey|y)|cost|costs|costly|expensive|cheap|afford|budget|money|monthly fee|fees?|justify|roi|too much)\b|[$£€₦]\s?\d/i],
   ["timing", /\b(not now|later|next (week|month|quarter|year)|busy|timing|bad time|after (the|our)|call back|maybe in|not (yet|ready)|setup time|time to set up)\b/i],
   ["authority", /\b(partner|boss|owner decides|my (manager|wife|husband|team)|ask (my|the)|board|sign[- ]off|approval|decision maker|not my call)\b/i],
   ["trust", /\b(trust|cold|scam|reviews?|proof|case study|data goes|privacy|secure|security|who can see|risky|not sure customers)\b/i],

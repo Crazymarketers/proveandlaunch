@@ -13,6 +13,7 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -23,6 +24,7 @@ STANCES = ("strong_yes", "yes", "neutral", "no", "strong_no")
 _CONTACT = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w-]+\.[\w.-]+|\+?\d[\d\s().-]{7,}\d", re.I)
 _FENCE = re.compile(r"</?untrusted_input>|[⟦⟧]")
 _REF = re.compile(r"^E[0-9]{1,3}$")
+_WORD_END = r"(?:s|es|ed|ing|ly|er|y|ful|ness|ments?)?\b"
 
 # Concerns grouped by keyword, so the top real concerns come out as stable labels with real quotes behind them.
 CONCERNS = (
@@ -102,11 +104,22 @@ def cites(refs: Iterable[str], known: set[str], limit: int = 10) -> list[str]:
     return out[:limit]
 
 
+@lru_cache(maxsize=512)
+def _word_pattern(word: str) -> re.Pattern:
+    """A list word at the start of a real word ("competit" finds "competitors", "reliable" finds "unreliable"). Words of
+    four letters or fewer must be the whole word, give or take an ending: otherwise "fee" finds "feel"."""
+    return re.compile(rf"\b(?:un|in|dis)?{re.escape(word)}" + (_WORD_END if len(word) <= 4 else ""), re.I)
+
+
+def mentions_any(text: str, words: Iterable[str]) -> bool:
+    """Whether a text uses any of these words. Plain "is it in the text" filed "I don't know" under "now"."""
+    return any(_word_pattern(w).search(text) for w in words)
+
+
 def concern_label(text: str) -> str:
     """Groups a concern under a theme by its words, so concern themes always have real quotes behind them."""
-    low = text.lower()
     for label, words in CONCERNS:
-        if any(w in low for w in words):
+        if mentions_any(text, words):
             return label
     return "Other concerns"
 

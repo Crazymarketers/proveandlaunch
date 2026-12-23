@@ -494,3 +494,41 @@ def test_app_credentials_can_wait_for_start(make_client):
     rid = c.post("/runs", json=body, headers=auth()).json()["run_id"]
     assert c.post(f"/runs/{rid}/start", headers=auth()).status_code == 202
     assert wait(c, rid)["result"] == {"model": "console-model", "embedding_model": "console-embed"}
+
+
+@respx.mock
+def test_a_busy_provider_is_asked_again_instead_of_losing_the_run(make_client, monkeypatch):
+    """One rate-limit answer used to end a run that had already made (and been charged for) hundreds of calls."""
+    monkeypatch.setattr("engine_service.gateway.RETRY_WAITS", (0.01, 0.01))
+    route = respx.post(UPSTREAM).mock(side_effect=[chat_reply(), httpx.Response(429, headers={"Retry-After": "0"}),
+                                                   httpx.Response(503), chat_reply()])
+    c = make_client("live")
+    body = wait(c, start(c, "echo", {"calls": 2}).json()["run_id"])
+    assert body["status"] == "succeeded", body
+    assert body["usage"]["llm_calls"] == 2 and route.call_count == 4  # only answered calls are counted as used
+
+
+@respx.mock
+def test_a_provider_that_stays_busy_fails_the_run_after_a_few_tries(make_client, monkeypatch):
+    monkeypatch.setattr("engine_service.gateway.RETRY_WAITS", (0.01, 0.01))
+    route = respx.post(UPSTREAM).mock(return_value=httpx.Response(429))
+    c = make_client("live")
+    body = wait(c, start(c, "echo", {"calls": 1}).json()["run_id"])
+    assert body["status"] == "failed" and route.call_count == 3
+
+
+@respx.mock
+def test_an_answer_lost_on_the_way_is_not_asked_for_again(make_client, monkeypatch):
+    """A 502 comes from a proxy, perhaps after the model finished: asking again could pay twice outside the budget."""
+    monkeypatch.setattr("engine_service.gateway.RETRY_WAITS", (0.01, 0.01))
+    route = respx.post(UPSTREAM).mock(return_value=httpx.Response(502))
+    c = make_client("live")
+    assert wait(c, start(c, "echo", {"calls": 1}).json()["run_id"])["status"] == "failed" and route.call_count == 1
+
+
+def test_retry_waits_follow_the_provider_but_never_for_long():
+    from engine_service.gateway import retry_wait
+    assert retry_wait(httpx.Response(429, headers={"Retry-After": "7"}), 2.0) == 7
+    assert retry_wait(httpx.Response(429, headers={"Retry-After": "3600"}), 2.0) == 30
+    assert retry_wait(httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 2.0) == 2.0
+    assert retry_wait(httpx.Response(503), 2.0) == 2.0

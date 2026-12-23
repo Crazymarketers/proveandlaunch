@@ -20,16 +20,20 @@ export type Phase = "build" | "preparing" | "review" | "cost";
 const POLL_MS = 4000;
 const FAILED = "That didn’t go through. Nothing was lost; try again.";
 
-/**
+/*
  * From a saved draft to a running experiment, through the shared research layer: build the focus group (evidence and
  * personas, in the background), review and approve it (marketing lead or owner), see the most it will cost, run.
- * Used by the new experiment wizard (its Personas, Cost and Run steps) and by an experiment's page for a draft.
+ * Used by the new experiment wizard (its Personas, Cost and Run steps) and by an experiment's page, before its
+ * first run and when it stopped or failed.
  */
 /**
+ * Everything between a saved draft and a running experiment, in one panel.
+ * `ran` says a stopped or failed experiment already had an approved focus group: it goes straight to the cost, to run
+ * again. Without it, the focus group is built again.
  * `onStarted` runs once the run has been accepted. On the experiment page it swaps this panel for live progress
  * straight away; without it (the wizard) we go to the experiment page.
  */
-export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarted }: { id: string; status: Status; canApprove: boolean; onPhase?: (p: Phase) => void; onStarted?: () => void | Promise<void> }) {
+export function PrepareAndRun({ id, status: start, ran = false, canApprove, onPhase, onStarted }: { id: string; status: Status; ran?: boolean; canApprove: boolean; onPhase?: (p: Phase) => void; onStarted?: () => void | Promise<void> }) {
   const router = useRouter();
   const [status, setStatus] = useState<Status>(start);
   const [group, setGroup] = useState<FocusGroupView | null>(null);
@@ -39,7 +43,8 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
   const [editing, setEditing] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
 
-  const phase: Phase = status === "preparing" ? "preparing" : status === "awaiting_approval" ? (group?.status === "approved" ? "cost" : "review") : "build";
+  const again = ran && (status === "failed" || status === "cancelled");
+  const phase: Phase = again ? "cost" : status === "preparing" ? "preparing" : status === "awaiting_approval" ? (group?.status === "approved" ? "cost" : "review") : "build";
   useEffect(() => { onPhase?.(phase); }, [phase, onPhase]);
 
   /** The focus group, and the estimate once it is approved. Fetches only; callers apply the result. */
@@ -54,11 +59,11 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
   const load = async () => apply(await fetchGroup());
 
   useEffect(() => {
-    if (status !== "awaiting_approval" || group) return;
+    if ((status !== "awaiting_approval" && !again) || group) return;
     let live = true;
     fetchGroup().then((r) => { if (live) apply(r); });
     return () => { live = false; };
-  }, [status, group, fetchGroup]);
+  }, [status, again, group, fetchGroup]);
   useEffect(() => {
     if (status !== "preparing") return;
     const t = setInterval(async () => {
@@ -138,7 +143,8 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
       </>}
 
       {phase === "cost" && <>
-        <h2 className="h2">What it costs</h2>
+        <h2 className="h2">{again ? "Run it again" : "What it costs"}</h2>
+        {again && <p style={{ margin: 0 }}>The same brief and the same approved focus group. Nothing you set up was lost.</p>}
         {!est ? <p role="status" className="small muted" style={{ margin: 0 }}>Working out the cost…</p> : <>
           <div className="kpis k3">
             <div className="kpi"><span className="eyebrow">Up to</span><b className="num">{num(est.credits)}</b><span className="delta">credits, held when it starts</span></div>
@@ -146,7 +152,7 @@ export function PrepareAndRun({ id, status: start, canApprove, onPhase, onStarte
             <div className="kpi"><span className="eyebrow">Discussion</span><b className="num">{est.rounds}</b><span className="delta">{est.rounds === 1 ? "round" : "rounds"}</span></div>
           </div>
           <p className="small muted" style={{ margin: 0 }}>Credits it doesn’t use come back when it finishes, and all of them if it fails. Results come from a simulated audience: a guide to test with real customers, not a promise of what they’ll do.</p>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{canApprove && <button type="button" className="btn ghost" disabled={busy} onClick={reopen}>Change the focus group</button>}<span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={runIt}>{busy ? "Starting…" : "Run experiment"}</button></div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{canApprove && !again && <button type="button" className="btn ghost" disabled={busy} onClick={reopen}>Change the focus group</button>}<span className="sp" /><button type="button" className="btn lime" disabled={busy} onClick={runIt}>{busy ? "Starting…" : again ? "Run experiment again" : "Run experiment"}</button></div>
         </>}
       </>}
 

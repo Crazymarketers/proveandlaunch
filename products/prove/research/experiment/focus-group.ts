@@ -117,7 +117,8 @@ async function viewOf(c: Ctx, e: R.Experiment, g: L.FocusGroupRow, s: ResearchSe
     return v ? { label: v.label, share: v.share, praises: v.praises, criticises: v.criticises, quotes: quotes.get(k!) ?? [] } : null;
   };
   const personas: FocusGroupView["personas"] = [];
-  for (const m of g.members) { const p = await L.getPersona(c.q, c.tenantId, m.personaId); if (p) personas.push({ ...p, groupName: m.groupName, fitNote: fitNote(m.groupName, uc), voice: voiceOf(p.id) }); }
+  const people = await L.personasById(c.q, c.tenantId, g.members.map((m) => m.personaId));
+  for (const m of g.members) { const p = people.get(m.personaId); if (p) personas.push({ ...p, groupName: m.groupName, fitNote: fitNote(m.groupName, uc), voice: voiceOf(p.id) }); }
   const groups = new Map<string, number>();
   for (const p of personas) groups.set(p.groupName, (groups.get(p.groupName) ?? 0) + 1);
   const prof = profileFor(e.modelType), cap = await planCap(c, s);
@@ -287,8 +288,9 @@ export async function approveFocusGroup(actor: Actor, meta: Meta, experimentId: 
     if (size > cap.maxPersonas) refuse(`Your plan allows up to ${cap.maxPersonas} personas in a focus group. Remove some, or upgrade your plan.`);
     const evidence = await L.evidenceFor(c.q, c.tenantId, e.id);
     const personas: (PersonaRecord & { personaId: string })[] = [];
+    const people = await L.personasById(c.q, c.tenantId, g.members.map((m) => m.personaId));
     for (const [i, m] of g.members.entries()) {
-      const p = (await L.getPersona(c.q, c.tenantId, m.personaId))!;
+      const p = people.get(m.personaId)!;
       // Each persona's evidence, as refs into this run's evidence (matched by link, else by title).
       const refs = evidence.filter((x) => p.evidence.some((pe) => (pe.url && pe.url === x.url) || pe.title === x.title)).map((x) => x.ref).slice(0, 20);
       personas.push({ key: key(i), personaId: p.id, segment: m.groupName, label: p.label, role: p.role, demographics: p.demographics, income: p.income,

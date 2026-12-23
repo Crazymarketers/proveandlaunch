@@ -27,3 +27,21 @@ def test_how_a_small_model_phrases_barriers_still_gets_a_real_label():
         "Concerns about data privacy and security": "Trust and proof",
     }
     assert {t: concern_label(t) for t in phrased} == phrased
+
+
+def test_a_concern_is_not_filed_by_letters_inside_another_word():
+    """"feel" holds "fee", "know" holds "now", "sometimes" holds "time": these put concerns under the wrong heading."""
+    phrased = {
+        "I feel rushed into this": "Other concerns",
+        "I would like to hear feedback first": "Other concerns",
+        "Nobody I know uses it": "Other concerns",
+        "It has a serious flaw": "Other concerns",
+        "The fees are unclear": "Price and value",
+        "The payment terms worry me": "Price and value",
+        "It is costly": "Price and value",
+        "Unaffordable for a small shop": "Price and value",
+        "It is unavailable where I live": "Availability and access",
+        "An unreliable seller": "Trust and proof",
+        "Not right now": "Timing",
+    }
+    assert {t: concern_label(t) for t in phrased} == phrased

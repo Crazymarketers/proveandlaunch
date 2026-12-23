@@ -77,7 +77,7 @@ def focus_group(inputs: FocusGroupInputs, ctx: RunContext) -> dict:
         ctx.report_phase(f"interviewing_{i + 1}_of_{len(people)}")
         person.listen_and_act(prompt)
         said = person.pop_actions_and_get_contents_for("TALK", False)
-        answers.append({"persona": name, "answer": " ".join(str(s) for s in said).strip()})
+        answers.append({"persona": name, "answer": str(said or "").strip()})
         ctx.save_partial({"answers": list(answers)})
     return {"answers": answers}
 

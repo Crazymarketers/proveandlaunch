@@ -32,10 +32,10 @@ import { compare as compareFindings, predictionOf } from "../validation";
 import * as R from "../repo";
 import * as L from "../layer-repo";
 import { raiseAlert } from "@/platform/admin";
-import { MODEL_LABELS, panelView, PersonaFieldsSchema, isFinal, statusOrder, validateResult, type MarketInputs, type ModelType, type Persona, type RunPlan } from "../types";
+import { MODEL_LABELS, panelView, PersonaFieldsSchema, isFinal, statusOrder, validateResult, type Status, type MarketInputs, type ModelType, type Persona, type RunPlan } from "../types";
 import { answerChat, failChat } from "../chat";
 import { FAILED, INCOMPLETE, MAX_ATTEMPTS, MAX_RUN_MS, PREP_FAILED, TOO_LONG, asPlatform, jobTenants, settings, timing } from "./common";
-import { refundHeld, tokenPrice } from "./cost";
+import { refundHeld, refundPrepareFee, tokenPrice } from "./cost";
 import { sendBuyerProfileIn } from "./handoff";
 
 // ---------- Background work ----------
@@ -47,13 +47,28 @@ const log = (msg: string, f: Record<string, unknown>) => console.error(JSON.stri
 /** A handler that wants another turn says after how long (the poll job checks again). */
 type Again = { againMs: number } | void;
 
-async function failRun(tenantId: string, id: string, error: string) {
+/** The state an experiment is in while each kind of job still has its work to do. In any other, that work is over. */
+const UNFINISHED: Record<"prepare" | "start" | "poll", (s: Status) => boolean> = { prepare: (s) => s === "preparing", start: (s) => s === "queued", poll: (s) => !isFinal(s) };
+
+/**
+ * Fails one try of an experiment and gives its credits back. Does nothing if the experiment has moved on to another try
+ * meanwhile. `gaveUpOn` is the kind of job whose tries ran out: if its work was in fact done (the worker was cut off just
+ * before saying so) nothing is failed, and otherwise the engine is told to stop, because it may still be working.
+ */
+async function failRun({ tenantId, id, attempt }: Pick<R.Experiment, "tenantId" | "id"> & { attempt: number | null }, error: string, gaveUpOn?: "prepare" | "start" | "poll") {
   const failed = await withSystem(tenantId, async (q) => {
     const e = await R.get(q, tenantId, id, true);
-    if (!e || isFinal(e.status)) return null;
-    if (e.status === "preparing") { await L.failPrepare(q, tenantId, id, PREP_FAILED); await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } }); return null; }
+    if (!e || isFinal(e.status) || (attempt !== null && e.attempt !== attempt)) return null;
+    if (gaveUpOn && !UNFINISHED[gaveUpOn](e.status)) return null;
+    if (e.status === "preparing") {
+      await L.failPrepare(q, tenantId, id, PREP_FAILED);
+      await refundPrepareFee(q, e);
+      await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } });
+      return null;
+    }
     await R.finish(q, tenantId, id, { status: "failed", error });
     await refundHeld(q, tenantId, id, "Research run failed: credits returned");
+    if (gaveUpOn && e.engineKey && e.engineRef) await R.enqueue(q, tenantId, { experimentId: id, operation: "cancel", maxAttempts: 3, engine: { engineKey: e.engineKey, engineRef: e.engineRef } });
     await publish(q, { type: "research.experiment_failed", payload: { experimentId: id } });
     return e;
   });
@@ -116,6 +131,12 @@ function voiceEvidence(heard: Awaited<ReturnType<typeof listen>> | null): Eviden
   });
 }
 
+/** Whether this try was stopped, or replaced by a new one. Asked before each paid step, so stopping also stops the spending. */
+async function isOver(e: R.Experiment): Promise<boolean> {
+  const cur = await withSystem(e.tenantId, (q) => R.get(q, e.tenantId, e.id));
+  return !cur || cur.attempt !== e.attempt || cur.status !== e.status;
+}
+
 /** Gathers evidence, then refreshes and drafts personas and proposes the focus group, logging each step as it goes. */
 async function prep(e: R.Experiment): Promise<Again> {
   if (e.status !== "preparing") return;
@@ -129,11 +150,13 @@ async function prep(e: R.Experiment): Promise<Again> {
     const n = found.failed.length;
     await note(e, { step: "evidence", text: n === 1 ? "One source didn’t answer, so we went ahead without it" : `${n} sources didn’t answer, so we went ahead without them` });
   }
+  if (await isOver(e)) return;
   // Read the business before writing anyone (outside any transaction: the reader may call the research AI model).
   await note(e, { step: "understand", text: "Understanding your business" });
   const view = panelView(e.inputs);
   const useCase = await understand({ tenantId: e.tenantId, brief: e.brief, audience: e.audience, options: view.options, evidence: found.items.map((x) => ({ title: x.title, snippet: x.snippet })) });
   await note(e, { step: "understand", text: `Understood: ${useCase.offer.length > 150 ? useCase.offer.slice(0, 149).trimEnd() + "…" : useCase.offer}` });
+  if (await isOver(e)) return;
   // Listen to what real people say, in the business's own country (outside any transaction: platforms are called).
   const heard = await hear(e, useCase);
   // Read this month's local news in the business's country (outside any transaction: the data source is called).
@@ -142,7 +165,7 @@ async function prep(e: R.Experiment): Promise<Again> {
   // Save what was read and gather what the writers need, in one short transaction.
   const ready = await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
-    if (!cur || cur.status !== "preparing") return null;
+    if (!cur || cur.status !== "preparing" || cur.attempt !== e.attempt) return null;
     await L.replaceEvidence(q, e.tenantId, e.id, evidenceItems);
     await L.setUseCase(q, e.tenantId, e.id, useCase);
     await L.replaceDiscussion(q, e.tenantId, e.id, heard?.posts ?? [], (i) => heard?.memberOf[i] ?? null, heard?.summary.country ?? null);
@@ -168,6 +191,7 @@ async function prep(e: R.Experiment): Promise<Again> {
     }
     const need = grp.count - reuse.length;
     if (need <= 0) continue;
+    if (await isOver(e)) return;
     await note(e, { step: "personas", text: need === 1 ? `Writing person ${made + 1} of ${n}: ${grp.name}` : `Writing ${need} people for ${grp.name} (${made + 1}–${made + need} of ${n})`, done: made, total: n });
     const v = voices.length ? written % voices.length : null;
     const input = { tenantId: e.tenantId, brief: e.brief, audience: e.audience, inputs: panelView(e.inputs), segment: grp.name, index: reuse.length, facts, evidence,
@@ -180,7 +204,7 @@ async function prep(e: R.Experiment): Promise<Again> {
   }
   await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
-    if (!cur || cur.status !== "preparing") return;
+    if (!cur || cur.status !== "preparing" || cur.attempt !== e.attempt) return;
     const personaVoices: Record<string, number> = {};
     const members: { personaId: string; groupName: string }[] = [];
     const refreshedBy = new Map<string, { ids: string[]; version: number }>();
@@ -285,40 +309,46 @@ async function start(e: R.Experiment): Promise<Again> {
     try { ref = await engine.createExperiment(plan); }
     catch (err) {
       // Not set up for this model: retrying won't help, and a demo result in its place would mislead. Fail it now.
-      if (err instanceof EngineNotConfigured) { log("research engine is not configured", { experimentId: e.id, engine: engine.key }); return failRun(e.tenantId, e.id, FAILED); }
+      if (err instanceof EngineNotConfigured) { log("research engine is not configured", { experimentId: e.id, engine: engine.key }); return failRun(e, FAILED); }
       throw err;
     }
-    if (!(await withSystem(e.tenantId, (q) => R.saveEngineRef(q, e.tenantId, e.id, engine.key, ref!)))) return;
+    // Stopped while the engine was setting it up: it never ran, but the engine may still be keeping its files.
+    if (!(await withSystem(e.tenantId, (q) => R.saveEngineRef(q, e.tenantId, e.id, e.attempt, engine.key, ref!)))) return stopLater(e, engine.key, ref);
   }
   try { await engine.run({ tenantId: e.tenantId, experimentId: ref }); }
   catch (err) {
-    if (err instanceof EngineNotConfigured || err instanceof EngineNotFound) { log("research engine refused the start", { experimentId: e.id, engine: engine.key }); return failRun(e.tenantId, e.id, FAILED); }
+    if (err instanceof EngineNotConfigured || err instanceof EngineNotFound) { log("research engine refused the start", { experimentId: e.id, engine: engine.key }); return failRun(e, FAILED); }
     throw err;
   }
   const begun = await withSystem(e.tenantId, async (q) => {
-    if (!(await R.markStarted(q, e.tenantId, e.id, "individual_evaluation", 0))) return false;
+    if (!(await R.markStarted(q, e.tenantId, e.id, e.attempt, "individual_evaluation", 0))) return false;
     await R.enqueue(q, e.tenantId, { experimentId: e.id, operation: "poll", afterMs: timing.pollMs, maxAttempts: MAX_ATTEMPTS });
     return true;
   });
   // Cancelled while the engine was starting: tell the engine to stop.
-  if (!begun) await withSystem(e.tenantId, (q) => R.enqueue(q, e.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3 }));
+  if (!begun) await stopLater(e, engine.key, ref);
+}
+
+/** Queues telling the engine to stop one run, by the engine's own id for it. */
+async function stopLater(e: R.Experiment, engineKey: string, engineRef: string): Promise<void> {
+  await withSystem(e.tenantId, (q) => R.enqueue(q, e.tenantId, { experimentId: e.id, operation: "cancel", maxAttempts: 3, engine: { engineKey, engineRef } }));
 }
 
 async function complete(e: R.Experiment, engineKey: string, raw: { result: unknown; transcript: unknown }): Promise<void> {
   const v = validateResult(raw?.result);
-  if (!v.ok) { log("research engine returned an invalid result", { experimentId: e.id, engine: engineKey, issues: v.issues.map(clean) }); return failRun(e.tenantId, e.id, INCOMPLETE); }
+  if (!v.ok) { log("research engine returned an invalid result", { experimentId: e.id, engine: engineKey, issues: v.issues.map(clean) }); return failRun(e, INCOMPLETE); }
   // The result must say which model produced it; anything else means it isn't this run's.
-  if (v.result.runMetadata.modelType !== e.modelType) { log("research engine returned another model's result", { experimentId: e.id, engine: engineKey }); return failRun(e.tenantId, e.id, INCOMPLETE); }
+  if (v.result.runMetadata.modelType !== e.modelType) { log("research engine returned another model's result", { experimentId: e.id, engine: engineKey }); return failRun(e, INCOMPLETE); }
   // It must answer the question asked: the same markets, stakeholder groups, horizon and kind of announcement.
   const off = checkAgainstInputs(e.modelType, e.inputs, e.audience, v.result);
-  if (off.length) { log("research engine answered a different question", { experimentId: e.id, engine: engineKey, issues: off }); return failRun(e.tenantId, e.id, INCOMPLETE); }
+  if (off.length) { log("research engine answered a different question", { experimentId: e.id, engine: engineKey, issues: off }); return failRun(e, INCOMPLETE); }
   // Market: our own figures (cache only) and our own price conversion, read before the experiment is locked.
   const mk = e.modelType === "market" ? e.inputs as MarketInputs : null;
   const figures = mk ? await loadFigures(mk.markets.map((m) => m.countryCode), { cacheOnly: true }) : [];
   const yearlyUsd = mk ? await priceInUsd(mk.product.price, { cacheOnly: true }) : null;
   const failed = await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
-    if (!cur || isFinal(cur.status)) return false;
+    if (!cur || isFinal(cur.status) || cur.attempt !== e.attempt) return false;
     const g = (await L.focusGroup(q, e.tenantId, e.id))!;
     const t = checkTranscript(raw?.transcript, { personaKeys: g.snapshot!.personas.map((p) => p.key), rounds: panelView(e.inputs).rounds });
     if (!t.ok) { log("research engine skipped the protocol", { experimentId: e.id, engine: engineKey, issues: t.issues.map(clean) }); return true; }
@@ -344,7 +374,7 @@ async function complete(e: R.Experiment, engineKey: string, raw: { result: unkno
     await publish(q, { type: "research.experiment_completed", payload: { experimentId: e.id, modelType: e.modelType, confidence: result.confidence.level } });
     return false;
   });
-  if (failed) await failRun(e.tenantId, e.id, INCOMPLETE);
+  if (failed) await failRun(e, INCOMPLETE);
 }
 
 async function poll(e: R.Experiment): Promise<Again> {
@@ -353,22 +383,22 @@ async function poll(e: R.Experiment): Promise<Again> {
   const ref: EngineRef = { tenantId: e.tenantId, experimentId: e.engineRef };
   if (e.startedAt && Date.now() - e.startedAt.getTime() > MAX_RUN_MS) {
     await engine.cancel(ref).catch((err) => log("research engine cancel failed", { experimentId: e.id, error: clean(err) }));
-    return failRun(e.tenantId, e.id, TOO_LONG);
+    return failRun(e, TOO_LONG);
   }
   let s;
   try { s = await engine.getStatus(ref); }
   catch (err) {
-    if (err instanceof EngineNotFound) { log("research engine lost the run", { experimentId: e.id, engine: engine.key }); return failRun(e.tenantId, e.id, FAILED); }
+    if (err instanceof EngineNotFound) { log("research engine lost the run", { experimentId: e.id, engine: engine.key }); return failRun(e, FAILED); }
     throw err;
   }
   if (s.status === "failed") {
     log("research engine reported a failed run", { experimentId: e.id, engine: engine.key, error: clean(s.error) });
-    return failRun(e.tenantId, e.id, FAILED);
+    return failRun(e, FAILED);
   }
   if (s.status === "complete") return complete(e, engine.key, await engine.getResults(ref));
   const again = await withSystem(e.tenantId, async (q) => {
     const cur = await R.get(q, e.tenantId, e.id, true);
-    if (!cur || isFinal(cur.status)) return false;
+    if (!cur || isFinal(cur.status) || cur.attempt !== e.attempt) return false;
     // Never backwards: an out-of-order report can't move the stage or the percent down.
     const status = s.status !== "queued" && statusOrder(s.status) > statusOrder(cur.status) ? s.status : cur.status;
     const percent = Math.max(cur.percent, Math.min(99, Math.max(0, Math.round(s.percent))));
@@ -378,12 +408,13 @@ async function poll(e: R.Experiment): Promise<Again> {
   if (again) return { againMs: timing.pollMs };
 }
 
-async function stop(e: R.Experiment): Promise<Again> {
-  if (!e.engineKey || !e.engineRef) return;
-  await engineByKey(e.engineKey).cancel({ tenantId: e.tenantId, experimentId: e.engineRef });
+/** Tells the engine to stop the run the job names (jobs from before migration 0128 name none: the experiment's own). */
+async function stop(e: R.Experiment, job: R.Job): Promise<Again> {
+  const run = job.engine ?? (e.engineKey && e.engineRef ? { engineKey: e.engineKey, engineRef: e.engineRef } : null);
+  if (run) await engineByKey(run.engineKey).cancel({ tenantId: e.tenantId, experimentId: run.engineRef });
 }
 
-const HANDLERS: Record<Exclude<R.Operation, "ask">, (e: R.Experiment) => Promise<Again>> = { prepare: prep, start, poll, cancel: stop };
+const HANDLERS: Record<Exclude<R.Operation, "ask">, (e: R.Experiment, job: R.Job) => Promise<Again>> = { prepare: prep, start, poll, cancel: stop };
 
 /**
  * Scheduled: takes due research jobs one at a time. Each runs inside its experiment's own business; engines and evidence
@@ -403,21 +434,26 @@ export async function runResearchJobs(max = 10): Promise<{ done: number; failed:
 /** Runs one claimed job. True when it worked; a job that throws is retried with back-off, or failed on its last try. */
 async function runJob(job: R.Job): Promise<boolean> {
   try {
+    // Every allowed try was cut off part way (the worker stopped, so nothing was ever recorded as a failure). Without
+    // this it would be taken again for ever, paying for the same AI work each time while the screen says "preparing".
+    if (job.attempts > job.maxAttempts) throw new Error("cut off on every try");
     if (job.operation === "ask") {
       if (job.chatId) await answerChat(job.tenantId, job.chatId);
       await asPlatform((q) => R.jobDone(q, job.id));
       return true;
     }
     const e = await withSystem(job.tenantId, (q) => R.get(q, job.tenantId, job.experimentId));
-    const next = e ? await HANDLERS[job.operation](e) : undefined;
+    // Left over from a try that was stopped and started again: the new try has its own jobs. A stop job still counts.
+    const leftOver = !!e && job.operation !== "cancel" && job.attempt !== null && job.attempt !== e.attempt;
+    const next = e && !leftOver ? await HANDLERS[job.operation](e, job) : undefined;
     await asPlatform((q) => (next ? R.jobAgain(q, job.id, next.againMs) : R.jobDone(q, job.id)));
     return true;
   } catch (err) {
     const msg = clean(err);
     log("research job failed", { jobId: job.id, operation: job.operation, attempt: job.attempts, error: msg });
     const final = await asPlatform((q) => R.jobFailed(q, job.id, msg, timing.retryMs));
-    if (final && job.operation === "ask") { if (job.chatId) await failChat(job.tenantId, job.chatId); }
-    else if (final && job.operation !== "cancel") await failRun(job.tenantId, job.experimentId, FAILED);
+    if (final && job.operation === "ask" && job.chatId) await failChat(job.tenantId, job.chatId);
+    else if (final && job.operation !== "ask" && job.operation !== "cancel") await failRun({ tenantId: job.tenantId, id: job.experimentId, attempt: job.attempt }, FAILED, job.operation);
     return false;
   }
 }

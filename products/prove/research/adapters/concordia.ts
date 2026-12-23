@@ -112,7 +112,7 @@ export function concordiaEngine(o: ConcordiaOptions = {}): ResearchEngine {
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: "application/json" };
     if (s) headers["x-tenant-id"] = s.t;
     if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await doFetch(`${url}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await doFetch(`${url}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "manual" });
     return res;
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
