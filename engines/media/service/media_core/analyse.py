@@ -52,7 +52,7 @@ def _b64(path: Path, side: int, quality: int) -> str:
 
 def _pack(files: list[Path], sheet: Path | None) -> tuple[list[str | None], str | None]:
     """Frames (and the storyboard) as small JPEGs inside the result, within budget. Frames that don't fit are None."""
-    board = _b64(sheet, 960, 70) if sheet else None
+    board = _b64(sheet, 1280, 70) if sheet else None  # four rows of upright frames stay readable
     left = RESULT_IMAGE_BUDGET - len(board or "")
     out: list[str | None] = []
     for f in files:
@@ -124,7 +124,7 @@ def run(inputs: AnalyseInputs, ctx, *, scanner=None, transcriber=None, observer_
     except ToolFailed as e:
         return _refused("unreadable", str(e))
 
-    sheet = None
+    sheet, board_times = None, []
     if inputs.kind == "video":
         ctx.report_phase("frames")
         cuts = F.scene_cuts(src)
@@ -132,7 +132,9 @@ def run(inputs: AnalyseInputs, ctx, *, scanner=None, transcriber=None, observer_
         files = F.extract(src, picks, out_frames)
         record["scene_cuts"] = cuts[:200]
     if len(files) > 1:
-        sheet = F.storyboard(files, [x.t for x in picks], work / "storyboard.jpg")
+        board = F.on_storyboard(len(files))
+        board_times = [picks[i].t for i in board]
+        sheet = F.storyboard([files[i] for i in board], board_times, work / "storyboard.jpg")
 
     speech = sound = None
     if inputs.kind == "audio" or (p is not None and p.has_audio):
@@ -155,7 +157,7 @@ def run(inputs: AnalyseInputs, ctx, *, scanner=None, transcriber=None, observer_
     if files and inputs.observe:
         ctx.report_phase("looking")
         obs = observer_factory(ctx)
-        s = obs.storyboard(sheet, [x.t for x in picks]) if (sheet is not None and inputs.quality == "standard") else obs.frames(files, [x.t for x in picks])
+        s = obs.storyboard(sheet, board_times) if (sheet is not None and inputs.quality == "standard") else obs.frames(files, [x.t for x in picks])
         seen, composition, unreadable = observe.align(s, [x.t for x in picks]), s.composition, s.could_not_read
         record["vision_calls"] = obs.calls
     elif files:

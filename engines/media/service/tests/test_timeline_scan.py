@@ -49,6 +49,17 @@ class TestFlags:
                            frames=[frame(0, people="one person at a desk"), frame(5, text_on_screen=["word " * 30], brand_visible=True), frame(9, cta_visible=True)])
         assert set(codes(r)) >= {"sound_off_unclear", "cta_brief", "text_dense", "silent_opening", "clipping", "too_quiet"}
 
+    def test_nothing_is_called_missing_when_nobody_looked(self):
+        """Without the vision model there are only frame times: "no logo was seen" would be a made-up fault."""
+        r = timeline.build(kind="video", duration=15, cuts=[], speech=None, sound=None, frames=[{"t": 0.0}, {"t": 7.0}, {"t": 14.7}])
+        assert codes(r) == []
+
+    def test_a_frame_the_model_skipped_proves_nothing(self):
+        r = timeline.build(kind="video", duration=15, cuts=[], speech=None, sound=None,
+                           frames=[frame(0, missing=True), frame(3, brand_visible=True), frame(14.7, missing=True)])
+        assert "hook_empty" not in codes(r)   # one opening frame wasn't described
+        assert "cta_missing" not in codes(r)  # the end, where a call to action sits, wasn't described
+
     def test_events_are_in_time_order(self):
         r = timeline.build(kind="video", duration=6, cuts=[3.0], sound={"silences": [{"from": 4.0, "to": 6.0}]},
                            speech={"segments": [{"from": 0.2, "to": 2.0, "text": "hello there", "confidence": 1}]}, frames=[frame(0), frame(3.1)])

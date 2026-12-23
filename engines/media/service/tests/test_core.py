@@ -98,6 +98,26 @@ class TestFrames:
         sheet = F.storyboard(files, [p.t for p in picks], tmp_path / "s.jpg")
         assert Image.open(sheet).size == (960, 180)
 
+    def test_the_storyboard_reaches_the_end_of_the_ad(self, media, tmp_path):
+        """The call to action is at the end, so the last frames may never be the ones left off the storyboard."""
+        picks = F.choose(60.0, [])
+        assert len(picks) == F.MAX_FRAMES["standard"]
+        assert F.on_storyboard(len(picks)) == list(range(12))
+        deep = F.on_storyboard(F.MAX_FRAMES["deep"])
+        assert len(deep) == F.STORYBOARD_FRAMES and deep[0] == 0 and deep[-1] == 23 and deep == sorted(set(deep))
+        one = F.extract(media["ad.mp4"], [F.Pick(1.0, "hook")], tmp_path / "f")[0]
+        sheet = F.storyboard([one] * 12, [float(i) for i in range(12)], tmp_path / "s.jpg")
+        assert Image.open(sheet).size == (960, 720)
+
+    def test_a_sound_track_longer_than_the_picture_still_gives_an_end_frame(self, tmp_path):
+        """Files often run on a little after the last picture: asking for a frame there gives none, and that must not end the run."""
+        import subprocess
+        src = tmp_path / "long-sound.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64:d=2:r=10", "-f", "lavfi", "-i", "sine=d=4",
+                        "-pix_fmt", "yuv420p", "-y", str(src)], check=True)
+        files = F.extract(src, [F.Pick(0.0, "hook"), F.Pick(3.75, "end")], tmp_path / "f")
+        assert len(files) == 2 and all(f.is_file() for f in files)
+
 
 class TestImages:
     def test_fixes_orientation_and_drops_location(self, media, tmp_path):

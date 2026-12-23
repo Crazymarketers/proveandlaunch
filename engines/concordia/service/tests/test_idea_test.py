@@ -1,7 +1,7 @@
 """The Idea test scenario end to end on a scripted fake model: no network, no LLM, no cost.
 
 Run: pytest engines/concordia/service/tests (needs gdm-concordia==2.4.0, pydantic, pytest).
-UPDATE_FIXTURE=1 rewrites tests/research/fixtures/concordia-idea-test-answer.json and its copy next to this file, which the TypeScript adapter test maps
+UPDATE_FIXTURE=1 rewrites products/prove/tests/research/fixtures/concordia-idea-test-answer.json and its copy next to this file, which the TypeScript adapter test maps
 through mapIdeaTestAnswer, so the two sides can't drift apart.
 """
 
@@ -18,11 +18,11 @@ from concordia.language_model import language_model
 from scenarios import SCENARIOS, IdeaTestInputs, idea_test
 
 # A copy lives next to this test so the check also runs inside the service image (whose build context is engines/).
-# The canonical file is tests/research/fixtures/ in the repo; tests/research/concordia-adapter.test.ts checks the two
+# The canonical file is products/prove/tests/research/fixtures/ in the repo; products/prove/tests/research/concordia-adapter.test.ts checks the two
 # copies are identical.
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "concordia-idea-test-answer.json"
 _HERE = Path(__file__).resolve()
-REPO_FIXTURE = (_HERE.parents[4] / "tests" / "research" / "fixtures" / FIXTURE.name) if len(_HERE.parents) > 4 else None
+REPO_FIXTURE = (_HERE.parents[4] / "products" / "prove" / "tests" / "research" / "fixtures" / FIXTURE.name) if len(_HERE.parents) > 4 else None
 
 
 class ScriptedModel(language_model.LanguageModel):
@@ -304,3 +304,20 @@ def _shape(x):
   if isinstance(x, list):
     return [_shape(x[0])] if x else []
   return type(x).__name__ if not isinstance(x, (int, float)) or isinstance(x, bool) else "number"
+
+
+def test_reasons_are_not_filed_by_letters_inside_another_word():
+  """"know" holds "now", "sometimes" holds "time" and "benefit" holds "fit": these put real reasons under the wrong heading."""
+  from scenarios.idea_test import TAXONOMY, VALUE_TAXONOMY, _category
+  phrased = {
+    "I don't know anyone who uses it": "Other",
+    "I see no benefit": "Other",
+    "It won't fit how we work": "Fit with how they work",
+    "It has to integrate with our calendar": "Fit with how they work",
+    "Not now": "Timing",
+    "Too costly for us": "Price",
+    "Payments every month add up": "Price",
+    "The setup looks hard": "Setup and effort",
+  }
+  assert {t: _category(t, TAXONOMY) for t in phrased} == phrased
+  assert _category("It is a painful problem", VALUE_TAXONOMY) == "Fixes a daily pain"

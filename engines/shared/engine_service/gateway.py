@@ -8,6 +8,7 @@ process left over from one run can never spend another run's (or another tenant'
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import socket
 import threading
@@ -27,6 +28,11 @@ from .usage_log import emit
 HOST = "127.0.0.1"
 # Fields some hosted models accept that local servers (Ollama) refuse with a 400, e.g. sent by upstream Concordia.
 LOCAL_UNSUPPORTED = ("reasoning_effort", "verbosity")
+# Answers that mean "busy, ask again": nothing was generated, so asking again never pays twice for one answer. A 500 or
+# a timeout is not here, because the provider may already have done (and charged for) the work.
+BUSY = (429, 502, 503, 529)
+RETRY_WAITS = (2.0, 8.0)  # seconds before the second and third try
+MAX_WAIT = 30.0  # a provider asking for longer would leave a run sitting on its time limit
 
 
 def upstream_body(body: dict, mode: str) -> dict:
@@ -34,6 +40,14 @@ def upstream_body(body: dict, mode: str) -> dict:
     if mode != "local":
         return body
     return {k: v for k, v in body.items() if k not in LOCAL_UNSUPPORTED}
+
+
+def retry_wait(answer: httpx.Response, default: float) -> float:
+    """Seconds to wait before asking a busy provider again: what it asked for, within reason, else ours."""
+    try:
+        return min(MAX_WAIT, max(0.0, float(answer.headers["retry-after"])))
+    except (KeyError, ValueError):  # not sent, or sent as a date
+        return default
 
 
 def _err(status: int, code: str) -> JSONResponse:
@@ -58,9 +72,19 @@ def build_gateway_app(registry: RunRegistry, settings: Settings) -> FastAPI:
         return settings.llm_base_url, settings.llm_api_key
 
     async def forward(run, path: str, body: dict) -> httpx.Response:
+        """Sends one call on, asking again when the provider is only busy: a run makes hundreds of calls, and one
+        rate-limit answer must not throw away everything it has already paid for."""
         base, key = upstream(run)
         async with httpx.AsyncClient(timeout=settings.upstream_timeout) as client:
-            return await client.post(f"{base}/{path}", json=upstream_body(body, settings.llm_mode), headers={"Authorization": f"Bearer {key}"})
+            for wait in (*RETRY_WAITS, None):
+                answer = await client.post(f"{base}/{path}", json=upstream_body(body, settings.llm_mode), headers={"Authorization": f"Bearer {key}"})
+                if answer.status_code not in BUSY or wait is None:
+                    break
+                emit("llm.upstream_retry", engine=registry.engine_id, run_id=run.run_id, status=answer.status_code)
+                await asyncio.sleep(retry_wait(answer, wait))
+                if not registry.budget_left(run):  # cancelled, timed out or spent while waiting
+                    break
+            return answer
 
     def app_model(run, kind: str) -> str | None:
         """In app mode the super admin's choice wins over whatever model the engine asks for."""

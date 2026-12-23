@@ -10,7 +10,7 @@ import pytest
 SERVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVICE))
 _P = Path(__file__).resolve().parents
-FIXTURE = (_P[4] if len(_P) > 4 else Path("/nonexistent")) / "tests/research/fixtures/market_entry-agentsociety-answer.json"
+FIXTURE = (_P[4] if len(_P) > 4 else Path("/nonexistent")) / "products/prove/tests/research/fixtures/market_entry-agentsociety-answer.json"
 
 from engine_service.research.market import MarketPlan  # noqa: E402
 from engine_service.research.testing import ScriptedChat, market_plan, scripted_llm  # noqa: E402

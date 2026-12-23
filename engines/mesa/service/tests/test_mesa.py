@@ -11,7 +11,7 @@ import pytest
 SERVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVICE))
 REPO = Path(__file__).resolve().parents[4] if len(Path(__file__).resolve().parents) > 4 else Path("/nonexistent")
-FIXTURE = REPO / "tests/research/fixtures/market_entry-mesa-answer.json"
+FIXTURE = REPO / "products/prove/tests/research/fixtures/market_entry-mesa-answer.json"
 
 from engine_service.research.market import MarketHooks, MarketPlan, run_market  # noqa: E402
 from engine_service.research.testing import ScriptedChat, market_plan  # noqa: E402

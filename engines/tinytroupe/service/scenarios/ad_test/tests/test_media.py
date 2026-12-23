@@ -10,7 +10,7 @@ from ..inputs import Ad, AdTestInputs
 from ..prompts import clock, fence_ad
 from .fakes import Asset, FakeAgents, FakeContext
 
-# Copies of the app's fixtures (tests/research/fixtures), kept identical by tests/research/engine-fixture-copies.test.ts:
+# Copies of the app's fixtures (products/prove/tests/research/fixtures), kept identical by products/prove/tests/research/engine-fixture-copies.test.ts:
 # the test image holds only this service, not the repository.
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 

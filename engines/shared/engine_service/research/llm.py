@@ -51,7 +51,8 @@ class GatewayChat:
             body["response_format"] = {"type": "json_object"}
         r = self._client.post(self._url, json=body, headers={"authorization": f"Bearer {self._key}"})
         self.calls += 1
-        if r.status_code == 429:
+        # A provider that stayed busy also answers 429; only the gateway's own refusal means the budget is spent.
+        if r.status_code == 429 and "budget_exhausted" in r.text:
             raise BudgetSpent()
         r.raise_for_status()
         return str(r.json()["choices"][0]["message"]["content"] or "")

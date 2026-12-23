@@ -40,6 +40,8 @@ from concordia.associative_memory import basic_associative_memory
 from concordia.prefabs.entity import minimal
 from concordia.typing import entity as entity_lib
 
+from engine_service.research.assemble import mentions_any
+
 from . import idea_test_math as m
 
 STAGES = ("individual_evaluation", "group_discussion", "adversarial_review", "interviews", "synthesising")
@@ -68,7 +70,7 @@ TAXONOMY = (
 )
 VALUE_TAXONOMY = (
   ("Saves time", ("time", "hours", "faster", "quick", "automat")),
-  ("Makes or saves money", ("revenue", "money", "sales", "profit", "save", "lost")),
+  ("Makes or saves money", ("revenue", "money", "sales", "profit", "save", "saved", "saving", "lost")),
   ("Fixes a daily pain", ("pain", "frustrat", "annoy", "miss", "problem")),
   ("Better for their customers", ("customer", "patient", "client", "service")),
 )
@@ -236,9 +238,8 @@ def _price_label(p: float, cur: str, model: str, unit: Optional[str]) -> str:
 
 
 def _category(text: str, taxonomy) -> str:
-  low = (text or "").lower()
   for label, words in taxonomy:
-    if any(w in low for w in words):
+    if mentions_any(text or "", words):
       return label
   return "Other"
 
