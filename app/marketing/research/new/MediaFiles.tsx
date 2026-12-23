@@ -31,6 +31,26 @@ export function fileProblem(fs: FileRef[]): string | null {
   return f.status === "uploading" ? `Wait for “${f.name}” to finish uploading.` : `“${f.name}” couldn’t be used. Remove it or upload another.`;
 }
 
+/**
+ * Uploads the chosen files one after another into the wizard's list. It is not tied to the picker on screen: going back
+ * a step in the middle must not leave a file "Uploading" for ever, so every file is followed to its end here.
+ */
+export async function addFiles(list: File[], o: { room: number; kinds: MediaKind[]; update: (fn: (fs: FileRef[]) => FileRef[]) => void }): Promise<void> {
+  const patch = (key: string, p: Partial<FileRef>) => o.update((fs) => fs.map((f) => (f.key === key ? { ...f, ...p } : f)));
+  for (const file of list.slice(0, Math.max(0, o.room))) {
+    const kind = kindOf(file);
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const name = file.name.slice(0, 80);
+    if (!kind || !o.kinds.includes(kind)) {
+      o.update((fs) => [...fs, { key, name, kind: o.kinds[0], assetId: null, pct: 0, status: "failed", error: `Upload ${o.kinds.map((k) => `a ${KIND_LABEL[k]}`).join(" or ")}.` }]);
+      continue;
+    }
+    o.update((fs) => [...fs, { key, name, kind, assetId: null, pct: 0, status: "uploading" }]);
+    const r = await uploadMedia(file, kind, { onProgress: (pct) => patch(key, { pct }) });
+    patch(key, r.ok ? { assetId: r.assetId, status: "checking", pct: 100 } : { status: "failed", error: r.error });
+  }
+}
+
 type Props = {
   id: string; label: string; help: string; files: FileRef[]; kinds: MediaKind[]; max: number; required?: boolean;
   /** Functional update, because uploads finish after the form has moved on. */
@@ -39,9 +59,8 @@ type Props = {
 
 /** The picker, its list of files and what was found in each. */
 export function MediaFiles({ id, label, help, files, kinds, max, required, update }: Props) {
-  const patch = (key: string, p: Partial<FileRef>) => update((fs) => fs.map((f) => (f.key === key ? { ...f, ...p } : f)));
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   // Follow files being checked until each is ready or refused (every 5 s, at most 10 minutes).
   const checking = files.filter((f) => f.status === "checking" && f.assetId).map((f) => f.assetId!).join(",");
@@ -62,21 +81,6 @@ export function MediaFiles({ id, label, help, files, kinds, max, required, updat
     return () => clearInterval(t);
   }, [checking, update]);
 
-  async function choose(list: FileList | null) {
-    for (const file of [...(list ?? [])].slice(0, Math.max(0, max - files.length))) {
-      const kind = kindOf(file);
-      const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const name = file.name.slice(0, 80);
-      if (!kind || !kinds.includes(kind)) {
-        update((fs) => [...fs, { key, name, kind: kinds[0], assetId: null, pct: 0, status: "failed", error: `Upload ${kinds.map((k) => `a ${KIND_LABEL[k]}`).join(" or ")}.` }]);
-        continue;
-      }
-      update((fs) => [...fs, { key, name, kind, assetId: null, pct: 0, status: "uploading" }]);
-      const r = await uploadMedia(file, kind, { onProgress: (pct) => patch(key, { pct }) });
-      if (!live.current) return;
-      patch(key, r.ok ? { assetId: r.assetId, status: "checking", pct: 100 } : { status: "failed", error: r.error });
-    }
-  }
   // Removing only takes the file off this form: a saved draft or the brief may still use it. Files are cleared 90 days
   // after upload, and owners and leads can delete them from the research overview.
   const remove = (f: FileRef) => update((fs) => fs.filter((x) => x.key !== f.key));
@@ -85,7 +89,7 @@ export function MediaFiles({ id, label, help, files, kinds, max, required, updat
     <div className="field">
       <label htmlFor={id}>{label}{!required && <span className="muted"> (optional)</span>}</label>
       {files.length < max && <input id={id} type="file" multiple={max - files.length > 1} accept={kinds.map((k) => ACCEPT[k]).join(",")} aria-describedby={`${id}-h`}
-        onChange={(e) => { void choose(e.target.files); e.target.value = ""; }} />}
+        onChange={(e) => { void addFiles([...(e.target.files ?? [])], { room: max - files.length, kinds, update }); e.target.value = ""; }} />}
       <span className="help" id={`${id}-h`}>{help} {kinds.map((k) => LIMITS[k]).join("; ")}.{max > 1 ? ` Up to ${max}.` : ""}</span>
       {files.length > 0 && <ul className="list panel" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-live="polite">
         {files.map((f) => (

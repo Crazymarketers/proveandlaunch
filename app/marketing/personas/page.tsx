@@ -59,9 +59,9 @@ export default async function Personas({ searchParams }: { searchParams: Promise
             {segments.map((s) => <Link key={s} className={"btn sm" + (segment === s ? " dark" : " ghost")} href={`/marketing/personas?segment=${encodeURIComponent(s)}`} aria-current={segment === s ? "page" : undefined}>{s}</Link>)}
           </nav>
         )}
-        {groups.map((g) => (
-          <section key={g} className="panel" aria-labelledby={`seg-${g}`}>
-            <div className="panel-h"><h2 className="h2" id={`seg-${g}`}>{g}</h2><span className="small muted">{num(shown.filter((p) => p.segment === g).length)}</span></div>
+        {groups.map((g, n) => (
+          <section key={g} className="panel" aria-labelledby={`seg-${n}`}>
+            <div className="panel-h"><h2 className="h2" id={`seg-${n}`}>{g}</h2><span className="small muted">{num(shown.filter((p) => p.segment === g).length)}</span></div>
             <div className="pad g2">
               {shown.filter((p) => p.segment === g).map((p) => (
                 <article key={p.id} className="panel" style={{ padding: 16 }} aria-label={p.label}>

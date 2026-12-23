@@ -142,7 +142,12 @@ export async function proposeFocusGroup(q: Queryable, tenantId: string, experime
   const id = (await q.query<{ id: string }>(`insert into research.focus_groups(tenant_id, experiment_id) values ($1,$2)
     on conflict (experiment_id) do update set status = 'proposed', snapshot = null, approved_by = null, approved_at = null, updated_at = now() returning id`, [tenantId, experimentId])).rows[0].id;
   await q.query("delete from research.focus_group_members where tenant_id = $1 and focus_group_id = $2", [tenantId, id]);
-  for (const m of members) await addMember(q, tenantId, id, m.personaId, m.groupName);
+  const people = [...new Map(members.map((m) => [m.personaId, m.groupName]))]; // a person once, in the last group named
+  // One statement for the whole group: a Market test can bring hundreds of people.
+  await q.query(`insert into research.focus_group_members(tenant_id, focus_group_id, persona_id, group_name)
+    select $1, $2, p, g from unnest($3::uuid[], $4::text[]) as m(p, g)
+    on conflict (focus_group_id, persona_id) do update set group_name = excluded.group_name`,
+  [tenantId, id, people.map(([p]) => p), people.map(([, g]) => g)]);
   return id;
 }
 /** Adds a persona to a focus group. */

@@ -48,7 +48,7 @@ export function BriefAssistant({ modelType, onUse, onPickTest, media = true, bri
   const [target, setTarget] = useState("");
   const [filling, setFilling] = useState(false);
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   // Follow the brief while suggestions or spoken answers are being worked on (every 4 s, up to 5 minutes).
   const working = b && (b.status === "suggesting" || b.turns.some((t) => t.status === "pending"));
@@ -233,7 +233,7 @@ export function Field({ f, save }: { f: BriefView["fields"][number]; save: (fiel
           : <div className="field grow" style={{ flex: 1, minWidth: 200 }}><label htmlFor={id}>{f.label}</label>
             {isList(f.field) ? <textarea id={id} className="input" rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} aria-describedby={`${id}-h`} />
               : <input id={id} className="input" type={f.field === "focus_group_size" ? "number" : "text"} value={draft} onChange={(e) => setDraft(e.target.value)} aria-describedby={`${id}-h`} />}
-            {isList(f.field) && <span className="help" id={`${id}-h`}>{f.field === "questions" ? "One per line." : "Separate with commas."}</span>}</div>}
+            {isList(f.field) && <span className="help" id={`${id}-h`}>{f.field === "questions" ? "One per line." : "One per line, or separate with commas."}</span>}</div>}
         <button type="button" className="btn" onClick={() => void submit()}>Save</button>
         <button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>
       </div>}
@@ -246,6 +246,13 @@ function Questions({ brief, onAnswered }: { brief: BriefView; onAnswered: () => 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [rec, setRec] = useState<{ q: string; r: MediaRecorder; stop: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Leaving the step while recording turns the microphone off and drops the recording: nobody pressed Stop to send it.
+  const mic = useRef<{ r: MediaRecorder; stream: MediaStream } | null>(null);
+  useEffect(() => () => {
+    if (!mic.current) return;
+    mic.current.r.onstop = null;
+    mic.current.stream.getTracks().forEach((t) => t.stop());
+  }, []);
   const asked = new Set(brief.turns.map((t) => t.question));
   const open = brief.nextQuestions.filter((q) => !asked.has(q));
 
@@ -264,6 +271,7 @@ function Questions({ brief, onAnswered }: { brief: BriefView; onAnswered: () => 
     r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     r.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
+      mic.current = null;
       setRec(null); setMsg("Sending your answer…");
       const up = await uploadMedia(new Blob(chunks, { type: mime.split(";")[0] }), "audio", { purpose: "voice" });
       if (!up.ok) { setMsg(up.error); return; }
@@ -272,6 +280,7 @@ function Questions({ brief, onAnswered }: { brief: BriefView; onAnswered: () => 
       await onAnswered();
     };
     r.start();
+    mic.current = { r, stream };
     setRec({ q, r, stop: window.setTimeout(() => r.state === "recording" && r.stop(), MAX_RECORDING_MS) });
     setMsg("Recording. Press Stop when you’re done (up to 2 minutes).");
   }
