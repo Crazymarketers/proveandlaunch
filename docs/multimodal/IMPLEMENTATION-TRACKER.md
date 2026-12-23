@@ -5,7 +5,7 @@ fixtures, no real-model run yet), **blocked**, or **not started**. PR 57, steps 
 
 | Capability | Status | Where |
 |---|---|---|
-| Upload in parts, sniffing, encryption, quota, 90-day expiry | partial | `modules/research/media/store.ts`, route `api/research/media/.../parts/[n]` |
+| Upload in parts, sniffing, encryption, quota, 90-day expiry | partial | `products/prove/research/media/store.ts`, route `api/research/media/.../parts/[n]` |
 | Virus scan (fails closed), sandboxed ffprobe | partial | `engines/media/service/media_core/scan.py`, `sandbox.py`, `probe.py` |
 | Static and animated images | partial | `images.py`, `analyse.py` |
 | Video frames, first 3 seconds, scene changes, storyboard | partial | `frames.py` |
@@ -13,19 +13,19 @@ fixtures, no real-model run yet), **blocked**, or **not started**. PR 57, steps 
 | Speech to text (Faster-Whisper, local) | partial | `speech.py`, `transcribe.py` |
 | On-screen text and observations (one vision model) | partial | `observe.py` |
 | Said/shown timeline and offer matching | partial | `timeline.py` |
-| Evidence record, validated and stored encrypted | partial | `modules/research/media/analysis.ts`, `research.creative_evidence` |
-| Expert critique rubric (8 criteria, weighted) | partial | `modules/research/ad-test.ts` |
+| Evidence record, validated and stored encrypted | partial | `products/prove/research/media/analysis.ts`, `research.creative_evidence` |
+| Expert critique rubric (8 criteria, weighted) | partial | `products/prove/research/ad-test.ts` |
 | Timestamped feedback for video and sound ads | partial | Ad test adapter, `AdMediaFeedbackSchema` |
 | Video and sound ads in the Ad test | partial | `AdSchema` formats video/audio |
 | Media as evidence for Idea and Reaction | partial | `media/evidence-source.ts` |
-| Smart brief (typed, spoken, URL) with sources | partial | `modules/research/brief/`, `brief.py`, `webpage.py` |
+| Smart brief (typed, spoken, URL) with sources | partial | `products/prove/research/brief/`, `brief.py`, `webpage.py` |
 | Wizard upload, "What we saw and heard", brief assistant | partial | `app/marketing/research/new/` |
 | Results "Ad by ad" | partial | `results/Sections.tsx` |
-| Console "Seeing and listening" | partial | `modules/research/console.ts` |
+| Console "Seeing and listening" | partial | `products/prove/research/console.ts` |
 | Owner files panel | partial | `app/app/research/MediaStorage.tsx` |
-| Learning "Ad by ad: predicted vs real" | partial | `modules/learning/creatives.ts`, `LearningView.tsx` |
+| Learning "Ad by ad: predicted vs real" | partial | `products/prove/learning/creatives.ts`, `LearningView.tsx` |
 | Adversarial embedded instructions | partial | prompt guard + schema checks, tests in `engines/media/service/tests` |
-| Tenant isolation of media | verified (DB tests) | `tests/research/media-*.test.ts` |
+| Tenant isolation of media | verified (DB tests) | `products/prove/tests/research/media-*.test.ts` |
 | Real-model acceptance (image, video, voice, brief, Ad test with video) | not started | `tests/acceptance/media.real.test.ts`, `acceptance.sh media` |
 | Hardware benchmarks | not started | HARDWARE-BENCHMARKS.md |
 | Hosted media service for production | not started | Hosting decision owed |

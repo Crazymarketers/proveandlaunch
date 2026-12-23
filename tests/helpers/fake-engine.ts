@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mockEngine } from "@/modules/research/adapters/mock";
-import { PROTOCOL, type MarketContext, type ModelType, type RunPlan } from "@/modules/research/types";
+import { mockEngine } from "@/products/prove/research/adapters/mock";
+import { PROTOCOL, type MarketContext, type ModelType, type RunPlan } from "@/products/prove/research/types";
 
 /**
  * A fake engine service speaking the engine services HTTP contract (POST /runs with start:false, /start, /cancel,

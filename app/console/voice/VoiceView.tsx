@@ -8,7 +8,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
-import type { VoiceConsole } from "@/modules/voice";
+import type { VoiceConsole } from "@/products/voice/voice";
 import * as A from "./actions";
 
 const TABS = [["overview", "Overview"], ["trunks", "Trunks"], ["decks", "Rate decks"], ["routes", "Routes & prices"], ["numbers", "Numbers"], ["customers", "Customers"]] as const;

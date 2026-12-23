@@ -8,7 +8,7 @@
  */
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { BriefView } from "@/modules/research";
+import type { BriefView } from "@/products/prove/research";
 import { answerBriefAction, answerBriefAloudAction, autofillBriefAction, briefAction, briefPrefillAction, setBriefFieldAction, startBriefAction, suggestBriefAction, updateBriefAction } from "../actions";
 import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";
 import { choicesOf, isList, showValue, editValue } from "./brief-fill";

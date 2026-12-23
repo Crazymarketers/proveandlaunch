@@ -16,7 +16,7 @@ For each file the media service returns one record (validated by `checkRecord` i
 ## The expert critique (Ad test)
 
 Eight criteria scored 0 to 5, each with a one-line reason and evidence (a timestamp, a measurement, or the part of the
-ad: headline, body, offer, CTA, script). Weights (`CRITIQUE_WEIGHTS` in `modules/research/ad-test.ts`, fixture
+ad: headline, body, offer, CTA, script). Weights (`CRITIQUE_WEIGHTS` in `products/prove/research/ad-test.ts`, fixture
 `critique-weights.json` checked by the Python side too):
 
 | Hook | Relevance | Clarity | Offer | Trust | Differentiation | CTA | Execution |
@@ -33,4 +33,4 @@ recognised, and up to 5 moments where people stopped, each with what was seen an
 ## Example report
 
 The results page section "Ad by ad" (`app/marketing/experiments/[experimentId]/results/Sections.tsx`, `AdBreakdown`)
-and its print view; a rendered example is pinned in `tests/research/ad-results-screen.test.tsx`.
+and its print view; a rendered example is pinned in `products/prove/tests/research/ad-results-screen.test.tsx`.

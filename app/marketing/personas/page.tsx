@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as Research from "@/modules/research";
+import * as Research from "@/products/prove/research";
 import { num, when } from "@/shared/format";
 import { EmptyState } from "@/components/ui/States";
 import { data, researchPage } from "../page-guard";

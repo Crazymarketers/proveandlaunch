@@ -167,7 +167,7 @@ Permissions, all checked on the server: `calls.answer`, `calls.make`, `calls.sup
 Steps 1 to 3 can be built and tested fully with test trunks before any contract is signed.
 
 Countries (owner, 21 Dec 2026): Nigeria, the US and the UK only for now. Every other destination is refused at the edge
-(`modules/voice/countries.ts`) until it is added on purpose.
+(`products/voice/voice/countries.ts`) until it is added on purpose.
 
 ## 12. What only you can do (in parallel with the build)
 

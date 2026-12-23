@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { engines, planLimits, seeingAndListening, usageByBusiness } from "@/modules/research/console";
+import { engines, planLimits, seeingAndListening, usageByBusiness } from "@/products/prove/research/console";
 import { ResearchConsoleView } from "./ResearchConsoleView";
 
 export const metadata: Metadata = { title: "Research engines" };

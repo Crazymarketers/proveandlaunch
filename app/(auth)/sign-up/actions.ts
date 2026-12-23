@@ -4,7 +4,7 @@
  */
 "use server";
 import { cookies } from "next/headers";
-import { startSignup, verifySignupCode, resendSignupCode, signupState, SIGNUP } from "@/modules/identity/signup";
+import { startSignup, verifySignupCode, resendSignupCode, signupState, SIGNUP } from "@/platform/identity/signup";
 import { requestMeta } from "@/shared/security/request-context";
 
 import { REFERRAL_COOKIE, RESELLER_COOKIE, SIGNUP_COOKIE } from "./cookie";

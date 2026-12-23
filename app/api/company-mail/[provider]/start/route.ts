@@ -5,8 +5,8 @@
 import { NextResponse } from "next/server";
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { companyMailbox } from "@/modules/integrations";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import { companyMailbox } from "@/platform/integrations";
 
 /** Where the owner comes back to: Sales setup → Email & deliverability. */
 const BACK = "/app/sales/setup/email";

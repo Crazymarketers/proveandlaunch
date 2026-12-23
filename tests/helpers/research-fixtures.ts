@@ -1,5 +1,5 @@
-import { AdTestInputsSchema, AudienceSchema, PROTOCOL, type PersonaRecord, type RunPlan } from "@/modules/research/types";
-import { estimateAdTest } from "@/modules/research/ad-test";
+import { AdTestInputsSchema, AudienceSchema, PROTOCOL, type PersonaRecord, type RunPlan } from "@/products/prove/research/types";
+import { estimateAdTest } from "@/products/prove/research/ad-test";
 
 /** Ad test inputs: a text ad, a video script and an image ad (the image itself is supplied by each adapter's test setup). */
 export const AD_TEST_INPUTS = AdTestInputsSchema.parse({

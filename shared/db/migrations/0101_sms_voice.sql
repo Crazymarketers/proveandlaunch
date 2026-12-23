@@ -1,7 +1,7 @@
 -- Voice SMS (BetaSMS spec phase 5; owner, 21 Dec 2026: "build everything in the document"): "buy voice SMS, resend,
 -- save voice". A business saves voice messages (text a voice reads out, or a recording it uploads), sends one to a
 -- list of numbers, sees who answered, and sends again to those who didn't. Calls go out through voice broadcast
--- providers behind one contract (modules/integrations/voice-broadcast.ts), only between 08:00 and 20:00 Lagos time
+-- providers behind one contract (platform/integrations/voice-broadcast.ts), only between 08:00 and 20:00 Lagos time
 -- (promotional hours), to numbers not on the shared opt-out list.
 --
 --  * messaging.voice_clips: saved voice messages. Business content (support gate). A recording is stored encrypted

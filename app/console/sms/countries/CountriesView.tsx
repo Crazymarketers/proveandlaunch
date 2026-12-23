@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { CountryReplies } from "@/modules/messaging";
+import type { CountryReplies } from "@/products/messaging/messaging";
 import { setCountryReplies } from "../actions";
 
 const BLANK: CountryReplies = { country: "", replies: true, shortcode: true, longNumber: false, stopHelp: true, note: null };

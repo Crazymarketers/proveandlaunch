@@ -3,17 +3,17 @@
  */
 
 import type { Metadata } from "next";
-import { phoneLine } from "@/modules/integrations";
-import * as S from "@/modules/sales";
+import { phoneLine } from "@/platform/integrations";
+import * as S from "@/products/launch/sales";
 import { MailboxCard, MAILBOX_CONNECT_ERRORS } from "@/components/sales/MailboxCard";
 import { asActor } from "@/shared/security/guard";
 import { salesPage } from "../page-guard";
 import { PhoneLineCard } from "./PhoneLineCard";
 import { ProfileView } from "./ProfileView";
-import * as P from "@/modules/identity/profile";
-import { myTwoStep } from "@/modules/identity/two-step";
+import * as P from "@/platform/identity/profile";
+import { myTwoStep } from "@/platform/identity/two-step";
 import { sessionToken } from "@/shared/security/request-context";
-import { shell } from "@/modules/business/overview";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
 

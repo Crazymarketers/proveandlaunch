@@ -4,7 +4,7 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import { VoiceCommands as V } from "@/modules/voice";
+import { VoiceCommands as V } from "@/products/voice/voice";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Cmd<I, R> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: V.Meta, input: I) => Promise<R>;

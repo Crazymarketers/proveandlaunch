@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { VoicePrice } from "@/modules/messaging";
+import type { VoicePrice } from "@/products/messaging/messaging";
 import { deleteVoicePrice, saveVoicePrice } from "../actions";
 
 type Traffic = { tenantId: string; name: string; sends: number; calls: number; answered: number; credits: number };

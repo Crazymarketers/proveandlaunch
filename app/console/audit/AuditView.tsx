@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { useToast } from "@/components/ui/Toast";
-import { auditHref, badRange, type AuditFilter, type AuditKind, type AuditPeriod } from "@/modules/admin/audit-filter";
+import { auditHref, badRange, type AuditFilter, type AuditKind, type AuditPeriod } from "@/platform/admin/audit-filter";
 import { num } from "@/shared/format";
 import { exportAudit } from "../actions";
 

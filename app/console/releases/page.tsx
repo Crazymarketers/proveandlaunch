@@ -7,8 +7,8 @@
  */
 
 import type { Metadata } from "next";
-import { businessParts, releases } from "@/modules/identity";
-import { resellersConsole } from "@/modules/billing";
+import { businessParts, releases } from "@/platform/identity";
+import { resellersConsole } from "@/platform/billing";
 import { requireActor } from "@/shared/security/request-context";
 import { ReleasesView } from "./ReleasesView";
 

@@ -5,8 +5,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as Ads from "@/modules/ads";
-import { can } from "@/modules/identity/permissions";
+import * as Ads from "@/products/launch/ads";
+import { can } from "@/platform/identity/permissions";
 import { salesPage } from "../page-guard";
 import { ImportForm } from "./ImportForm";
 

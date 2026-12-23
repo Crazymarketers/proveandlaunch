@@ -9,7 +9,7 @@
  */
 
 import type { Metadata } from "next";
-import { listContactGroups, listDeletedContactGroups } from "@/modules/messaging";
+import { listContactGroups, listDeletedContactGroups } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { SPACES } from "../departments";

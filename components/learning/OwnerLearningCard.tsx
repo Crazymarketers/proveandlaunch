@@ -3,7 +3,7 @@
  */
 
 import { PartLink as Link } from "@/components/parts/PartLink";
-import type { OwnerCard } from "@/modules/learning/view";
+import type { OwnerCard } from "@/products/prove/learning/view";
 import { money, num } from "@/shared/format";
 import { LearningLabel } from "./LearningLabel";
 

@@ -1,7 +1,7 @@
 """
 The department head's planner as a LangGraph service (Run Stage 2, blueprint layer 1).
 
-The app (modules/agents/planner.ts) posts a hired agent's industry, result, skills and the trigger to POST /plan and
+The app (products/run/agents/planner.ts) posts a hired agent's industry, result, skills and the trigger to POST /plan and
 gets back proposed tasks. It never sends customer, patient or conversation data here, so this service needs no masking
 and no BAA, and it keeps no state: the app's own database and queue hold every run, task and checkpoint (durable jobs
 through our queue). Every task this proposes is still checked by the app's policy engine and autonomy engine before

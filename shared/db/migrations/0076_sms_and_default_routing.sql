@@ -50,7 +50,7 @@ create policy platform_only on integrations.default_routing
 grant select, insert, update on integrations.default_routing to proveandlaunch_app;
 
 -- A business's row keeps only what differs from the built-in default (the values of DEFAULT_ROUTE in
--- modules/integrations/routing.ts at the time of this migration).
+-- platform/integrations/routing.ts at the time of this migration).
 update integrations.routing r set choices = (
   select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) from jsonb_each(r.choices) e
   where not (e.key, e.value #>> '{}') in (('sig','TheirStack'),('con','Apollo → Lusha → treg'),('ver','treg'),('voice','Telnyx'),('ai','OpenAI')));

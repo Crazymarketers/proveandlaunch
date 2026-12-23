@@ -4,8 +4,8 @@
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
 import { due, whenWithTime } from "@/shared/format";
 import { data, salesPage, seesTeam } from "../../page-guard";
 import { LeadView } from "./LeadView";

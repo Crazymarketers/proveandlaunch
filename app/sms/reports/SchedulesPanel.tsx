@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { ReportSchedule } from "@/modules/messaging/support";
+import type { ReportSchedule } from "@/products/messaging/messaging/support";
 import { deleteReportSchedule, saveReportSchedule } from "../actions";
 
 const EVERY = { day: "Every day", week: "Every Monday (the week before)", month: "On the 1st (the month before)" } as const;

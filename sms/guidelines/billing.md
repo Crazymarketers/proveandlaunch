@@ -2,7 +2,7 @@
 
 Adds to section 3 of `docs/products/shared-rules.md`. Decided by the owner on 11 Dec 2026.
 
-1. **One ledger.** SMS uses the platform credit ledger (`modules/billing/ledger.ts`, operation `sms`). The gateway
+1. **One ledger.** SMS uses the platform credit ledger (`platform/billing/ledger.ts`, operation `sms`). The gateway
    never keeps its own balance as the truth; it may keep a short-lived cache that is reconciled with the ledger.
 2. **Charge at acceptance.** A message is charged when we accept it (we answer the customer with a message id). No
    automatic refunds, including failed or expired messages. The super admin may refund manually; each refund writes

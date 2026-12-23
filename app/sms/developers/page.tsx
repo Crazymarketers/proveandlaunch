@@ -10,8 +10,8 @@
  */
 
 import type { Metadata } from "next";
-import { getWebhook, listApiKeys, mySmsSignin, smsSignins } from "@/modules/messaging";
-import { roleLabel } from "@/modules/identity/permissions";
+import { getWebhook, listApiKeys, mySmsSignin, smsSignins } from "@/products/messaging/messaging";
+import { roleLabel } from "@/platform/identity/permissions";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { DevelopersView } from "./DevelopersView";

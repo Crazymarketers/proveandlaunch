@@ -5,8 +5,8 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import * as S from "@/modules/sales";
-import { shell } from "@/modules/business/overview";
+import * as S from "@/products/launch/sales";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { data, salesPage } from "../../page-guard";
 import { replyDetail } from "../detail";

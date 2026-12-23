@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { ApiKeyView, SmsSignin } from "@/modules/messaging";
+import type { ApiKeyView, SmsSignin } from "@/products/messaging/messaging";
 import { ShownOnce } from "@/components/sms/ShownOnce";
 import { revokeApiKey, rotateWebhookSecret, setSmsPassword, setSmsSigninState, setWebhook } from "../actions";
 

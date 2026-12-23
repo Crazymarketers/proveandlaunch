@@ -10,8 +10,8 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
 import { PartSwitches } from "@/components/parts/PartSwitches";
-import { partList, partOn, type PartKey } from "@/modules/identity/parts";
-import type { ResellerPage, ResellerPricing } from "@/modules/messaging";
+import { partList, partOn, type PartKey } from "@/platform/identity/parts";
+import type { ResellerPage, ResellerPricing } from "@/products/messaging/messaging";
 import { moveCredits, removeResellerPrice, saveResellerPrice, setCustomerLimit, setCustomerParts, setCustomersTopUp, setResellerContact, settleOwed } from "../actions";
 import { n } from "../format";
 

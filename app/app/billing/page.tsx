@@ -3,13 +3,13 @@
  * Permission checked on the server: `billing.manage`.
  */
 import type { Metadata } from "next";
-import { billing } from "@/modules/business/overview";
+import { billing } from "@/platform/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth, fullDate, money, num } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { BillingView } from "./BillingView";
-import { getTenant, pendingProductRequests } from "@/modules/identity/directory";
-import { PRODUCTS, PRODUCT_INFO } from "@/modules/identity/entitlements";
+import { getTenant, pendingProductRequests } from "@/platform/identity/directory";
+import { PRODUCTS, PRODUCT_INFO } from "@/platform/identity/entitlements";
 
 export const metadata: Metadata = { title: "Billing" };
 

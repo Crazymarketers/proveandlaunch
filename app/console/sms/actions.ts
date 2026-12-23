@@ -6,7 +6,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
-import * as M from "@/modules/messaging";
+import * as M from "@/products/messaging/messaging";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Cmd<R> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: M.Meta, input: unknown) => Promise<M.Result<R>>;

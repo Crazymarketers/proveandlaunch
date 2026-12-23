@@ -15,7 +15,7 @@ Design history: `watch/2026-12-05-error-cost-watch-design.md` in the project fil
 | People's browsers | errors on the error screens that never reached the server | `components/ui/ErrorState.tsx` → `/api/ops/report` |
 
 Before storing: emails, phone numbers, keys, tokens, ids, quoted values, long numbers and query strings are blanked
-(`modules/ops/clean.ts`). No business names, no request bodies, no cookies. Repeats of one error are one row with a count.
+(`platform/ops/clean.ts`). No business names, no request bodies, no cookies. Repeats of one error are one row with a count.
 
 Each problem is sorted:
 
@@ -33,7 +33,7 @@ A fix merges itself only when **all** of these hold:
 1. It is for a server or background-job error. Browser reports can be sent by anyone, so their fixes always wait for a person.
 2. It came with a test that failed before the fix and passes after it.
 3. Lint, type check and the full test suite (with coverage floors) pass locally and in CI.
-4. The safety gate passes (`modules/ops/gate.ts`, run from **main's** copy, locally and in CI's `autofix-gate` job). It
+4. The safety gate passes (`platform/ops/gate.ts`, run from **main's** copy, locally and in CI's `autofix-gate` job). It
    refuses: migrations and the database layer, sign-in, roles and permissions, security helpers, billing, payments and
    Stripe, provider keys, webhooks, OAuth, the background job runner, deploy/build/test settings, dependencies, CI, engines,
    the fixer's own rules (gate, feed, cleaning, feed route), more than 300 changed lines, deleted or renamed files,

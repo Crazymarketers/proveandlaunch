@@ -46,7 +46,7 @@ because a signed context is always base64, a dot and hex: anything else is refus
 still checks the HMAC, so a made-up context gets nothing. If the database or a pooler ever refuses a two-statement query,
 the process falls back to two round trips by itself; `DB_COMBINED_BEGIN=off` forces that.
 
-### P3. Session checks (`modules/identity/sessions.ts`, `shared/security/guard.ts`)
+### P3. Session checks (`platform/identity/sessions.ts`, `shared/security/guard.ts`)
 
 The lookup and the idle-timer refresh share one transaction, and the timer is refreshed at most once a minute (the 30-minute
 idle timeout is then exact to within a minute). Within one page render, React's `cache()` answers the page's session check
@@ -75,12 +75,12 @@ Fix: `identity.users.email_verified`. True for sign-up, an accepted emailed invi
 (each needs the inbox). False for a login an owner or the super admin typed in, including those made since PR 45 (backfilled
 from the audit log). The company account only sends for a verified address; the person is told to use "Forgot password" to
 get a link at that address, or connect their own mailbox. A trigger stops the app marking an address verified itself, and a
-changed address must be proved again. Test: `tests/integrations/company-mail.test.ts`.
+changed address must be proved again. Test: `platform/tests/integrations/company-mail.test.ts`.
 
 ### L1 and L3. Redirects on token calls (ASVS 9.2.1)
 
 The token, refresh and revoke calls for Sign in with a partner carry the client secret and a code or token. A 307 or 308
-answer would make `fetch` send that body on. They now refuse redirects (`modules/integrations/platform-oauth.ts`). The same
+answer would make `fetch` send that body on. They now refuse redirects (`platform/integrations/platform-oauth.ts`). The same
 pattern exists in the shared Google and Microsoft helper (`adapters/calendar-http.ts`); the hosts are fixed provider
 addresses, so it is low, and it is left for a change that can test every calendar and mailbox path.
 

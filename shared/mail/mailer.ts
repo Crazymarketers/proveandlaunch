@@ -5,7 +5,7 @@
  *
  * Where it goes:
  *  - a transport set with setMailTransport (tests);
- *  - the platform email provider, when MAIL_FLAG is "live" (modules/integrations/mail.ts: job, retries, breaker, log);
+ *  - the platform email provider, when MAIL_FLAG is "live" (platform/integrations/mail.ts: job, retries, breaker, log);
  *  - otherwise, outside production, kept in memory and printed (development);
  *  - in production with nothing set up, refused: we never pretend an email was sent.
  */
@@ -63,7 +63,7 @@ export async function sendMail(r: MailRequest): Promise<void> {
   if (transport) return transport(m);
   if (providerOn()) {
     // Loaded on first use so this shared file doesn't pull the integrations module in at start-up.
-    const { sendPlatformMail } = await import("@/modules/integrations");
+    const { sendPlatformMail } = await import("@/platform/integrations");
     return sendPlatformMail(m);
   }
   if (process.env.NODE_ENV === "production") throw new MailNotConfiguredError();

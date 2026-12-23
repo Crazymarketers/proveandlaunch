@@ -8,8 +8,8 @@
  */
 
 import type { Metadata } from "next";
-import { listAllowances, smsOverview } from "@/modules/messaging";
-import { roleLabel } from "@/modules/identity/permissions";
+import { listAllowances, smsOverview } from "@/products/messaging/messaging";
+import { roleLabel } from "@/platform/identity/permissions";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { departmentOf, DEPARTMENT_WORDS } from "../departments";

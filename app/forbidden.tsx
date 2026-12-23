@@ -5,8 +5,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { PermissionDenied } from "@/components/ui/States";
-import { partPathAllowed } from "@/modules/identity/parts";
-import { getSession } from "@/modules/identity/sessions";
+import { partPathAllowed } from "@/platform/identity/parts";
+import { getSession } from "@/platform/identity/sessions";
 import { sessionToken } from "@/shared/security/request-context";
 
 /** Rendered when requireActor() calls forbidden(): the server decided, the UI only reflects it. */

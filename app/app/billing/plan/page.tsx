@@ -3,7 +3,7 @@
  * Permission checked on the server: `billing.manage`.
  */
 import type { Metadata } from "next";
-import { plans } from "@/modules/business/overview";
+import { plans } from "@/platform/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { asOwner, ownerPage } from "../../owner";
 import { PlanView } from "./PlanView";

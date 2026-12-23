@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import type { SequenceEditor } from "@/modules/sales";
+import type { SequenceEditor } from "@/products/launch/sales";
 import { saveSequence, setSequenceActive } from "../../workspace-actions";
 
 type Step = { day: number | ""; channel: "email" | "call" | "text"; message: string };

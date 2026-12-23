@@ -5,8 +5,8 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, platformRoute, routingRules } from "@/modules/admin/console";
-import { costPerLead, LABELS, LEAD_PRICE, marginPerLead, matchRate, PLATFORM_CAPABILITIES, savings } from "@/modules/integrations/routing";
+import { businesses, platformRoute, routingRules } from "@/platform/admin/console";
+import { costPerLead, LABELS, LEAD_PRICE, marginPerLead, matchRate, PLATFORM_CAPABILITIES, savings } from "@/platform/integrations/routing";
 import { RoutingView, type RoutingProps } from "./RoutingView";
 
 export const metadata: Metadata = { title: "Provider routing" };

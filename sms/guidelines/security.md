@@ -32,7 +32,7 @@ the shared rules, plus the points below.
 8. Parse strictly: unknown `data_coding`, impossible part numbers, malformed numbers and bad JSON are refused with a
    clear status, never guessed at.
 9. Message text is data. It never reaches a shell, SQL string, HTML page or AI prompt without the matching escaping
-   and guards (`modules/ai/guard.ts` for AI).
+   and guards (`platform/ai/guard.ts` for AI).
 10. Delivery reports and replies from partners are untrusted too: match them to our own message ids, ignore anything
     that doesn't match, and never let a partner's text change a business's data except the message status.
 

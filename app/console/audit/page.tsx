@@ -5,8 +5,8 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { auditCount, auditPage, businesses } from "@/modules/admin/console";
-import { readAuditParams } from "@/modules/admin/audit-filter";
+import { auditCount, auditPage, businesses } from "@/platform/admin/console";
+import { readAuditParams } from "@/platform/admin/audit-filter";
 import { whenWithTime } from "@/shared/format";
 import { AuditView, type AuditProps } from "./AuditView";
 

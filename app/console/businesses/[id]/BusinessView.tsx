@@ -10,11 +10,11 @@ import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { CreateLoginDialog } from "@/components/console/CreateLoginDialog";
-import type { BizStatus } from "@/modules/admin/console";
+import type { BizStatus } from "@/platform/admin/console";
 import { money, num } from "@/shared/format";
 import * as A from "../../actions";
 import { statusCls } from "../BusinessesView";
-import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/platform/identity/entitlements";
 import { undoCredit } from "./undo-credit";
 
 type KV = readonly [string, string];

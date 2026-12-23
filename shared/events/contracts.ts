@@ -19,7 +19,7 @@ export type EventPayloads = {
   "business.closing_requested": { businessId: string };
   /** An owner asked for another product from Billing (Run Stage 1); the platform decides in the console. */
   "product.requested": { requestId: string; product: "prove" | "launch" | "run" | "sms" };
-  // Hiring pack (modules/hiring). Ids and small facts only: never a name, contact detail, answer or self-identification.
+  // Hiring pack (products/run/hiring). Ids and small facts only: never a name, contact detail, answer or self-identification.
   "hiring.template_approved": { templateId: string; version: number };
   /** The rules engine's answer for an application. It never rejects: recommend_reject still waits for a person. */
   "hiring.application_evaluated": { applicationId: string; outcome: "review" | "borderline" | "recommend_reject" | "incomplete" };
@@ -33,11 +33,11 @@ export type EventPayloads = {
   "user.role_changed": { userId: string; from: string; to: string };
   /** The owner changed which services someone may use (null: no limit). Later: the learning loop and seat reports read it. */
   "user.services_changed": { userId: string; services: string[] | null };
-  /** The owner changed which jobs someone does, main role first (modules/identity/jobs.ts). */
+  /** The owner changed which jobs someone does, main role first (platform/identity/jobs.ts). */
   "user.jobs_changed": { userId: string; roles: string[] };
   /** The owner switched parts off or on for someone (empty: nothing off). */
   "user.parts_changed": { userId: string; off: string[] };
-  /** The super admin released a part to everyone, marked it Soon or hid it (modules/identity/parts.ts). Later: tell owners what's new. */
+  /** The super admin released a part to everyone, marked it Soon or hid it (platform/identity/parts.ts). Later: tell owners what's new. */
   "parts.release_changed": { key: string; from: string; to: string };
   /** The super admin changed what one business sees. */
   "parts.business_changed": { businessId: string; off: string[] };
@@ -73,7 +73,7 @@ export type EventPayloads = {
   "support_access.requested": { requestId: string; scope: string };
   "support_access.granted": { requestId: string; until: string };
   "support_access.ended": { requestId: string };
-  /** The business's owner said yes or no (modules/admin/support.ts). */
+  /** The business's owner said yes or no (platform/admin/support.ts). */
   "support_access.approved": { requestId: string };
   "support_access.refused": { requestId: string };
   // Phase 3
@@ -228,7 +228,7 @@ export type EventPayloads = {
   "marketing.budget_set": { monthlyCredits: number | null };
   /** The ads module drafted copy and it waits for a marketing lead (marketing files the approval in submittedBy's name). */
   "ad.draft_created": { draftId: string; experimentId: string; optionLabel: string; submittedBy: string };
-  // Run (agents), modules/agents. Ids and small facts only: never a conversation, a number or a patient detail.
+  // Run (agents), products/run/agents. Ids and small facts only: never a conversation, a number or a patient detail.
   "agent.hired": { agentId: string; industry: string; skills: string[] };
   "agent.autonomy_changed": { agentId: string; action: string; from: number; to: number; cause: "owner" | "suggestion" | "step_down" | "unattended_sends_off" };
   /** Enough clean approvals: the owner is asked whether to raise this action one level. */

@@ -9,7 +9,7 @@ import { useRun } from "@/components/console/useRun";
 import { money, num } from "@/shared/format";
 import { COUNTRIES } from "@/shared/countries";
 import { createBusiness } from "../../actions";
-import { PRODUCTS, PRODUCT_INFO } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO } from "@/platform/identity/entitlements";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number };
 type Route = "Standard" | "Lowest cost" | "Highest coverage";

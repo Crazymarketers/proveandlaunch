@@ -1,7 +1,7 @@
 # Reaction and Market research models: design
 
 Status: draft for Ajibola's approval (2026-12-04). Thread "Build Reaction and Market adapters".
-Builds on the research module in PR 31 (`modules/research`, branch `claude/project-thread-i4eqva`) and on the engine
+Builds on the research module in PR 31 (`products/prove/research`, branch `claude/project-thread-i4eqva`) and on the engine
 services plan (`docs/superpowers/specs/2026-12-04-research-engines-design.md`, branch `claude/project-thread-xaeq1r`).
 
 Naming: "MiroFish engine" is the separate AGPL project `666ghj/MiroFish`, never our app. Engine names never reach a
@@ -109,7 +109,7 @@ send documents anyway (rejected).
 
 ## The design
 
-### Model ids and labels (`modules/research/types.ts`)
+### Model ids and labels (`products/prove/research/types.ts`)
 
 - `MODEL_TYPES` drops `social_reaction` and `market_simulation` and gains `reaction` and `market`. PR 31 is unmerged,
   so no stored rows need migrating; if PR 31 merges first, the migration below updates the check constraint.
@@ -148,7 +148,7 @@ Inputs:
 - `horizonMonths`: 12, 24 or 36, default 24 (growth over time, simulated in quarters).
 - `personaCount` (agents per market): 20 to 100, default 40.
 
-### Market figures (`modules/research/figures.ts`)
+### Market figures (`products/prove/research/figures.ts`)
 
 - Indicators (World Development Indicators, latest non-empty year): GDP per capita PPP (`NY.GDP.PCAP.PP.CD`), GDP growth
   (`NY.GDP.MKTP.KD.ZG`), inflation (`FP.CPI.TOTL.ZG`), population (`SP.POP.TOTL`), urban share (`SP.URB.TOTL.IN.ZS`),
@@ -229,7 +229,7 @@ audience names no job titles, rather than invented), `evidence` (figures +
 simulation), the rest as usual. The adapter checks every `figure` basis against the figures it sent, so an engine can't
 invent a statistic.
 
-### The adapters (`modules/research/adapters/mirofish.ts`, `agentsociety.ts`)
+### The adapters (`products/prove/research/adapters/mirofish.ts`, `agentsociety.ts`)
 
 Same shape as the TinyTroupe adapter in the Ad test design, sharing one small HTTP client (`adapters/http.ts`) with it
 rather than copying it:

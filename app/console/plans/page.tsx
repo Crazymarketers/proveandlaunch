@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, monthRange, priceBook } from "@/modules/admin/console";
+import { businesses, monthRange, priceBook } from "@/platform/admin/console";
 import { monthLong } from "@/shared/format";
 import { PlansView, type PlansProps } from "./PlansView";
 

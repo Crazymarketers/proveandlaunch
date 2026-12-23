@@ -7,7 +7,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { RerunPanel } from "@/modules/research/reruns";
+import type { RerunPanel } from "@/products/prove/research/reruns";
 import { decideRerun, startRerun } from "../actions";
 
 type Group = "same" | "new" | "saved";

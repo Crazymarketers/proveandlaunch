@@ -1,4 +1,4 @@
--- The SMS gateway's data: schema `messaging`, owned by modules/messaging (design: sms/design/data-model.md).
+-- The SMS gateway's data: schema `messaging`, owned by products/messaging/messaging (design: sms/design/data-model.md).
 --
 -- Business tables (tenant_id, forced RLS): SMPP logins, HTTP API keys, sender IDs, accepted messages, their encrypted
 -- texts and each business's fraction of a credit not yet written to the ledger. Platform tables (platform-only RLS):
@@ -41,7 +41,7 @@ $$;
 revoke all on function identity.can_text(uuid) from public;
 
 -- billing: a business's balance in µcr (ledger credits × 1,000,000). The SMS carry is subtracted by the caller.
--- Takes the business's spend lock first, the same one every product's charge takes (modules/billing/ledger.ts
+-- Takes the business's spend lock first, the same one every product's charge takes (platform/billing/ledger.ts
 -- spendableBalance), so an SMS batch and, say, an AI draft can't both spend the last credits (finding S-025).
 create or replace function billing.sms_balance_ucr(t uuid) returns bigint
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
@@ -470,7 +470,7 @@ create table messaging.fx_rates (
 );
 
 -- What one credit is worth to us, in one currency, so a partner's buying price can be turned into credits for
--- cost-plus prices. Set it to what a credit nets after card fees (modules/admin/pricing-math.ts), not its list price,
+-- cost-plus prices. Set it to what a credit nets after card fees (platform/admin/pricing-math.ts), not its list price,
 -- or a small markup can still lose money. One row; no row = no cost-plus prices (rate cards only), never a free send.
 create table messaging.credit_value (
   id boolean primary key default true check (id),
@@ -1221,7 +1221,7 @@ $$;
 
 -- The super admin releases or refuses a message a content rule held (finding S-033). Released messages go back to
 -- queued and the gateway's sweep sends them; refused ones are rejected (charged at acceptance, refunds are manual).
--- The caller writes the audit entry in the same transaction (modules/messaging releaseHeldMessage).
+-- The caller writes the audit entry in the same transaction (products/messaging/messaging releaseHeldMessage).
 create or replace function messaging.decide_held(p_id bigint, p_release boolean) returns boolean
 language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 declare n int;

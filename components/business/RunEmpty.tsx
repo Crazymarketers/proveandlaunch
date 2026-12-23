@@ -5,7 +5,7 @@
  */
 
 import Link from "next/link";
-import type { RunIntake } from "@/modules/identity/run-intake";
+import type { RunIntake } from "@/platform/identity/run-intake";
 
 /** One Run page: heading, lede, the empty panel and its primary action. */
 export function RunEmpty({ eyebrow, title, lede, empty, body, action, intake }: {

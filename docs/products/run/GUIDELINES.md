@@ -17,8 +17,8 @@ Stage 1.
 
 | Path | What |
 | --- | --- |
-| `modules/agents/` | Autonomy engine, skills registry, policy check, masking, planner, orchestrator, tool port, memory, evidence |
-| `modules/hiring/` | The Hiring pack: role templates, deterministic scoring, credential checks, fairness reports, erasure |
+| `products/run/agents/` | Autonomy engine, skills registry, policy check, masking, planner, orchestrator, tool port, memory, evidence |
+| `products/run/hiring/` | The Hiring pack: role templates, deterministic scoring, credential checks, fairness reports, erasure |
 | `services/agents-orchestrator/` | Stateless LangGraph planner (FastAPI); the app has a built-in planner fallback |
 | `app/app/{today,agents,approvals,results,specialist}/` | Run screens (owner, Run switched on) |
 | `docs/agents-product-design.md`, `docs/agents-gap-map.md`, `docs/agentic-workforce-blueprint.md`, `docs/hiring-pack*.md` | Design, gap map, blueprint |
@@ -49,7 +49,7 @@ Stage 1.
 
 On top of the shared checks:
 
-- `npx vitest run tests/agents tests/hiring` and, for the planner service, its Python tests
+- `npx vitest run products/run/tests/agents products/run/tests/hiring` and, for the planner service, its Python tests
   (`services/agents-orchestrator/tests`).
 - **Autonomy review:** can any path send, spend or delete above the level the owner allowed? Is the evidence log
   written for every step?
@@ -87,5 +87,5 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-08 | Run's plain name becomes "AI agents" | The person's own words for the product | 78, landed via 91 |
 | 2026-12-11 | All of the above live (combined deploy, migrations to 0080) | One deploy for every ready update | 91 |
 | 2026-12-22 | The menu is five products for everyone, super admin to user: Prove, Launch (sales and marketing), Run, Messaging, Voice, then the shared part. Long products fold into groups, what isn't built is marked Soon, and every entry has a lasting key (decision 0006) | Owner (22 Dec): the same products everywhere, with what each can do under it | PR 129 |
-| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `tests/identity/parts.test.ts`, `jobs.test.ts` |
+| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `platform/tests/identity/parts.test.ts`, `jobs.test.ts` |
 | Next | Agent channels, marketplace and dashboards, Results engine and billing, Dental pack, cross-product events, pre-pilot review | Approved build order, one stage at a time | - |

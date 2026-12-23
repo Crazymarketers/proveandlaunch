@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { businessFeatures, listBanners, noticeSettings, smsTabCounts } from "@/modules/messaging";
+import { businessFeatures, listBanners, noticeSettings, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { NoticesView } from "./NoticesView";
 

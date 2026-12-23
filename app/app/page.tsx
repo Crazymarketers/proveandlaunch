@@ -2,18 +2,18 @@
  * Page `/app`. Permission checked on the server: `business.settings` (via ownerPage: a signed-in business member, then this permission; others see the "Only the owner" state).
  */
 
-import { partOn } from "@/modules/identity/parts";
+import { partOn } from "@/platform/identity/parts";
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import { dashboard } from "@/modules/business/overview";
+import { dashboard } from "@/platform/business/overview";
 import { dayLong, dayMonth, num, when } from "@/shared/format";
 import { asOwner, ownerPage } from "./owner";
 import { redirect } from "next/navigation";
-import { isOnly, ownerHome } from "@/modules/identity/entitlements";
+import { isOnly, ownerHome } from "@/platform/identity/entitlements";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { OwnerLearningCard } from "@/components/learning/OwnerLearningCard";
-import { ownerCard } from "@/modules/learning/view";
-import { roleLabel } from "@/modules/identity/permissions";
+import { ownerCard } from "@/products/prove/learning/view";
+import { roleLabel } from "@/platform/identity/permissions";
 
 export const metadata: Metadata = { title: "Dashboard" };
 const STAGES = ["New", "Contacted", "Meeting", "Proposal", "Won"];

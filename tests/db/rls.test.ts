@@ -21,7 +21,7 @@ const TENANT_TABLES = [
   "billing.referral_codes",
   // Resellers (migration 0097): a business's own reseller row and its monthly fees. reseller_customers and
   // reseller_transfers are shared by two businesses on purpose (the reseller and its customer both see the row), so
-  // tests/messaging/resellers.test.ts checks them instead.
+  // products/messaging/tests/messaging/resellers.test.ts checks them instead.
   "billing.resellers",
   "billing.reseller_fees",
   // A reseller's switches for its customers (migration 0125).
@@ -387,7 +387,7 @@ describe("database roles and RLS coverage", () => {
             'admin.price_book','admin.operation_prices','admin.platform_settings','platform.queues',
             -- Before a business exists, or keyed by user: no grants at all for the app role (checked below).
             'identity.signups','identity.password_resets','privacy.public_hits',
-            -- Provider secrets and breaker state: platform-only RLS, invisible to businesses (tests/integrations/apollo.test.ts).
+            -- Provider secrets and breaker state: platform-only RLS, invisible to businesses (platform/tests/integrations/apollo.test.ts).
             'integrations.vault_secrets','integrations.provider_state',
             -- Where each event consumer has read up to: platform-only, no tenant data (listed in PLATFORM_ONLY).
             'platform.event_cursors',

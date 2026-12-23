@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthFrame } from "@/components/business/AuthFrame";
-import { TERMS } from "@/modules/disclaimer/text";
+import { TERMS } from "@/products/prove/disclaimer/text";
 
 export const metadata: Metadata = { title: "Terms of Service" };
 

@@ -11,12 +11,12 @@
                                                          ▼                          ▼
                                                  Postgres `messaging`  ◀── reports / inbound ◀── partners
                                                          │
- app (Next.js, modules/messaging) ◀── reads, console actions, reports, ledger (`billing`)
+ app (Next.js, products/messaging/messaging) ◀── reads, console actions, reports, ledger (`billing`)
 ```
 
 - **Gateway** (`sms/gateway`): a long-running JVM service on our own small server with a fixed IP (partners allow-list
   it). It owns every socket: customer binds in, partner binds out, HTTP API. It is the only thing that sends.
-- **App module** (`modules/messaging`): runs in the web app on Cloudflare. It owns the `messaging` schema and gives the
+- **App module** (`products/messaging/messaging`): runs in the web app on Cloudflare. It owns the `messaging` schema and gives the
   console and the Marketing department their server actions: logins, keys, sender IDs, prices, routes, partners,
   campaigns, reports. It never opens a socket to a partner.
 - **Database**: the same Supabase Postgres, schema `messaging`. The gateway connects with its own role

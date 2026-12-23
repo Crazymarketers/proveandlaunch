@@ -5,7 +5,7 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import type { FirstAdminErrors } from "@/modules/identity/first-admin";
+import type { FirstAdminErrors } from "@/platform/identity/first-admin";
 import { submitSetup } from "./actions";
 
 const foc = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 30);

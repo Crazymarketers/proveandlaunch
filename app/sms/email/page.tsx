@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { myEmailPaused, myEmailPrice, myEmailSenders, myNewsletters } from "@/modules/messaging";
+import { myEmailPaused, myEmailPrice, myEmailSenders, myNewsletters } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { EmailView } from "./EmailView";

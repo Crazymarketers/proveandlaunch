@@ -2,7 +2,7 @@
 
 Step 2 of the voice blueprint (`docs/call-center-blueprint.md`). The servers that carry calls between businesses on our
 platform and the telcos and carriers we connect to directly. The app (on Cloudflare) never carries audio: it holds the
-trunks, rate decks, routes, numbers and limits (step 1, `modules/voice`), and these servers do what those tables say.
+trunks, rate decks, routes, numbers and limits (step 1, `products/voice/voice`), and these servers do what those tables say.
 
 Countries served: Nigeria, the US and the UK (owner, 21 Dec 2026). Everything else is refused at the edge.
 
@@ -20,7 +20,7 @@ jambonz and its FreeSWITCH media servers (the Voice API, IVR, queues) arrive wit
 ## Why the edge never logs in to the database
 
 The edge is on the public internet with SIP open to the world. It gets a snapshot holding only what routing needs
-(`modules/voice/netconfig.ts`), over HTTPS with a token, with trunk passwords encrypted under a key only the PoPs hold.
+(`products/voice/voice/netconfig.ts`), over HTTPS with a token, with trunk passwords encrypted under a key only the PoPs hold.
 If the app is down, calls keep flowing on the last good tables.
 
 ## Files

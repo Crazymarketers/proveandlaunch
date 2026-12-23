@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { myBillOrders, myBills, myFeaturesOff } from "@/modules/messaging";
+import { myBillOrders, myBills, myFeaturesOff } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { BillsView } from "./BillsView";

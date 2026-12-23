@@ -3,7 +3,7 @@
  * checks it, uses it up and writes the audit entry in one transaction.
  */
 "use server";
-import { acceptInvitation } from "@/modules/identity/invitations";
+import { acceptInvitation } from "@/platform/identity/invitations";
 import { requestMeta } from "@/shared/security/request-context";
 
 /** The answer to accepting an invitation: done, or which field is wrong, or the invitation is gone or already used. */

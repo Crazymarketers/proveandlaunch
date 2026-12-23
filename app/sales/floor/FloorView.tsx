@@ -37,7 +37,7 @@ type Props = {
   afu: { presets: AfuPreset[]; maxTouches: number; canManage: boolean; running: number };
 };
 
-/** Call result codes, as in modules/sales CALL_RESULT_LABEL (a client file can't import the server-only module). */
+/** Call result codes, as in products/launch/sales CALL_RESULT_LABEL (a client file can't import the server-only module). */
 const RESULTS: [string, string][] = [["reached", "Spoke to them"], ["voicemail", "Left a voicemail"], ["no_answer", "No answer"], ["gatekeeper", "Got a gatekeeper"], ["wrong_person", "Wrong person"], ["bad_number", "Bad number"], ["do_not_call", "Asked not to be called"]];
 const OUTCOMES: [string, string][] = [["interested", "Interested"], ["too_expensive", "Too expensive"], ["not_now", "Not now"], ["wrong_fit", "Wrong fit"]];
 const DQ = ["Wrong fit", "No budget", "Already has a vendor", "Asked not to be contacted"];

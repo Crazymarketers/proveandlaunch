@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { getAdapter, resolve, supports } from "@/modules/integrations/catalog";
-import { OPERATIONS, type Port } from "@/modules/integrations/ports";
-import { invoke } from "@/modules/integrations/call";
+import { getAdapter, resolve, supports } from "@/platform/integrations/catalog";
+import { OPERATIONS, type Port } from "@/platform/integrations/ports";
+import { invoke } from "@/platform/integrations/call";
 import { withTenant } from "@/shared/db/tenant";
 import { makeTenant, makeUser } from "../helpers/fixtures";
 
@@ -47,9 +47,9 @@ describe("the email provider can't be used for outreach", () => {
 });
 
 describe("only account, admin and billing code sends platform email", () => {
-  // modules/messaging/report-mail.ts sends only the fixed "your scheduled SMS report is ready" link to the person who
+  // products/messaging/messaging/report-mail.ts sends only the fixed "your scheduled SMS report is ready" link to the person who
   // asked for it (template sms_report_ready, no free text), an account notice, not outreach (0100, S-293).
-  const ALLOWED = new Set(["modules/identity", "modules/admin", "modules/billing", "modules/integrations/mail.ts", "modules/integrations/catalog.ts", "modules/messaging/report-mail.ts"]);
+  const ALLOWED = new Set(["platform/identity", "platform/admin", "platform/billing", "platform/integrations/mail.ts", "platform/integrations/catalog.ts", "products/messaging/messaging/report-mail.ts"]);
   const MAILER = /from\s+["']@\/shared\/mail\/(mailer|templates)["']|import\(["']@\/shared\/mail\//g;
   const allowed = (rel: string) => [...ALLOWED].some((a) => rel === a || rel.startsWith(a + "/"));
 

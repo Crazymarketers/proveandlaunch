@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { myVoiceClips, myVoicePrices, myVoiceSends } from "@/modules/messaging";
+import { myVoiceClips, myVoicePrices, myVoiceSends } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { VoiceView } from "./VoiceView";

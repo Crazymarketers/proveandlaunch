@@ -3,7 +3,7 @@
  * it, ends every other session and spends the link.
  */
 "use server";
-import { completePasswordReset } from "@/modules/identity/password-reset";
+import { completePasswordReset } from "@/platform/identity/password-reset";
 import { requestMeta } from "@/shared/security/request-context";
 
 /**

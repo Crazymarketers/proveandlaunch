@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Helpers that turn what an engine's participants actually said and did into the app's ResearchResult.
 
-Every engine scenario returns ``{research, transcript, meta}`` (see modules/research/adapters/http.ts). The app checks
+Every engine scenario returns ``{research, transcript, meta}`` (see products/prove/research/adapters/http.ts). The app checks
 all of it again (ResearchResultSchema, the protocol check, claim tracing), so these helpers aim to produce valid
 output, never to make weak output look strong: numbers come from participant answers, quotes are participants' own
 words, and nothing here invents a respondent, a source or a confidence figure.

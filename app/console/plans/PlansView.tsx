@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { cents, money, num } from "@/shared/format";
 import { publishPrices } from "../actions";
-import { THIN_MARGIN, creditSources, describeLoss, losses, margin } from "@/modules/admin/pricing-math";
+import { THIN_MARGIN, creditSources, describeLoss, losses, margin } from "@/platform/admin/pricing-math";
 
 type Plan = { key: string; name: string; fee: number; seats: number; credits: number; count: number };
 /** What the plans page passes in. */

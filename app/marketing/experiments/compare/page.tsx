@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as Research from "@/modules/research";
+import * as Research from "@/products/prove/research";
 import { researchPage } from "@/app/marketing/page-guard";
 import type { ReactNode } from "react";
 import { when } from "@/shared/format";

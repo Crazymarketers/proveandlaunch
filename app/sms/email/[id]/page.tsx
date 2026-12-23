@@ -11,7 +11,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getNewsletter, newsletterCost } from "@/modules/messaging";
+import { getNewsletter, newsletterCost } from "@/products/messaging/messaging";
 import { NoSms } from "../../NoSms";
 import { smsPage } from "../../guard";
 import { EMAIL_WORDS, NEWSLETTER_STATE, rate } from "../words";

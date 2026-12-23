@@ -8,7 +8,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TOPIC_WORDS, getTicket } from "@/modules/messaging";
+import { TOPIC_WORDS, getTicket } from "@/products/messaging/messaging";
 import { NoSms } from "../../NoSms";
 import { smsPage } from "../../guard";
 import { ReplyBox } from "./ReplyBox";

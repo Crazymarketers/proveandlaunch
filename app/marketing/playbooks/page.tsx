@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { can } from "@/modules/identity/permissions";
+import { can } from "@/platform/identity/permissions";
 import { marketingOnly } from "../page-guard";
 
 export const metadata: Metadata = { title: "Playbooks" };

@@ -3,14 +3,14 @@
  */
 
 import type { Metadata } from "next";
-import { resultsPage } from "@/modules/research/results-page";
+import { resultsPage } from "@/products/prove/research/results-page";
 import { SimulationFooter, SimulationNotice } from "@/components/research/Disclaimer";
-import { disclaimerText } from "@/modules/disclaimer/text";
+import { disclaimerText } from "@/products/prove/disclaimer/text";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { experimentPage } from "../../guard";
 import { AdBreakdown, Biases, Evidence, Improvements, Objections, OpinionShift, Method, Reactions, Recommendations, Scoreboard, Verdict } from "../Sections";
 import { PrintButton } from "../PrintButton";
-import { recordExport } from "@/modules/research/exports";
+import { recordExport } from "@/products/prove/research/exports";
 import { requestMeta } from "@/shared/security/request-context";
 
 export const metadata: Metadata = { title: "Research results (print)" };

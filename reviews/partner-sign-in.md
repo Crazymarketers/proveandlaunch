@@ -1,9 +1,9 @@
 # "Sign in with <partner>" on Console → Integrations
 
 Built 2026-12-06. The super admin connects the platform's own partner account by signing in, instead of pasting an API
-key. Code: `modules/integrations/platform-oauth.ts`, `modules/integrations/adapters/platform-sign-in.ts`, callback
+key. Code: `platform/integrations/platform-oauth.ts`, `platform/integrations/adapters/platform-sign-in.ts`, callback
 `app/api/console/oauth/[provider]/callback`, card in `app/console/integrations/[key]/PartnerView.tsx`. Migration
-`0063_platform_sign_in.sql`. Tests: `tests/integrations/platform-sign-in.test.ts`.
+`0063_platform_sign_in.sql`. Tests: `platform/tests/integrations/platform-sign-in.test.ts`.
 
 ## Which partners offer it (checked against their own docs and SDKs, 2026-12-06)
 

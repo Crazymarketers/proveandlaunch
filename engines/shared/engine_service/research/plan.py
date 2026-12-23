@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The run plan the app sends with every research run, as engines read it.
 
-The app's generic engine client (modules/research/adapters/http.ts) posts
+The app's generic engine client (products/prove/research/adapters/http.ts) posts
 ``{brief, audience, inputs, focus_group, evidence, grounding, protocol, market?}``. The top-level keys are snake_case;
 everything inside comes from the app's TypeScript types and is camelCase. These models accept exactly that shape.
 

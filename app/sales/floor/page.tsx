@@ -4,10 +4,10 @@
  */
 
 import type { Metadata } from "next";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
-import * as AP from "@/modules/ai/autopilot";
-import { shell } from "@/modules/business/overview";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
+import * as AP from "@/platform/ai/autopilot";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
 import { data, salesPage } from "../page-guard";

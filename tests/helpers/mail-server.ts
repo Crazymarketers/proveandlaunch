@@ -1,4 +1,4 @@
-import type { Dialer, RawSocket } from "@/modules/integrations/adapters/mail-socket";
+import type { Dialer, RawSocket } from "@/platform/integrations/adapters/mail-socket";
 
 /**
  * Scripted SMTP and IMAP servers behind a fake dialer, for the mailbox adapter tests. `log` records every command line the

@@ -7,8 +7,8 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import { smsParts } from "@/modules/messaging/parts";
-import type { AutoReplies } from "@/modules/messaging/auto-replies";
+import { smsParts } from "@/products/messaging/messaging/parts";
+import type { AutoReplies } from "@/products/messaging/messaging/auto-replies";
 import { setAutoReplies } from "../actions";
 
 /** The panel with both answers and the dialog that changes them. [defaults] are the standard words. */

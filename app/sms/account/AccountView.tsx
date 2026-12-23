@@ -7,8 +7,8 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { MySignOut } from "@/modules/identity/controls";
-import type { MyKyc, KycPaper } from "@/modules/identity/kyc";
+import type { MySignOut } from "@/platform/identity/controls";
+import type { MyKyc, KycPaper } from "@/platform/identity/kyc";
 import { addKycPaper, askKycLevel, setMySignOut, withdrawKyc } from "../actions";
 import { n } from "../format";
 

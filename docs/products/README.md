@@ -20,11 +20,11 @@ folders have a short `CLAUDE.md` that imports that product's `GUIDELINES.md`:
 
 | Product | Folders with a `CLAUDE.md` |
 | --- | --- |
-| Prove | `modules/research`, `modules/learning`, `modules/disclaimer`, `engines`, `app/app/research`, `app/console/research`, `components/research`, `components/learning` |
-| Launch | `modules/sales`, `modules/ai`, `modules/payments`, `app/sales`, `app/app/sales`, `components/sales` |
-| Marketing | `modules/marketing`, `modules/ads`, `app/marketing`, `components/marketing` |
-| Run | `modules/agents`, `modules/hiring`, `services/agents-orchestrator`, `app/app/agents`, `app/app/approvals`, `app/app/results`, `app/app/specialist`, `app/app/today` |
-| AI layer (added to the product's own file) | `modules/ai`, `modules/agents`, `modules/research`, `engines`, `services/agents-orchestrator` |
+| Prove | `products/prove/research`, `products/prove/learning`, `products/prove/disclaimer`, `engines`, `app/app/research`, `app/console/research`, `components/research`, `components/learning` |
+| Launch | `products/launch/sales`, `platform/ai`, `platform/payments`, `app/sales`, `app/app/sales`, `components/sales` |
+| Marketing | `products/launch/marketing`, `products/launch/ads`, `app/marketing`, `components/marketing` |
+| Run | `products/run/agents`, `products/run/hiring`, `services/agents-orchestrator`, `app/app/agents`, `app/app/approvals`, `app/app/results`, `app/app/specialist`, `app/app/today` |
+| AI layer (added to the product's own file) | `platform/ai`, `products/run/agents`, `products/prove/research`, `engines`, `services/agents-orchestrator` |
 
 A new folder that belongs to a product gets the same two-line `CLAUDE.md`. People can read the same files directly.
 

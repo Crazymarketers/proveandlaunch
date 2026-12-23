@@ -21,7 +21,7 @@ insert into research.engines(key, name, pinned_version) values
   ('mirofish', 'MiroFish engine', 'v0.1.2 985f89f'),
   ('agentsociety', 'AgentSociety 2', '2.12.0 e7186aa');
 
--- Research limits per plan. A plan without a row uses the defaults in modules/research/limits.ts.
+-- Research limits per plan. A plan without a row uses the defaults in products/prove/research/limits.ts.
 -- Focus group size and discussion rounds per plan live in the shared research layer's settings (admin research settings,
 -- planCaps); the console edits both together.
 create table research.plan_limits (

@@ -8,31 +8,31 @@
  * research runs along (start, check progress, store results, stop cancelled runs). Polling for email-sequence activity
  * whose webhooks aren't delivering runs inside runScheduled.
  * Partner sign-ins made on the console ("Sign in with <partner>") are renewed weekly so refresh tokens never lapse.
- * A failed step is logged and put on the problem list (modules/ops) for the automatic fixer.
+ * A failed step is logged and put on the problem list (platform/ops) for the automatic fixer.
  * Called every few minutes by the Worker's Cron Trigger (worker.ts) with `Authorization: Bearer $JOBS_SECRET`.
  */
 import { timingSafeEqual } from "node:crypto";
-import { runScheduled } from "@/modules/integrations/live";
-import { myMailbox, renewPlatformSignIns } from "@/modules/integrations";
-import { checkDeadlines } from "@/modules/privacy";
-import { deliverAlerts } from "@/modules/admin/notify";
-import { retryDueSubscriptions } from "@/modules/billing/stripe";
-import { refreshSignalSearches, syncDueMeetings } from "@/modules/sales";
+import { runScheduled } from "@/platform/integrations/live";
+import { myMailbox, renewPlatformSignIns } from "@/platform/integrations";
+import { checkDeadlines } from "@/platform/privacy";
+import { deliverAlerts } from "@/platform/admin/notify";
+import { retryDueSubscriptions } from "@/platform/billing/stripe";
+import { refreshSignalSearches, syncDueMeetings } from "@/products/launch/sales";
 import { dispatchEvents } from "@/shared/events/consume";
-import "@/modules/sales"; // registers the sales timeline consumer
-import "@/modules/billing/receipts"; // registers the receipt email consumer
-import "@/modules/marketing"; // registers the ad-copy approval consumer
-import * as AI from "@/modules/ai"; // registers the call-summary consumer
-import { runAutopilot } from "@/modules/ai/autopilot";
-import { purgeAdImages, purgeDiscussions, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/modules/research";
-import "@/modules/ads"; // registers the ad-approval consumer
-import "@/modules/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
-import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/modules/agents";
-import { recordProblem } from "@/modules/ops";
-import { expireTopups, recheckTopups, releaseReferrals } from "@/modules/billing/wallet";
-import { chargeResellerFees } from "@/modules/billing/resellers";
-import { purgeKycPapers } from "@/modules/identity/kyc";
-import { purgeUssdSessions, runBills, runNewsletters, runVoiceCalls, sendDueReports, checkSmsSpending, checkSmsFailures, checkSmsMoney, checkSmsPartners, checkSmsTrafficSpikes, checkSmsProbes, checkNumberLookups, payResellerEarnings, processSmsReplies, purgeDeletedContactGroups, checkConsentRecords, releaseRepeats, rollNumberReach, screenCampaignOptOuts } from "@/modules/messaging";
+import "@/products/launch/sales"; // registers the sales timeline consumer
+import "@/platform/billing/receipts"; // registers the receipt email consumer
+import "@/products/launch/marketing"; // registers the ad-copy approval consumer
+import * as AI from "@/platform/ai"; // registers the call-summary consumer
+import { runAutopilot } from "@/platform/ai/autopilot";
+import { purgeAdImages, purgeDiscussions, purgeMedia, runBriefJobs, runMediaJobs, runResearchJobs } from "@/products/prove/research";
+import "@/products/launch/ads"; // registers the ad-approval consumer
+import "@/products/prove/learning"; // registers the learning loop consumer (sales signals, ad results, calibration, grounding)
+import { purgeExpiredMemory, runAgentJobs, startDuePlanning } from "@/products/run/agents";
+import { recordProblem } from "@/platform/ops";
+import { expireTopups, recheckTopups, releaseReferrals } from "@/platform/billing/wallet";
+import { chargeResellerFees } from "@/platform/billing/resellers";
+import { purgeKycPapers } from "@/platform/identity/kyc";
+import { purgeUssdSessions, runBills, runNewsletters, runVoiceCalls, sendDueReports, checkSmsSpending, checkSmsFailures, checkSmsMoney, checkSmsPartners, checkSmsTrafficSpikes, checkSmsProbes, checkNumberLookups, payResellerEarnings, processSmsReplies, purgeDeletedContactGroups, checkConsentRecords, releaseRepeats, rollNumberReach, screenCampaignOptOuts } from "@/products/messaging/messaging";
 
 /** Logs a failed step (without personal data) and puts it on the problem list for the automatic fixer. */
 async function jobFailed(step: string, e: unknown) {

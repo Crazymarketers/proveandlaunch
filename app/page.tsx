@@ -4,7 +4,7 @@
  */
 
 import { redirect } from "next/navigation";
-import { getSession } from "@/modules/identity/sessions";
+import { getSession } from "@/platform/identity/sessions";
 import { sessionToken } from "@/shared/security/request-context";
 import { homeFor } from "@/shared/security/home";
 

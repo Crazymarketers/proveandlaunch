@@ -6,16 +6,16 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as M from "@/modules/messaging";
-import * as Ctl from "@/modules/identity/controls";
-import * as Kyc from "@/modules/identity/kyc";
-import { ForbiddenError, type Permission } from "@/modules/identity/permissions";
-import { partRefusal, type PartKey } from "@/modules/identity/parts";
+import * as M from "@/products/messaging/messaging";
+import * as Ctl from "@/platform/identity/controls";
+import * as Kyc from "@/platform/identity/kyc";
+import { ForbiddenError, type Permission } from "@/platform/identity/permissions";
+import { partRefusal, type PartKey } from "@/platform/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out<T = unknown> = M.Result<T>;
 /**
- * Runs an SMS action. `part` is the switch it belongs to (modules/identity/parts.ts). Anything under an sms permission is
+ * Runs an SMS action. `part` is the switch it belongs to (platform/identity/parts.ts). Anything under an sms permission is
  * Messaging unless it says otherwise, so a new action is covered without anyone remembering to; null keeps support,
  * notices and allowances working while Messaging is off.
  */

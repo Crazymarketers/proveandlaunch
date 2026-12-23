@@ -4,7 +4,7 @@
 
 import "server-only";
 import { forbidden } from "next/navigation";
-import { can, notEntitled, type Actor } from "@/modules/identity/permissions";
+import { can, notEntitled, type Actor } from "@/platform/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";
 
 /**

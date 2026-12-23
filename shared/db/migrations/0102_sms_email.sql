@@ -1,7 +1,7 @@
 -- Email newsletters (BetaSMS spec phase 5b; owner, 21 Dec 2026: "build everything in the document"): "email
 -- templates, newsletters with open rate". A business writes a newsletter, sends it from an address the super admin
 -- approved, and sees how many opened it, clicked a link and unsubscribed. Emails go out through bulk email providers
--- behind one contract (modules/integrations/bulk-email.ts); platform email (Resend) is never used for campaigns
+-- behind one contract (platform/integrations/bulk-email.ts); platform email (Resend) is never used for campaigns
 -- (Marketing rule 6).
 --
 --  * messaging.email_senders: the From addresses a business asked for, each with the postal address every email must
@@ -55,7 +55,7 @@ create table messaging.newsletters (
   subject text not null check (char_length(subject) between 1 and 150 and subject !~ '[\r\n]'),
   preheader text check (char_length(preheader) <= 150 and preheader !~ '[\r\n]'),
   -- What the business wrote: plain text with light formatting (paragraphs, # headings, **bold**, links), rendered
-  -- and escaped by modules/messaging/newsletter-render.ts. Never raw HTML.
+  -- and escaped by products/messaging/messaging/newsletter-render.ts. Never raw HTML.
   body text not null check (char_length(body) between 1 and 20000),
   -- The links in the body, in order: a click goes to /api/nl/c/<token>/<n> and is sent on only to links[n], so the
   -- click route can never be used to send someone anywhere else.

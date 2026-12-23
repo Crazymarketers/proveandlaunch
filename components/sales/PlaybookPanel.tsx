@@ -3,7 +3,7 @@
  * messaging marketing approved. Only approved playbooks reach here, and nothing about how they were made. No design was
  * drawn for it; it uses the sales app's panel, list and tag styles.
  */
-import type { PanelPlaybook } from "@/modules/sales";
+import type { PanelPlaybook } from "@/products/launch/sales";
 
 /** The approved playbook for a lead or the lists page, or nothing when there is none. */
 export function PlaybookPanel({ playbooks, where }: { playbooks: PanelPlaybook[] | null; where: "lead" | "lists" }) {

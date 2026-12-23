@@ -21,7 +21,7 @@ BIZ = "33333333-3333-4333-8333-333333333333"
 
 
 def seal(plain: str, trunk: str, key: bytes = KEY) -> str:
-    """Same format as encryptForEdge in modules/voice/netconfig.ts."""
+    """Same format as encryptForEdge in products/voice/voice/netconfig.ts."""
     iv = os.urandom(12)
     out = AESGCM(key).encrypt(iv, plain.encode(), f"voice.edge:{trunk}".encode())
     b = lambda x: base64.urlsafe_b64encode(x).decode().rstrip("=")  # noqa: E731

@@ -31,7 +31,7 @@ Setup: create a Sentry project (platform: JavaScript), copy its DSN, then
 ## Alerts to the super admin
 
 New incidents and medium-or-higher security alerts go to Slack (and email once a mail transport exists) from the
-scheduled job, once each (`modules/admin/notify.ts`). Needs the Worker secret `ALERT_SLACK_WEBHOOK_URL`.
+scheduled job, once each (`platform/admin/notify.ts`). Needs the Worker secret `ALERT_SLACK_WEBHOOK_URL`.
 
 A provider circuit breaker tripping (repeated failures, or a rejected key) opens an incident such as
 "Apollo is failing" every time it trips, one open incident per failure, so the admin hears about it within one

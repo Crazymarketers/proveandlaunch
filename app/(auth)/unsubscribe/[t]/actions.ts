@@ -3,7 +3,7 @@
  * an unknown one does nothing (the answer is the same either way, so the page says nothing about which tokens exist).
  */
 "use server";
-import { newsletterEvent } from "@/modules/messaging";
+import { newsletterEvent } from "@/products/messaging/messaging";
 
 /** Unsubscribes the address the token was sent to from that business's emails. */
 export async function unsubscribe(token: string): Promise<{ ok: true } | { ok: false; error: string }> {

@@ -5,7 +5,7 @@
  * restored to within the hour) and `daily/` (one a day, kept 35 days). Each key is named after the minute it was taken
  * (`hourly/2026-12-11T1230Z.tar.gpg`), so these rules need only the names, never the files.
  *
- * Kept as pure functions so they are tested (tests/ops/backup-retention.test.ts); the workflow
+ * Kept as pure functions so they are tested (platform/tests/ops/backup-retention.test.ts); the workflow
  * (.github/workflows/backup.yml) calls the command line below with the bucket listing on stdin:
  *
  *   tsx scripts/backup/retention.ts key <hourly|daily>       prints the key for a backup taken now

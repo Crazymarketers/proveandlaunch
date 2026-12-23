@@ -6,7 +6,7 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
-import { getSession, revokeSession, SESSION } from "@/modules/identity/sessions";
+import { getSession, revokeSession, SESSION } from "@/platform/identity/sessions";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { audit } from "@/shared/security/audit";
 import { requestMeta } from "@/shared/security/request-context";

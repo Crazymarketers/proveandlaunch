@@ -1,6 +1,6 @@
 -- Airtime and bills (BetaSMS spec phase 5c; owner, 21 Dec 2026: "build everything in the document"): "buy airtime,
 -- pay utility bills". A business spends its credits on airtime or a data bundle for a phone number, an electricity
--- token for a meter, or a TV subscription, through bills providers behind one contract (modules/integrations/bills.ts).
+-- token for a meter, or a TV subscription, through bills providers behind one contract (platform/integrations/bills.ts).
 --
 --  * messaging.bill_products: what can be bought (platform only; businesses read the live ones through
 --    messaging.my_bill_products()). Airtime and electricity take an amount between a floor and a ceiling; a data

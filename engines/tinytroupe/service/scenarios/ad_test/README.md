@@ -1,7 +1,7 @@
 # `ad_test` scenario (TinyTroupe)
 
 Runs an Ad test for ProveAndLaunch inside the TinyTroupe engine service. The app side is
-`modules/research/adapters/tinytroupe.ts`; the design is `docs/superpowers/specs/2026-12-04-ad-test-design.md`.
+`products/prove/research/adapters/tinytroupe.ts`; the design is `docs/superpowers/specs/2026-12-04-ad-test-design.md`.
 
 - `inputs.py`: what the app sends (validated at `POST /runs`).
 - `core.py`: the protocol (individual evaluation → group discussion → adversarial review → interviews → synthesis),
@@ -28,7 +28,7 @@ Video and audio ads (the app's media service, `engines/media`, does the seeing a
 Notes:
 - Ads are shown one at a time in a different order per persona; memory is kept so memorability can be asked
   unprompted at the end. Order is shuffled to balance any carry-over between ads.
-- `GOAL_WEIGHTS` must match `modules/research/ad-test.ts` (a test compares them).
+- `GOAL_WEIGHTS` must match `products/prove/research/ad-test.ts` (a test compares them).
 
 Tests (no real LLM):
 

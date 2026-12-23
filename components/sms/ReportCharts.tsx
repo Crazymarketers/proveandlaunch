@@ -9,7 +9,7 @@
  * the exact figures.
  */
 
-import { STATUS_WORDS, type SmsStatus } from "@/modules/messaging/reports";
+import { STATUS_WORDS, type SmsStatus } from "@/products/messaging/messaging/reports";
 
 /** The three groups a status falls into for the graphs. */
 export const GROUP_OF: Record<SmsStatus, "delivered" | "waiting" | "undelivered"> = {

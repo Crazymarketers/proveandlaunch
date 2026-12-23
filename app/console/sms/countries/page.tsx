@@ -13,7 +13,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { autoReplySettings, countryReplies, countryRules, smsTabCounts, trafficGuard } from "@/modules/messaging";
+import { autoReplySettings, countryReplies, countryRules, smsTabCounts, trafficGuard } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { CountriesView } from "./CountriesView";
 import { CountryRulesView } from "./CountryRulesView";

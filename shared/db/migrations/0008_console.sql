@@ -55,7 +55,7 @@ alter table integrations.providers
   add column sort int not null default 0;
 alter table integrations.provider_keys add column prefix text not null default '';
 
--- Routing: one choice per capability, from the allowed list in modules/integrations/routing.ts
+-- Routing: one choice per capability, from the allowed list in platform/integrations/routing.ts
 alter table integrations.routing add column choices jsonb not null default '{}'::jsonb;
 
 -- Platform-wide switches (routing rules and similar)

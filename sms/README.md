@@ -15,7 +15,7 @@ Code that runs inside the web app stays where the app expects it, and follows th
 | Where | What |
 | --- | --- |
 | `shared/db/migrations/0085_messaging.sql` onwards | The `messaging` schema (row-level security) |
-| `modules/messaging/` | The app side: SMPP logins and API keys, prices, rules, message search, charging through the ledger |
+| `products/messaging/messaging/` | The app side: SMPP logins and API keys, prices, rules, message search, charging through the ledger |
 | `docs/decisions/0002-own-sms-gateway.md` | The decision record |
 
 The full research (industry, SMPP, Africa rules, the interface study and the walkthrough of the platform we use today)

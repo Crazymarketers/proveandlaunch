@@ -1,8 +1,8 @@
 # Research module contract
 
 The app side of research: a business runs a brief past one of four research models and gets back one standard
-`ResearchResult`, whichever engine ran it. Code: `modules/research`. Tables: `research.experiments`, `research.jobs`
-(migration 0033). Tests: `tests/research`.
+`ResearchResult`, whichever engine ran it. Code: `products/prove/research`. Tables: `research.experiments`, `research.jobs`
+(migration 0033). Tests: `products/prove/tests/research`.
 
 ## Research models
 
@@ -12,9 +12,9 @@ The app side of research: a business runs a brief past one of four research mode
 | `idea_test` | Idea test | Concordia (replaced Scenario simulation, 2026-12-04) |
 | `reaction` | Reaction | MiroFish engine (`mirofish` adapter) |
 | `market` | Market | AgentSociety 2 (`agentsociety` adapter) |
-| `ad_test` | Ad test | TinyTroupe (`modules/research/adapters/tinytroupe.ts`) when `RESEARCH_TINYTROUPE_URL` and `ENGINE_SERVICE_TOKEN` are set, else the mock |
+| `ad_test` | Ad test | TinyTroupe (`products/prove/research/adapters/tinytroupe.ts`) when `RESEARCH_TINYTROUPE_URL` and `ENGINE_SERVICE_TOKEN` are set, else the mock |
 
-`routeFor()` in `modules/research/engine.ts` picks the engine for a new run. The Idea test goes to Concordia once
+`routeFor()` in `products/prove/research/engine.ts` picks the engine for a new run. The Idea test goes to Concordia once
 `RESEARCH_CONCORDIA_URL` and `ENGINE_SERVICE_TOKEN` are set. Reaction and Market go to their engine service once
 `RESEARCH_MIROFISH_URL` / `RESEARCH_AGENTSOCIETY_URL` and `ENGINE_SERVICE_TOKEN` (32+ characters) are set; Reaction also
 needs `RESEARCH_REACTION_LIVE=true`, which stays off until the MiroFish engine's memory graph (self-hosted Graphiti and
@@ -23,7 +23,7 @@ engine that answers `503 not_configured` fails the run straight away, never fall
 never reach a business:
 `getResults` returns `businessView()`, which drops `engine`, `engineCommit`, `llmModel` and `cost` from the run metadata.
 
-## What screens call (`modules/research/index.ts`)
+## What screens call (`products/prove/research/index.ts`)
 
 Every call takes the signed-in `Actor` (the business comes from the actor, never from the caller), checks
 `research.workspace` (owners and CMOs) on the server, and runs inside that business's row-level security.
@@ -40,7 +40,7 @@ Every call takes the signed-in `Actor` (the business comes from the actor, never
 Events: `research.experiment_created`, `_queued`, `_completed`, `_failed`, `_cancelled`. No brief, audience or result
 text in any payload or audit entry.
 
-## What an engine adapter implements (`modules/research/contract.ts`)
+## What an engine adapter implements (`products/prove/research/contract.ts`)
 
 `ResearchEngine`: `createExperiment(plan: RunPlan)`, `run(ref)`, `getStatus(ref)`, `getResults(ref)` →
 `{ result, transcript }`, `cancel(ref)`, where `ref = { tenantId, experimentId }`. An engine answers `EngineNotFound` when the
@@ -50,8 +50,8 @@ business doesn't match. Only `runResearchJobs()` (the scheduled job, `/api/jobs/
 `runShape(modelType, inputs)` gives the panel size, rounds and questions for any model. Market plans also carry
 `plan.market`: each market's World Bank figures, its affordability and the evidence ref to cite for them.
 
-To add an engine: write the adapter in `modules/research/adapters/`, add it to `ENGINE_FACTORIES`, and route its model in
-`routeFor()`. `tests/research/engine-contract.test.ts` then runs it through a full experiment for every model it supports and
+To add an engine: write the adapter in `products/prove/research/adapters/`, add it to `ENGINE_FACTORIES`, and route its model in
+`routeFor()`. `products/prove/tests/research/engine-contract.test.ts` then runs it through a full experiment for every model it supports and
 checks it returns a valid `ResearchResult`. HTTP adapters use `adapters/http.ts`, which follows the engine services' contract:
 `POST /runs` with `start: false` (createExperiment; `inputs` carries brief, audience, inputs, focus_group, evidence,
 grounding, protocol and, for Market, market; `limits.max_tokens` is the accepted estimate), `POST /runs/{id}/start` (run),
@@ -59,7 +59,7 @@ grounding, protocol and, for Market, market; `limits.max_tokens` is the accepted
 scenario returns `{ research: <ResearchResult without runMetadata>, transcript, meta: { model_type, engine_commit, llm_model,
 persona_count, rounds, duration_ms } }`; the adapter builds `runMetadata` from that and the service's token usage.
 
-## The Idea test (`modules/research/models/idea-test`)
+## The Idea test (`products/prove/research/models/idea-test`)
 
 Design: `docs/superpowers/specs/2026-12-04-idea-test-design.md`. Its own inputs (`IdeaTestInputsSchema`: problem, B2B or
 B2C, proposed price and pricing model, 3 to 6 price points or 0.6×/1×/1.4×/2× derived, alternatives with "doing nothing"
@@ -79,7 +79,7 @@ price and `purchase_intent` at the proposed price. Scenario: `engines/concordia/
 Optional: `ask(ref, personaIds | "all", question)` answers follow-up questions for persona chat after a run. It is only
 called from the job queue (operation `ask`), never while a request waits. Engines without it hide persona chat.
 
-## The standard ResearchResult (`modules/research/types.ts`)
+## The standard ResearchResult (`products/prove/research/types.ts`)
 
 Checked with `ResearchResultSchema` before anything is stored; an invalid answer fails the run.
 
@@ -104,7 +104,7 @@ Checked with `ResearchResultSchema` before anything is stored; an invalid answer
 After the schema check, `checks.ts` `checkAgainstInputs` fails a result that answers a different question (other markets,
 stakeholder groups, horizon or announcement type, or buyers where there are none).
 
-## Reaction and Market in the shared layer (`modules/research/reaction-market.ts`)
+## Reaction and Market in the shared layer (`products/prove/research/reaction-market.ts`)
 
 - Focus groups: Reaction has one group per stakeholder group; Market one per market (`segmentsFor`). Panel limits:
   Reaction 20–200 personas, up to 10 rounds; Market 20–1,000 personas, one round per year of the horizon (1–3). The
@@ -125,7 +125,7 @@ stakeholder groups, horizon or announcement type, or buyers where there are none
 
 Design: `docs/superpowers/specs/2026-12-04-research-layer-design.md`. Every model goes through the same steps:
 
-1. `prepare(actor, meta, id)` → `preparing`: a background job gathers evidence (`modules/research/evidence.ts`: market web
+1. `prepare(actor, meta, id)` → `preparing`: a background job gathers evidence (`products/prove/research/evidence.ts`: market web
    search, academic papers, competitor news, the business's own sales history as anonymised counts from
    `sales.audienceFacts`), stores it in `research.evidence` (E1, E2... with link, published and retrieved dates), drafts
    or reuses personas (`research.personas`, the business's library) and proposes a focus group → `awaiting_approval`.
@@ -144,7 +144,7 @@ Design: `docs/superpowers/specs/2026-12-04-research-layer-design.md`. Every mode
 
 Plug-in points for model threads: `registerModelProfile(modelType, { estimate, panel, maxRounds })`,
 `registerEvidenceSource({ key, gather })`. Learning feeds back through `learning.grounding_updated` (consumer
-`research.grounding`). Tests: `tests/research/layer.test.ts`.
+`research.grounding`). Tests: `products/prove/tests/research/layer.test.ts`.
 
 ## Ad test (`ad_test`, migration 0041)
 
@@ -155,7 +155,7 @@ Design: `docs/superpowers/specs/2026-12-04-ad-test-design.md`. Plan: `docs/super
   8 interview questions, 10 to 50 personas, groups of 4 to 6, 1 to 3 discussion rounds. The shared layer sees the ads
   as options (`panelView`: names only, never copy).
 - Shared layer plug-in: `registerModelProfile("ad_test", { estimate: estimateAdTest, panel: { min: 10, max: 50 }, maxRounds: 3 })`
-  in `modules/research/ad-test.ts`. The layer prices it, shows "up to N credits", holds and refunds.
+  in `products/prove/research/ad-test.ts`. The layer prices it, shows "up to N credits", holds and refunds.
 - Images: `uploadAdImage(actor, meta, { bytes })` → `assetId`. PNG, JPEG or WebP by magic bytes, 1.5 MB each, 200 MB
   per business, encrypted with the business's key, stored in the private R2 bucket (binding `AD_IMAGES`) or, without
   it, in `research.ad_assets` (local and tests). Deleted 90 days after last use (`purgeAdImages`, on the cron).
@@ -188,7 +188,7 @@ Credits: each round's estimate is the shared research layer's estimate for one r
 changes ticked. A variant reuses the base run's evidence and approved focus group, so it goes straight to running, and
 its credits are held and refunded like any run (`variantRunCredits`, `queueVariantRun`). Rounds pass the Marketing
 department's budget gate. A persona-chat question costs one credit per persona asked, charged when asked and refunded
-if it can't be answered. Still a stand-in in `modules/research/ports.ts`: the plan's limit on rounds (3 for every plan).
+if it can't be answered. Still a stand-in in `products/prove/research/ports.ts`: the plan's limit on rounds (3 for every plan).
 
 ## Marketing budget
 
@@ -205,11 +205,11 @@ The engine-side Reaction and Market scenarios (second PR, after the engine servi
 
 - `createExperiment`, `prepare` and `run` refuse with `{ ok: false, field: "consent" }` until the signed-in person has accepted the
   current disclaimer version (per person, per business). Send them to `/app/research/consent?next=<this page>`.
-- Wording and version: `modules/disclaimer/text.ts`. Changing the agreed wording needs a new version and fingerprint
-  (`modules/disclaimer/fingerprint.ts`); a new version asks everyone to accept again.
+- Wording and version: `products/prove/disclaimer/text.ts`. Changing the agreed wording needs a new version and fingerprint
+  (`products/prove/disclaimer/fingerprint.ts`); a new version asks everyone to accept again.
 - Screens use `components/research/Disclaimer.tsx`: `SimulationNotice` (top of results) and `SimulationFooter` (bottom),
   `SimulatedLabel kind="persona"` on persona cards and quotes, `SimulatedLabel kind="sales"` on buyer profiles and
   playbooks sent to sales, `OutcomeCaveat` in desired-outcome mode.
 - Exports: `withDisclaimer(html)` for shared links and HTML-to-PDF, `disclaimerText("short" | "full")` for other PDF
-  renderers. tests/disclaimer/screens.test.tsx fails if a research file named `*export*`, `*pdf*` or `*share*` doesn't
+  renderers. products/prove/tests/disclaimer/screens.test.tsx fails if a research file named `*export*`, `*pdf*` or `*share*` doesn't
   import the disclaimer.

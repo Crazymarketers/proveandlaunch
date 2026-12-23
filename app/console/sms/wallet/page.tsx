@@ -9,8 +9,8 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { walletConsole } from "@/modules/billing/wallet";
-import { smsTabCounts } from "@/modules/messaging";
+import { walletConsole } from "@/platform/billing/wallet";
+import { smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { WalletConsoleView } from "./WalletConsoleView";
 

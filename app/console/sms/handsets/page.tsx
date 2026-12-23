@@ -8,7 +8,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { smsTabCounts, testHandsets } from "@/modules/messaging";
+import { smsTabCounts, testHandsets } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { HandsetsView } from "./HandsetsView";
 

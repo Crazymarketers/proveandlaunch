@@ -4,16 +4,16 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as C from "@/modules/admin/commands";
-import * as Ctl from "@/modules/identity/controls";
-import * as Kyc from "@/modules/identity/kyc";
-import * as Parts from "@/modules/identity";
-import type { Permission } from "@/modules/identity/permissions";
+import * as C from "@/platform/admin/commands";
+import * as Ctl from "@/platform/identity/controls";
+import * as Kyc from "@/platform/identity/kyc";
+import * as Parts from "@/platform/identity";
+import type { Permission } from "@/platform/identity/permissions";
 import { cookies } from "next/headers";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import * as I from "@/modules/integrations";
-import * as Ops from "@/modules/ops";
+import * as I from "@/platform/integrations";
+import * as Ops from "@/platform/ops";
 
 type Cmd<I, R extends C.Result = C.Result> = (actor: Awaited<ReturnType<typeof requireActor>>, meta: C.Meta, input: I) => Promise<R>;
 function action<I, R extends C.Result = C.Result>(perm: Permission, cmd: Cmd<I, R>) {

@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { resetLinkState } from "@/modules/identity/password-reset";
+import { resetLinkState } from "@/platform/identity/password-reset";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { NewPassword } from "./NewPassword";
 

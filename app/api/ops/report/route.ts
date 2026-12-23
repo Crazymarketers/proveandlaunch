@@ -4,10 +4,10 @@
  * address per Worker isolate (the edge limiter in front catches floods across isolates), cleaned before storing.
  *
  * Anyone can send one, so these problems are marked as browser-reported and the fixer is never allowed to merge a fix
- * for them on its own (modules/ops/feed.ts): a person reviews those.
+ * for them on its own (platform/ops/feed.ts): a person reviews those.
  */
 import { z } from "zod";
-import { recordProblem } from "@/modules/ops/problems";
+import { recordProblem } from "@/platform/ops/problems";
 import { readCapped, sameOrigin } from "@/shared/security/body";
 import { clientIp } from "@/shared/security/client-ip";
 

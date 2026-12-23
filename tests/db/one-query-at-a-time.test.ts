@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { team } from "@/modules/business/overview";
-import { partners } from "@/modules/admin/console";
+import { team } from "@/platform/business/overview";
+import { partners } from "@/platform/admin/console";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import { PLATFORM_ACTOR, makeTenant, makeUser, oneAtATime, seedPriceBook } from "../helpers/fixtures";
 

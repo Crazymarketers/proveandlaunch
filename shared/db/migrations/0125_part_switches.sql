@@ -2,7 +2,7 @@
 -- "super admin can turn on or off what the reseller can see, reseller can turn on or off what the companies can see,
 -- the company can turn on or off what the users can see ... this way we can release product as it's complete").
 --
--- A "part" is a product or a piece of one, named in modules/identity/parts.ts: 'launch', 'launch.sales',
+-- A "part" is a product or a piece of one, named in platform/identity/parts.ts: 'launch', 'launch.sales',
 -- 'launch.sales.inbox'. Switching a part off switches off everything under it. Four lists of what is off are added up:
 --   1. identity.part_releases   (super admin, for everyone): on, soon or off. No row means on.
 --   2. identity.business_parts  (super admin, one business). A reseller's customers don't get what it doesn't have.
@@ -11,7 +11,7 @@
 -- Each list only takes away; products, roles and services still decide first.
 -- One person can also hold several roles at once (asked for 2026-12-22: "all these people can be one person based on the
 -- feature we switch on or off"): identity.users.also_roles, set by their owner. Each request still runs as exactly one
--- of them (modules/identity/jobs.ts), so every department policy keeps working on app.current_role() unchanged. Nothing is off for anyone when this ships
+-- of them (platform/identity/jobs.ts), so every department policy keeps working on app.current_role() unchanged. Nothing is off for anyone when this ships
 -- except the parts that aren't built yet, which nobody can open today either, so no customer loses anything.
 --
 -- identity.parts_off_for() adds up 1-3 for a business, walking up the reseller tree (at most three levels, 0121).
@@ -109,14 +109,14 @@ grant update (off, updated_by, updated_at) on identity.customer_parts to provean
 
 alter table identity.users add column parts_off text[] constraint users_parts_off_valid check (identity.parts_valid(parts_off));
 comment on column identity.users.parts_off is
-  'Parts the owner switched off for this person (modules/identity/parts.ts). Null = none. Only an owner or the platform changes it, never for themselves.';
+  'Parts the owner switched off for this person (platform/identity/parts.ts). Null = none. Only an owner or the platform changes it, never for themselves.';
 
 -- The other roles an owner switched on for this person, beside users.role (their main one).
 alter table identity.users add column also_roles text[] constraint users_also_roles_valid check (also_roles is null or
   (also_roles <@ array['sales','sales_manager','co_admin_sales','research','co_admin_research','marketing_member','marketing_lead']::text[]
    and array_position(also_roles, null) is null and cardinality(also_roles) between 1 and 3));
 comment on column identity.users.also_roles is
-  'Other roles this person holds (modules/identity/jobs.ts). Null = only users.role. Only an owner or the platform changes it, never for themselves.';
+  'Other roles this person holds (platform/identity/jobs.ts). Null = only users.role. Only an owner or the platform changes it, never for themselves.';
 
 create function identity.guard_parts() returns trigger
 language plpgsql set search_path = pg_catalog, public, extensions as $$

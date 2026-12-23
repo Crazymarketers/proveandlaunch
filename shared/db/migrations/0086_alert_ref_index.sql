@@ -1,6 +1,6 @@
 -- Finds an alert by its cause (detail->>'ref') without reading the whole alert table.
 --
--- raiseAlert (modules/admin/alerts.ts) checks for an earlier alert with the same kind and ref before raising one, so
+-- raiseAlert (platform/admin/alerts.ts) checks for an earlier alert with the same kind and ref before raising one, so
 -- each cause alerts once. Scheduled checks now raise many dated refs (SMS route failures once an hour per route,
 -- finding S-119), and without this index every check reads every alert ever raised.
 --

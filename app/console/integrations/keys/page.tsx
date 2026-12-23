@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { deliveries, partners } from "@/modules/admin/console";
+import { deliveries, partners } from "@/platform/admin/console";
 import { when } from "@/shared/format";
 import { KeysView, type KeysProps } from "./KeysView";
 

@@ -7,8 +7,8 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import { can } from "@/modules/identity/permissions";
+import * as S from "@/products/launch/sales";
+import { can } from "@/platform/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string } | { ok: false; error: string; field?: string };

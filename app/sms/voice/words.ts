@@ -1,6 +1,6 @@
 /**
- * Voice SMS words for the browser (BetaSMS spec phase 5a). A copy of VOICE_LANGUAGES from modules/messaging/voice.ts,
- * because a client component can't import the messaging module (it is server-only); tests/messaging/voice.test.ts
+ * Voice SMS words for the browser (BetaSMS spec phase 5a). A copy of VOICE_LANGUAGES from products/messaging/messaging/voice.ts,
+ * because a client component can't import the messaging module (it is server-only); products/messaging/tests/messaging/voice.test.ts
  * checks the two stay the same.
  */
 
@@ -14,8 +14,8 @@ export const CALL_WORDS: Record<string, string> = { waiting: "Waiting", calling:
 
 /**
  * Words as a voice would say them, for the length shown while typing. The same rule as spokenWords in
- * modules/messaging/voice.ts, which prices the message (each digit is a word, and every 8 letters of a long word);
- * tests/messaging/voice.test.ts checks they agree.
+ * products/messaging/messaging/voice.ts, which prices the message (each digit is a word, and every 8 letters of a long word);
+ * products/messaging/tests/messaging/voice.test.ts checks they agree.
  */
 export const spokenWordsEstimate = (text: string) => text.trim().split(/\s+/).filter(Boolean)
   .reduce((n, w) => n + Math.max(1, (w.match(/[0-9]/g)?.length ?? 0) + Math.ceil(w.replace(/[0-9]/g, "").length / 8)), 0);

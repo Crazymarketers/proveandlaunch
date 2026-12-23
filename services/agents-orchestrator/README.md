@@ -1,6 +1,6 @@
 # Department head planner (LangGraph)
 
-The planner behind each hired agent's department head (Run Stage 2, `modules/agents/planner.ts`). It turns an agent's
+The planner behind each hired agent's department head (Run Stage 2, `products/run/agents/planner.ts`). It turns an agent's
 industry, result and skills into the tasks for one planning cycle. Built on [LangGraph](https://pypi.org/project/langgraph/)
 1.2.25 (MIT, the open-source library only, not the paid LangGraph Platform).
 

@@ -4,10 +4,10 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import { phoneLine, CallOptedOut, CallBlocked } from "@/modules/integrations";
-import { ForbiddenError } from "@/modules/identity/errors";
-import { can } from "@/modules/identity/permissions";
+import * as S from "@/products/launch/sales";
+import { phoneLine, CallOptedOut, CallBlocked } from "@/platform/integrations";
+import { ForbiddenError } from "@/platform/identity/errors";
+import { can } from "@/platform/identity/permissions";
 import { asActor } from "@/shared/security/guard";
 import { requireActor } from "@/shared/security/request-context";
 

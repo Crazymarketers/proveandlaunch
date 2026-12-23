@@ -5,7 +5,7 @@
  * Video and sound ads come back as video scripts when files can't be looked at (their copy kept, the script to add);
  * uploaded images are kept by their id.
  */
-import type { ResearchModel } from "@/modules/research/models";
+import type { ResearchModel } from "@/products/prove/research/models";
 import { fillFromBrief, type BriefForm } from "./brief-fill";
 import type { Ad, Inputs } from "./ModelInputs";
 

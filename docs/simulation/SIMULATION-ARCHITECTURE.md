@@ -2,7 +2,7 @@
 
 ```
 Business (Ad / Idea / Reaction / Market screens, unchanged)
-  └─ research module (modules/research): experiment → evidence → personas → owner approval → estimate → run
+  └─ research module (products/prove/research): experiment → evidence → personas → owner approval → estimate → run
        └─ background job (research.jobs) → engineFor(modelType) → one adapter (never all engines at once)
             ├─ routeFor: RESEARCH_ENGINE_<MODEL> (configured secondary) → default engine → demo engine
             └─ httpEngine / custom adapters ── HTTPS + bearer token + X-Tenant-Id ──┐
@@ -32,7 +32,7 @@ Engine services (engines/<engine>/service, one container each, 127.0.0.1 or priv
 
 ## Registry and routing
 
-`modules/research/engine-registry.ts` holds all 16 brief engines (source, commit, licence, products, role, status,
+`products/prove/research/engine-registry.ts` holds all 16 brief engines (source, commit, licence, products, role, status,
 next step). Defaults: Ad → TinyTroupe, Idea → Concordia, Reaction → MiroFish engine, Market → AgentSociety 2.
 A secondary engine is used only when the super admin sets `RESEARCH_ENGINE_<MODEL>`, the registry says it runs that
 model, an adapter exists and its service is configured. Reaction always also needs `RESEARCH_REACTION_LIVE=true`.

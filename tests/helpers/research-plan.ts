@@ -1,6 +1,6 @@
-import { AudienceSchema, panelView, type Audience, type ExperimentInputs, type MarketContext, type ModelType, type RunPlan } from "@/modules/research/types";
-import { protocolFor } from "@/modules/research/profiles";
-import { segmentsFor, spread } from "@/modules/research/personas";
+import { AudienceSchema, panelView, type Audience, type ExperimentInputs, type MarketContext, type ModelType, type RunPlan } from "@/products/prove/research/types";
+import { protocolFor } from "@/products/prove/research/profiles";
+import { segmentsFor, spread } from "@/products/prove/research/personas";
 
 /** A run plan as the research layer builds it, for adapter tests: approved persona records spread over the model's groups. */
 export function testPlan(o: {

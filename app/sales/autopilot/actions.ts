@@ -5,9 +5,9 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as AP from "@/modules/ai/autopilot";
-import { can } from "@/modules/identity/permissions";
-import { partRefusal, type PartKey } from "@/modules/identity/parts";
+import * as AP from "@/platform/ai/autopilot";
+import { can } from "@/platform/identity/permissions";
+import { partRefusal, type PartKey } from "@/platform/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };

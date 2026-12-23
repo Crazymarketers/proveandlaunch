@@ -3,11 +3,12 @@
  * That breaks down when two modules import each other in a loop: a change on either side can break the other, and
  * neither can be loaded or tested on its own.
  *
- * This test follows every import (static and `await import(...)`) between files in modules/ and shared/ and finds
+ * This test follows every import (static and `await import(...)`) between files in products/, platform/ and shared/ and finds
  * every loop. A loop inside one module is that module's own business; a loop that crosses modules is listed below.
  * The list may only shrink: a new crossing loop fails the test, and so does an entry that no longer exists.
  */
 import { describe, it, expect } from "vitest";
+import { MODULE_ROOTS, moduleOf, isModuleTest } from "./layout";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,10 +22,10 @@ const REPO = join(__dirname, "../..");
 const KNOWN_CROSSING: string[] = [];
 
 /** Leaf files other modules may import: they import nothing from any other module, so they can't close a loop. */
-const LEAVES = ["modules/admin/price-book.ts", "modules/admin/alerts.ts", "modules/admin/audit-labels.ts", "shared/mail/flag.ts", "modules/identity/email-format.ts"];
+const LEAVES = ["platform/admin/price-book.ts", "platform/admin/alerts.ts", "platform/admin/audit-labels.ts", "shared/mail/flag.ts", "platform/identity/email-format.ts"];
 
 function graph(): Map<string, string[]> {
-  const files = execFileSync("git", ["ls-files", "modules", "shared"], { cwd: REPO, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
+  const files = execFileSync("git", ["ls-files", ...MODULE_ROOTS, "shared"], { cwd: REPO, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f) && !isModuleTest(f));
   const known = new Set(files);
   const resolve = (from: string, spec: string): string | null => {
     const base = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? join(dirname(from), spec) : null;
@@ -67,7 +68,7 @@ function loops(g: Map<string, string[]>): string[][] {
   return found;
 }
 
-const area = (f: string) => f.split("/").slice(0, 2).join("/");
+const area = (f: string) => moduleOf(f)?.dir ?? f.split("/").slice(0, 2).join("/");
 
 describe("modules don't import each other in a loop", () => {
   const g = graph();
@@ -87,7 +88,7 @@ describe("modules don't import each other in a loop", () => {
   });
 
   it("other modules read the price book from its leaf, never from the console's read models", () => {
-    const bad = [...g].filter(([f, to]) => !f.startsWith("modules/admin/") && to.includes("modules/admin/console.ts")).map(([f]) => f);
+    const bad = [...g].filter(([f, to]) => !f.startsWith("platform/admin/") && to.includes("platform/admin/console.ts")).map(([f]) => f);
     expect(bad).toEqual([]);
   });
 });

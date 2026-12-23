@@ -20,7 +20,7 @@ export function campaignState(c: { status: string; startAt: Date | null; statusR
   return ["Draft", ""];
 }
 
-// Network names as people know them (the gateway's keys, modules/messaging/text.ts). These are mobile networks, not
+// Network names as people know them (the gateway's keys, products/messaging/messaging/text.ts). These are mobile networks, not
 // our partners, so a business may see them: the owner asked for the per-network breakdown before Send (11 Dec 2026).
 const NETWORKS: Record<string, string> = { mtn: "MTN", airtel: "Airtel", glo: "Glo", "9mobile": "9mobile", other: "Other networks" };
 /** A network key as people know it, like "MTN" for mtn. */

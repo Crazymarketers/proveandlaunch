@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { WalletConsole } from "@/modules/billing/wallet";
+import type { WalletConsole } from "@/platform/billing/wallet";
 import { createPromo, decideCreditRequest, decideSettingsRequest, reverseTopup, saveWalletSettings, setPromoActive } from "../../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");

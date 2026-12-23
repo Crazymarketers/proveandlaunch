@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { accessRequests, businesses } from "@/modules/admin/console";
+import { accessRequests, businesses } from "@/platform/admin/console";
 import { AccessView } from "./AccessView";
 
 export const metadata: Metadata = { title: "Support access" };

@@ -24,7 +24,7 @@ Flow:
 
 ## 2. Research → ads (stub)
 
-New small module `modules/ads`, table `ads.campaign_drafts (tenant_id, experiment_id, option_label, headline, body, status draft|approved, approved_by)`.
+New small module `products/launch/ads`, table `ads.campaign_drafts (tenant_id, experiment_id, option_label, headline, body, status draft|approved, approved_by)`.
 - CMO picks the winning option on a result → `ads.createDraftFromExperiment()` (reads the result through `research.resultForTenant()`, not the table). Copy is editable; status stays `draft` until the CMO approves it (`marketing.approve`, audited).
 - **Publish** is shown disabled: "Publishing to Meta and Google comes with the ads connection." No provider code.
 - Event types are defined now so learning is ready: `ad.draft_created`, `ad.copy_approved`, and later `ad.results_reported { campaignId, experimentId, impressions, clicks, conversions, spendCents, periodEnd }`. Learning already consumes the last one; it just never arrives yet.
@@ -42,7 +42,7 @@ Sales emits it from the places that already handle these events (`logActivityIn`
 
 **Objections in customers' own words.** When a rep tags an outcome they can add "What did they say?" (already the activity note). Sales publishes `sales.objection_heard { experimentId, leadId, outcome, phrase }` with the phrase cleaned: emails, phone numbers, URLs and names on the lead removed, cut to 200 characters. This is the only event with free text, and it goes only to learning. Call transcripts and email reply text are a later step (they need AI extraction and a privacy check).
 
-**New module `modules/learning`** (own schema, RLS, consumer cursor):
+**New module `products/prove/learning`** (own schema, RLS, consumer cursor):
 - `learning.signals` (one row per event, idempotent on event id) and `learning.phrases` (cleaned phrases, with a category).
 - Aggregates per experiment: leads, contact rate (contacted/leads), positive reply rate (interested + replied / contacted), meetings, wins, win rate, revenue, top real objections (category + share + up to 3 example phrases).
 - Category for phrases and predicted objections: a fixed list (price, timing, fit, trust, competitor, authority, need, other) by keyword rules now, swappable for an AI classifier later. Outcome tags count directly (too expensive → price, not now → timing, wrong fit → fit).
@@ -106,7 +106,7 @@ Meta/Google publishing, transcript and email-reply objection mining, AI phrase c
 - **Sending twice:** research records `sent_to_sales_at` on the experiment and refuses a second send ("already sent"). An experiment with no buyer profile (Reaction runs, B2C Market runs) is refused with "This experiment found no buyers to send to sales."; `hasBuyerProfile()` tells screens whether to show the button.
 - **Ad copy approval** goes through the Marketing department's approvals inbox, events only: ads publishes `ad.draft_created { draftId, experimentId, optionLabel, submittedBy }`; the inbox publishes `marketing.approval_decided` (with `editedPayload` for edited copy); ads applies it. Ads never approves on its own.
 - **Leads** from an approved research list get `source = 'research'` and the experiment id when a rep makes them. `lead.created` on such a lead becomes signal kind `lead_added`, so the funnel counts leads nobody has contacted yet.
-- **Real objections** come from the rep's note on the tagged activity; categories (price, timing, fit, trust, competitor, authority, need, other) by keyword rules in `modules/learning/categories.ts`.
+- **Real objections** come from the rep's note on the tagged activity; categories (price, timing, fit, trust, competitor, authority, need, other) by keyword rules in `products/prove/learning/categories.ts`.
 - **Per-segment accuracy** is stored for the top objection where one segment alone has 20+ contacted leads.
 - **Credits spent** in the owner summary are the billing ledger's research and reveal operations since the first experiment, so the return is a floor.
 - **Screens** are not part of this change: the research screens thread adds "Send buyer profile to sales", the Marketing department's Approvals and Playbooks screens use the sales functions, and the Learning area and results threads build on the learning functions.

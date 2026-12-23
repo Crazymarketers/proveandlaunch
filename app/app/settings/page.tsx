@@ -3,24 +3,24 @@
  * Permission checked on the server: `business.settings`.
  */
 import type { Metadata } from "next";
-import { billing, settings } from "@/modules/business/overview";
-import * as I from "@/modules/integrations";
-import * as P from "@/modules/payments";
-import { userNames } from "@/modules/identity/directory";
-import { can } from "@/modules/identity/permissions";
+import { billing, settings } from "@/platform/business/overview";
+import * as I from "@/platform/integrations";
+import * as P from "@/platform/payments";
+import { userNames } from "@/platform/identity/directory";
+import { can } from "@/platform/identity/permissions";
 import { whenWithTime } from "@/shared/format";
-import { INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "@/modules/business/options";
+import { INDUSTRIES, KEEP_RECORDINGS, SIGN_OUT_AFTER } from "@/platform/business/options";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { dayMonth } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";
 import { SettingsView } from "./SettingsView";
-import { myTwoStep } from "@/modules/identity/two-step";
-import { requestsForBusiness } from "@/modules/admin/support";
+import { myTwoStep } from "@/platform/identity/two-step";
+import { requestsForBusiness } from "@/platform/admin/support";
 import type { SupportRow } from "./SupportAccessPanel";
 import type { PhoneView } from "./PhoneTab";
 import type { PaymentsView } from "./PaymentsTab";
 import type { BrandedAppView } from "./BrandedAppPanel";
-import { getAppBrand, PLATFORM_NAME } from "@/modules/business/white-label";
+import { getAppBrand, PLATFORM_NAME } from "@/platform/business/white-label";
 
 export const metadata: Metadata = { title: "Settings" };
 

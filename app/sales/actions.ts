@@ -4,12 +4,12 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
-import { can } from "@/modules/identity/permissions";
-import { disconnectUserConnection } from "@/modules/integrations";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
+import { can } from "@/platform/identity/permissions";
+import { disconnectUserConnection } from "@/platform/integrations";
 import { withTenant } from "@/shared/db/tenant";
-import { partRefusal, type PartKey } from "@/modules/identity/parts";
+import { partRefusal, type PartKey } from "@/platform/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
@@ -20,7 +20,7 @@ async function actor() {
   return can(a, "sales.workspace", { tenantId: a.tenantId }) ? a : null;
 }
 /**
- * Runs an action for someone who sells. `part` names the switch the action belongs to (modules/identity/parts.ts): a
+ * Runs an action for someone who sells. `part` names the switch the action belongs to (platform/identity/parts.ts): a
  * page left open, or a call from another page, is refused here once anyone above switched it off.
  */
 async function act(fn: (a: NonNullable<Awaited<ReturnType<typeof actor>>>, m: S.Meta) => Promise<S.Result<unknown>>, part?: PartKey): Promise<Out> {

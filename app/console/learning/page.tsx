@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { consoleAccuracy } from "@/modules/learning/view";
+import { consoleAccuracy } from "@/products/prove/learning/view";
 import { EmptyState } from "@/components/ui/States";
 
 export const metadata: Metadata = { title: "Engine accuracy" };

@@ -5,7 +5,7 @@
  * route says nothing about whether a token exists. Opens are a guide: mail apps that block images don't count, and
  * some that pre-load images count without a person reading.
  */
-import { newsletterEvent } from "@/modules/messaging";
+import { newsletterEvent } from "@/products/messaging/messaging";
 
 // A transparent 1x1 GIF.
 const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");

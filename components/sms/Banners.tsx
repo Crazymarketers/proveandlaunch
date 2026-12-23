@@ -9,7 +9,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import type { BannerView } from "@/modules/messaging/notices";
+import type { BannerView } from "@/products/messaging/messaging/notices";
 
 const KEY = "sms.hidden-banners";
 const STYLE: Record<BannerView["tone"], [string, string]> = { issue: ["alert", "Delivery problem"], info: ["", "News"], promo: ["lime", "Offer"] };

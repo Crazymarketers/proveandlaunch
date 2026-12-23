@@ -35,7 +35,7 @@ pairs of modules depend on each other in both directions, and four modules have 
 - **D1. No guard.** The rule lives only in a document. Add `tests/architecture/docs-coverage.test.ts`: every
   source file starts with a header, every export has `/** */`, every page header names its route and permission.
   It starts with an allow-list of today's gaps that may only shrink, so new code can't add more.
-- **D2. 326 source files have no file header** (319 outside open PRs). Largest groups: `modules/integrations` (70), `modules/research`
+- **D2. 326 source files have no file header** (319 outside open PRs). Largest groups: `platform/integrations` (70), `products/prove/research`
   (64), `app/marketing` (44), `app/console` (34), `app/app` (33), `app/sales` (30), `app/(auth)` (26).
 - **D3. 152 exports have no doc comment** (outside open PRs). Mostly page and layout components in `app/` and a few
   module types.
@@ -50,7 +50,7 @@ pairs of modules depend on each other in both directions, and four modules have 
 ## Independence findings
 
 How a failure stays in one place today: each module owns one schema and RLS; `tests/architecture` stops a module
-reading another's tables; outside providers go through `modules/integrations` with timeouts, retries and a circuit
+reading another's tables; outside providers go through `platform/integrations` with timeouts, retries and a circuit
 breaker per provider; research engines are separate services reached only over HTTP; each area has its own error
 screen; modules hand work to each other through the outbox. That is a sound base.
 
@@ -58,20 +58,20 @@ What still couples modules:
 
 - **I1. Six two-way dependencies.** When A needs B and B needs A, a break in one can stop the other, and neither
   can be changed or tested alone.
-  - `admin ↔ billing`, `admin ↔ business`: the price book lives in `modules/admin/console.ts` (a 564-line
+  - `admin ↔ billing`, `admin ↔ business`: the price book lives in `platform/admin/console.ts` (a 564-line
     console query file), and billing, business and signup import it from there.
-  - `admin ↔ integrations`: integrations raise alerts through `modules/admin/alerts.ts`, while the console reads
+  - `admin ↔ integrations`: integrations raise alerts through `platform/admin/alerts.ts`, while the console reads
     integrations.
   - `privacy ↔ sales`, `privacy ↔ agents`, `privacy ↔ integrations`: privacy's 30-day deletion calls each
     module's `erase` directly, and those modules call privacy's opt-out helpers.
 - **I2. Four modules have no front door** (`index.ts`): `identity`, `admin`, `billing`, `business`. Other code
   reaches into their inner files (identity: 13 files from outside; billing: 5; admin: 4). Moving code inside them
   breaks callers elsewhere.
-- **I3. Pages reach into module internals.** `app/` imports `modules/identity/*` 105 times, `admin/*` 36,
+- **I3. Pages reach into module internals.** `app/` imports `platform/identity/*` 105 times, `admin/*` 36,
   `research/*` 29, `business/*` 29.
-- **I4. Very large files.** `modules/research/index.ts` (1,463 lines) and `modules/admin/commands.ts` (1,130) each
+- **I4. Very large files.** `products/prove/research/index.ts` (1,463 lines) and `platform/admin/commands.ts` (1,130) each
   mix many features, so a fix to one risks the others.
-- **I5. Research makes a few outside calls of its own** (web page reading in `modules/research/brief/`). They have
+- **I5. Research makes a few outside calls of its own** (web page reading in `products/prove/research/brief/`). They have
   timeouts and the model calls go through the AI gateway, so this is minor; it's noted for the next research change.
 
 ## Fix plan
@@ -82,8 +82,8 @@ Step 1 can go ahead now (no behaviour change). Steps 2 to 5 change structure and
    every file not touched by an open PR; the docs-coverage test with a shrinking allow-list; the migration undo
    register and an `-- Undo:` guard for new migrations; engine READMEs; Python docstrings. Files in PRs 107,
    109 and 110 follow once those merge.
-2. **Break the admin cycles.** Move the price book read into `modules/billing/price-book.ts` (billing owns money;
-   admin keeps publishing it through that function). Move system alerts into `modules/ops` (which already holds the
+2. **Break the admin cycles.** Move the price book read into `platform/billing/price-book.ts` (billing owns money;
+   admin keeps publishing it through that function). Move system alerts into `platform/ops` (which already holds the
    problem list) so integrations no longer import admin. No table moves, no migration.
 3. **Break the privacy cycles.** Privacy stops calling each module's `erase`. It publishes
    `privacy.subject_erase_requested` on the outbox and each module erases its own rows when the event arrives,
@@ -109,20 +109,20 @@ Each step is its own pull request with tests first, so any one can be undone alo
 
 ## What step 2 changed
 
-- **Price book and audit labels are leaf files.** `priceBook()` moved from `modules/admin/console.ts` into
-  `modules/admin/price-book.ts`, and the audit action names into `modules/admin/audit-labels.ts`. Neither imports
+- **Price book and audit labels are leaf files.** `priceBook()` moved from `platform/admin/console.ts` into
+  `platform/admin/price-book.ts`, and the audit action names into `platform/admin/audit-labels.ts`. Neither imports
   any other module, so the ten modules that charge credits (ai, billing, business, integrations, learning, research,
   sales) no longer depend on the console's read models, which themselves read identity, billing and integrations.
   `console.ts` re-exports both so console pages are unchanged. Two `await import(...)` workarounds in
-  `modules/integrations/numbers.ts` and `outreach-usage.ts` became ordinary imports.
+  `platform/integrations/numbers.ts` and `outreach-usage.ts` became ordinary imports.
 - **Why not move the price book into billing, as the plan said.** Its tables live in the `admin` schema, and
   billing reading them would break the module-boundary rule; moving the tables needs a migration. A leaf file fixes
-  the loop with no table move and no migration. Alerts stay in `modules/admin/alerts.ts` for the same reason: that
+  the loop with no table move and no migration. Alerts stay in `platform/admin/alerts.ts` for the same reason: that
   file already imported no other module, so integrations using it never closed a loop.
 - **New guard: `tests/architecture/module-cycles.test.ts`.** It follows every import (static and dynamic) in
   `modules/` and `shared/`, finds every import loop, and fails if one crosses modules unless it is in its list of
   loops still owed. That list may only shrink. It also checks the leaf files stay leaves and that no other module
-  imports `modules/admin/console.ts`.
+  imports `platform/admin/console.ts`.
 - **What the list still holds** (one loop, 33 imports): privacy and integrations calling each other (step 3), the
   business phone system adapter finding a lead through sales (step 3), and platform mail in `shared/mail` calling
   into integrations (step 4). No admin file is in any loop now.
@@ -130,7 +130,7 @@ Each step is its own pull request with tests first, so any one can be undone alo
 ## What step 3 changed
 
 - **Privacy imports none of the modules it deletes from.** Sales, integrations and agents each register an eraser
-  with privacy (`modules/privacy/erasers.ts`) instead of privacy calling them. The console loads all three
+  with privacy (`platform/privacy/erasers.ts`) instead of privacy calling them. The console loads all three
   (`app/console/privacy/erasers.ts`).
 - **Why not an outbox event, as the plan said.** An event would make deletion happen later, module by module, so a
   person could be gone from one module and still present in another until the rest caught up, and the super admin
@@ -139,7 +139,7 @@ Each step is its own pull request with tests first, so any one can be undone alo
   fails as a server error, so it lands on the problem list rather than leaving data behind. Tests check the console
   loads every required eraser and that a missing one deletes nothing.
 - **The business phone system finds a call's lead without importing sales.** Sales registers its lookup with
-  integrations (`modules/integrations/lead-lookup.ts`); the webhook routes already load sales, and a test checks they
+  integrations (`platform/integrations/lead-lookup.ts`); the webhook routes already load sales, and a test checks they
   keep doing so. If the lookup were missing, the webhook fails and is retried instead of filing calls without a lead.
 - **What the loop list still holds:** platform mail (`shared/mail` and the integrations catalog), owed by step 4.
 
@@ -171,10 +171,10 @@ Each step is its own pull request with tests first, so any one can be undone alo
 
 ## What step 5 changed
 
-- **`modules/admin/commands.ts` (1,454 lines) is now 13 files** in `modules/admin/commands/`, one per feature, plus
+- **`platform/admin/commands.ts` (1,454 lines) is now 13 files** in `platform/admin/commands/`, one per feature, plus
   `common.ts` for what every command shares (`run`, `log`, plain refusals, input checks). `commands.ts` re-exports
   them, so console pages are unchanged. The largest file is now 308 lines (partner keys).
-- **`modules/research/index.ts` (1,480 lines) is now 10 files** in `modules/research/experiment/`, one per stage of an
+- **`products/prove/research/index.ts` (1,480 lines) is now 10 files** in `products/prove/research/experiment/`, one per stage of an
   experiment, plus `common.ts`. `index.ts` stays the front door and exports exactly the same names as before, listed
   by name so internal helpers don't leak out. The largest file is now 449 lines (background jobs).
 - Both splits were checked by comparing every exported name before and after with the TypeScript compiler: identical.

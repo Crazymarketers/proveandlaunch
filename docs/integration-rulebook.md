@@ -76,7 +76,7 @@ Contacts, companies
 
 Contacts, companies (per business only; source, retrieved and verified dates on every record)
 
-Not confirmed. Terms read 2026-12-02 (apollo.io/terms, apollo.io/terms/api): internal business use only, no sharing, sublicensing or building the API into a product without Apollo's authorisation, no caching clause. Needs a partner or reseller agreement. Until then: searches reused 1 day for the same business, contact details re-checked after 90 days, never shared across businesses (modules/integrations/terms.ts)
+Not confirmed. Terms read 2026-12-02 (apollo.io/terms, apollo.io/terms/api): internal business use only, no sharing, sublicensing or building the API into a product without Apollo's authorisation, no caching clause. Needs a partner or reseller agreement. Until then: searches reused 1 day for the same business, contact details re-checked after 90 days, never shared across businesses (platform/integrations/terms.ts)
 
 Privacy, suppression
 
@@ -88,7 +88,7 @@ Backup contacts and phones: tried when Apollo has no verified email or no phone,
 
 Emails and phones (per business only; source, retrieved and verified dates on every record)
 
-Not confirmed. Terms read 2026-12-03 (lusha.com/legal/terms, November 2026 version; API legal notices at docs.lusha.com): internal business use only for B2B sales and marketing, no sharing or remote access for third parties, platforms may not embed or expose Lusha data in their product without Lusha's written consent, Lusha must not be named as the source, data must be deleted when Lusha passes on a removal request, no giving the data to an outside AI system that may train on it. No caching clause. Needs Lusha's written consent before other businesses use it. Until then: contact details re-checked after 90 days, never shared across businesses (modules/integrations/terms.ts)
+Not confirmed. Terms read 2026-12-03 (lusha.com/legal/terms, November 2026 version; API legal notices at docs.lusha.com): internal business use only for B2B sales and marketing, no sharing or remote access for third parties, platforms may not embed or expose Lusha data in their product without Lusha's written consent, Lusha must not be named as the source, data must be deleted when Lusha passes on a removal request, no giving the data to an outside AI system that may train on it. No caching clause. Needs Lusha's written consent before other businesses use it. Until then: contact details re-checked after 90 days, never shared across businesses (platform/integrations/terms.ts)
 
 Privacy, suppression, DNC (Lusha flags do-not-call numbers; a DNC number is never charged). A removal request Lusha passes on is logged in the console as a deletion request "Passed on by a data provider" (30-day clock, alerts before the deadline); subscribing to Lusha's notification feed is still owed at go-live
 
@@ -100,7 +100,7 @@ Company signals: hiring for named roles, technologies used, new job posts. Serve
 
 Companies and signals only, no people (company id, name, domain, industry, size, city, the job titles and tools behind each signal)
 
-Not confirmed. Terms read 2026-12-03 (theirstack.com/en/docs/legal/terms-and-conditions): reselling through our product is allowed (4.12) if each business is bound by terms that bar reselling the data as a dataset, feed or API or building a competing product (4.11); one request's results are never shown to another business (4.12); data from a free plan or trial is never shown to customers (4.12); TheirStack is named as the source where businesses see the data (4.5); erasure notices handled within 30 days (4.10); no AI training on it. Decision 2026-12-03: owner's own business only (THEIRSTACK_TENANTS) until TheirStack waives the credit line in writing, because provider names are never shown to businesses. Searches reused for 1 day, companies for 30 days, never across businesses (modules/integrations/terms.ts)
+Not confirmed. Terms read 2026-12-03 (theirstack.com/en/docs/legal/terms-and-conditions): reselling through our product is allowed (4.12) if each business is bound by terms that bar reselling the data as a dataset, feed or API or building a competing product (4.11); one request's results are never shown to another business (4.12); data from a free plan or trial is never shown to customers (4.12); TheirStack is named as the source where businesses see the data (4.5); erasure notices handled within 30 days (4.10); no AI training on it. Decision 2026-12-03: owner's own business only (THEIRSTACK_TENANTS) until TheirStack waives the credit line in writing, because provider names are never shown to businesses. Searches reused for 1 day, companies for 30 days, never across businesses (platform/integrations/terms.ts)
 
 Privacy, suppression (do-not-contact companies are left out of saved-search matches). Erasure notices are logged as deletion requests "Passed on by a data provider" (30-day clock)
 
@@ -112,7 +112,7 @@ Verification (route "treg"), the last contact source after Apollo and Lusha (rou
 
 Emails and phones (per business only; source, retrieved and verified dates on every record). Company details merged into the company record. Research isn't stored. Treg's raw vendor payloads are never kept
 
-Not confirmed. Terms read 2026-12-03 (treg.to/terms, last updated 2026-11-20): calling the hosted API from our own product is allowed (sections 07 and 11); Treg doesn't mine or resell what passes through; each underlying vendor's limits on reselling, redistributing or storing its data still apply to us (section 05). The ~35 vendors behind each routed tool are not all reviewed, so until they are (or Treg is pinned to reviewed vendors): owner's own business only, contact details re-checked after 90 days, never shared across businesses (modules/integrations/terms.ts). Apollo and Lusha are excluded from every Treg call. Early-access service, no SLA, prepaid balance
+Not confirmed. Terms read 2026-12-03 (treg.to/terms, last updated 2026-11-20): calling the hosted API from our own product is allowed (sections 07 and 11); Treg doesn't mine or resell what passes through; each underlying vendor's limits on reselling, redistributing or storing its data still apply to us (section 05). The ~35 vendors behind each routed tool are not all reviewed, so until they are (or Treg is pinned to reviewed vendors): owner's own business only, contact details re-checked after 90 days, never shared across businesses (platform/integrations/terms.ts). Apollo and Lusha are excluded from every Treg call. Early-access service, no SLA, prepaid balance
 
 Privacy, suppression (Treg also answers 451 for people on its opt-out list; nothing is charged). Treg reports no do-not-call status, so DNC checks happen before dialing. Removal requests from Treg or its vendors are logged as deletion requests "Passed on by a data provider"; telling Treg about our own deletion requests is not yet arranged (go-live)
 
@@ -238,9 +238,9 @@ Platform ad policies
 
 Later
 
-Shared foundation (2026-12-03, modules/integrations): contracts for data, outreach, calling and calendar; an adapter registry (`catalog.ts`); per-business OAuth tokens, encrypted and refreshed server-side; a signed, once-only webhook receiver per provider (`/api/webhooks/<provider>`); a normalised per-business store checked first; a lookup ledger. A new provider = one adapter registered in `catalog.ts` plus its entry in `terms.ts` and this register. No provider's status above changes until it passes the checklist below.
+Shared foundation (2026-12-03, platform/integrations): contracts for data, outreach, calling and calendar; an adapter registry (`catalog.ts`); per-business OAuth tokens, encrypted and refreshed server-side; a signed, once-only webhook receiver per provider (`/api/webhooks/<provider>`); a normalised per-business store checked first; a lookup ledger. A new provider = one adapter registered in `catalog.ts` plus its entry in `terms.ts` and this register. No provider's status above changes until it passes the checklist below.
 
-Rulebook check 2026-12-04 (every provider above, tests/integrations/rulebook.test.ts and tests/billing/stripe-outage.test.ts): each real adapter was run through a simulated outage (503 and 429) and retries, trips its own breaker, alerts the super admin once with the area businesses lose, and stops calling during the cool-down. Platform keys past their 90-day rotate-by date open a console incident.
+Rulebook check 2026-12-04 (every provider above, platform/tests/integrations/rulebook.test.ts and platform/tests/billing/stripe-outage.test.ts): each real adapter was run through a simulated outage (503 and 429) and retries, trips its own breaker, alerts the super admin once with the area businesses lose, and stops calling during the cool-down. Platform keys past their 90-day rotate-by date open a console incident.
 
 ### 7. Go-live checklist (every integration)
 - ☐ Terms reviewed; caching and resale rights confirmed in writing

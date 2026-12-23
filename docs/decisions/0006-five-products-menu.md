@@ -21,7 +21,7 @@ to see what is coming.
 - No page address, permission or table changes.
 
 ## Marketing and the product switches
-The marketing pages come with the Prove switch (`modules/identity/entitlements.ts`), not Launch. The menu doesn't change
+The marketing pages come with the Prove switch (`platform/identity/entitlements.ts`), not Launch. The menu doesn't change
 what a business bought: with Prove but not Launch, marketing is a fold under Prove; with Launch but not Prove, Launch
 holds sales only. Moving marketing to the Launch switch is a pricing decision for the owner.
 

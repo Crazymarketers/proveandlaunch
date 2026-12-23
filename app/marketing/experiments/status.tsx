@@ -2,7 +2,7 @@
  * The experiment status tag.
  */
 
-import type { Status } from "@/modules/research";
+import type { Status } from "@/products/prove/research";
 
 /** Status as the console's dot-and-label (`.st`): green done, amber working, red failed, grey not started or stopped. */
 export function statusTag(s: Status, label: string) {

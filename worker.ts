@@ -1,7 +1,7 @@
 /**
  * Cloudflare Workers entry. It wraps the Worker that `opennextjs-cloudflare build` generates and
  * does the three things Workers need from us:
- *  1. Hands the precompiled Argon2id WebAssembly to modules/identity/passwords.ts (Workers can't
+ *  1. Hands the precompiled Argon2id WebAssembly to platform/identity/passwords.ts (Workers can't
  *     compile WebAssembly at run time; wrangler bundles these imports as compiled modules).
  *  2. Points DATABASE_URL at Hyperdrive when that binding exists (Supabase Postgres behind it).
  *  3. Gives every database transaction its own connection, so none is ever shared across requests

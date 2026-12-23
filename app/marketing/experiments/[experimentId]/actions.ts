@@ -6,11 +6,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import * as Research from "@/modules/research";
-import * as Outcomes from "@/modules/research/outcomes";
-import * as Chat from "@/modules/research/chat";
-import * as Reruns from "@/modules/research/reruns";
-import * as Ads from "@/modules/ads";
+import * as Research from "@/products/prove/research";
+import * as Outcomes from "@/products/prove/research/outcomes";
+import * as Chat from "@/products/prove/research/chat";
+import * as Reruns from "@/products/prove/research/reruns";
+import * as Ads from "@/products/launch/ads";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 type R<T = unknown> = { ok: true; message: string; data: T } | { ok: false; error: string; field?: string };

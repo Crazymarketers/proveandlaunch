@@ -3,7 +3,7 @@
 -- Research practice gives each persona their part in the buying decision (decides, uses, influences, doubts), what sets
 -- them looking, how they judge options, what they use today and where they find out, and says which of those are
 -- assumptions. research.personas.profile holds them as one JSON object, checked by PersonaProfileSchema
--- (modules/research/types.ts) on every write; it is JSON because engines and screens read it whole, never filter on it.
+-- (products/prove/research/types.ts) on every write; it is JSON because engines and screens read it whole, never filter on it.
 --
 -- Existing personas get '{}', which reads as an empty profile; nothing about them changes.
 --

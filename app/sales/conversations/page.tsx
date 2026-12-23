@@ -5,8 +5,8 @@
 
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
 import { data, salesPage, seesTeam } from "../page-guard";
 
 export const metadata: Metadata = { title: "Conversations" };

@@ -7,7 +7,7 @@
  * passwords inside are encrypted with VOICE_CONFIG_KEY. Sends 304 when the edge already has this snapshot.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { buildNetworkConfig, edgeKey } from "@/modules/voice/netconfig";
+import { buildNetworkConfig, edgeKey } from "@/products/voice/voice/netconfig";
 import { withPlatform, SYSTEM_USER_ID } from "@/shared/db/tenant";
 
 const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" };

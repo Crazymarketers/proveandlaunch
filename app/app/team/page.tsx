@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import { team } from "@/modules/business/overview";
+import { team } from "@/platform/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { ago } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";

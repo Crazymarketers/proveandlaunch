@@ -1,6 +1,6 @@
 # Data model
 
-One schema, `messaging`, owned by `modules/messaging`. Every business table has `tenant_id` and forced row-level
+One schema, `messaging`, owned by `products/messaging/messaging`. Every business table has `tenant_id` and forced row-level
 security; platform tables are platform-only. Migration `0085_messaging.sql` creates it.
 
 ## Business tables (tenant_id, forced RLS, support gate)
@@ -62,7 +62,7 @@ of `messaging.gw_*` functions:
 
 Each function checks its inputs and touches only the business the login or key belongs to. They run as the table
 owner (which is exempt from row-level security), so that scoping is written into each function and covered by
-`tests/messaging/messaging.test.ts`. If the gateway's database password leaked, an attacker could do only what these
+`products/messaging/tests/messaging/messaging.test.ts`. If the gateway's database password leaked, an attacker could do only what these
 functions allow; they could not read other tables, list businesses' messages, or touch the audit log.
 
 The app (`proveandlaunch_app`) can never read a password hash, a key hash or a partner's credentials back: those

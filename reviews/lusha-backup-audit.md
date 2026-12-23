@@ -1,8 +1,8 @@
 # Lusha backup contact source: audit (2026-12-03)
 
-Scope: `modules/integrations/adapters/lusha.ts`, the Lusha entry in `catalog.ts` and `terms.ts`, the gap fallback in
+Scope: `platform/integrations/adapters/lusha.ts`, the Lusha entry in `catalog.ts` and `terms.ts`, the gap fallback in
 `prospects.ts` (`enrichContact`, new `revealPhone`), `findStored`'s `prefer` option, the identity hint passed from
-`modules/sales/prospects.ts`. Checked against `docs/master-build-agent.md` (ASVS L2, Twelve-Factor, UX) and Rulebook 2, 4, 5.
+`products/launch/sales/prospects.ts`. Checked against `docs/master-build-agent.md` (ASVS L2, Twelve-Factor, UX) and Rulebook 2, 4, 5.
 
 ## Security (ASVS L2)
 

@@ -1,5 +1,5 @@
 -- Company email account (2026-12-06): a business connects its Google Workspace or Microsoft 365 once, and every person's
--- CRM email then goes out from their own address through that company account (modules/integrations/company-mail.ts).
+-- CRM email then goes out from their own address through that company account (platform/integrations/company-mail.ts).
 --
 -- No tokens are stored here. Microsoft: app-only tokens are fetched per organisation with the platform app's secret.
 -- Google: per-person tokens are minted with the platform's service account (domain-wide delegation). `directory` is the

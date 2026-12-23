@@ -6,9 +6,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { partners } from "@/modules/admin/console";
-import { assistantInfo, assistantTool } from "@/modules/integrations/live";
-import { getResearchModelSettings, hasWebhookSecret, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY } from "@/modules/integrations";
+import { partners } from "@/platform/admin/console";
+import { assistantInfo, assistantTool } from "@/platform/integrations/live";
+import { getResearchModelSettings, hasWebhookSecret, RESEARCH_MODEL_DEFAULTS, RESEARCH_MODEL_KEY } from "@/platform/integrations";
 import { ago, money, num } from "@/shared/format";
 import { PartnerView, type PartnerProps } from "./PartnerView";
 

@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import * as M from "@/modules/marketing";
+import * as M from "@/products/launch/marketing";
 import { whenWithTime } from "@/shared/format";
 import { marketingOnly } from "../../page-guard";
 import { DecisionPanel } from "./DecisionPanel";

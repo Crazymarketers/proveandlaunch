@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { RouteSlotPrice, RouteView } from "@/modules/messaging";
+import type { RouteSlotPrice, RouteView } from "@/products/messaging/messaging";
 import { publishFxRate, routePrices, saveRoute, setCreditValue } from "../actions";
 import { ago, buying, CLASS_LABEL, credits, minorDigits, network } from "../format";
 

@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { AuthBrandProvider } from "@/components/business/AuthBrand";
-import { brandForHost, shellBrand } from "@/modules/business/white-label";
+import { brandForHost, shellBrand } from "@/platform/business/white-label";
 
 export default async function AuthLayout({ children }: { children: ReactNode }) {
   const host = (await headers()).get("host");

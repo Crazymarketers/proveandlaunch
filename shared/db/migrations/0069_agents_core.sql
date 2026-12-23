@@ -1,4 +1,4 @@
--- Run (agents) Stage 2: the agents module core (modules/agents, docs/agents-gap-map.md section 6).
+-- Run (agents) Stage 2: the agents module core (products/run/agents, docs/agents-gap-map.md section 6).
 --
 -- What a business's hired agents are, how far each action may go alone (autonomy), the tasks the department head plans,
 -- the hand-offs to a person (Approvals or the specialist queue), an evidence log nobody can edit, tenant memory with
@@ -40,7 +40,7 @@ insert into agents.names(industry, first_name) values
   ('Legal', 'Grace'), ('Medical', 'Nora'), ('General business', 'Sam');
 
 -- Which outside model and vendor providers have a signed BAA, and which models we host ourselves in the US. Health and
--- legal data only ever go to a row here with baa_signed or hosting = 'self_hosted_us' (modules/agents/policy.ts).
+-- legal data only ever go to a row here with baa_signed or hosting = 'self_hosted_us' (products/run/agents/policy.ts).
 -- Provider keys are platform-only (merge rule 4): businesses never read this table.
 create table agents.provider_compliance (
   key text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
@@ -142,7 +142,7 @@ create table agents.runs (
 );
 
 -- A task: one action of one skill version for one agent. `target` holds only what policy needs (number or email,
--- country); `status` always ends somewhere a person can see (see modules/agents/orchestrator.ts).
+-- country); `status` always ends somewhere a person can see (see products/run/agents/orchestrator.ts).
 create table agents.tasks (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references identity.tenants(id) on delete cascade,
@@ -154,7 +154,7 @@ create table agents.tasks (
   action text not null check (action ~ '^[a-z][a-z0-9_]{1,39}$'),
   input jsonb not null default '{}' check (octet_length(input::text) <= 8000),
   target jsonb check (target is null or octet_length(target::text) <= 500),
-  -- Privacy fingerprints of the target (modules/privacy hashSubject), so a deletion request finds and clears it.
+  -- Privacy fingerprints of the target (platform/privacy hashSubject), so a deletion request finds and clears it.
   target_hashes text[] not null default '{}',
   inbound boolean not null default false,
   amount_cents bigint check (amount_cents between 0 and 100000000),
@@ -264,7 +264,7 @@ create index on agents.memory(retain_until);
 create index memory_embedding on agents.memory using hnsw (embedding vector_cosine_ops);
 
 -- Express consent to texts or calls (TCPA), per person and channel. Only a fingerprint of the number or email is kept
--- (modules/privacy hashSubject), never the number itself.
+-- (platform/privacy hashSubject), never the number itself.
 create table agents.consents (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references identity.tenants(id) on delete cascade,
@@ -335,9 +335,9 @@ begin
 end $$;
 create trigger guard_autonomy before insert or update on agents.autonomy for each row execute function agents.guard_autonomy();
 
--- Deletion on request (Integration Rulebook 2), called by modules/privacy in a platform transaction: forgets the person's
+-- Deletion on request (Integration Rulebook 2), called by platform/privacy in a platform transaction: forgets the person's
 -- consent records and clears them from every task's target and input, in every business. Evidence keeps no personal
--- data (tool inputs are stored as a digest only). Memory is free text with its own retention (see modules/agents/README.md).
+-- data (tool inputs are stored as a digest only). Memory is free text with its own retention (see products/run/agents/README.md).
 create or replace function agents.erase_subjects(p_hashes text[]) returns table (o_tenant uuid, o_tasks int, o_consents int)
 language plpgsql security definer set search_path = pg_catalog, public as $$
 begin

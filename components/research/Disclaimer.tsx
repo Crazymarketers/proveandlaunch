@@ -1,5 +1,5 @@
 /**
- * The AI simulation disclaimer pieces every research surface uses. Wording comes from modules/disclaimer/text.ts only.
+ * The AI simulation disclaimer pieces every research surface uses. Wording comes from products/prove/disclaimer/text.ts only.
  * - SimulationNotice: short version, top of the results page and every export.
  * - SimulationFooter: full version, bottom of the results page and every export.
  * - SimulatedLabel: "Simulated persona" on persona cards and quotes; "Based on AI simulation" on what sales receives.
@@ -7,7 +7,7 @@
  * Plain server-safe components: no state, so client components can use them too.
  */
 import { Tag } from "@/components/ui/Tag";
-import { DISCLAIMER } from "@/modules/disclaimer/text";
+import { DISCLAIMER } from "@/products/prove/disclaimer/text";
 
 /** The short disclaimer at the top of the results page and every export. */
 export function SimulationNotice() {

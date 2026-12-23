@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { BusinessLimits, PlatformCampaign } from "@/modules/messaging";
+import type { BusinessLimits, PlatformCampaign } from "@/products/messaging/messaging";
 import { platformCampaignState, setCampaignCap, setCampaignLimits, setDemotionSettings, setFailureAlertSettings, setResendSettings } from "../actions";
 import { ago, CLASS_LABEL, n, pct } from "../format";
 

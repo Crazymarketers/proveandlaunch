@@ -9,7 +9,7 @@ import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { ASSIGNABLE_ROLES, ROLE_SUMMARY, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, ROLE_SUMMARY, roleLabel, type AssignableRole } from "@/platform/identity/permissions";
 
 /** One team row: a member or an invitation. */
 export type Row = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; mfa: string; seen: string; status: "Active" | "Invited" | "Expired" };

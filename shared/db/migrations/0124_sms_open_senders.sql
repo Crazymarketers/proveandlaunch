@@ -5,7 +5,7 @@
 -- 'approved'), and transactional texts only from a name approved for them with documents. Now:
 --  * messaging.sender_ok: any well-formed NAME (up to 11 letters, digits, spaces, '.', '&' or '-', with at least one
 --    letter), on every door (screens, HTTP API, SMPP). Still refused: another business's protected name, a name that
---    only looks like one ("0fcom" for "ofcom", the same look-alike mapping as modules/messaging/country-rules.ts
+--    only looks like one ("0fcom" for "ofcom", the same look-alike mapping as products/messaging/messaging/country-rules.ts
 --    senderKey, now checked at send because there is no approval step any more), and generic or authority names
 --    ("Info", "Bank", "Police", a network's name), checked at send for the same reason.
 --  * Phone NUMBERS as senders (3 to 15 digits) only when they are the business's own: its reply number, or a number
@@ -26,7 +26,7 @@
 
 -- The look-alike key: lower case, letters and digits only, single swaps first, then two-letter look-alikes. Singles
 -- first so "BarcIays" and "Barc1ays" end up as "barclays" before "cl" becomes "d", the same as the real name (S-415).
--- Same as senderKey() in modules/messaging/country-rules.ts; tests/messaging/open-senders.test.ts keeps them equal.
+-- Same as senderKey() in products/messaging/messaging/country-rules.ts; products/messaging/tests/messaging/open-senders.test.ts keeps them equal.
 create or replace function messaging.sender_key(p_name text) returns text
 language sql immutable set search_path = pg_catalog, pg_temp as $$
   select replace(replace(replace(translate(regexp_replace(lower(p_name), '[^a-z0-9]', '', 'g'), '01i34578269', 'olleastbzgg'),
@@ -65,8 +65,8 @@ revoke all on function messaging.sender_number_mine(uuid, text) from public;
 
 -- Generic names ("Info", "Bank-Alert") and authorities' or networks' names, refused at send now that there is no
 -- approval step to catch them (IND-022, S-359; Ofcom's 2026 sender ID rules). The same lists and rules as
--- genericSenderProblem() in modules/messaging/country-rules.ts, after the look-alike mapping; number senders are never
--- generic. tests/messaging/open-senders.test.ts checks both give the same answers.
+-- genericSenderProblem() in products/messaging/messaging/country-rules.ts, after the look-alike mapping; number senders are never
+-- generic. products/messaging/tests/messaging/open-senders.test.ts checks both give the same answers.
 create or replace function messaging.sender_generic(p_sender text) returns boolean
 language sql immutable set search_path = pg_catalog, pg_temp as $$
   select p_sender !~ '^[0-9]+$' and (

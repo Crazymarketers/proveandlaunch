@@ -37,23 +37,23 @@ this file only. The AI layer (every model call, whichever product makes it) is s
 - Anything a person, a web page, an email or a document wrote is untrusted. Text that goes in front of an AI model is
   fenced and checked for prompt injection (`shared/security/prompt-guard.ts`); AI output is checked before it is shown or sent.
 - Webhooks are verified (signature, replay window, size cap) before they are parsed.
-- Personal data stays out of logs. The shared opt-out list and the 30-day deletion rule (`modules/privacy`) apply to
+- Personal data stays out of logs. The shared opt-out list and the 30-day deletion rule (`platform/privacy`) apply to
   every product.
 - Standards: OWASP ASVS L2, OWASP Top 10, OWASP Top 10 for LLM applications, NIST SSDF. Detail in
   `docs/master-build-agent.md` and `docs/STANDARDS.md`.
 
 ## 3. Billing
 
-- One credit ledger for the whole platform (`modules/billing/ledger.ts`). A product never keeps its own balance.
+- One credit ledger for the whole platform (`platform/billing/ledger.ts`). A product never keeps its own balance.
 - Paid work holds credits first, then settles to the real cost, and returns what was not used.
 - Check the balance before spending with `spendableBalance()` (not `balance()`), in the same transaction as the usage
   line: it takes the business's spend lock, so two charges can't spend the same last credits (finding S-025).
-- Prices come from the price book the super admin publishes (`modules/admin`), never from numbers in the code.
+- Prices come from the price book the super admin publishes (`platform/admin`), never from numbers in the code.
 - A business that is read-only after its grace period can see its data but cannot start paid work.
 - Stripe runs in test mode until go-live. A business's own Stripe (for invoicing its customers) is a separate
-  connection (`modules/payments`) and is never mixed with platform billing.
+  connection (`platform/payments`) and is never mixed with platform billing.
 - Product switches (`tenants.products`: `prove`, `launch`, `run`, plus the `sms` add-on) are checked on the server
-  (`modules/identity/entitlements.ts`). A new route needs a `ROUTE_RULES` entry or the tests fail.
+  (`platform/identity/entitlements.ts`). A new route needs a `ROUTE_RULES` entry or the tests fail.
 
 ## 4. Module boundaries
 
@@ -61,8 +61,8 @@ this file only. The AI layer (every model call, whichever product makes it) is s
   (`tests/architecture/module-boundaries.test.ts` enforces this).
 - Modules talk through exported functions that take the caller's `Queryable`, or through events on the transactional
   outbox (`shared/events`). Pages and server actions hold no SQL.
-- Every outside provider sits behind one contract in `modules/integrations/ports/`, with a mock, a timeout, retries
-  and a circuit breaker. Feature code imports `modules/integrations/index.ts` only.
+- Every outside provider sits behind one contract in `platform/integrations/ports/`, with a mock, a timeout, retries
+  and a circuit breaker. Feature code imports `platform/integrations/index.ts` only.
 - Research engines run as separate services (`engines/`) behind the `ResearchEngine` contract.
 - Twelve-Factor: configuration comes from environment variables (`.env.example` lists names, never values).
 
@@ -119,7 +119,7 @@ The standards every change is built to. Detail and reference repositories are in
   marketing, research, agents, the platform hierarchy), read `docs/industry/<area>/RULES.md`. If it is missing or its
   "Checked on" date is over 90 days old, run the `industry-research` skill first (`.claude/skills/industry-research/`).
 - **One way to do each thing.** Use the existing helper (`withTenant`, `assertCan`, `audit`, the ledger, the ports in
-  `modules/integrations`) rather than writing a second one.
+  `platform/integrations`) rather than writing a second one.
 - **Migrations** are numbered after the last one on `main`, can be undone, run inside a transaction, and are applied to
   the live database only after a fresh backup (section 11) has passed its restore check.
 - **Dependencies** are pinned, licence-checked (`docs/engine-licenses.md`) and added only when the platform can't
@@ -160,14 +160,14 @@ When anything breaks or doesn't work the way it should, the platform notices it,
 client has to complain. Every fix is approved, recorded and turned into a test so the same problem can't come back.
 
 1. **Catch.** Every uncaught server error, failed background job step and error screen in a browser goes on the private
-   problem list (`modules/ops`, `docs/auto-fixer.md`). Personal data is blanked before it is stored. Health checks
+   problem list (`platform/ops`, `docs/auto-fixer.md`). Personal data is blanked before it is stored. Health checks
    (`/api/health`, the uptime workflow) catch an app that is down; the backup workflow catches a backup that failed.
 2. **Sort.** Each problem is sorted: a code bug (the fixer takes it), something that needs a person (a missing key,
    credits, a card), or a blip to watch.
 3. **Alert.** Anything that needs a person, a burst of one error, every live fix and every rollback raises an alert
    (Console → Security, plus Slack or email when the alert webhook is set).
 4. **Fix.** The automatic bug fixer runs every 3 hours. It writes a test that fails, fixes the code, and runs every
-   check. Only small, safe fixes that pass the safety gate (`modules/ops/gate.ts`) go live on their own; anything that
+   check. Only small, safe fixes that pass the safety gate (`platform/ops/gate.ts`) go live on their own; anything that
    touches the database, sign-in, permissions, billing, payments, keys or security waits for a person to approve.
    Larger findings from the review agents (`docs/IMPROVE-LOOP.md`) follow the same rule: Critical and Major items are
    fixed only after the owner approves them.
@@ -182,7 +182,7 @@ client has to complain. Every fix is approved, recorded and turned into a test s
   the transactional event outbox (`shared/events`), which keeps a record of every event. Together they show what happened,
   who did it and when.
 - **Nothing is deleted by accident.** Businesses and people are marked deleted first and removed only by the 30-day
-  deletion rule (`modules/privacy`). A migration never drops a column or table that still holds data without a backup
+  deletion rule (`platform/privacy`). A migration never drops a column or table that still holds data without a backup
   taken and checked first, and the pull request says so.
 - **Backups we can go back to.** The database is backed up on a schedule, encrypted, stored in a private R2 bucket and
   restored into a throwaway database to prove the backup is complete (`docs/operations.md`). Every app schema is

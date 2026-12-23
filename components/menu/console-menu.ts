@@ -5,7 +5,7 @@
  * The messaging area has 22 tabs in five groups: the side menu lists the groups and each page shows only its own group's
  * tabs (app/console/sms/SmsTabs.tsx).
  */
-import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, type Actor, type Permission } from "@/platform/identity/permissions";
 import type { MenuItem, MenuSection } from "./types";
 
 const SMS: Permission = "platform.sms.manage";

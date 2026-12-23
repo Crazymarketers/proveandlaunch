@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { EmailPause, EmailSender } from "@/modules/messaging";
+import type { EmailPause, EmailSender } from "@/products/messaging/messaging";
 import { decideEmailSender, liftEmailPause, setEmailPrice } from "../actions";
 
 type Sender = EmailSender & { tenantId: string; business: string };

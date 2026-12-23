@@ -10,9 +10,9 @@ import { launchAd, pasteAd, reportAd, stopAd, type AdsOut } from "./actions";
 
 const today = () => new Date().toISOString().slice(0, 10);
 type Errs = Record<string, string | undefined>;
-/** Where an ad can run, as the module names them (kept in step with CHANNEL_LABEL in modules/ads/launches.ts). */
+/** Where an ad can run, as the module names them (kept in step with CHANNEL_LABEL in products/launch/ads/launches.ts). */
 const CHANNELS: [string, string][] = [["meta", "Facebook and Instagram"], ["google", "Google"], ["linkedin", "LinkedIn"], ["tiktok", "TikTok"], ["other", "Somewhere else"]];
-/** What kind of ad it is, with what it means (kept in step with CATEGORY_LABEL and CATEGORY_NOTE in modules/ads/launches.ts). */
+/** What kind of ad it is, with what it means (kept in step with CATEGORY_LABEL and CATEGORY_NOTE in products/launch/ads/launches.ts). */
 const CATEGORIES: [string, string, string][] = [
   ["none", "None of these", ""],
   ["housing", "Housing", "Declare it as a housing ad on the ad platform. You can’t target by age, gender, postcode or lookalike audiences."],

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AdByAd } from "@/app/marketing/learning/LearningView";
-import type { LearningPage } from "@/modules/learning/view";
+import type { LearningPage } from "@/products/prove/learning/view";
 
 /** Multimodal step 7, Learning: each judged ad next to its real results. Aggregates only; no engine or provider name. */
 const row = (n: number, extra: object = {}) => ({ adId: `ad-${n}`, label: `Ad ${n}`, format: "video", hasFile: true, predictedRank: n, audienceScore: 80 - n * 5, expertScore: 60 + n,

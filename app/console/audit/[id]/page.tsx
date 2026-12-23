@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { auditEntry } from "@/modules/admin/console";
+import { auditEntry } from "@/platform/admin/console";
 import { whenWithTime } from "@/shared/format";
 
 export const metadata: Metadata = { title: "Audit entry" };

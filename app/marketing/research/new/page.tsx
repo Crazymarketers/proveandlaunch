@@ -2,11 +2,11 @@
  * Page `/marketing/research/new`. Permission checked on the server: `research.workspace` (via researchPage, after marketing.workspace).
  */
 
-import { can } from "@/modules/identity/permissions";
+import { can } from "@/platform/identity/permissions";
 import type { Metadata } from "next";
-import * as Research from "@/modules/research";
-import * as Disclaimer from "@/modules/disclaimer";
-import { modelByKey, modelByType, RESEARCH_MODELS } from "@/modules/research/models";
+import * as Research from "@/products/prove/research";
+import * as Disclaimer from "@/products/prove/disclaimer";
+import { modelByKey, modelByType, RESEARCH_MODELS } from "@/products/prove/research/models";
 import { researchPage } from "@/app/marketing/page-guard";
 import { NewExperiment } from "./NewExperiment";
 

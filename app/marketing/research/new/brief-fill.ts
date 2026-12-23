@@ -3,7 +3,7 @@
  * briefPrefill returns for the chosen model and puts it on the wizard's own fields; anything the brief doesn't know is
  * left as the person had it. `showValue` and `editValue` turn a brief field's value into plain words and back.
  */
-import type { ResearchModel } from "@/modules/research/models";
+import type { ResearchModel } from "@/products/prove/research/models";
 import type { FileRef } from "./MediaFiles";
 import type { Inputs } from "./ModelInputs";
 

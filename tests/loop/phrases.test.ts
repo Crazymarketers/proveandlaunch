@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cleanPhrase } from "@/modules/sales/phrases";
-import { categorise, categoryOfOutcome, CATEGORY_LABEL } from "@/modules/learning/categories";
+import { cleanPhrase } from "@/products/launch/sales/phrases";
+import { categorise, categoryOfOutcome, CATEGORY_LABEL } from "@/products/prove/learning/categories";
 
 describe("cleanPhrase (sales, before a phrase leaves the module)", () => {
   it("removes emails, phone numbers, links and the lead's and company's names, and cuts to 200 characters", () => {

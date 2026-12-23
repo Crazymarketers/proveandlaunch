@@ -1,6 +1,6 @@
 # SMS rules
 
-These rules apply to every change under `sms/`, to `modules/messaging/`, to the `messaging` schema migrations and,
+These rules apply to every change under `sms/`, to `products/messaging/messaging/`, to the `messaging` schema migrations and,
 later, to the SMS screens. They add to `docs/products/shared-rules.md` and the Marketing guidelines; where two rules
 differ, the stricter one wins. Read the file for each area your change touches before you start, and run its checklist
 before you say the change is done.

@@ -8,8 +8,8 @@
 | Media service (pytest, fixtures with known pictures, speech and timing) | `cd engines/media/service && PYTHONPATH=.:../../shared pytest tests` | 78 passed |
 | Type check / lint | `npx tsc --noEmit`, `npx eslint .` | clean |
 
-Media-specific app tests: `tests/research/media-*.test.ts`, `ad-test-media*.test.ts`, `wizard-media.test.tsx`,
-`ad-results-screen.test.tsx`, `brief-*.test.ts`, `owner-files-screen.test.tsx`, `tests/research/creative-outcomes.test.ts`,
+Media-specific app tests: `products/prove/tests/research/media-*.test.ts`, `ad-test-media*.test.ts`, `wizard-media.test.tsx`,
+`ad-results-screen.test.tsx`, `brief-*.test.ts`, `owner-files-screen.test.tsx`, `products/prove/tests/research/creative-outcomes.test.ts`,
 `tests/loop/learning-area.test.ts` (ad by ad), `tests/loop/ad-by-ad-screen.test.tsx`, `tests/security/body.test.ts`.
 
 These use fixtures and fake models. They prove the plumbing, checks and screens, not the quality of a real model's

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import * as AI from "@/modules/ai";
-import * as Autopilot from "@/modules/ai/autopilot";
-import * as Learning from "@/modules/learning";
-import { ForbiddenError } from "@/modules/identity/errors";
-import type { Actor } from "@/modules/identity/permissions";
+import * as AI from "@/platform/ai";
+import * as Autopilot from "@/platform/ai/autopilot";
+import * as Learning from "@/products/prove/learning";
+import { ForbiddenError } from "@/platform/identity/errors";
+import type { Actor } from "@/platform/identity/permissions";
 import { dispatchEvents } from "@/shared/events/consume";
 import { publish } from "@/shared/events/outbox";
 import { withPlatform, withSystem, withTenant } from "@/shared/db/tenant";

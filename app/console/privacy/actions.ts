@@ -4,7 +4,7 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as P from "@/modules/privacy";
+import * as P from "@/platform/privacy";
 import "./erasers"; // every module's part of a deletion, so privacy never imports them
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 

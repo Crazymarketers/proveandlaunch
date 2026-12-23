@@ -6,13 +6,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businessDetail, businesses, monthRange, priceBook } from "@/modules/admin/console";
-import { CAPABILITIES, LABELS } from "@/modules/integrations/routing";
-import * as I from "@/modules/integrations";
+import { businessDetail, businesses, monthRange, priceBook } from "@/platform/admin/console";
+import { CAPABILITIES, LABELS } from "@/platform/integrations/routing";
+import * as I from "@/platform/integrations";
 import { ago, money, monthLong, num, when } from "@/shared/format";
 import { BusinessView, type DetailProps } from "./BusinessView";
 
-import { RUN_INDUSTRIES } from "@/modules/identity/run-intake";
+import { RUN_INDUSTRIES } from "@/platform/identity/run-intake";
 
 export const metadata: Metadata = { title: "Business" };
 

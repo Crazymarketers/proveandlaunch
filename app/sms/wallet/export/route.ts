@@ -7,8 +7,8 @@
 
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { FeatureOff, walletCsv } from "@/modules/messaging";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import { FeatureOff, walletCsv } from "@/products/messaging/messaging";
 
 export const dynamic = "force-dynamic";
 

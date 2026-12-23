@@ -29,7 +29,7 @@ pattern for the other three.
 
 1. A new research model, **Ad test** (`modelType: "ad_test"`), routed to TinyTroupe, behind the existing research module
    (same queue, limits, permissions, statuses, RLS).
-2. An HTTP adapter (`modules/research/adapters/tinytroupe.ts`) implementing `ResearchEngine` against the engine service
+2. An HTTP adapter (`products/prove/research/adapters/tinytroupe.ts`) implementing `ResearchEngine` against the engine service
    contract (`POST /runs`, `GET /runs/{id}`, cancel), covered by the existing engine contract test.
 3. The TinyTroupe-side `ad_test` scenario (Python), runnable inside the TinyTroupe service once it exists.
 4. Output mapped into the standard `ResearchResult`, plus an ad-specific `adTest` block.
@@ -91,7 +91,7 @@ pattern for the other three.
 
 ## The design
 
-### Inputs (`AdTestInputsSchema`, in `modules/research/types.ts`)
+### Inputs (`AdTestInputsSchema`, in `products/prove/research/types.ts`)
 
 `CreateExperimentSchema` becomes a union keyed on `modelType`: the four existing models keep today's shape unchanged,
 `ad_test` takes `brief` (what's being advertised, 20 to 4,000 characters, as now), `audience` (as now) and these inputs.
@@ -139,7 +139,7 @@ complete (confidence lowered, a reason says it hit the budget) and charged for w
 reason on our side (engine down, invalid result, timeout) gets everything back. A cancelled run is charged for what it
 used before the cancel.
 
-### The TinyTroupe adapter (`modules/research/adapters/tinytroupe.ts`)
+### The TinyTroupe adapter (`products/prove/research/adapters/tinytroupe.ts`)
 
 - Config from env: `RESEARCH_TINYTROUPE_URL`, `ENGINE_SERVICE_TOKEN` (secret). Missing config: the route stays on the
   mock engine and the console says so.

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { LibraryRow } from "@/modules/research";
+import type { LibraryRow } from "@/products/prove/research";
 import { when } from "@/shared/format";
 import { statusTag } from "./status";
 

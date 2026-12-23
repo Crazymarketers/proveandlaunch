@@ -18,7 +18,7 @@ import path from "node:path";
 /**
  * The schemas the backup dumps (the app's own, not Supabase's). Every module's schema must be here: until 2026-12-11
  * ads, agents, disclaimer, hiring, learning, marketing, ops, payments and research were missing, so those areas were
- * not backed up. `missingSchemas()` now stops a backup that would leave one out, and tests/ops/backup.test.ts fails
+ * not backed up. `missingSchemas()` now stops a backup that would leave one out, and platform/tests/ops/backup.test.ts fails
  * when a migration adds a schema that isn't listed.
  */
 export const APP_SCHEMAS = [

@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import { listCampaigns, myAllowance, myCreditValue, smsOverview } from "@/modules/messaging";
+import { listCampaigns, myAllowance, myCreditValue, smsOverview } from "@/products/messaging/messaging";
 import { SPACES } from "./departments";
 import { NoSms } from "./NoSms";
 import { smsPage } from "./guard";

@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { BillLimits, BillOrder, BillProduct } from "@/modules/messaging";
+import type { BillLimits, BillOrder, BillProduct } from "@/products/messaging/messaging";
 import { checkBillAccount, orderBill } from "../actions";
 import { ACCOUNT_WORDS, BILL_KIND_WORDS, ORDER_STATE, creditsFor, naira } from "./words";
 

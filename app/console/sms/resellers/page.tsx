@@ -9,8 +9,8 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { resellersConsole } from "@/modules/billing/resellers";
-import { resellerEarningsAll, smsTabCounts } from "@/modules/messaging";
+import { resellersConsole } from "@/platform/billing/resellers";
+import { resellerEarningsAll, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { ResellersConsoleView } from "./ResellersConsoleView";
 

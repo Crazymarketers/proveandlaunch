@@ -1,13 +1,13 @@
 /**
  * Page `/sales/inbox`. Permission checked on the server: `sales.workspace` (via salesPage; others see the restricted
  * state from the sales layout). A salesperson sees replies on their own leads; the owner sees the team's and can narrow
- * to one person. The words of a reply show only to the person whose mailbox received it (see modules/sales/inbox.ts).
+ * to one person. The words of a reply show only to the person whose mailbox received it (see products/launch/sales/inbox.ts).
  */
 
 import type { Metadata } from "next";
-import * as S from "@/modules/sales";
-import * as AP from "@/modules/ai/autopilot";
-import { shell } from "@/modules/business/overview";
+import * as S from "@/products/launch/sales";
+import * as AP from "@/platform/ai/autopilot";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
 import { data, salesPage, seesTeam } from "../page-guard";

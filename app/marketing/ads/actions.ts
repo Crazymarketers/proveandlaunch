@@ -4,8 +4,8 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as Ads from "@/modules/ads";
-import { can } from "@/modules/identity/permissions";
+import * as Ads from "@/products/launch/ads";
+import { can } from "@/platform/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /** What every ads action returns to its form. */

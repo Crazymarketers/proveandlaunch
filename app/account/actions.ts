@@ -5,9 +5,9 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/modules/identity/sessions";
-import { assertCan, type Actor } from "@/modules/identity/permissions";
-import * as TwoStep from "@/modules/identity/two-step";
+import { getSession } from "@/platform/identity/sessions";
+import { assertCan, type Actor } from "@/platform/identity/permissions";
+import * as TwoStep from "@/platform/identity/two-step";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };

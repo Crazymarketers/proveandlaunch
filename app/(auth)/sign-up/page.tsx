@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { signupState } from "@/modules/identity/signup";
+import { signupState } from "@/platform/identity/signup";
 import { SIGNUP_COOKIE } from "./cookie";
 import { SignUp } from "./SignUp";
 

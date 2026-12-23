@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { encryptSecret, decryptSecret, hashToken, newToken } from "@/shared/security/crypto";
-import { totpAt, verifyTotp, base32Encode, base32Decode } from "@/modules/identity/totp";
+import { totpAt, verifyTotp, base32Encode, base32Decode } from "@/platform/identity/totp";
 
 describe("crypto", () => {
   it("round-trips an encrypted secret and never stores plaintext", () => {

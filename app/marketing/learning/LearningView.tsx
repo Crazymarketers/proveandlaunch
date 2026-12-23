@@ -3,7 +3,7 @@
  */
 
 import Link from "next/link";
-import type { LearningPage } from "@/modules/learning/view";
+import type { LearningPage } from "@/products/prove/learning/view";
 import { num, shortDate, when } from "@/shared/format";
 import { EmptyState } from "@/components/ui/States";
 import { LearningLabel } from "@/components/learning/LearningLabel";

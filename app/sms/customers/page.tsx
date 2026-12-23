@@ -1,6 +1,6 @@
 /**
  * Page `/sms/customers`. Permission checked on the server: `sms.send` (via smsPage) and `billing.manage` (the owner),
- * checked again in modules/messaging/resellers.ts; anyone else sees the permission-denied state.
+ * checked again in products/messaging/messaging/resellers.ts; anyone else sees the permission-denied state.
  *
  * A reseller's customers (BetaSMS spec phase 3): the sign-up link that brings customers in, each customer's credits
  * and use, moving units to them or taking back units given (with an authenticator code), credits given on credit and
@@ -10,7 +10,7 @@
  */
 
 import type { Metadata } from "next";
-import { resellerPage, resellerPricing } from "@/modules/messaging";
+import { resellerPage, resellerPricing } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { SPACES } from "../departments";

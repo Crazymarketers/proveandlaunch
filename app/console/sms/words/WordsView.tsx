@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { SpamStopped, WordAction, WordRule } from "@/modules/messaging";
+import type { SpamStopped, WordAction, WordRule } from "@/products/messaging/messaging";
 import { addWordRule, removeWordRule } from "../actions";
 
 /** What each action does, in the words the super admin reads. */

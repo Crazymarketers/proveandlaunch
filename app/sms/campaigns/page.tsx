@@ -6,7 +6,7 @@
  */
 
 import type { Metadata } from "next";
-import { listCampaigns, mySenderIds, myWarnWords, smsOverview } from "@/modules/messaging";
+import { listCampaigns, mySenderIds, myWarnWords, smsOverview } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { CampaignsView } from "./CampaignsView";

@@ -3,7 +3,7 @@
  * actions that check `billing.manage` again.
  */
 "use client";
-import type { Product } from "@/modules/identity/entitlements";
+import type { Product } from "@/platform/identity/entitlements";
 import Link from "next/link";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";

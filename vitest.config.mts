@@ -26,14 +26,14 @@ export default defineConfig({
     // Raise the floors as tests are added; never lower them to get a merge through.
     coverage: {
       provider: "v8",
-      include: ["modules/**/*.ts", "shared/**/*.ts"],
+      include: ["products/**/*.ts", "platform/**/*.ts", "shared/**/*.ts"],
       // Command-line database scripts (run by hand, not by the app) and static data.
       exclude: ["shared/db/seed.ts", "shared/db/up.ts", "shared/db/migrate.ts", "shared/db/bootstrap.ts", "shared/countries.ts"],
       reporter: ["text-summary", "json-summary"],
       thresholds: {
         lines: 92, statements: 87, functions: 90, branches: 74,
-        "modules/admin/**": { lines: 80 },
-        "modules/identity/**": { lines: 95 },
+        "platform/admin/**": { lines: 80 },
+        "platform/identity/**": { lines: 95 },
         "shared/security/**": { lines: 95 },
       },
     },

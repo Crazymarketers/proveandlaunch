@@ -5,9 +5,9 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { priceBook } from "@/modules/admin/console";
-import { PRESETS } from "@/modules/integrations/routing";
-import { RUN_INDUSTRIES } from "@/modules/identity/run-intake";
+import { priceBook } from "@/platform/admin/console";
+import { PRESETS } from "@/platform/integrations/routing";
+import { RUN_INDUSTRIES } from "@/platform/identity/run-intake";
 import { NewBusiness } from "./NewBusiness";
 
 export const metadata: Metadata = { title: "Create a business" };

@@ -1,12 +1,12 @@
 /**
  * Route `POST /api/ussd/<partner>`: every step of a USSD dial, sent by the network's USSD partner (BetaSMS spec phase
  * 5d). Nobody is signed in. The partner's adapter checks the request really came from it before anything is read
- * (modules/integrations/ussd.ts); an unknown partner is 404 and an unchecked request 401, and neither touches the
+ * (platform/integrations/ussd.ts); an unknown partner is 404 and an unchecked request 401, and neither touches the
  * database. The answer is the next screen in the partner's format, or the end of the dial.
  */
 import { readCapped } from "@/shared/security/body";
-import { ussdPartner } from "@/modules/integrations";
-import { ussdRequest, USSD_UNAVAILABLE } from "@/modules/messaging";
+import { ussdPartner } from "@/platform/integrations";
+import { ussdRequest, USSD_UNAVAILABLE } from "@/products/messaging/messaging";
 
 export const dynamic = "force-dynamic";
 

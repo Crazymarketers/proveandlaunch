@@ -11,14 +11,14 @@ import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import * as A from "../../actions";
-import type { PartKey } from "@/modules/identity/parts";
-import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
+import type { PartKey } from "@/platform/identity/parts";
+import { ASSIGNABLE_ROLES, BUSINESS_ROLES, ROLE_SUMMARY, isSeller, roleLabel, type AssignableRole } from "@/platform/identity/permissions";
 
-/** One service the owner can switch for this person, as the server offers it (modules/identity/services.ts). */
+/** One service the owner can switch for this person, as the server offers it (platform/identity/services.ts). */
 export type ServiceRow = { key: string; label: string; blurb: string; on: boolean; needs: string | null; available: boolean;
   /** The levels to choose from when this service brings a job in another department; empty when their main role gives it. */
   levels: { key: AssignableRole; label: string }[]; level: string | null;
-  /** The parts inside it the owner can switch one by one (modules/identity/parts.ts). */
+  /** The parts inside it the owner can switch one by one (platform/identity/parts.ts). */
   parts: { key: PartKey; label: string; blurb: string; /** Which jobs use it. */ jobs: string[] }[] };
 type M = { id: string; kind: "user" | "invite"; name: string; email: string; role: string; roleKey: string; mainRole: string; status: "Active" | "Invited" | "Expired"; initials: string; mfa: string; seen: string };
 

@@ -4,7 +4,7 @@
  * can't be used to send people elsewhere. Public; the per-recipient token is the only key. An unknown token or link
  * goes to the home page.
  */
-import { newsletterEvent } from "@/modules/messaging";
+import { newsletterEvent } from "@/products/messaging/messaging";
 import { appUrl } from "@/shared/config";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ t: string; n: string }> }) {

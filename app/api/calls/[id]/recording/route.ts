@@ -2,10 +2,10 @@
  * A call's recording, decrypted for this request only, for the rep who placed the call or the owner. Every play is
  * audited. Never cached, never indexed, and served as a plain download the page's audio player streams.
  */
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
 import { authorize } from "@/shared/security/guard";
-import { can } from "@/modules/identity/permissions";
-import * as S from "@/modules/sales";
+import { can } from "@/platform/identity/permissions";
+import * as S from "@/products/launch/sales";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
 
 const NO_STORE = { "cache-control": "private, no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" };

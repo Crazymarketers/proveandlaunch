@@ -1,4 +1,4 @@
-"""Ad test inputs, as the app's TinyTroupe adapter sends them (modules/research/adapters/tinytroupe.ts).
+"""Ad test inputs, as the app's TinyTroupe adapter sends them (products/prove/research/adapters/tinytroupe.ts).
 
 Validated by the engine service at POST /runs (422 on failure). Limits match the app's AdTestInputsSchema.
 """

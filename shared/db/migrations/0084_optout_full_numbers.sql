@@ -16,7 +16,7 @@
 -- hash stays the row's identity: for a phone with a country code it is SHA-256("phone:+<all digits>"), so the same
 -- last 10 digits can be on the list once per country. loose_hash (last 10 digits) is what phones match on.
 -- Only privacy functions read the list (the table stays platform-only under RLS); the matching rule lives in one
--- place, privacy.opted_out_subjects. modules/privacy/subject.ts makes the fingerprints; keep the two in step.
+-- place, privacy.opted_out_subjects. platform/privacy/subject.ts makes the fingerprints; keep the two in step.
 --
 -- Numbered 0084: 0083 is taken by the SMS gateway pull request. Additive, and safe to apply before the code ships: the
 -- 0016 functions keep their signatures and keep blocking at least as much as before.

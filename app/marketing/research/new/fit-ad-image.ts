@@ -8,7 +8,7 @@
  * The pure parts (needsFitting, scaledSize, fitToLimit) are tested; fitAdImage does the drawing with the browser's canvas.
  */
 
-/** The server's limit (modules/research/ad-images.ts MAX_IMAGE_BYTES); a test keeps the two equal. */
+/** The server's limit (products/prove/research/ad-images.ts MAX_IMAGE_BYTES); a test keeps the two equal. */
 export const AD_IMAGE_MAX_BYTES = 1_572_864;
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
 /** Long-side caps tried in turn: plenty for an ad, and each step roughly halves the pixels. */

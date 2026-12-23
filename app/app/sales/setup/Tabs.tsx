@@ -5,11 +5,11 @@
  */
 
 import { PartLink as Link } from "@/components/parts/PartLink";
-import type { Actor } from "@/modules/identity/permissions";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
-import * as AP from "@/modules/ai/autopilot";
-import { activity } from "@/modules/business/overview";
+import type { Actor } from "@/platform/identity/permissions";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
+import * as AP from "@/platform/ai/autopilot";
+import { activity } from "@/platform/business/overview";
 import { fullDate, shortDate, when } from "@/shared/format";
 import { asOwner } from "../../owner";
 import { Continuity, DealsCsv, DeletionRequests, SignalActions, StartListening, Suppressions } from "./Panels";
@@ -325,7 +325,7 @@ export async function ComplianceTab({ actor, tab }: { actor: Actor; tab: string 
     return <Suppressions rows={rows.map((r) => ({ id: r.id, value: r.value, reason: r.reason || "Opted out", when: shortDate(r.createdAt) }))} />;
   }
   if (tab === "requests") {
-    const P = await import("@/modules/privacy");
+    const P = await import("@/platform/privacy");
     const asked = await P.myDeletionRequests(actor);
     if (!asked.ok) throw new Error(asked.error);
     const STATUS = { open: "Waiting", done: "Deleted", cancelled: "Closed" } as const;

@@ -10,8 +10,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AUTO_REPLY_DEFAULTS, autoReplies, listReplies } from "@/modules/messaging";
-import { can } from "@/modules/identity/permissions";
+import { AUTO_REPLY_DEFAULTS, autoReplies, listReplies } from "@/products/messaging/messaging";
+import { can } from "@/platform/identity/permissions";
 import { AutoRepliesPanel } from "./AutoRepliesPanel";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";

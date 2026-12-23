@@ -107,7 +107,7 @@ def records(n=10, refs=("E1",)):
 
 
 def test_transcript_follows_the_apps_protocol(tmp_path):
-    """Mirrors checkTranscript in modules/research/protocol.ts: the app refuses a result whose transcript fails these."""
+    """Mirrors checkTranscript in products/prove/research/protocol.ts: the app refuses a result whose transcript fails these."""
     recs = records(10)
     ev = [{"ref": "E1", "title": "Clinic survey", "snippet": "Most missed calls happen at lunch.", "kind": "web"}]
     doc = run_ad_test(inputs(personas=recs, persona_count=10, rounds=2, evidence=ev, interviews=2), ctx(tmp_path), FakeAgents())

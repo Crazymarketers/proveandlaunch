@@ -2,12 +2,12 @@
  * Turns a recording the person picked into phone-quality WAV in their own browser (owner, 22 Dec 2026: "upload their
  * own recorded voice ... in any audio format ... If they upload MP3, you should convert it to wave so that it reduces
  * the size"). The browser decodes whatever it can play (MP3, M4A/AAC, OGG, Opus, FLAC, WebM, WAV), mixes it to one
- * channel at 8 kHz and writes 8-bit mu-law WAV (modules/messaging/phone-audio.ts): 8 KB a second, half a typical MP3.
+ * channel at 8 kHz and writes 8-bit mu-law WAV (products/messaging/messaging/phone-audio.ts): 8 KB a second, half a typical MP3.
  * Decoding happens here, not on our servers, so a hostile file never reaches a decoder we run; the server still reads
  * the WAV it gets strictly before storing it.
  */
 "use client";
-import { PHONE_RATE, phoneWav } from "@/modules/messaging/phone-audio";
+import { PHONE_RATE, phoneWav } from "@/products/messaging/messaging/phone-audio";
 
 /** The largest file the browser will try to read (a long WAV straight from a recorder can be big). */
 export const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;

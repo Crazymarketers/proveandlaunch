@@ -6,8 +6,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { priceBook, providerCosts } from "@/modules/admin/console";
-import { THIN_MARGIN, creditSources, margin } from "@/modules/admin/pricing-math";
+import { priceBook, providerCosts } from "@/platform/admin/console";
+import { THIN_MARGIN, creditSources, margin } from "@/platform/admin/pricing-math";
 import { EmptyState } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Provider costs" };

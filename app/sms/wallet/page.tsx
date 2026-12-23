@@ -1,6 +1,6 @@
 /**
  * Page `/sms/wallet`. Permission checked on the server: `sms.send` to see the balance (via smsPage); topping up, the
- * top-ups, the referral code and the history need `billing.manage` (the owner), checked again in modules/messaging.
+ * top-ups, the referral code and the history need `billing.manage` (the owner), checked again in products/messaging/messaging.
  *
  * The wallet (BetaSMS spec phase 2): the balance in credits and in money, top-ups in local money on a payment
  * partner's own page (we never see a card or PIN), promo codes, the business's referral code and the wallet history
@@ -9,7 +9,7 @@
  */
 
 import type { Metadata } from "next";
-import { confirmSmsTopup, smsWallet } from "@/modules/messaging";
+import { confirmSmsTopup, smsWallet } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { SPACES } from "../departments";

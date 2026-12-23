@@ -2,7 +2,7 @@
 
 The self-hosted tools from the Baaraku Agentic Workforce Blueprint v1.1 (pack 15, Executive / Operations, and the
 shared core). The person approved the full list on 2026-12-07. The list itself, with each tool's licence, pinned
-version and status, lives in `modules/integrations/assistant-tools.ts` and shows on
+version and status, lives in `platform/integrations/assistant-tools.ts` and shows on
 **Console → Integrations → Personal assistant tools**.
 
 None of these run inside the Cloudflare Worker. Like the research engines, they run on the owner's Mac for now; a

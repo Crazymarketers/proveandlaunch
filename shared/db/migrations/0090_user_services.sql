@@ -1,7 +1,7 @@
 -- The owner chooses each person's services (asked for 2026-12-20: "everything should be determined by the admin").
 --
 -- identity.users.services is the list of services one person may use: sales, voice (calls), sms (texting), research,
--- marketing and agents (modules/identity/services.ts). Null means no limit, so everyone who exists today keeps exactly
+-- marketing and agents (platform/identity/services.ts). Null means no limit, so everyone who exists today keeps exactly
 -- what their role and their business's products give them; nothing changes until an owner switches something off.
 -- Services only take access away: the role still decides department and whose data a person sees, and the app checks
 -- the list on the server in can() and the request guard.
@@ -34,7 +34,7 @@ alter table identity.users add column services text[];
 alter table identity.users add constraint users_services_valid check (identity.services_valid(services));
 
 comment on column identity.users.services is
-  'Services the owner gave this person (modules/identity/services.ts). Null = no limit. Only an owner or the platform changes it, never for themselves.';
+  'Services the owner gave this person (platform/identity/services.ts). Null = no limit. Only an owner or the platform changes it, never for themselves.';
 
 -- Who may change a person's services. Mirrors guard_role_change (0036): the owner of the business, the platform, or the
 -- system context (migrations, seeds); never the person themselves, and never across businesses (RLS already pins the

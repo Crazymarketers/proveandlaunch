@@ -22,7 +22,7 @@
 --     key before they reach the database); a staff member reviews and approves or refuses with a note. The level in
 --     force is in identity.kyc_status (platform writes only). Level 0 starts with no limits, so nothing changes for any
 --     business until the super admin sets limits. Papers of a refused or withdrawn request are deleted after 30 days.
---     A partner check (an ID-check provider) can come later behind modules/integrations.
+--     A partner check (an ID-check provider) can come later behind platform/integrations.
 --
 --  4. Feature switches per business. messaging.business_features lists the SMS features the super admin has switched
 --     off for one business (none by default): the HTTP API, SMPP, sending from the site, the address book, repeat
@@ -94,7 +94,7 @@ create trigger tenants_guard_idle before update of idle_minutes on identity.tena
 create table identity.staff_roles (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 2 and 60),
-  -- Console permissions this role has (modules/identity/permissions.ts). platform.console is how staff open the
+  -- Console permissions this role has (platform/identity/permissions.ts). platform.console is how staff open the
   -- console at all; managing staff roles is never on the list (only full admins do that).
   perms text[] not null check (perms <@ array['platform.console','business.manage_all','integrations.manage','plans.manage',
     'audit.read_all','privacy.manage','platform.research','platform.agents','platform.sms.manage','platform.security']::text[]
@@ -194,7 +194,7 @@ grant execute on function identity.session_lookup(text) to proveandlaunch_app;
 create table identity.kyc_levels (
   level smallint primary key check (level between 0 and 5),
   name text not null check (char_length(name) between 2 and 60),
-  -- Papers a business sends to reach this level (modules/identity/kyc.ts KYC_PAPERS).
+  -- Papers a business sends to reach this level (platform/identity/kyc.ts KYC_PAPERS).
   needs text[] not null default '{}' check (needs <@ array['id_card','company_registration','utility_bill','director_id','tax_certificate']::text[]),
   -- The most SMS credits a business at this level may buy through the top-up page in 30 days. Null = no limit.
   topup_credits_30d int check (topup_credits_30d > 0),
@@ -313,7 +313,7 @@ grant execute on function identity.purge_kyc_documents() to proveandlaunch_app;
 
 create table messaging.business_features (
   tenant_id uuid primary key references identity.tenants(id),
-  -- Features switched off for this business (modules/messaging/features.ts SMS_FEATURES). Empty = everything on.
+  -- Features switched off for this business (products/messaging/messaging/features.ts SMS_FEATURES). Empty = everything on.
   off text[] not null default '{}' check (off <@ array['api','smpp','web','address_book','repeats','scheduling','webhooks','exports','top_up']::text[]
     and array_position(off, null) is null),
   note text check (char_length(note) <= 500),

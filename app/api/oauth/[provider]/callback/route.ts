@@ -6,8 +6,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authorize, asActor } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { OAUTH_COOKIE, afterUserConnect, finishConnect } from "@/modules/integrations";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import { OAUTH_COOKIE, afterUserConnect, finishConnect } from "@/platform/integrations";
 
 export async function GET(req: Request, ctx: { params: Promise<{ provider: string }> }) {
   const { provider } = await ctx.params;

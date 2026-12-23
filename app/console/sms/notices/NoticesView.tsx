@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, FIELDS_GRID, runForm, type FormError } from "@/components/console/FormDialog";
-import type { ConsoleBanner, NoticeSettings } from "@/modules/messaging";
+import type { ConsoleBanner, NoticeSettings } from "@/products/messaging/messaging";
 import { endBanner, saveBanner, setNoticeSettings } from "../actions";
 
 const TONE: Record<ConsoleBanner["tone"], [string, string]> = { issue: ["Delivery problem", "warn"], info: ["News", ""], promo: ["Offer", "ok"] };

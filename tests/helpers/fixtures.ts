@@ -19,7 +19,7 @@ export async function makeTenant(name = "Tenant " + randomUUID().slice(0, 6)) {
   });
 }
 
-export async function makeUser(tenantId: string | null, role: import("@/modules/identity/permissions").Role, email?: string) {
+export async function makeUser(tenantId: string | null, role: import("@/platform/identity/permissions").Role, email?: string) {
   return withPlatform(PLATFORM_ACTOR, async (q) => {
     const r = await q.query<{ id: string }>(
       "insert into identity.users(tenant_id, email, name, role, password_hash, status) values ($1, $2, $3, $4, 'x', 'active') returning id",
@@ -229,8 +229,8 @@ export function oneAtATime<Q extends { query: (...a: never[]) => Promise<unknown
 
 /** Records that each person accepted the current AI simulation disclaimer, so research tests can create and run experiments. */
 export async function acceptDisclaimer(...people: { userId: string; tenantId: string | null }[]) {
-  const { DISCLAIMER } = await import("@/modules/disclaimer/text");
-  const { fingerprint } = await import("@/modules/disclaimer/fingerprint");
+  const { DISCLAIMER } = await import("@/products/prove/disclaimer/text");
+  const { fingerprint } = await import("@/products/prove/disclaimer/fingerprint");
   await withPlatform(PLATFORM_ACTOR, async (q) => {
     for (const p of people) await q.query(
       "insert into disclaimer.acceptances(tenant_id, user_id, version, text_sha256) values ($1, $2, $3, $4) on conflict do nothing",

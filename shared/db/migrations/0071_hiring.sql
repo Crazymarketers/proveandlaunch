@@ -236,7 +236,7 @@ alter table integrations.providers drop constraint providers_category_check;
 alter table integrations.providers add constraint providers_category_check
   check (category in ('signals','contacts','verification','voice','ai','payments','ads','research','outreach','calendar','email','assistant','credentials'));
 -- NPI registry and the OIG list are free public data with no key ("Self-hosted": nothing to paste). SAM.gov needs a free
--- api.data.gov key, pasted on the console. Each adapter stays off until its flag is "live" (modules/integrations/catalog.ts).
+-- api.data.gov key, pasted on the console. Each adapter stays off until its flag is "live" (platform/integrations/catalog.ts).
 insert into integrations.providers(key, display_name, category, status, pillar, business_label, key_type, used_for, backup, sort)
 values
   ('NPIRegistry', 'NPI Registry (CMS NPPES)', 'credentials', 'connected', 'Hiring', 'Provider registry', 'Self-hosted', 'Clinician identity, licence numbers and states. Free public data, no key', 'None', 90),

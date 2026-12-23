@@ -8,10 +8,10 @@
  * What a product can't do yet is listed for the owner only, marked Soon and without a link. When it is built, move it
  * from `soon` to `items` under the same key.
  */
-import { isOnly } from "@/modules/identity/entitlements";
-import { can, type Actor, type Permission } from "@/modules/identity/permissions";
-import { inEachJob } from "@/modules/identity/jobs";
-import { partLinkAllowed, partOn, type PartKey } from "@/modules/identity/parts";
+import { isOnly } from "@/platform/identity/entitlements";
+import { can, type Actor, type Permission } from "@/platform/identity/permissions";
+import { inEachJob } from "@/platform/identity/jobs";
+import { partLinkAllowed, partOn, type PartKey } from "@/platform/identity/parts";
 import type { MenuItem, MenuSection, SoonItem } from "./types";
 
 /** One icon per product, as drawn in the original side bars. */

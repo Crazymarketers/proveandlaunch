@@ -47,7 +47,7 @@ For each problem in order:
    server, input validation, no personal data in logs or errors, no secrets, no provider names shown to businesses).
    Any doubt: hand to a person.
 8. Run main's copy of the gate:
-   `mkdir -p /tmp/gate/modules/ops /tmp/gate/scripts && git show origin/main:modules/ops/gate.ts > /tmp/gate/modules/ops/gate.ts && git show origin/main:scripts/autofix-gate.ts > /tmp/gate/scripts/autofix-gate.ts && npx tsx /tmp/gate/scripts/autofix-gate.ts origin/main HEAD`
+   `mkdir -p /tmp/gate/platform/ops /tmp/gate/scripts && git show origin/main:platform/ops/gate.ts > /tmp/gate/platform/ops/gate.ts && git show origin/main:scripts/autofix-gate.ts > /tmp/gate/scripts/autofix-gate.ts && npx tsx /tmp/gate/scripts/autofix-gate.ts origin/main HEAD`
 9. Commit ("fix(<area>): <what> (auto-fix)"), push, open a PR to `main` titled "Auto-fix: <plain summary>" with: what
    was wrong in general terms, the test added, the checks run, the gate result. Add assignee Crazymarketers. Report
    `pr_opened` with the PR number.
