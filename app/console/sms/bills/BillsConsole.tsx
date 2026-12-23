@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { BillProduct, BillReview } from "@/modules/messaging";
+import type { BillProduct, BillReview } from "@/products/messaging/messaging";
 import { resolveBillOrder, saveBillProduct, setBillBusiness, setBillSettings } from "../actions";
 import { BILL_KIND_WORDS, naira } from "../../../sms/bills/words";
 

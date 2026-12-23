@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { accessRequests, liveSession } from "@/modules/admin/console";
+import { accessRequests, liveSession } from "@/platform/admin/console";
 import { num, shortDate, when } from "@/shared/format";
 import { OversightView, type OversightProps } from "./OversightView";
 

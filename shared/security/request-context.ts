@@ -6,10 +6,10 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
-import { SESSION } from "@/modules/identity/sessions";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import type { Actor, Permission } from "@/modules/identity/permissions";
-import type { Product } from "@/modules/identity/entitlements";
+import { SESSION } from "@/platform/identity/sessions";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import type { Actor, Permission } from "@/platform/identity/permissions";
+import type { Product } from "@/platform/identity/entitlements";
 import { authorize, type RequestMeta } from "./guard";
 import { clientIp } from "./client-ip";
 

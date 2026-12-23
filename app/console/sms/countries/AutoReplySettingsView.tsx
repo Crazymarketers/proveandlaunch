@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { AutoReplySettings } from "@/modules/messaging";
+import type { AutoReplySettings } from "@/products/messaging/messaging";
 import { setAutoReplySettings } from "../actions";
 
 /** The panel and its dialog. */

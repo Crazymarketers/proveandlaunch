@@ -4,7 +4,7 @@
  */
 "use server";
 import { cookies } from "next/headers";
-import { completeSignup } from "@/modules/business/signup";
+import { completeSignup } from "@/platform/business/signup";
 import { requestMeta } from "@/shared/security/request-context";
 import { setPending } from "../../flow";
 import { REFERRAL_COOKIE, RESELLER_COOKIE, SIGNUP_COOKIE } from "../cookie";

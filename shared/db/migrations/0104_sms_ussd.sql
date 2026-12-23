@@ -1,8 +1,8 @@
 -- USSD menus (BetaSMS spec phase 5d; owner, 21 Dec 2026: "build everything in the document"): "carrier billing, USSD".
--- A business writes a menu (screens with numbered choices and typed answers, modules/messaging/ussd-menu.ts); the
+-- A business writes a menu (screens with numbered choices and typed answers, products/messaging/messaging/ussd-menu.ts); the
 -- super admin gives it a USSD code (like *347*12#) from the codes we hold with the networks; people dial it, move
 -- through the screens, and their typed answers are kept for the business. The network's USSD partner calls our
--- route (/api/ussd/<partner>) for every step and we answer with the next screen (modules/integrations/ussd.ts).
+-- route (/api/ussd/<partner>) for every step and we answer with the next screen (platform/integrations/ussd.ts).
 --
 --  * messaging.ussd_menus: a business's menus (owner and marketing lead). Only a menu with a code goes live.
 --  * messaging.ussd_codes: the codes we hold and which business and menu each is given to (platform only; a business
@@ -31,7 +31,7 @@ create table messaging.ussd_menus (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references identity.tenants(id),
   name text not null check (char_length(name) between 1 and 80),
-  -- The menu as the business wrote it; parsed and checked by modules/messaging/ussd-menu.ts on save and on every dial.
+  -- The menu as the business wrote it; parsed and checked by products/messaging/messaging/ussd-menu.ts on save and on every dial.
   source text not null check (char_length(source) between 1 and 10000),
   status text not null default 'draft' check (status in ('draft', 'live', 'off')),
   code_requested boolean not null default false,

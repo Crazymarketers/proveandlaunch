@@ -1,5 +1,5 @@
-import * as Research from "@/modules/research";
-import type { Actor } from "@/modules/identity/permissions";
+import * as Research from "@/products/prove/research";
+import type { Actor } from "@/platform/identity/permissions";
 
 type Meta = { ip: string; userAgent: string };
 const ok = <T>(r: { ok: true; data: T } | { ok: false; error: string }): T => { if (!r.ok) throw new Error(r.error); return r.data; };

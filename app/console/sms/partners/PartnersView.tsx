@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import type { PartnerView } from "@/modules/messaging";
+import type { PartnerView } from "@/products/messaging/messaging";
 import { publishPartnerPrice, savePartner, setPartnerPassword } from "../actions";
 import { ago, minorDigits, n, pct } from "../format";
 
@@ -92,7 +92,7 @@ function pairs(s: string): Record<string, string> {
   return Object.fromEntries(s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => [l.slice(0, l.indexOf("=") < 0 ? l.length : l.indexOf("=")).trim(), l.includes("=") ? l.slice(l.indexOf("=") + 1).trim() : ""]));
 }
 
-/** The HTTP form as the profile the server checks (modules/messaging/http-partners.ts). Empty optional boxes are left out. */
+/** The HTTP form as the profile the server checks (products/messaging/messaging/http-partners.ts). Empty optional boxes are left out. */
 function profile(h: HttpForm) {
   const opt = (v: string) => (v.trim() ? v.trim() : undefined);
   return { path: h.path.trim() || "/", body: h.body, auth: h.auth, auth_name: h.auth === "header" || h.auth === "body" ? opt(h.authName) : undefined,

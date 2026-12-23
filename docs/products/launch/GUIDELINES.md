@@ -18,10 +18,10 @@ Permissions: `sales.*`, `payments.invoice`, `texting.send` / `texting.manage`.
 
 | Path | What |
 | --- | --- |
-| `modules/sales/` | Prospects, lists, leads, pipeline, activity and outcome tags, meetings, calls and texts, sequences, imports, signals, autopilot, owner setup |
-| `modules/ai/` | The AI sales assistant (guarded prompts, checked answers, drafts only) |
-| `modules/payments/` | The business's own Stripe connection and invoices sent from a lead |
-| `modules/integrations/` (shared) | Data (Apollo, Lusha, Treg, TheirStack), calling and texting (Telnyx, RingCentral), sequences (Saleshandy), calendars, mailboxes |
+| `products/launch/sales/` | Prospects, lists, leads, pipeline, activity and outcome tags, meetings, calls and texts, sequences, imports, signals, autopilot, owner setup |
+| `platform/ai/` | The AI sales assistant (guarded prompts, checked answers, drafts only) |
+| `platform/payments/` | The business's own Stripe connection and invoices sent from a lead |
+| `platform/integrations/` (shared) | Data (Apollo, Lusha, Treg, TheirStack), calling and texting (Telnyx, RingCentral), sequences (Saleshandy), calendars, mailboxes |
 | `app/sales/`, `app/app/sales/`, `components/sales/` | Screens for reps and the owner |
 
 ## Rules for Launch
@@ -38,7 +38,7 @@ guidelines and re-checked every 90 days by the `industry-research` skill: [`docs
 4. **Nothing is sent without a person.** AI drafts wait for the rep's approval (decision of 2026-12-06: auto-send
    stays off). Autopilot proposes; the owner's policy and review queues decide.
 5. **The AI assistant sees only this business's data**, never contact emails or phone numbers; imported text is fenced
-   against prompt injection and every answer must cite a real source (`modules/ai/README.md`).
+   against prompt injection and every answer must cite a real source (`platform/ai/README.md`).
 6. **Provider names never show.** Reps see "your data", "your number", never Apollo, Telnyx or the like.
 7. **Data providers under their terms.** Apollo is for the owner's own business only until a reseller agreement is
    signed. Lookups go cache first, then the provider in the super admin's routing order, then the demo adapter. Each
@@ -52,7 +52,7 @@ guidelines and re-checked every 90 days by the `industry-research` skill: [`docs
 
 On top of the shared checks:
 
-- `npx vitest run tests/sales tests/ai tests/payments tests/integrations`.
+- `npx vitest run products/launch/tests/sales platform/tests/ai platform/tests/payments platform/tests/integrations`.
 - **Compliance review:** opt-out, do-not-contact, calling hours, consent and recording announcement still checked on
   the server before the action, not only in the screen?
 - **Security:** rep-level isolation holds (a rep can't open another rep's lead, call or recording by id); webhooks
@@ -63,7 +63,7 @@ On top of the shared checks:
 
 These add to sections 7 to 11 of the shared rules.
 
-- **Development:** every new provider sits behind one port in `modules/integrations/ports/` with a mock, a timeout,
+- **Development:** every new provider sits behind one port in `platform/integrations/ports/` with a mock, a timeout,
   retries and a circuit breaker, and is checked against `docs/integration-rulebook.md` before it goes live.
 - **Accountability:** every call, text, email, recording play, lead hand-over and AI draft approval is tied to the
   person who did it. Rep actions are audited; contact-rule refusals are recorded with their reason, so we can show a
@@ -116,5 +116,5 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-21 | Sales floor and inbox fit a phone and have a main heading; wide sales tables scroll by keyboard | Full QA of every role (F-037) | QA PR of 21 Dec |
 | 2026-12-22 | One menu on every screen with a section per product (Sales, Marketing, Research, Messaging, AI agents, Business); SMS, voice SMS, email and USSD sit under Messaging; the console menu is seven areas and its 22 messaging tabs are five groups (decision 0005) | Owner (22 Dec): each product should have its own menu that everybody understands | PR 127 |
 | 2026-12-22 | The menu is five products for everyone, super admin to user: Prove, Launch (sales and marketing), Run, Messaging, Voice, then the shared part. Long products fold into groups, what isn't built is marked Soon, and every entry has a lasting key (decision 0006) | Owner (22 Dec): the same products everywhere, with what each can do under it | PR 129 |
-| 2026-12-22 | "Email + SMS" automatic follow-ups now write a text on every second touch (before, every touch was an email), only for people who agreed to texts and when the rep may text; Autopilot sits under Sales in the menu | Owner: sales should have Autopilot for follow-ups by SMS and email | `tests/ai/autopilot.test.ts` |
-| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `tests/identity/parts.test.ts`, `jobs.test.ts` |
+| 2026-12-22 | "Email + SMS" automatic follow-ups now write a text on every second touch (before, every touch was an email), only for people who agreed to texts and when the rep may text; Autopilot sits under Sales in the menu | Owner: sales should have Autopilot for follow-ups by SMS and email | `platform/tests/ai/autopilot.test.ts` |
+| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `platform/tests/identity/parts.test.ts`, `jobs.test.ts` |

@@ -14,7 +14,7 @@
 5. Synthesis: scores per ad, per dimension and per segment; rewrites of the top 3; a shortlist of 2 to 3.
 
 A partial result is saved after each stage, and the run stops early when the service says so (cancel or budget).
-Output: the EngineAdResult document read by the app's mapping (modules/research/adapters/tinytroupe-map.ts), with a
+Output: the EngineAdResult document read by the app's mapping (products/prove/research/adapters/tinytroupe-map.ts), with a
 `transcript` of every stage in the app's protocol format: speakers are persona keys (P01...), "critic" or "moderator".
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from typing import Any, Protocol
 from . import prompts as P
 from .inputs import Ad, AdTestInputs
 
-# Same as GOAL_WEIGHTS in modules/research/ad-test.ts (checked against tests/research/fixtures/goal-weights.json).
+# Same as GOAL_WEIGHTS in products/prove/research/ad-test.ts (checked against tests/research/fixtures/goal-weights.json).
 GOAL_WEIGHTS: dict[str, dict[str, float]] = {
     "clicks": {"attention": 0.35, "emotion": 0.2, "trust": 0.1, "intent": 0.15, "memorability": 0.1, "differentiation": 0.1},
     "sign_ups": {"attention": 0.2, "emotion": 0.15, "trust": 0.2, "intent": 0.25, "memorability": 0.1, "differentiation": 0.1},

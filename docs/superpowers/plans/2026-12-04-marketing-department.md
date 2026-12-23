@@ -12,13 +12,13 @@ message itself and `docs/master-build-agent.md`. If that spec is somewhere else,
 ## 1. What exists
 
 - `cmo` is a role in code and the database (`identity.users.role`, `identity.invitations.role` check constraints,
-  `Role` type in `modules/identity/permissions.ts`, `shared/events/contracts.ts`). Its only permissions are
+  `Role` type in `platform/identity/permissions.ts`, `shared/events/contracts.ts`). Its only permissions are
   `business.read_own` and `research.workspace`.
-- No CMO screens. Owners can only invite Sales (`modules/business/commands.ts`: "Only the Sales role can be invited for now").
+- No CMO screens. Owners can only invite Sales (`platform/business/commands.ts`: "Only the Sales role can be invited for now").
 - `canAssignRole` already enforces: nobody changes their own role, only owners assign non-owner roles, only super admin assigns owners.
   A database trigger blocks self role changes too.
 - Research module PR #31 (unmerged) gives `research.workspace` to owner + cmo and blocks sales in RLS (`no_sales` policy).
-- Credits live in `billing.credit_ledger`, reachable through `modules/billing/ledger.ts`.
+- Credits live in `billing.credit_ledger`, reachable through `platform/billing/ledger.ts`.
 - Sales outcome tags (`interested`, `too_expensive`, `not_now`, `wrong_fit`) live on `sales.activities` and `sales.leads.last_outcome`.
 - RLS restricts the `sales` role to its own leads (`app.is_sales()`, migration 0031). **Gap:** a CMO today passes tenant RLS on
   `sales.*` and `integrations.calls`, so only app code stops a CMO reading individual calls and emails.
@@ -34,7 +34,7 @@ guard that keeps marketing out of individual sales records.
 
 `Role = "super_admin" | "owner" | "marketing_lead" | "marketing_member" | "sales"`. Display names: **Marketing lead**, **Marketing member**.
 
-Helpers exported from `modules/identity/permissions.ts`:
+Helpers exported from `platform/identity/permissions.ts`:
 `MARKETING_ROLES`, `isMarketing(role)`, `isMarketingLead(role)`, `roleLabel(role)`, plus the permissions below.
 
 | Permission | owner | marketing_lead | marketing_member | sales |
@@ -55,7 +55,7 @@ Owners can always approve (decided 2026-12-04).
 Role assignment: owners can make anyone in their business a Marketing lead, Marketing member or Sales, and can have several
 leads. Owners can now invite Marketing lead and Marketing member, not only Sales. Self-change stays blocked in code and in the trigger.
 
-### 3.2 Approvals (new `marketing` module, `modules/marketing`, schema `marketing`)
+### 3.2 Approvals (new `marketing` module, `products/launch/marketing`, schema `marketing`)
 
 - `marketing.approvals`: tenant_id, kind (`ad_copy`, `buyer_profile`, `campaign_draft`, `extra_paid_round`, `over_budget_run`),
   title, payload (jsonb, size-capped), submitted_by, status (`pending`, `approved`, `rejected`, `withdrawn`), decided_by,
@@ -74,7 +74,7 @@ leads. Owners can now invite Marketing lead and Marketing member, not only Sales
   `research.sendBuyerProfileIn(q, actor, experimentId)` in the same transaction, which publishes `research.buyer_profile.approved`.
   Draft buyer lists and playbooks are listed in Approvals via `sales.pendingResearchLists` and approved with
   `sales.approveResearchList` (publishes `prospect_list.approved`). Playbooks reads `sales.approvedPlaybooks`.
-  Ad copy drafts live in `modules/ads`. Ads publishes `ad.draft_created { draftId, experimentId, optionLabel, submittedBy }`;
+  Ad copy drafts live in `products/launch/ads`. Ads publishes `ad.draft_created { draftId, experimentId, optionLabel, submittedBy }`;
   marketing consumes it and creates the `ad_copy` approval (copy read via `ads.draftForApproval(q, draftId)`), and ads consumes
   `marketing.approval_decided`.
 

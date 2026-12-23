@@ -2,11 +2,11 @@
  * Route `/api/webhooks/[provider]`: provider events for accounts the platform holds. The integrations module
  * verifies the signature on the raw text before anything is parsed.
  */
-import { MAX_WEBHOOK_BODY, receiveWebhook } from "@/modules/integrations";
+import { MAX_WEBHOOK_BODY, receiveWebhook } from "@/platform/integrations";
 import { readCapped } from "@/shared/security/body";
 import { dispatchEvents } from "@/shared/events/consume";
-import "@/modules/sales"; // registers the sales timeline consumer and the lead lookup for calls (modules/integrations/lead-lookup.ts)
-import "@/modules/ai"; // registers the call-summary consumer
+import "@/products/launch/sales"; // registers the sales timeline consumer and the lead lookup for calls (platform/integrations/lead-lookup.ts)
+import "@/platform/ai"; // registers the call-summary consumer
 
 /**
  * Webhooks from a provider account the platform holds. The body is read once as text so the signature is checked on

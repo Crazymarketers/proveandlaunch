@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { VoiceClip, VoicePrice, VoiceSend } from "@/modules/messaging";
+import type { VoiceClip, VoicePrice, VoiceSend } from "@/products/messaging/messaging";
 import { VOICE_LANGUAGE_WORDS, VOICE_STATE, spokenWordsEstimate } from "./words";
 import { createVoiceSend, deleteVoiceClip, saveVoiceText, uploadVoiceFile } from "../actions";
 import { toPhoneWav } from "./convert";

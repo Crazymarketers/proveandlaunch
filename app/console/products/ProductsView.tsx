@@ -11,11 +11,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
-import type { BizStatus } from "@/modules/admin/console";
+import type { BizStatus } from "@/platform/admin/console";
 import { money } from "@/shared/format";
 import { setProduct } from "../actions";
 import { statusCls } from "../businesses/BusinessesView";
-import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/modules/identity/entitlements";
+import { PRODUCTS, PRODUCT_INFO, type Product, type Products } from "@/platform/identity/entitlements";
 
 /** What the products page passes in. */
 export type ProductsProps = {

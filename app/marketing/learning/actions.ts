@@ -3,8 +3,8 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import { recordManualSignal } from "@/modules/learning/manual";
-import { can } from "@/modules/identity/permissions";
+import { recordManualSignal } from "@/products/prove/learning/manual";
+import { can } from "@/platform/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /** What recording a manual signal returns. */

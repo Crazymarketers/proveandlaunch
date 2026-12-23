@@ -3,8 +3,8 @@
  */
 
 import type { Metadata } from "next";
-import { activity } from "@/modules/business/overview";
-import { listPeople } from "@/modules/identity/directory";
+import { activity } from "@/platform/business/overview";
+import { listPeople } from "@/platform/identity/directory";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { whenWithTime } from "@/shared/format";
 import { asOwner, ownerPage } from "../owner";

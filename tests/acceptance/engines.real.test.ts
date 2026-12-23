@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ENGINE_FACTORIES } from "@/modules/research/engine";
-import type { ResearchEngine } from "@/modules/research/contract";
-import { checkTranscript } from "@/modules/research/protocol";
-import { AdTestInputsSchema, AudienceSchema, MarketInputsSchema, ReactionInputsSchema, validateResult, type ExperimentInputs, type MarketContext, type ModelType, type RunPlan } from "@/modules/research/types";
-import { IdeaTestInputsSchema } from "@/modules/research/models/idea-test/inputs";
-import { setAdImageReaderForTests } from "@/modules/research/adapters/tinytroupe";
+import { ENGINE_FACTORIES } from "@/products/prove/research/engine";
+import type { ResearchEngine } from "@/products/prove/research/contract";
+import { checkTranscript } from "@/products/prove/research/protocol";
+import { AdTestInputsSchema, AudienceSchema, MarketInputsSchema, ReactionInputsSchema, validateResult, type ExperimentInputs, type MarketContext, type ModelType, type RunPlan } from "@/products/prove/research/types";
+import { IdeaTestInputsSchema } from "@/products/prove/research/models/idea-test/inputs";
+import { setAdImageReaderForTests } from "@/products/prove/research/adapters/tinytroupe";
 import { testPlan } from "../helpers/research-plan";
 
 /**

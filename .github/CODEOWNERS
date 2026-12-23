@@ -1,0 +1,65 @@
+# Who reviews what (one folder per product, 2026-12-23).
+#
+# GitHub asks the owners listed here to review any pull request that changes these paths. Each product has its own
+# block so that an expert hired for one product reviews that product, and a change to the shared platform is reviewed
+# by the platform owner. Until the experts are hired every block names the business owner; replace the handle in a
+# product's block when its expert joins (a GitHub user or a team such as @org/messaging).
+#
+# Later lines win, so the catch-all comes first and a product whose routes sit inside another's (research screens in
+# the marketing workspace, SMS campaigns and the voice pages inside /sms) comes after it. Keep each product's paths in step with its README
+# (tests/architecture/product-folders.test.ts checks every product folder is listed here).
+
+# Platform, shared code, database, CI and everything not listed below.
+*                                   @Crazymarketers
+
+# Messaging (SMS)
+/products/messaging/                @Crazymarketers
+/app/sms/                           @Crazymarketers
+/app/console/sms/                   @Crazymarketers
+/app/api/sms/                       @Crazymarketers
+/app/api/ussd/                      @Crazymarketers
+/app/developers/sms-api/            @Crazymarketers
+/components/sms/                    @Crazymarketers
+/sms/                               @Crazymarketers
+
+# Launch (sales and marketing)
+/products/launch/                   @Crazymarketers
+/app/sales/                         @Crazymarketers
+/app/app/sales/                     @Crazymarketers
+/app/marketing/                     @Crazymarketers
+/app/sms/campaigns/                 @Crazymarketers
+/components/sales/                  @Crazymarketers
+/components/marketing/              @Crazymarketers
+
+# Prove (research)
+/products/prove/                    @Crazymarketers
+/app/app/research/                  @Crazymarketers
+/app/marketing/research/            @Crazymarketers
+/app/marketing/experiments/         @Crazymarketers
+/app/marketing/personas/            @Crazymarketers
+/app/marketing/playbooks/           @Crazymarketers
+/app/marketing/learning/            @Crazymarketers
+/app/console/research/              @Crazymarketers
+/app/console/learning/              @Crazymarketers
+/app/api/research/                  @Crazymarketers
+/components/research/               @Crazymarketers
+/components/learning/               @Crazymarketers
+/engines/                           @Crazymarketers
+
+# Run (AI agents)
+/products/run/                      @Crazymarketers
+/app/app/agents/                    @Crazymarketers
+/app/app/approvals/                 @Crazymarketers
+/app/app/specialist/                @Crazymarketers
+/app/app/today/                     @Crazymarketers
+/app/app/results/                   @Crazymarketers
+/services/agents-orchestrator/      @Crazymarketers
+/services/assistant/                @Crazymarketers
+
+# Voice (calling and call centre)
+/products/voice/                    @Crazymarketers
+/app/console/voice/                 @Crazymarketers
+/app/api/voice/                     @Crazymarketers
+/app/api/calls/                     @Crazymarketers
+/app/sms/voice/                     @Crazymarketers
+/services/voice/                    @Crazymarketers

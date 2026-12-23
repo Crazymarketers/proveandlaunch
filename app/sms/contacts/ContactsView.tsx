@@ -11,14 +11,14 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
 import { readNumbersFile } from "@/components/sms/numbersFile";
-import type { ConsentProof, ContactGroup } from "@/modules/messaging";
-import { checkNumbers, numbersInText, splitByNetwork, type NumberCheck } from "@/modules/messaging/numbers";
+import type { ConsentProof, ContactGroup } from "@/products/messaging/messaging";
+import { checkNumbers, numbersInText, splitByNetwork, type NumberCheck } from "@/products/messaging/messaging/numbers";
 import { addGroupNumbers, contactConsent, createContactGroup, deleteContactGroup, renameContactGroup, restoreContactGroup, splitContactGroup } from "../actions";
 import { n, network } from "../format";
 
 /** Numbers per request: inside the server's 50,000 and the 2 MB request limit (next.config.ts). */
 const PIECE = 20_000;
-/** A group's ceiling (modules/messaging GROUP_MAX_NUMBERS); checked again on the server. */
+/** A group's ceiling (products/messaging/messaging GROUP_MAX_NUMBERS); checked again on the server. */
 const MAX = 1_000_000;
 const NETS = ["mtn", "airtel", "glo", "9mobile", "other"];
 

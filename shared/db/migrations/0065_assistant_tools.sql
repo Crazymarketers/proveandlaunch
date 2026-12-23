@@ -2,8 +2,8 @@
 -- Console → Integrations. Vendor tools take the platform's key in the vault like every partner ('Platform key');
 -- self-hosted tools take an access token for our own service ('Self-hosted'), whose address is a Worker variable
 -- (ASSISTANT_<NAME>_URL). Every row starts 'disconnected' and nothing calls these tools for real work yet: the
--- assistant module that uses them is a later build. modules/integrations/assistant-tools.ts holds each tool's
--- licence, pinned version and free check; tests/integrations/assistant-tools.test.ts keeps the two in step.
+-- assistant module that uses them is a later build. platform/integrations/assistant-tools.ts holds each tool's
+-- licence, pinned version and free check; platform/tests/integrations/assistant-tools.test.ts keeps the two in step.
 -- Display names are provider names: console only. Businesses only ever see business_label.
 -- Numbered 0065, after 0064_company_mail.
 

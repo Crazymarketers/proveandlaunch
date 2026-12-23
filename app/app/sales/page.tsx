@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
-import * as S from "@/modules/sales";
+import * as S from "@/products/launch/sales";
 import { shortDate } from "@/shared/format";
 import { ownerPage } from "../owner";
 import { SalesView } from "./SalesView";

@@ -8,7 +8,7 @@
  */
 "use client";
 import type { ReactNode } from "react";
-import type { ResearchModel } from "@/modules/research/models";
+import type { ResearchModel } from "@/products/prove/research/models";
 import { uploadAdImageAction } from "../actions";
 import { fitAdImage } from "./fit-ad-image";
 import { MediaFiles, fileProblem, usable, type FileRef } from "./MediaFiles";

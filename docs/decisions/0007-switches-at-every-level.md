@@ -10,7 +10,7 @@ they are completed. Then: "what the staff or department sees depends on a button
 people can be one person based on the feature we switch on or off".
 
 ## Decision
-**Parts.** `modules/identity/parts.ts` lists every part of the platform, with the menu's own keys. Four switches stand in
+**Parts.** `platform/identity/parts.ts` lists every part of the platform, with the menu's own keys. Four switches stand in
 a line, and each only takes away from the one above:
 
 | Level | Who switches | Where |

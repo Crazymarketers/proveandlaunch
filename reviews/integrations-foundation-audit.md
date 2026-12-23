@@ -23,7 +23,7 @@ Branch `claude/project-thread-4bn6ck`. Checked against `docs/master-build-agent.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Ports and adapters (Rule 2) | Pass | Four contracts live in `ports/`, and one adapter per provider is registered in `catalog.ts`. A boundary test fails if anything outside `modules/integrations` imports an adapter, the registry, tokens or the runtime. |
+| Ports and adapters (Rule 2) | Pass | Four contracts live in `ports/`, and one adapter per provider is registered in `catalog.ts`. A boundary test fails if anything outside `platform/integrations` imports an adapter, the registry, tokens or the runtime. |
 | Modules don't read each other's tables (Rule 1, CLAUDE rule 6) | Pass | The `module-boundaries` test passes. Integrations uses privacy only through `isOptedOut`, `recordOptOut` and `hashSubject`, and privacy uses integrations only through `eraseSubjects`. |
 | Token refresh | Pass | Only a refresh the provider refuses moves an account to "needs reconnect"; a timeout or outage fails the call with a retryable error and leaves it connected (test). |
 | Jobs, limits, timeouts, breaker (Rule 2, Rulebook 4) | Pass | Every live call goes through `runProviderJob`, with limits per adapter from the registry. Tests: jobs (limits, backoff, timeout, queued retry) and breaker (trip, fallback, store fallback, one incident per trip, cool-down, pause, per-provider, unsupported not counted). |

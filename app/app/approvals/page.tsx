@@ -5,7 +5,7 @@
 
 import type { Metadata } from "next";
 import { RunEmpty } from "@/components/business/RunEmpty";
-import { getRunIntake } from "@/modules/identity/directory";
+import { getRunIntake } from "@/platform/identity/directory";
 import { asOwner, runPage } from "../owner";
 
 export const metadata: Metadata = { title: "Approvals" };

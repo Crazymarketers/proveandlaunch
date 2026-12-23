@@ -1,6 +1,6 @@
 -- Security review 2026-12-07, M1. Numbered 0067, after 0066_rls_initplan_and_indexes.
 --
--- The company email account (0064, modules/integrations/company-mail.ts) sends as each person's own sign-in address,
+-- The company email account (0064, platform/integrations/company-mail.ts) sends as each person's own sign-in address,
 -- through one Google Workspace delegation or one Microsoft 365 approval that covers every mailbox in the company. An
 -- owner can also make a login directly with any email typed in (0046 staff logins), and nobody proves that address
 -- belongs to the person. So any owner, including a co-owner who isn't a Workspace or Microsoft 365 admin, could make a

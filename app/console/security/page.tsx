@@ -5,11 +5,11 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { alerts, businesses } from "@/modules/admin/console";
+import { alerts, businesses } from "@/platform/admin/console";
 import { when } from "@/shared/format";
-import { staffDomain } from "@/modules/identity/first-admin";
+import { staffDomain } from "@/platform/identity/first-admin";
 import { SecurityView, type SecurityProps } from "./SecurityView";
-import { myTwoStep } from "@/modules/identity/two-step";
+import { myTwoStep } from "@/platform/identity/two-step";
 
 export const metadata: Metadata = { title: "Security alerts" };
 

@@ -16,9 +16,9 @@ quoting a number to support; developers handle the word. Both stay the same for 
 
 Who reads it:
 
-- The public reference page `/developers/sms-api` (through `modules/messaging/api-reference.ts`).
+- The public reference page `/developers/sms-api` (through `products/messaging/messaging/api-reference.ts`).
 - The gateway, which puts `number` beside `code` in every error it answers.
-- `tests/messaging/api-reference.test.ts`, which fails when the gateway answers a code that isn't listed here, with a
+- `products/messaging/tests/messaging/api-reference.test.ts`, which fails when the gateway answers a code that isn't listed here, with a
   different HTTP status, or when a delivery error, status or endpoint is missing from the reference.
 
 Rules: never renumber or reuse a code, add new ones at the end of their group, and set `live` to `true` only once the

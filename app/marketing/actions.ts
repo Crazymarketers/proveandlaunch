@@ -4,11 +4,11 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as M from "@/modules/marketing";
-import "@/modules/research"; // sends an approved buyer profile to sales
-import "@/modules/ads"; // reads ad drafts for review
-import { can, ForbiddenError } from "@/modules/identity/permissions";
-import { partRefusal, type PartKey } from "@/modules/identity/parts";
+import * as M from "@/products/launch/marketing";
+import "@/products/prove/research"; // sends an approved buyer profile to sales
+import "@/products/launch/ads"; // reads ad drafts for review
+import { can, ForbiddenError } from "@/platform/identity/permissions";
+import { partRefusal, type PartKey } from "@/platform/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /**

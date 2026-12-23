@@ -4,7 +4,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Activity, ActivityFile, ActivityLine, ActivityStep } from "@/modules/research";
+import type { Activity, ActivityFile, ActivityLine, ActivityStep } from "@/products/prove/research";
 import { experimentActivity } from "../research/actions";
 
 const POLL_MS = 4000;

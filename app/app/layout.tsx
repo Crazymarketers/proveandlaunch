@@ -8,15 +8,15 @@ import { PartsProvider } from "@/components/parts/PartLink";
 import { businessMenu } from "@/components/menu/business-menu";
 import { BizShell } from "@/components/business/BizShell";
 import { NoServices, OwnerOnly } from "@/components/business/OwnerOnly";
-import { shell } from "@/modules/business/overview";
+import { shell } from "@/platform/business/overview";
 import { initials } from "@/shared/format";
 import { redirect } from "next/navigation";
-import { inEachJob } from "@/modules/identity/jobs";
-import { can, type Permission } from "@/modules/identity/permissions";
+import { inEachJob } from "@/platform/identity/jobs";
+import { can, type Permission } from "@/platform/identity/permissions";
 import { requireActor } from "@/shared/security/request-context";
 import { asOwner, ownerPage } from "./owner";
-import { partOn } from "@/modules/identity/parts";
-import { NO_PRODUCTS, ownerHome } from "@/modules/identity/entitlements";
+import { partOn } from "@/platform/identity/parts";
+import { NO_PRODUCTS, ownerHome } from "@/platform/identity/entitlements";
 
 export default async function BusinessLayout({ children }: { children: ReactNode }) {
   const actor = await ownerPage("business.settings");

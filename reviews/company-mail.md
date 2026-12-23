@@ -4,10 +4,10 @@
 365 once on Sales setup → Email & deliverability. Everyone in the business who hasn't connected a mailbox of their own
 then emails leads from their own work sign-in address through that account. A person's own mailbox still wins.
 
-**Code.** `modules/integrations/company-mail.ts` (connect, check, disconnect, sending tokens), `adapters/company-mail.ts`
+**Code.** `platform/integrations/company-mail.ts` (connect, check, disconnect, sending tokens), `adapters/company-mail.ts`
 (provider calls), `adapters/outlook-mail.ts` (app-only mode on `/users/{address}`), `mailbox.ts` (send and reply paths),
 routes `app/api/company-mail/[provider]/start|callback`, `components/sales/CompanyMailCard.tsx`, migration
-`0064_company_mail.sql`, tests `tests/integrations/company-mail.test.ts`.
+`0064_company_mail.sql`, tests `platform/tests/integrations/company-mail.test.ts`.
 
 ## How each provider is connected (checked against provider docs 2026-12-06)
 

@@ -1,10 +1,10 @@
 /**
  * The automatic fixer's only door into the app (GET: its queue; POST: the next step of one fix). Protected by its own
  * token, `Authorization: Bearer $WATCH_FEED_TOKEN` (32+ characters, a Worker secret); switched off while it's unset.
- * Returns cleaned fields only and is never cached. See modules/ops/feed.ts for what it can and can't do.
+ * Returns cleaned fields only and is never cached. See platform/ops/feed.ts for what it can and can't do.
  */
 import { timingSafeEqual } from "node:crypto";
-import { fixerQueue, Report, reportFix } from "@/modules/ops/feed";
+import { fixerQueue, Report, reportFix } from "@/platform/ops/feed";
 import { readCapped } from "@/shared/security/body";
 
 function allowed(req: Request): boolean {

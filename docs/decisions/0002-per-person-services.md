@@ -12,7 +12,7 @@ marketing lead does research only". The owner asked to decide, person by person,
 a person sees only what they were given.
 
 ## Decision
-- Six services: Sales, Calls (`voice`), Texting (`sms`), Research, Marketing, AI agents (`modules/identity/services.ts`).
+- Six services: Sales, Calls (`voice`), Texting (`sms`), Research, Marketing, AI agents (`platform/identity/services.ts`).
   They are finer than products (Research and Marketing are both Prove; Sales and Calls are both Launch).
 - Stored per person on `identity.users.services`. **Null means no limit**, so everyone who existed keeps what they had.
 - **Services only take access away.** Business products, then role, then services. A service never widens a role,
@@ -27,7 +27,7 @@ a person sees only what they were given.
 - New permission `calls.make` (placing a call), so Calls can be switched separately from the rest of sales.
 - Every new permission must name its services in `PERMISSION_SERVICES` (the type makes this a compile error).
 - Seeing past work is unchanged: a rep without Calls still sees calls already on their leads.
-- Placing a call is refused in every path: the browser phone (`modules/sales/calls.ts`) and the rep's own RingCentral
+- Placing a call is refused in every path: the browser phone (`products/launch/sales/calls.ts`) and the rep's own RingCentral
   (`placeCall` and the `callLead` action) both check `calls.make`.
 - With Calls off, a person still plays recordings and reads transcripts of their own past calls (`/api/calls` belongs to
   Sales). That is deliberate: switching a service off stops new work, it doesn't hide records.

@@ -6,8 +6,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authorize, asActor } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { companyMailbox } from "@/modules/integrations";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import { companyMailbox } from "@/platform/integrations";
 
 const BACK = "/app/sales/setup/email";
 const clear = { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/", maxAge: 0 };

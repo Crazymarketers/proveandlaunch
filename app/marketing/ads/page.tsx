@@ -5,8 +5,8 @@
 
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import * as Ads from "@/modules/ads";
-import { can } from "@/modules/identity/permissions";
+import * as Ads from "@/products/launch/ads";
+import { can } from "@/platform/identity/permissions";
 import { num, when } from "@/shared/format";
 import { EmptyState } from "@/components/ui/States";
 import { data, marketingPage } from "../page-guard";

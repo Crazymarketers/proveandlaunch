@@ -4,9 +4,9 @@
  */
 
 import "server-only";
-import * as S from "@/modules/sales";
-import * as AP from "@/modules/ai/autopilot";
-import type { Actor } from "@/modules/identity/permissions";
+import * as S from "@/products/launch/sales";
+import * as AP from "@/platform/ai/autopilot";
+import type { Actor } from "@/platform/identity/permissions";
 import { ago } from "@/shared/format";
 
 /** A suggested next step for a reply: a one-click action, a link, or a note that it's already handled. */

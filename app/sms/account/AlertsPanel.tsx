@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { OwnerAlerts } from "@/modules/messaging/notices";
+import type { OwnerAlerts } from "@/products/messaging/messaging/notices";
 import { setOwnerAlerts } from "../actions";
 import { n } from "../format";
 

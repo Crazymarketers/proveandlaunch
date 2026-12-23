@@ -3,9 +3,9 @@
  * same for all four research models. Server components: plain text only (engine output is never rendered as HTML).
  */
 import Link from "next/link";
-import type { BusinessResult } from "@/modules/research/types";
-import type { Insights } from "@/modules/research/insights";
-import * as V from "@/modules/research/results-view";
+import type { BusinessResult } from "@/products/prove/research/types";
+import type { Insights } from "@/products/prove/research/insights";
+import * as V from "@/products/prove/research/results-view";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 
 const LEVEL = { high: "High", medium: "Medium", low: "Low" } as const;

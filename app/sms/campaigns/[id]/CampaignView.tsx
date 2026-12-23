@@ -13,18 +13,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { BreakdownLine, CampaignView as Campaign } from "@/modules/messaging";
+import type { BreakdownLine, CampaignView as Campaign } from "@/products/messaging/messaging";
 import { readNumbersFile } from "@/components/sms/numbersFile";
-import { numbersInText } from "@/modules/messaging/numbers";
+import { numbersInText } from "@/products/messaging/messaging/numbers";
 import { addCampaignNumbers, addGroupsToCampaign, campaignBreakdown, setCampaignState, startCampaign, stopRepeats } from "../../actions";
 import { campaignState, credits, creditsDown, n, network } from "../../format";
 
 /** Numbers sent per request: well inside the server's 50,000 and the 2 MB request limit (next.config.ts). */
 const PIECE = 20_000;
-/** A campaign's ceiling (modules/messaging CAMPAIGN_MAX_NUMBERS); checked again on the server. */
+/** A campaign's ceiling (products/messaging/messaging CAMPAIGN_MAX_NUMBERS); checked again on the server. */
 const MAX = 1_000_000;
 
-/** Pulls phone numbers out of pasted text or a CSV (the shared rule in modules/messaging/numbers.ts). */
+/** Pulls phone numbers out of pasted text or a CSV (the shared rule in products/messaging/messaging/numbers.ts). */
 const numbersIn = numbersInText;
 /** An address book group as the draft offers it. */
 type Group = { id: string; name: string; size: number };

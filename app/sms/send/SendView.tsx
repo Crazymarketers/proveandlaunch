@@ -14,15 +14,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID } from "@/components/console/FormDialog";
-import { smsParts } from "@/modules/messaging/parts";
+import { smsParts } from "@/products/messaging/messaging/parts";
 import { addCampaignNumbers, addGroupsToCampaign, campaignBreakdown, createCampaign, replyOption, startCampaign } from "../actions";
 import { WarnWords } from "@/components/sms/WarnWords";
 import { SenderField, senderCountry, type SenderSuggestion } from "@/components/sms/SenderField";
 import { readNumbersFile, type NumbersFile } from "@/components/sms/numbersFile";
 import { SlidePuzzle } from "@/components/sms/SlidePuzzle";
-import type { WarnWord } from "@/modules/messaging/word-match";
-import { normaliseMsisdn, numberPlace } from "@/modules/messaging/numbers";
-import type { SendPrices } from "@/modules/messaging";
+import type { WarnWord } from "@/products/messaging/messaging/word-match";
+import { normaliseMsisdn, numberPlace } from "@/products/messaging/messaging/numbers";
+import type { SendPrices } from "@/products/messaging/messaging";
 import { credits, creditsDown, money, n, network, type CreditValue } from "../format";
 
 /** Numbers sent to the server in one go: the most one call takes (CAMPAIGN_UPLOAD_CHUNK). */

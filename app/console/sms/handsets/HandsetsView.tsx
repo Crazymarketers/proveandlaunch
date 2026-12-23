@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import { ShownOnce } from "@/components/sms/ShownOnce";
-import type { ProbeResult, ProbeSettings, TestHandset } from "@/modules/messaging";
+import type { ProbeResult, ProbeSettings, TestHandset } from "@/products/messaging/messaging";
 import { addTestHandset, changeTestHandset, setProbeSettings } from "../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");

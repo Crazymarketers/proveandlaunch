@@ -4,7 +4,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Progress } from "@/modules/research";
+import type { Progress } from "@/products/prove/research";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ago } from "@/shared/format";
 import { cancelExperiment, experimentProgress } from "../../research/actions";

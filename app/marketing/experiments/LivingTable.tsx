@@ -11,7 +11,7 @@
  */
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Activity, FocusGroupView, Status } from "@/modules/research";
+import type { Activity, FocusGroupView, Status } from "@/products/prove/research";
 import { experimentActivity, focusGroup } from "../research/actions";
 
 /** What the table is doing, from the experiment's status. */

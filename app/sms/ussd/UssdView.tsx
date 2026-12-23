@@ -9,8 +9,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { UssdMenuRow, UssdSessionRow } from "@/modules/messaging";
-import { parseUssdMenu, walkUssd, USSD_SOURCE_MAX } from "@/modules/messaging/ussd-menu";
+import type { UssdMenuRow, UssdSessionRow } from "@/products/messaging/messaging";
+import { parseUssdMenu, walkUssd, USSD_SOURCE_MAX } from "@/products/messaging/messaging/ussd-menu";
 import { saveUssdMenu, setUssdMenuState } from "../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");

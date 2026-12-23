@@ -4,10 +4,10 @@
  * without that product gets a 403 (the section isn't part of what it bought), whatever the role.
  */
 import "server-only";
-import { can, notEntitled, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, notEntitled, type Actor, type Permission } from "@/platform/identity/permissions";
 import { forbidden } from "next/navigation";
 import { requireActor, requireProduct } from "@/shared/security/request-context";
-import type { Product } from "@/modules/identity/entitlements";
+import type { Product } from "@/platform/identity/entitlements";
 import { withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 

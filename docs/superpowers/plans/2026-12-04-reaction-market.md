@@ -32,7 +32,7 @@
 
 ### Task 1: Types (inputs, blocks, nullable buyer profile)
 
-**Files:** Modify `modules/research/types.ts`, `modules/research/contract.ts`. Test: `tests/research/reaction-market-types.test.ts`.
+**Files:** Modify `products/prove/research/types.ts`, `products/prove/research/contract.ts`. Test: `products/prove/tests/research/reaction-market-types.test.ts`.
 
 **Produces:** `ReactionInputsSchema`, `MarketInputsSchema`, `ReactionInputs`, `MarketInputs`, `ExperimentInputs = Inputs | ReactionInputs | MarketInputs`, `inputsSchemaFor(modelType)`, `ReactionBlockSchema`, `MarketBlockSchema`, `ResearchResult.reaction?`, `ResearchResult.market?`, `buyerProfile: … | null`. `ResearchEngine.createExperiment(tenantId, modelType, brief, audience, inputs: ExperimentInputs, ctx?: EngineContext)` with `EngineContext = { figures?: CountryFigures[] }`.
 
@@ -41,7 +41,7 @@
 
 ### Task 2: World Bank figures
 
-**Files:** Create `modules/research/figures.ts`, migration `shared/db/migrations/0039_research_reaction_market.sql` (public_figures + model_type check). Test: `tests/research/figures.test.ts`.
+**Files:** Create `products/prove/research/figures.ts`, migration `shared/db/migrations/0039_research_reaction_market.sql` (public_figures + model_type check). Test: `products/prove/tests/research/figures.test.ts`.
 
 **Produces:** `INDICATORS` (the nine codes in the spec), `type CountryFigures = { countryCode; evidence: { id; title; url; kind: "dataset" }; figures: { indicator; label; value; unit; year }[] }`, `loadFigures(countryCodes: string[], o?: { fetch?; now? }): Promise<CountryFigures[]>` (cache read/write through `withPlatform`), `affordability(price, figures): number | null`, `setFiguresFetchForTests(f | null)`.
 
@@ -50,14 +50,14 @@
 
 ### Task 3: Mock engine for both models
 
-**Files:** Modify `modules/research/adapters/mock.ts`, `tests/research/engine-contract.test.ts` (sample input per model via `SAMPLE_INPUTS: Record<ModelType, ExperimentInputs>`). Test: same file.
+**Files:** Modify `products/prove/research/adapters/mock.ts`, `products/prove/tests/research/engine-contract.test.ts` (sample input per model via `SAMPLE_INPUTS: Record<ModelType, ExperimentInputs>`). Test: same file.
 
 - [ ] Tests: each model's mock result validates; reaction block has one group per stakeholder and rounds+1 timeline points; market block ranks every input market, all reasons `ai_judgement`; buyerProfile null for reaction.
 - [ ] Run, fail, implement, green, commit.
 
 ### Task 4: HTTP adapters
 
-**Files:** Create `modules/research/adapters/http.ts`, `mirofish.ts`, `agentsociety.ts`, `tests/helpers/fake-engine.ts`. Modify `modules/research/engine.ts` (factories), contract test (`optionsFor(key)`).
+**Files:** Create `products/prove/research/adapters/http.ts`, `mirofish.ts`, `agentsociety.ts`, `tests/helpers/fake-engine.ts`. Modify `products/prove/research/engine.ts` (factories), contract test (`optionsFor(key)`).
 
 **Produces:** `engineClient({ baseUrl, token, fetch? })` with `create/start/status/cancel`; `EngineNotConfigured` error (503); `mirofishEngine(o)`, `agentsocietyEngine(o)`; `EngineOptions` gains `fetch?`, `baseUrl?`, `token?`.
 
@@ -66,7 +66,7 @@
 
 ### Task 5: Routing, figures in the job, Zep gate
 
-**Files:** Modify `modules/research/engine.ts`, `modules/research/index.ts`. Test: `tests/research/reaction-market.test.ts`.
+**Files:** Modify `products/prove/research/engine.ts`, `products/prove/research/index.ts`. Test: `products/prove/tests/research/reaction-market.test.ts`.
 
 - [ ] Tests: routes fall back to mock without env; reaction stays on mock unless `RESEARCH_REACTION_LIVE=true`; `start` loads figures for market and passes them in ctx; `EngineNotConfigured` fails the run at once with the neutral message; audit/event metadata for a reaction experiment holds no seed text; Beta can't read Acme's reaction/market experiment; sales gets refused; Scenario C (price rise → groups + timeline) and D (3 markets ranked with reasons) run end to end on the mock.
 - [ ] Run, fail, implement, green, commit.

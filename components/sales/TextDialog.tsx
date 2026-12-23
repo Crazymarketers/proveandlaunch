@@ -17,7 +17,7 @@ const TEMPLATE: Record<string, string> = {
   Casual: "Hey {f}! {me} here from {biz}. Free for a quick chat this week?",
 };
 const STOP = "Reply STOP to opt out.";
-/** How a person can agree to texts, as in modules/sales CONSENT_HOW_LABEL (a client file can't import the server module). */
+/** How a person can agree to texts, as in products/launch/sales CONSENT_HOW_LABEL (a client file can't import the server module). */
 const HOW: [string, string][] = [["call", "On a call"], ["text_reply", "Replied to a text"], ["email", "By email"], ["web_form", "On a web form"], ["in_writing", "In writing"]];
 
 /** Characters and texts (GSM 160/153, otherwise 70/67), counting the opt-out line the server adds. */

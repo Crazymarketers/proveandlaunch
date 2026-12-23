@@ -20,7 +20,7 @@
 - Sessions use an opaque 32-byte random token. Only its SHA-256 hash is stored. The cookie is `__Host-mf_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`. Sessions last 8 hours at most and end after 30 minutes idle. "Log out everywhere" revokes all of a user's sessions.
 - MFA (TOTP, 30s step, 6 digits) is required for `super_admin` and `owner`, and optional for `marketing_lead`, `marketing_member` and `sales`. TOTP secrets are encrypted with AES-256-GCM using `MFA_ENCRYPTION_KEY`.
 - Login lockout: 5 failed attempts for one email within 15 minutes locks that email for 15 minutes. There is also a limit of 20 attempts per IP per 15 minutes. Passwords must be at least 12 characters and pass a breached-password check (HIBP k-anonymity, which can be switched off in tests).
-- Roles are `super_admin | owner | marketing_lead | marketing_member | sales` (the CMO role was replaced by the Marketing department in migration 0034; see `docs/superpowers/plans/2026-12-04-marketing-department.md` and `modules/identity/permissions.ts` for the current matrix). A `super_admin` has `tenant_id = null`, and every other role has a tenant.
+- Roles are `super_admin | owner | marketing_lead | marketing_member | sales` (the CMO role was replaced by the Marketing department in migration 0034; see `docs/superpowers/plans/2026-12-04-marketing-department.md` and `platform/identity/permissions.ts` for the current matrix). A `super_admin` has `tenant_id = null`, and every other role has a tenant.
 - Provider names appear only in `app/console/**`. Keys are never returned to the browser, only `••••` plus the last 4 characters.
 - Every screen has five states: loading, empty, error, success and permission denied.
 - Config comes from environment variables only (`.env.example`), with separate dev, staging and production values.
@@ -88,7 +88,7 @@ Schemas match modules: `identity`, `admin`, `billing`, `integrations`, plus `pla
 | `integrations.tenant_connections` | id, tenant_id, provider_key, account_label, access_ct / refresh_ct (AES-256-GCM, `CONNECTIONS_ENCRYPTION_KEY`, bound to tenant + provider), expires_at, scopes, webhook_token_hash, webhook_secret_ct, status | tenant isolation. Tokens never leave the server; summaries carry no secret |
 | `integrations.webhook_receipts` | provider_key, event_id (primary key: each provider event processed once), tenant_id, kind, outcome | platform only; claimed via `integrations.claim_webhook(...)` |
 | `integrations.external_refs` | tenant_id, provider_key, external_id, entity (`lead` / `call` / `event`), our_id | tenant isolation |
-| `integrations.records` | tenant_id, kind (`company` / `contact`), source, external_id, data (normalised model), email_hash / phone_hash (privacy fingerprints), retrieved_at, last_verified_at | tenant isolation; written only where `modules/integrations/terms.ts` allows keeping that provider's data |
+| `integrations.records` | tenant_id, kind (`company` / `contact`), source, external_id, data (normalised model), email_hash / phone_hash (privacy fingerprints), retrieved_at, last_verified_at | tenant isolation; written only where `platform/integrations/terms.ts` allows keeping that provider's data |
 | `integrations.lookup_ledger` | tenant_id, user_id, operation, subject_ref, provider_key, served_from (`provider` / `store` / `mock`), cost_cents, credits_charged, job_id, at | tenant isolation; append-only (select, insert) |
 | `privacy.opt_outs` | id, tenant_id (who recorded it, nullable), kind (`email` / `phone`), hash (SHA-256 of `email:<address>`, `phone:+<full number>` when the country code is known, or `phone:<last 10 digits>`), loose_hash (a phone's last-10 fingerprint), precise (full-number entry; old and code-less entries are last-10, migration 0084), masked, source, note, created_by, created_at | platform only. Businesses call `privacy.opted_out_subjects(exact, loose)` and `privacy.record_opt_out_subject(...)` (`privacy.opted_out(hashes)` for stored last-10 fingerprints); the public page calls `privacy.public_request(...)` (10 per network address per hour) |
 | `privacy.deletion_requests` | id, tenant_id (business that passed it on, nullable), hashes, masked, email / phone (kept only while open), channel, note, status (`open` / `done` / `cancelled`), received_at, due_at (+30 days), closed_at, closed_by, close_reason, result | platform: all · tenant: read and add own · close: platform only |
@@ -118,7 +118,7 @@ Every event has `{ type, tenantId | null, actorUserId | null, occurredAt, payloa
 
 ## Permissions
 
-`modules/identity/permissions.ts` exports `can(actor, permission, target?)` and `assertCan(...)`, which throws `ForbiddenError`.
+`platform/identity/permissions.ts` exports `can(actor, permission, target?)` and `assertCan(...)`, which throws `ForbiddenError`.
 
 | Permission | super_admin | owner | cmo | sales |
 |---|---|---|---|---|
@@ -145,19 +145,19 @@ Hard rules: nobody assigns their own role, a business always keeps at least one 
 - [ ] Run it again. Expected: it passes. Then commit.
 
 ### Task 2.2: Permissions
-**Files:** `modules/identity/permissions.ts`, `modules/identity/errors.ts`, `tests/identity/permissions.test.ts`
+**Files:** `platform/identity/permissions.ts`, `platform/identity/errors.ts`, `platform/tests/identity/permissions.test.ts`
 **Produces:** `type Role = 'super_admin'|'owner'|'cmo'|'sales'`, `type Actor = {userId: string; tenantId: string|null; role: Role}`, `can(actor, perm, target?: {tenantId?: string|null; userId?: string}) => boolean`, `assertCan(...) => void`, `canAssignRole(actor, target: {userId, tenantId, currentRole}, newRole, ownersLeft: number) => {ok: true} | {ok: false; reason: string}`
 - [ ] Write the tests: the full matrix above (every role × every permission). Owner of A on target tenant B is false. Sales can't open `platform.console`. Owner can assign cmo/sales in own tenant but not owner. Super admin can assign owner. No one can change their own role. Demoting the last owner is refused with "A business needs at least one owner".
 - [ ] Run (fails), implement, run (passes), commit.
 
 ### Task 2.3: Passwords and lockout
-**Files:** `modules/identity/passwords.ts`, `shared/security/rate-limit.ts`, `tests/identity/passwords.test.ts`
+**Files:** `platform/identity/passwords.ts`, `shared/security/rate-limit.ts`, `platform/tests/identity/passwords.test.ts`
 **Produces:** `hashPassword(pw) => Promise<string>` (`$argon2id$` prefix), `verifyPassword(hash, pw) => Promise<boolean>`, `validateNewPassword(pw, {breachCheck}) => Promise<string[]>` (error messages), `isLocked(email, ip) => Promise<{locked: boolean; until?: Date}>`
 - [ ] Tests: the hash starts with `$argon2id$v=19$m=19456,t=2,p=1$`. The same password gives different hashes. A wrong password fails. Under 12 characters gives "Use at least 12 characters". A breached password gives "This password has appeared in a data breach. Choose another." The 6th attempt after 5 failures in 15 minutes is locked. After 15 minutes it's unlocked.
 - [ ] Run, implement, run, commit.
 
 ### Task 2.4: Sessions and MFA
-**Files:** `modules/identity/sessions.ts`, `modules/identity/mfa.ts`, `modules/identity/login.ts`, `shared/security/crypto.ts`, `tests/identity/sessions.test.ts`, `tests/identity/login.test.ts`
+**Files:** `platform/identity/sessions.ts`, `platform/identity/mfa.ts`, `platform/identity/login.ts`, `shared/security/crypto.ts`, `platform/tests/identity/sessions.test.ts`, `platform/tests/identity/login.test.ts`
 **Produces:** `createSession(user, meta) => {token, expiresAt}`, `getSession(token) => SessionUser | null`, `revokeSession(token)`, `revokeAllSessions(userId)`, `beginMfaEnrollment(userId) => {otpauthUrl}`, `confirmMfa(userId, code)`, `signIn({email, password, ip, ua}) => {status:'ok'|'mfa_required'|'mfa_setup_required'|'invalid'|'locked'|'suspended', …}`, `completeMfa(pendingToken, code)`
 - [ ] Tests: only the token hash is stored. An expired or idle session (over 30 minutes) returns null. A revoked session returns null. `revokeAllSessions` ends every session. A super_admin without MFA gets `mfa_setup_required`. A wrong TOTP is refused and counts as a failure. A user of a suspended tenant gets `suspended`, and their existing session returns null. The same response is given for an unknown email and a wrong password (no user enumeration).
 - [ ] Run, implement, run, commit.
@@ -185,7 +185,7 @@ Hard rules: nobody assigns their own role, a business always keeps at least one 
 
 The integrations module ships a `MockProviderAdapter` behind the same `ProviderPort` contract that real adapters will use. The seed loads the demo data from the design (`docs/screens/super-admin/source/*`).
 
-Each task below means: a server loader in `modules/admin` (or `integrations` / `billing`) wrapped in `withPlatform`, a page in `app/console/...` using `requireActor('platform.console')`, all five states, and server actions that audit and publish. Tests cover the loader and the actions: permission denied for owner/cmo/sales, an audit row written, and the event published.
+Each task below means: a server loader in `platform/admin` (or `integrations` / `billing`) wrapped in `withPlatform`, a page in `app/console/...` using `requireActor('platform.console')`, all five states, and server actions that audit and publish. Tests cover the loader and the actions: permission denied for owner/cmo/sales, an audit row written, and the event published.
 
 | Task | Screen(s) | Server actions |
 |---|---|---|
@@ -207,11 +207,11 @@ Owner sign-up and three-step setup, sign in with MFA, dashboard, team (invite, r
 
 ## Step 6: Phase 3, sales (outline, detailed before it starts)
 
-Sign in, overview, Autopilot, prospect lists, Sales Floor and dialer, lead, inbox, message, pipeline, conversations, call, meetings, meeting, sequences, sequence editor and profile. Outcome tags (interested, too expensive, not now, wrong fit) are on calls, messages and meetings, and publish `outcome.tagged`. There is an AI assistant behind `modules/ai` with tenant-scoped context and guards against prompt injection from imported lead data.
+Sign in, overview, Autopilot, prospect lists, Sales Floor and dialer, lead, inbox, message, pipeline, conversations, call, meetings, meeting, sequences, sequence editor and profile. Outcome tags (interested, too expensive, not now, wrong fit) are on calls, messages and meetings, and publish `outcome.tagged`. There is an AI assistant behind `platform/ai` with tenant-scoped context and guards against prompt injection from imported lead data.
 
 ## Privacy: shared opt-out list and deletion on request
 
-Integration Rulebook 2. `modules/privacy` (schema `privacy`, migration 0016).
+Integration Rulebook 2. `platform/privacy` (schema `privacy`, migration 0016).
 
 - **One opt-out list for every business.** Someone who opts out with any business, on the public `/opt-out` page or through the console is never contacted by any business again. The list stores a fingerprint and a masked label, never the address. Reveals return nothing (and charge nothing) for an opted-out person, and the assistant won't draft or approve outreach to them.
 - **Who adds to it:** a salesperson or owner on a lead ("They asked not to be contacted", which also closes the lead as lost), an owner's do-not-contact entry with "They asked not to be contacted" ticked (emails only; domains stay the business's own), the person on `/opt-out`, and the super admin. Only the super admin can take someone off, with a reason.
@@ -221,7 +221,7 @@ Integration Rulebook 2. `modules/privacy` (schema `privacy`, migration 0016).
 
 ## Alerts outside the console
 
-Integration Rulebook go-live item "Monitoring and alerts live". `modules/admin/notify.ts` (migration 0017 adds `notified_at` to `admin.security_alerts` and `admin.incidents`).
+Integration Rulebook go-live item "Monitoring and alerts live". `platform/admin/notify.ts` (migration 0017 adds `notified_at` to `admin.security_alerts` and `admin.incidents`).
 
 - The scheduled job (`/api/jobs/run`) calls `deliverAlerts()` after its other work. It sends each new security alert of medium severity or higher, and each new incident, once. Anything that fails stays waiting and is retried on the next run. Nothing older than 24 hours is sent, and migration 0017 marks everything already in the console as seen.
 - Channels come from Worker secrets: `ALERT_SLACK_WEBHOOK_URL` (only `https://hooks.slack.com/…` is accepted) and `ALERT_EMAIL_TO` (comma list, up to 10). Email stays off until a mail transport is registered, so Slack isn't sent the same alert every run.
@@ -231,7 +231,7 @@ Integration Rulebook go-live item "Monitoring and alerts live". `modules/admin/n
 ## Hosting on Cloudflare
 
 - **Build:** `npm run cf:build` runs `next build`, then OpenNext writes `.open-next/worker.js`. `wrangler.jsonc` points at `worker.ts`, which wraps it. `npm run cf:preview` runs it locally in workerd; `npm run cf:deploy` deploys.
-- **worker.ts** does three things: hands the precompiled Argon2id WebAssembly to `modules/identity/passwords.ts` (Workers can't compile WebAssembly at run time), sets `DATABASE_URL` from the Hyperdrive binding, and turns on one connection per transaction. A Postgres connection belongs to the request that opened it on Workers, so there `acquire()` in `shared/db/client.ts` opens a fresh connection for each transaction and closes it at the end (Hyperdrive pools in front of Postgres); on Node it uses one shared pool.
+- **worker.ts** does three things: hands the precompiled Argon2id WebAssembly to `platform/identity/passwords.ts` (Workers can't compile WebAssembly at run time), sets `DATABASE_URL` from the Hyperdrive binding, and turns on one connection per transaction. A Postgres connection belongs to the request that opened it on Workers, so there `acquire()` in `shared/db/client.ts` opens a fresh connection for each transaction and closes it at the end (Hyperdrive pools in front of Postgres); on Node it uses one shared pool.
 - **Database:** Supabase Postgres. The app connects as `proveandlaunch_app` (not the Supabase `postgres` role, which bypasses RLS) through a Hyperdrive config: `npx wrangler hyperdrive create proveandlaunch-db --connection-string=…`, then put its id in `wrangler.jsonc`. Migrations run from a machine or CI with `MIGRATION_DATABASE_URL`, never from the Worker.
 - **Secrets:** `npx wrangler secret put` for `CONTEXT_SIGNING_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (and `DATABASE_URL` if Hyperdrive isn't used). Plain settings go in `vars`.
 - **Stripe webhook:** verified with `constructEventAsync` (Web Crypto), which works on both runtimes. Point the Stripe endpoint at `https://<domain>/api/stripe/webhook`.
@@ -239,7 +239,7 @@ Integration Rulebook go-live item "Monitoring and alerts live". `modules/admin/n
 
 ## Email sequences (Saleshandy adapter)
 
-Integration Rulebook 3 (email). `modules/integrations` (outreach contract, `adapters/saleshandy.ts`, `outreach.ts`, `outreach-poll.ts`), `modules/sales/sequences.ts`, migration 0022.
+Integration Rulebook 3 (email). `platform/integrations` (outreach contract, `adapters/saleshandy.ts`, `outreach.ts`, `outreach-poll.ts`), `products/launch/sales/sequences.ts`, migration 0022.
 
 - **Accounts.** Each owner connects the business's own key in Company settings → Connections. It is checked with the service, stored encrypted for that business, and never sent back to the browser. The super admin can lend the platform account to a business (console → business → Usage), optionally limited to one client. The business's own account always comes first.
 - **From the sales app.** A rep puts their lead, or up to 25 people from a list, into a sequence, and pauses, resumes or removes them. Before starting, they see the mailboxes, daily limit, emails left today and whether the sequence has an unsubscribe link, and confirm the sending rules. The server refuses a sequence with no unsubscribe link, a paused sequence, and any address that is opted out, suppressed, or has bounced or unsubscribed before.
@@ -248,7 +248,7 @@ Integration Rulebook 3 (email). `modules/integrations` (outreach contract, `adap
 
 ## Personal mailboxes (Gmail, Outlook, other providers)
 
-Integration Rulebook 3 (email). `modules/integrations` (mailbox contract `ports/mailbox.ts`, `adapters/gmail.ts`, `adapters/outlook-mail.ts`, `adapters/imap-smtp.ts` with `smtp.ts`, `imap.ts`, `mail-socket.ts` and `mime.ts`, `mailbox.ts`), `modules/sales/email.ts`, migration 0051. Platform email (Resend) is separate and is never used for outreach.
+Integration Rulebook 3 (email). `platform/integrations` (mailbox contract `ports/mailbox.ts`, `adapters/gmail.ts`, `adapters/outlook-mail.ts`, `adapters/imap-smtp.ts` with `smtp.ts`, `imap.ts`, `mail-socket.ts` and `mime.ts`, `mailbox.ts`), `products/launch/sales/email.ts`, migration 0051. Platform email (Resend) is separate and is never used for outreach.
 
 - **One mailbox per person.** The owner connects theirs in Sales setup → Email & deliverability; reps connect theirs in Your settings. Gmail and Outlook use sign-in on Google's or Microsoft's page (reusing the calendar apps' client ids and vaulted secrets, with extra scopes). Yahoo, iCloud, Zoho, AOL, Fastmail, GMX and "Other" use an app password, checked against the mail server before it is saved and stored encrypted for that person only (`integrations.user_connections`). Connecting one disconnects the other.
 - **Scopes.** Gmail asks only for `gmail.send` (sensitive: free Google review). Reading Gmail replies (`gmail.readonly`, restricted) is built but off behind `GMAIL_READ_REPLIES=on` until Google's CASA assessment passes. Outlook asks for `Mail.Send` and `Mail.Read`. IMAP/SMTP reads the inbox headers and the first 2 KB of each new message.

@@ -6,7 +6,7 @@
  * request, matched or not, so the endpoint can't be used to test keys or guess codes; a bad body is 400.
  */
 import { readCapped } from "@/shared/security/body";
-import { recordHandsetText } from "@/modules/messaging";
+import { recordHandsetText } from "@/products/messaging/messaging";
 
 export const dynamic = "force-dynamic";
 

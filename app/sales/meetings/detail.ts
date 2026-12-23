@@ -4,9 +4,9 @@
  */
 
 import "server-only";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
-import type { Actor } from "@/modules/identity/permissions";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
+import type { Actor } from "@/platform/identity/permissions";
 import { ago } from "@/shared/format";
 
 /** One meeting, ready for the screens. */

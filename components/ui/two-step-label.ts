@@ -3,7 +3,7 @@
  * the "use client" TwoStepOff file so server pages (console, Marketing → My account) can call the label while rendering.
  */
 
-/** What the settings page knows about the person's two-step sign-in (from modules/identity/two-step.ts). */
+/** What the settings page knows about the person's two-step sign-in (from platform/identity/two-step.ts). */
 export type TwoStepView = { on: boolean; required: boolean; why: "role" | "business" | null; recoveryLeft: number };
 
 /** Short status, short enough for a tag at phone width. */

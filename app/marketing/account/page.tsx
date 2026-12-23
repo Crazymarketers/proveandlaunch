@@ -9,8 +9,8 @@
 
 import type { Metadata } from "next";
 import { forbidden } from "next/navigation";
-import { roleLabel } from "@/modules/identity/permissions";
-import { myTwoStep } from "@/modules/identity/two-step";
+import { roleLabel } from "@/platform/identity/permissions";
+import { myTwoStep } from "@/platform/identity/two-step";
 import { TwoStepOff } from "@/components/ui/TwoStepOff";
 import { twoStepLabel } from "@/components/ui/two-step-label";
 import { marketingPage } from "../page-guard";

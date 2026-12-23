@@ -10,8 +10,8 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { listTenants } from "@/modules/identity/directory";
-import { billBusinesses, billOrdersForReview, billProducts, billSettings, billTraffic, smsTabCounts } from "@/modules/messaging";
+import { listTenants } from "@/platform/identity/directory";
+import { billBusinesses, billOrdersForReview, billProducts, billSettings, billTraffic, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { BillsConsole } from "./BillsConsole";
 

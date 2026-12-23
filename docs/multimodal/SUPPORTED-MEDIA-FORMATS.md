@@ -1,6 +1,6 @@
 # Supported media formats
 
-Source of truth: `modules/research/media/formats.ts` (app) and `engines/media/service/media_core/sniff.py` (service).
+Source of truth: `products/prove/research/media/formats.ts` (app) and `engines/media/service/media_core/sniff.py` (service).
 Both are tested against the same fixtures.
 
 | Kind | Types | Limit |

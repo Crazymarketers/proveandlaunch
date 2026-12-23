@@ -40,7 +40,7 @@ a promotion as an alert).
 ## Consent and opt-out
 
 - Marketing needs consent. Each uploaded list records where consent came from; we keep that record.
-- One opt-out list for the whole platform (`modules/privacy`). STOP-style replies add the number at once. An opted-out
+- One opt-out list for the whole platform (`platform/privacy`). STOP-style replies add the number at once. An opted-out
   number is never sent marketing again by that business.
 - Data protection: NDPA (Nigeria) and GDPR where the person is in the EU/UK. See `data-and-privacy.md`.
 

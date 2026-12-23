@@ -1,6 +1,6 @@
 /**
  * The brand in a workspace shell's menu: the platform's wordmark, or a branded app's own logo and name, plus the small
- * "Powered by" line when the platform shows it. The brand is worked out on the server (modules/business/white-label.ts
+ * "Powered by" line when the platform shows it. The brand is worked out on the server (platform/business/white-label.ts
  * shellBrand); this only draws it.
  */
 

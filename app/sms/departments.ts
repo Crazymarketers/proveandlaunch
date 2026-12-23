@@ -4,7 +4,7 @@
  * what each person may see is decided on the server (migration 0091), never here. Mirrors messaging.department_of.
  */
 
-import type { Role } from "@/modules/identity/permissions";
+import type { Role } from "@/platform/identity/permissions";
 
 /** A department that sends SMS. The owner's space covers the whole business. */
 export type SmsDepartment = "owner" | "marketing" | "sales" | "research" | "front_desk";

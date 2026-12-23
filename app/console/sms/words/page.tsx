@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { listWordRules, smsTabCounts } from "@/modules/messaging";
+import { listWordRules, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { WordsView } from "./WordsView";
 

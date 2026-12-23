@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import * as Ads from "@/modules/ads";
-import { submitForApproval } from "@/modules/marketing";
-import { ForbiddenError } from "@/modules/identity/errors";
-import type { Actor, BusinessRole } from "@/modules/identity/permissions";
+import * as Ads from "@/products/launch/ads";
+import { submitForApproval } from "@/products/launch/marketing";
+import { ForbiddenError } from "@/platform/identity/errors";
+import type { Actor, BusinessRole } from "@/platform/identity/permissions";
 import { withTenant, withPlatform } from "@/shared/db/tenant";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 

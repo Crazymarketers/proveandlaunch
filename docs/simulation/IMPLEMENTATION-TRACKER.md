@@ -1,7 +1,7 @@
 # Simulation engine integration: implementation tracker
 
 Source of truth for each engine's facts: [`ENGINE-REGISTRY.json`](../../ENGINE-REGISTRY.json) (generated from
-`modules/research/engine-registry.ts`). This file tracks the work. Brief: "Prove & Launch Master Simulation
+`products/prove/research/engine-registry.ts`). This file tracks the work. Brief: "Prove & Launch Master Simulation
 Integration Brief" v1.0 (owner's mandate, 2026-12-05). Branch `claude/project-thread-gbttq5`.
 
 Status ladder (brief §12): discovered → licence verified → acquired → adapter built → smoke tested → end-to-end

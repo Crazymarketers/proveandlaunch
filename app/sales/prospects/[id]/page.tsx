@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import * as S from "@/modules/sales";
+import * as S from "@/products/launch/sales";
 import { when } from "@/shared/format";
 import { data, salesPage } from "../../page-guard";
 import { CompanyView } from "./CompanyView";

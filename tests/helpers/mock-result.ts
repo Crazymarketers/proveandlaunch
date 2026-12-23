@@ -1,7 +1,7 @@
-import { mockEngine } from "@/modules/research/adapters/mock";
-import { protocolFor } from "@/modules/research/profiles";
-import { segmentsFor, spread } from "@/modules/research/personas";
-import { AudienceSchema, InputsSchema, ReactionInputsSchema, panelView, validateResult, type ModelType, type ResearchResult, type RunPlan, type ExperimentInputs } from "@/modules/research/types";
+import { mockEngine } from "@/products/prove/research/adapters/mock";
+import { protocolFor } from "@/products/prove/research/profiles";
+import { segmentsFor, spread } from "@/products/prove/research/personas";
+import { AudienceSchema, InputsSchema, ReactionInputsSchema, panelView, validateResult, type ModelType, type ResearchResult, type RunPlan, type ExperimentInputs } from "@/products/prove/research/types";
 
 const audience = AudienceSchema.parse({
   description: "Owners and office managers of independent dental clinics in Texas", industries: ["Dental clinics"], companySizes: [],

@@ -4,9 +4,9 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import * as Research from "@/modules/research";
+import * as Research from "@/products/prove/research";
 import { researchPage } from "@/app/marketing/page-guard";
-import { can } from "@/modules/identity/permissions";
+import { can } from "@/platform/identity/permissions";
 import { LiveProgress } from "./LiveProgress";
 
 export const metadata: Metadata = { title: "Experiment" };

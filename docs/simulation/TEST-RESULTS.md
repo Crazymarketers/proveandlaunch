@@ -11,8 +11,8 @@ Run 2026-12-05 on branch `claude/project-thread-gbttq5`, cloud build container.
 | Mesa service (in its Docker image) | `scripts/build.sh mesa test` | 7 passed |
 | AgentSociety `market_entry` | `pytest engines/agentsociety/service/tests/test_market_entry.py` | 2 passed |
 | MiroFish `reaction` | runs in its image in CI (`engines.yml`) | see PR checks |
-| Cross-language contract | `tests/research/engine-scenario-fixtures.test.ts` | 4 passed: engine answers validate through the app's HTTP client, `validateResult` and `checkTranscript` |
-| Registry | `tests/research/engine-registry.test.ts` | passed; `ENGINE-REGISTRY.json` matches the source |
+| Cross-language contract | `products/prove/tests/research/engine-scenario-fixtures.test.ts` | 4 passed: engine answers validate through the app's HTTP client, `validateResult` and `checkTranscript` |
+| Registry | `products/prove/tests/research/engine-registry.test.ts` | passed; `ENGINE-REGISTRY.json` matches the source |
 
 ## Acceptance (brief §11) on real models
 Harness: `tests/acceptance/engines.real.test.ts` via `engines/scripts/acceptance.sh`, run 2026-12-05 on the owner's Mac

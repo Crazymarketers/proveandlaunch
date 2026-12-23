@@ -1,6 +1,6 @@
 /**
  * Marketing SMS campaigns (client): the list, and step 1 of a new campaign (name, sender, type, message). The message
- * box counts parts as the gateway will (modules/messaging/parts.ts), so the parts shown are the parts charged, and says
+ * box counts parts as the gateway will (products/messaging/messaging/parts.ts), so the parts shown are the parts charged, and says
  * whether "Reply STOP" can work for that sender in that country. Saving makes a draft; numbers and Send come next.
  */
 "use client";
@@ -9,11 +9,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { CampaignView } from "@/modules/messaging";
-import { smsParts } from "@/modules/messaging/parts";
+import type { CampaignView } from "@/products/messaging/messaging";
+import { smsParts } from "@/products/messaging/messaging/parts";
 import { WarnWords } from "@/components/sms/WarnWords";
 import { SenderField, senderCountry, type SenderSuggestion } from "@/components/sms/SenderField";
-import type { WarnWord } from "@/modules/messaging/word-match";
+import type { WarnWord } from "@/products/messaging/messaging/word-match";
 import { createCampaign, replyOption } from "../actions";
 import { campaignState, n } from "../format";
 

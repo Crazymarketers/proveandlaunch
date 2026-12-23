@@ -3,7 +3,7 @@
  * privacy module rate limits per network address inside the database and records the opt-out for every business.
  */
 "use server";
-import { publicOptOut } from "@/modules/privacy";
+import { publicOptOut } from "@/platform/privacy";
 import { requestMeta } from "@/shared/security/request-context";
 
 /** The public opt-out page. No sign-in; rate limited per network address inside the database. */

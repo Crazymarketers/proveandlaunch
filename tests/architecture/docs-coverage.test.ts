@@ -18,7 +18,9 @@ import ts from "typescript";
 const REPO = join(__dirname, "../..");
 
 /** Folders and root files the rule covers. Engines are Python and covered by their own docstring rule. */
-const COVERED = /^(app|components|modules|shared|scripts|services|types)\/.*\.(ts|tsx|mts|mjs)$|^[^/]+\.(ts|mts|mjs)$/;
+/** Tests that moved next to their product follow the test rules, like the rest of tests/. */
+const PRODUCT_TESTS = /^(products\/[^/]+|platform)\/tests\//;
+const COVERED = /^(app|components|products|platform|shared|scripts|services|types)\/.*\.(ts|tsx|mts|mjs)$|^[^/]+\.(ts|mts|mjs)$/;
 /** Generated or upstream code we don't own. */
 const SKIPPED = /\.d\.ts$|\/upstream\//;
 
@@ -35,7 +37,7 @@ const allow: Allow = JSON.parse(readFileSync(join(__dirname, "docs-coverage.allo
 
 /** Tracked files only, so local scratch files never fail the suite. */
 function sourceFiles(): string[] {
-  return execFileSync("git", ["ls-files"], { cwd: REPO, encoding: "utf8" }).split("\n").filter((f) => COVERED.test(f) && !SKIPPED.test(f));
+  return execFileSync("git", ["ls-files"], { cwd: REPO, encoding: "utf8" }).split("\n").filter((f) => COVERED.test(f) && !SKIPPED.test(f) && !PRODUCT_TESTS.test(f));
 }
 
 /** True when the file's first token is a comment (a shebang may come first). Comments above "use client" are allowed. */

@@ -5,9 +5,9 @@
 "use server";
 import { after } from "next/server";
 import { codeStep, newPasswordStep, passwordStep, recoveryStep, type Step } from "../flow";
-import { requestPasswordReset } from "@/modules/identity/password-reset";
-import { okEmail } from "@/modules/identity/signup";
-import { parseLogin } from "@/modules/identity/staff-logins";
+import { requestPasswordReset } from "@/platform/identity/password-reset";
+import { okEmail } from "@/platform/identity/signup";
+import { parseLogin } from "@/platform/identity/staff-logins";
 
 /** The sign-in form's step, shared with the staff page. */
 export type { Step } from "../flow";

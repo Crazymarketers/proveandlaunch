@@ -7,11 +7,11 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { SessionSettings, StaffMember, StaffRole } from "@/modules/identity/controls";
-import type { StaffRolePerm } from "@/modules/identity/permissions";
+import type { SessionSettings, StaffMember, StaffRole } from "@/platform/identity/controls";
+import type { StaffRolePerm } from "@/platform/identity/permissions";
 import { deleteStaffRole, saveSessionSettings, saveStaffRole, setStaffRole } from "../actions";
 
-// Same words as STAFF_PERM_LABELS in modules/identity/controls.ts (server-only). Opening the console is always on.
+// Same words as STAFF_PERM_LABELS in platform/identity/controls.ts (server-only). Opening the console is always on.
 const PERMS: [StaffRolePerm, string][] = [
   ["business.manage_all", "Businesses, credits, wallet and resellers"], ["integrations.manage", "Partners and keys"], ["plans.manage", "Plans and prices"],
   ["audit.read_all", "Audit log"], ["privacy.manage", "Privacy requests"], ["platform.research", "Research engines"], ["platform.agents", "AI agents"],

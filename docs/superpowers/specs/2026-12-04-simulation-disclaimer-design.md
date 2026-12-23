@@ -26,7 +26,7 @@ that in writing, with a record we can show later (who, when, which wording).
 6. **Terms of Service page.** New public page `/terms` (in the existing auth-page style), with the full disclaimer and
    a limitation-of-liability clause, every section marked "Placeholder: for legal review". Linked from sign-up and the
    app footer.
-7. **Versioning.** All wording lives in one file (`modules/disclaimer/text.ts`) with a version number. Raising the
+7. **Versioning.** All wording lives in one file (`products/prove/disclaimer/text.ts`) with a version number. Raising the
    version means everyone sees the consent step again before their next experiment. A test fails if the wording changes
    without the version changing (it checks the fingerprint).
 

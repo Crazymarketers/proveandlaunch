@@ -5,8 +5,8 @@
  */
 
 import type { Metadata } from "next";
-import * as AP from "@/modules/ai/autopilot";
-import { shell } from "@/modules/business/overview";
+import * as AP from "@/platform/ai/autopilot";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { ago } from "@/shared/format";
 import { data, salesPage } from "../page-guard";

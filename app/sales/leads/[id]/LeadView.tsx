@@ -6,7 +6,7 @@
 "use client";
 import Link from "next/link";
 import { PlaybookPanel } from "@/components/sales/PlaybookPanel";
-import type { PanelPlaybook } from "@/modules/sales";
+import type { PanelPlaybook } from "@/products/launch/sales";
 import { useRef, useState, type FormEvent } from "react";
 import { useRun } from "@/components/console/useRun";
 import { STAGES, stageLabel, useStageMove } from "@/components/sales/StageMove";

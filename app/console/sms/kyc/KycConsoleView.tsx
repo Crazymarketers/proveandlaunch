@@ -7,10 +7,10 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { KycConsole, KycLevel, KycPaper } from "@/modules/identity/kyc";
+import type { KycConsole, KycLevel, KycPaper } from "@/platform/identity/kyc";
 import { decideKyc, saveKycLevel } from "../../actions";
 
-// Same words as KYC_PAPER_LABELS in modules/identity/kyc.ts (server-only).
+// Same words as KYC_PAPER_LABELS in platform/identity/kyc.ts (server-only).
 const PAPER: Record<KycPaper, string> = {
   id_card: "Owner’s ID", company_registration: "Company registration", utility_bill: "Proof of address",
   director_id: "Director’s ID", tax_certificate: "Tax certificate",

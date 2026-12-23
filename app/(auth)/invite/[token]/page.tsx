@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { lookupInvitation } from "@/modules/identity/invitations";
+import { lookupInvitation } from "@/platform/identity/invitations";
 import { AuthFrame } from "@/components/business/AuthFrame";
 import { Join } from "./Join";
 

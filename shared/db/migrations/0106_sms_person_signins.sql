@@ -109,7 +109,7 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
 $$;
 revoke all on function identity.sms_sender_role(uuid, uuid) from public;
 
--- Whether a person's allowance covers p_cost more (µcr), the same sums as modules/messaging/allowances.ts: spent in
+-- Whether a person's allowance covers p_cost more (µcr), the same sums as products/messaging/messaging/allowances.ts: spent in
 -- the period (their campaigns' messages and their own sends) plus what their running campaigns still hold back.
 -- Locks the allowance row, so two batches can't both use the last of it. Null when it fits, else 'allowance_used'.
 create or replace function messaging.allowance_refusal(p_tenant uuid, p_user uuid, p_role text, p_cost bigint, p_lock boolean default true) returns text

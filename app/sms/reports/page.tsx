@@ -13,7 +13,7 @@
 
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import { mySchedules, smsReport, STATUS_WORDS, DOOR_WORDS, SMS_STATUSES, REPORT_EXPORT_MAX, REPORT_MAX_PARTS, type ReportRow } from "@/modules/messaging";
+import { mySchedules, smsReport, STATUS_WORDS, DOOR_WORDS, SMS_STATUSES, REPORT_EXPORT_MAX, REPORT_MAX_PARTS, type ReportRow } from "@/products/messaging/messaging";
 import { DeliveryShare, NetworkShare, DailyBars, GROUP_OF } from "@/components/sms/ReportCharts";
 import { NoSms } from "../NoSms";
 import { SchedulesPanel } from "./SchedulesPanel";

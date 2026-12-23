@@ -5,9 +5,9 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { tenantNames } from "@/modules/identity/directory";
-import * as I from "@/modules/integrations";
-import { isLive } from "@/modules/integrations/live";
+import { tenantNames } from "@/platform/identity/directory";
+import * as I from "@/platform/integrations";
+import { isLive } from "@/platform/integrations/live";
 import { dayMonth, whenWithTime } from "@/shared/format";
 import { CallingView, type CallingProps } from "./CallingView";
 

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, type FormError } from "@/components/console/FormDialog";
-import type { MySender, SenderNetwork } from "@/modules/messaging";
+import type { MySender, SenderNetwork } from "@/products/messaging/messaging";
 import { requestSenderId } from "../actions";
 
 // Countries we can register names in today; Nigeria first (owner, 11 Dec 2026). The server accepts any ISO code.

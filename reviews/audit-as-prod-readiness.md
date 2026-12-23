@@ -14,9 +14,9 @@ The app itself is well defended (RLS, server-side permission checks, nonce CSP, 
 | `proxy.ts` | Session redirect + security headers | Low: headers already strong |
 | `wrangler.jsonc` | Bindings, vars, cron | Medium: no rate-limit binding; observability on but no alerting |
 | `app/api/jobs/run/route.ts` | Scheduled work, alert delivery | Low |
-| `modules/integrations/runtime.ts` | Provider jobs, retries, rate limit, circuit breaker | Medium: incident only opens on a *status change* |
-| `modules/admin/alerts.ts`, `modules/admin/notify.ts` | Incidents and Slack/email delivery | Low: needs `ALERT_SLACK_WEBHOOK_URL` set |
-| `shared/security/rate-limit.ts`, `modules/identity/*` | Sign-in lockout and per-action limits | Low per action; no global per-address cap |
+| `platform/integrations/runtime.ts` | Provider jobs, retries, rate limit, circuit breaker | Medium: incident only opens on a *status change* |
+| `platform/admin/alerts.ts`, `platform/admin/notify.ts` | Incidents and Slack/email delivery | Low: needs `ALERT_SLACK_WEBHOOK_URL` set |
+| `shared/security/rate-limit.ts`, `platform/identity/*` | Sign-in lockout and per-action limits | Low per action; no global per-address cap |
 | `app/*/error.tsx` | Error boundaries with a reference code | Medium: the reference (`digest`) goes nowhere we can look it up |
 | `shared/db/*`, `shared/db/migrations/*` | Schema, roles, migrations (applied by hand in the SQL editor) | High: no backup before or after a migration |
 | `.github/workflows/ci.yml` | Lint, typecheck, tests | Medium: Workers Builds deploys `main` without waiting for CI (staging thread owns this) |
@@ -80,10 +80,10 @@ Safe for the pilot's fictional/demo data. Not ready for real customer data until
 ## Resolution (same branch)
 | # | Status | Where | How it was confirmed |
 |---|--------|-------|----------------------|
-| C1 | Built; needs the R2 bucket and GitHub secrets | `.github/workflows/backup.yml`, `scripts/backup/*` | `tests/ops/backup.test.ts` dumps the test DB, restores into a scratch DB and checks rows, migrations and RLS, and proves a tampered manifest fails. Also run by hand into a separate empty Postgres server with a Supabase-style layout (extensions in `extensions`, grants to `anon`), and the gpg encrypt/decrypt round trip (wrong passphrase refused). |
+| C1 | Built; needs the R2 bucket and GitHub secrets | `.github/workflows/backup.yml`, `scripts/backup/*` | `platform/tests/ops/backup.test.ts` dumps the test DB, restores into a scratch DB and checks rows, migrations and RLS, and proves a tampered manifest fails. Also run by hand into a separate empty Postgres server with a Supabase-style layout (extensions in `extensions`, grants to `anon`), and the gpg encrypt/decrypt round trip (wrong passphrase refused). |
 | C2 | Built; needs `SENTRY_DSN` | `instrumentation.ts`, `shared/observability/sentry.ts`, `worker.ts` | `tests/observability/sentry.test.ts` (envelope, scrubbing, cap, never throws). On a local Worker (`wrangler dev`, workerd), a failing page called `onRequestError` with its digest. |
 | C3 | Built | `app/api/health/route.ts`, `.github/workflows/uptime.yml` | `tests/observability/health.test.ts`; on the local Worker: 200 with the database up, 503 with it down. |
-| R1 | Fixed | `modules/integrations/runtime.ts`, `modules/admin/alerts.ts` | New tests: a trip reaches Slack once; a re-trip after the admin resolved the incident opens a new one. The incident de-dupe also now requires `resolved_at is null`. |
+| R1 | Fixed | `platform/integrations/runtime.ts`, `platform/admin/alerts.ts` | New tests: a trip reaches Slack once; a re-trip after the admin resolved the incident opens a new one. The incident de-dupe also now requires `resolved_at is null`. |
 | R2 | Needs the person to confirm the Worker secret | — | — |
 | R3 | Built | `shared/security/edge-limit.ts`, `wrangler.jsonc` | `tests/security/edge-limit.test.ts`; on the local Worker the 21st sign-in post in a minute got `429 Retry-After: 60` while another address still got 200. |
 | Headers | Already complete on pages (checked on the live site); added for static files | `public/_headers` | Local Worker serves build files with `nosniff`, HSTS and `immutable` caching. |

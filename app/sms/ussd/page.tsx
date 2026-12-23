@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { myFeaturesOff, myUssd, ussdSessions } from "@/modules/messaging";
+import { myFeaturesOff, myUssd, ussdSessions } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { UssdView } from "./UssdView";

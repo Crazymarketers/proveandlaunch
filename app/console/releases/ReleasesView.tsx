@@ -8,8 +8,8 @@ import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
 import { PartSwitches } from "@/components/parts/PartSwitches";
-import type { BusinessParts, Release, ReleaseState } from "@/modules/identity";
-import { PART_KEYS, PART_PRODUCTS, partInfo, partList, partPath, type PartKey } from "@/modules/identity/parts";
+import type { BusinessParts, Release, ReleaseState } from "@/platform/identity";
+import { PART_KEYS, PART_PRODUCTS, partInfo, partList, partPath, type PartKey } from "@/platform/identity/parts";
 import { setBusinessParts, setRelease } from "../actions";
 
 type Row = BusinessParts & { reseller: boolean; under: string | null };

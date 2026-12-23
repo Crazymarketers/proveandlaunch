@@ -12,8 +12,8 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { listTenants } from "@/modules/identity/directory";
-import { listReach, listReachBusinesses, lookupNumber, reachOverview, reachSavings, smsTabCounts } from "@/modules/messaging";
+import { listTenants } from "@/platform/identity/directory";
+import { listReach, listReachBusinesses, lookupNumber, reachOverview, reachSavings, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { NumbersView } from "./NumbersView";
 

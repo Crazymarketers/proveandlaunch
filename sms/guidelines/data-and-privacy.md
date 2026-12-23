@@ -33,6 +33,6 @@ The server checks them again; it never trusts the browser.
 
 ## Deletion and backups
 
-- The 30-day deletion rule (`modules/privacy`) applies to SMS data too.
+- The 30-day deletion rule (`platform/privacy`) applies to SMS data too.
 - The `messaging` schema is added to `scripts/backup/backup.ts`; a test fails if it is missing.
 - A migration never drops data without a checked backup first.

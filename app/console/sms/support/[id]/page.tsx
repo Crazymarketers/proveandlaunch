@@ -9,7 +9,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requestMeta, requireActor } from "@/shared/security/request-context";
-import { TOPIC_WORDS, consoleTicket } from "@/modules/messaging";
+import { TOPIC_WORDS, consoleTicket } from "@/products/messaging/messaging";
 import { AnswerBox } from "./AnswerBox";
 
 export const metadata: Metadata = { title: "SMS support conversation" };

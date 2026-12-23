@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { BlockedCountry, PromoHours } from "@/modules/messaging";
+import type { BlockedCountry, PromoHours } from "@/products/messaging/messaging";
 import { setCountryBlocked, setPromoHours } from "../actions";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

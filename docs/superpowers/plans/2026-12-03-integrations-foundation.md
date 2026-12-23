@@ -4,7 +4,7 @@
 
 **Goal:** Turn the Apollo-only integration code into a general foundation: four contracts (data, outreach, calling, calendar), an adapter registry, per-tenant OAuth tokens, a per-provider webhook receiver, a normalised store and a lookup ledger, with a mock adapter for every contract.
 
-**Architecture:** Everything stays inside `modules/integrations`. Other modules call one facade (`modules/integrations/index.ts`) that speaks only in contract types. The facade asks the registry which adapter serves the business's route, runs the call through the existing job runtime (retries, backoff, rate limit, timeout, breaker), falls back down the route and then to the store, and writes the call log and the lookup ledger. Provider names never leave the module except for the super admin console.
+**Architecture:** Everything stays inside `platform/integrations`. Other modules call one facade (`platform/integrations/index.ts`) that speaks only in contract types. The facade asks the registry which adapter serves the business's route, runs the call through the existing job runtime (retries, backoff, rate limit, timeout, breaker), falls back down the route and then to the store, and writes the call log and the lookup ledger. Provider names never leave the module except for the super admin console.
 
 **Tech Stack:** Next.js 15 on Cloudflare Workers (OpenNext), TypeScript, Postgres with RLS (Supabase via Hyperdrive), zod, vitest. AES-256-GCM via `node:crypto` (already used by `shared/security/crypto.ts`).
 
@@ -32,8 +32,8 @@
 - Provider names, keys, tokens and webhook secrets never appear in any type returned to a business or salesperson page, nor in events, logs, the call log or job payloads. Keys only ever shown masked (prefix + last4).
 - Every module file starts with `import "server-only"` except pure type files.
 - Every sensitive action (connect/disconnect a tenant account, token refresh failure, webhook secret set/rotated, provider pause) writes `shared/security/audit.ts` inside the same transaction.
-- Modules never read another module's tables (`tests/architecture/module-boundaries.test.ts`). Integrations calls `modules/privacy` only through `recordOptOut` / `isOptedOut`.
-- Data reuse follows `modules/integrations/terms.ts` only: `cacheAllowed=false` → nothing written; `shareAcrossBusinesses` is false for every provider, so every stored record is per business. Contact freshness 90 days (Rule 3).
+- Modules never read another module's tables (`tests/architecture/module-boundaries.test.ts`). Integrations calls `platform/privacy` only through `recordOptOut` / `isOptedOut`.
+- Data reuse follows `platform/integrations/terms.ts` only: `cacheAllowed=false` → nothing written; `shareAcrossBusinesses` is false for every provider, so every stored record is per business. Contact freshness 90 days (Rule 3).
 - Clients are charged the same credits whether a record came from the store or a provider (Rule 3).
 - Webhook timestamps older than 300 s are rejected. Webhook bodies over 1,000,000 bytes get 413.
 - Token refresh happens when the access token expires within 300 s.
@@ -55,7 +55,7 @@
 ## File structure
 
 ```
-modules/integrations/
+platform/integrations/
   index.ts                 NEW  the facade other modules import (data, outreach, calling, calendar, connections)
   ports/data.ts            NEW  DataProvider + Company/Contact/Signal types (re-exports contract.ts types)
   ports/outreach.ts        NEW  OutreachProvider
@@ -80,7 +80,7 @@ app/api/webhooks/[provider]/[connection]/route.ts NEW  tenant-account webhooks
 shared/events/contracts.ts MOD  call.completed, prospect.unsubscribed, integration.connection_expired
 shared/security/crypto.ts  MOD  AAD support + connections key
 shared/db/migrations/0018_integrations_foundation.sql NEW
-tests/integrations/{catalog,connections,jobs,breaker,webhooks,store,ledger,facade}.test.ts NEW
+platform/tests/integrations/{catalog,connections,jobs,breaker,webhooks,store,ledger,facade}.test.ts NEW
 tests/architecture/integrations-boundary.test.ts NEW
 ```
 
@@ -89,9 +89,9 @@ tests/architecture/integrations-boundary.test.ts NEW
 ### Task 1: Contracts (ports)
 
 **Files:**
-- Create: `modules/integrations/ports/{common,data,outreach,calling,calendar}.ts`
-- Modify: `modules/integrations/live-contract.ts` (becomes `export type LiveAdapter = DataProvider` alias, kept for one release)
-- Test: `tests/integrations/catalog.test.ts` (type-level checks run in Task 2)
+- Create: `platform/integrations/ports/{common,data,outreach,calling,calendar}.ts`
+- Modify: `platform/integrations/live-contract.ts` (becomes `export type LiveAdapter = DataProvider` alias, kept for one release)
+- Test: `platform/tests/integrations/catalog.test.ts` (type-level checks run in Task 2)
 
 **Interfaces:**
 - Produces:
@@ -114,9 +114,9 @@ tests/architecture/integrations-boundary.test.ts NEW
 ### Task 2: Adapter registry, Apollo and mocks behind it
 
 **Files:**
-- Create: `modules/integrations/catalog.ts`, `adapters/mock-data.ts`, `adapters/mock-outreach.ts`, `adapters/mock-calling.ts`, `adapters/mock-calendar.ts`
+- Create: `platform/integrations/catalog.ts`, `adapters/mock-data.ts`, `adapters/mock-outreach.ts`, `adapters/mock-calling.ts`, `adapters/mock-calendar.ts`
 - Modify: `adapters/apollo.ts` (add `enrichCompany` via Apollo organization enrich, `getSignals` throws `Unsupported`), `live.ts` (FLAGS/`liveAdapter` read from catalog), `runtime.ts` (`limitsFor` reads catalog, nothing else), delete `adapters/mock-prospects.ts` after moving it into `mock-data.ts`
-- Test: `tests/integrations/catalog.test.ts`, `tests/architecture/integrations-boundary.test.ts`
+- Test: `platform/tests/integrations/catalog.test.ts`, `tests/architecture/integrations-boundary.test.ts`
 
 **Interfaces:**
 - Consumes: Task 1 ports.
@@ -136,19 +136,19 @@ tests/architecture/integrations-boundary.test.ts NEW
   - `it("serves the mock when a provider's flag is off, and the live adapter when it is live")`: `APOLLO_ADAPTER=off` → `resolve("data","Apollo")` is null; `=live` → not null.
   - `it("skips an operation an adapter marks unsupported")`: `supports("Apollo","data","getSignals") === false`.
   - `it("reads limits from the registry")`: `limitsFor("Apollo").perMinute === 150`; unknown key → 60.
-  - Architecture: `it("no file outside modules/integrations imports an adapter, catalog, connections or runtime file")` (grep imports under `app/`, `modules/*` except integrations; only `@/modules/integrations` (index) and the existing `prospects`, `registry`, `routing`, `live` exports the console uses are allowed).
-  - Existing `tests/integrations/apollo.test.ts` and `prospects.test.ts` must still pass unchanged.
-- [ ] **Step 2:** `npx vitest run tests/integrations/catalog.test.ts tests/architecture/integrations-boundary.test.ts` → FAIL (catalog missing).
+  - Architecture: `it("no file outside platform/integrations imports an adapter, catalog, connections or runtime file")` (grep imports under `app/`, `modules/*` except integrations; only `@/platform/integrations` (index) and the existing `prospects`, `registry`, `routing`, `live` exports the console uses are allowed).
+  - Existing `platform/tests/integrations/apollo.test.ts` and `prospects.test.ts` must still pass unchanged.
+- [ ] **Step 2:** `npx vitest run platform/tests/integrations/catalog.test.ts tests/architecture/integrations-boundary.test.ts` → FAIL (catalog missing).
 - [ ] **Step 3:** Implement `catalog.ts`; move Apollo limits from `runtime.ts LIMITS` to its def; make mocks deterministic and fictional (`.example` domains, 555 numbers), each returning `units: 0`.
-- [ ] **Step 4:** Run the two new files plus `tests/integrations` → PASS.
+- [ ] **Step 4:** Run the two new files plus `platform/tests/integrations` → PASS.
 - [ ] **Step 5:** Commit `feat(integrations): adapter registry with Apollo and a mock per contract`.
 
 ### Task 3: Per-tenant OAuth tokens (tests first)
 
 **Files:**
-- Create: `modules/integrations/connections.ts`, `shared/db/migrations/0018_integrations_foundation.sql` (first part)
+- Create: `platform/integrations/connections.ts`, `shared/db/migrations/0018_integrations_foundation.sql` (first part)
 - Modify: `shared/security/crypto.ts` (add `aad?: string` to `encryptSecret`/`decryptSecret`; `encryptConnection(plain, aad)`, `decryptConnection(enc, aad)` using `CONNECTIONS_ENCRYPTION_KEY`), `.env.example`, `tests/helpers/env.ts`, `shared/events/contracts.ts`
-- Test: `tests/integrations/connections.test.ts`
+- Test: `platform/tests/integrations/connections.test.ts`
 
 **Migration (part 1):**
 ```sql
@@ -178,7 +178,7 @@ AAD for every ciphertext = `${tenant_id}:${provider_key}:${column}` so a ciphert
   - `accessToken(q, providerKey): Promise<string>` — server-only; refreshes via the adapter's `refresh(refreshToken)` when `expires_at < now() + 300 s`, under `select … for update` so concurrent callers refresh once; on refresh failure sets `needs_reconnect`, audits, publishes `integration.connection_expired { providerKey }` and throws `ProviderError("auth")`
   - `AdapterDef.oauth?: { refresh(refreshToken: string, signal: AbortSignal): Promise<{ accessToken: string; refreshToken?: string; expiresAt: Date }> }` (added to Task 2's type)
   - Event: `"integration.connection_expired": { providerKey: string }`
-  - Permission: add `"integrations.connect"` to `modules/identity/permissions.ts` for role `owner` only (test in `tests/identity/permissions.test.ts`)
+  - Permission: add `"integrations.connect"` to `platform/identity/permissions.ts` for role `owner` only (test in `platform/tests/identity/permissions.test.ts`)
 
 - [ ] **Step 1: Write the failing tests**
   - `it("keeps one business's tokens out of another's reach")`: save for tenant A; under `withTenant(B)` `listConnections` is empty and a raw `select count(*) from integrations.tenant_connections` returns 0.
@@ -191,14 +191,14 @@ AAD for every ciphertext = `${tenant_id}:${provider_key}:${column}` so a ciphert
   - `it("connections module is server-only")`: file's first line is `import "server-only"`.
 - [ ] **Step 2:** Run → FAIL.
 - [ ] **Step 3:** Implement as above.
-- [ ] **Step 4:** Run the file + `tests/security/crypto.test.ts` + `tests/identity/permissions.test.ts` → PASS.
+- [ ] **Step 4:** Run the file + `tests/security/crypto.test.ts` + `platform/tests/identity/permissions.test.ts` → PASS.
 - [ ] **Step 5:** Commit `feat(integrations): encrypted per-business OAuth tokens with refresh`.
 
 ### Task 4: Jobs: every operation through the runtime, per-provider limits
 
 **Files:**
-- Create: `modules/integrations/call.ts` (first part)
-- Test: `tests/integrations/jobs.test.ts`
+- Create: `platform/integrations/call.ts` (first part)
+- Test: `platform/tests/integrations/jobs.test.ts`
 
 **Interfaces:**
 - Consumes: `runProviderJob`, `enqueue`, `drain`, `setRuntimeClock` (runtime.ts), `resolve`, `supports`, `limitsFor` (Task 2), `accessToken` (Task 3).
@@ -213,14 +213,14 @@ AAD for every ciphertext = `${tenant_id}:${provider_key}:${column}` so a ciphert
   - `it("aborts a call that runs past its timeout")`: adapter waits on the signal; with `timeoutMs: 50` the signal is aborted and the result is `timeout`.
   - `it("passes the business's own token to a tenant-owned adapter, never another business's")`: two tenants with different tokens; adapter records `o.token`; each call sees its own.
   - `it("queues work nobody waits on and retries it later")`: `queueWork` then `drain` with a failing handler → job back to `queued` with later `run_after`.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run file + `tests/integrations` → PASS.
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run file + `platform/tests/integrations` → PASS.
 - [ ] **Step 5:** Commit `feat(integrations): one call path for every contract through the job runtime`.
 
 ### Task 5: Circuit breaker per provider with fallback
 
 **Files:**
-- Modify: `modules/integrations/call.ts`
-- Test: `tests/integrations/breaker.test.ts`
+- Modify: `platform/integrations/call.ts`
+- Test: `platform/tests/integrations/breaker.test.ts`
 
 The breaker itself stays in `runtime.ts` (`admit`/`settle`, unchanged). This task proves it works for any registered provider and wires fallback.
 
@@ -228,7 +228,7 @@ The breaker itself stays in `runtime.ts` (`admit`/`settle`, unchanged). This tas
   - `it("pauses a provider after repeated failures and stops calling it")`: A fails 3 times → `provider_state.breaker = 'open'`; 4th invoke never reaches A (call counter unchanged).
   - `it("falls back to the next provider while one is paused")`: after A opens, invoke returns B's answer with `providerKey === "B"`.
   - `it("falls back to stored data when every provider is down")`: both open; `fallback` returns a stored row → `servedFrom === "store"`.
-  - `it("alerts the super admin once per trip")`: one open incident for A after the trip; Slack delivery covered by existing `tests/admin/notify.test.ts`.
+  - `it("alerts the super admin once per trip")`: one open incident for A after the trip; Slack delivery covered by existing `platform/tests/admin/notify.test.ts`.
   - `it("tries one call after the cool-down and closes on success")`: advance clock 1001 ms; A succeeds → `closed`, `failures = 0`.
   - `it("treats a provider paused in the console like an open breaker")`: `setProviderPaused` → A skipped, B used.
   - `it("keeps breakers separate per provider")`: A open does not change B's state.
@@ -238,9 +238,9 @@ The breaker itself stays in `runtime.ts` (`admit`/`settle`, unchanged). This tas
 ### Task 6: Webhook receiver
 
 **Files:**
-- Create: `modules/integrations/webhooks.ts`, `app/api/webhooks/[provider]/route.ts`, `app/api/webhooks/[provider]/[connection]/route.ts`
+- Create: `platform/integrations/webhooks.ts`, `app/api/webhooks/[provider]/route.ts`, `app/api/webhooks/[provider]/[connection]/route.ts`
 - Modify: migration 0018 (part 2), `shared/events/contracts.ts`, mocks (add a `webhook` spec to each mock), `catalog.ts` (`WebhookSpec`)
-- Test: `tests/integrations/webhooks.test.ts`
+- Test: `platform/tests/integrations/webhooks.test.ts`
 
 **Migration (part 2):**
 ```sql
@@ -284,15 +284,15 @@ create table integrations.external_refs (
   - `it("adds an unsubscribed person to the opt-out list without putting their address in the event")`: `isOptedOut` true; event payload has no `@`.
   - `it("refuses oversized bodies and unknown providers")` → 413 / 404.
   - `it("publishes call.completed with duration and outcome")`.
-- [ ] **Step 2–4:** FAIL → implement → PASS (`tests/integrations/webhooks.test.ts`, `tests/privacy`).
+- [ ] **Step 2–4:** FAIL → implement → PASS (`platform/tests/integrations/webhooks.test.ts`, `platform/tests/privacy`).
 - [ ] **Step 5:** Commit `feat(integrations): signed, once-only webhook receiver per provider`.
 
 ### Task 7: Normalised store and lookup ledger
 
 **Files:**
-- Create: `modules/integrations/models.ts`, `store.ts`, `ledger.ts`
-- Modify: migration 0018 (part 3), `prospects.ts` (enrichContact checks the store first; findCompanies/findContacts write normalised records; all three go through `invoke`), `modules/privacy` deletion path calls new `eraseSubject` (via the existing pattern in `modules/sales/erase.ts`)
-- Test: `tests/integrations/store.test.ts`, `tests/integrations/ledger.test.ts`
+- Create: `platform/integrations/models.ts`, `store.ts`, `ledger.ts`
+- Modify: migration 0018 (part 3), `prospects.ts` (enrichContact checks the store first; findCompanies/findContacts write normalised records; all three go through `invoke`), `platform/privacy` deletion path calls new `eraseSubject` (via the existing pattern in `products/launch/sales/erase.ts`)
+- Test: `platform/tests/integrations/store.test.ts`, `platform/tests/integrations/ledger.test.ts`
 
 **Migration (part 3):**
 ```sql
@@ -337,14 +337,14 @@ create table integrations.lookup_ledger (
   - `it("rejects provider data that fails the model, and strips markup from text")`.
   - `it("erases a person's stored records on a deletion request")`.
   - ledger: `it("writes one row per billable lookup with provider, cost to us and credits charged")`; `it("writes nothing for a failed lookup")`; `it("can't be edited or deleted by the app")` (update → permission error); `it("keeps each business's ledger to itself")`; `it("shows businesses their usage without provider names")`.
-- [ ] **Step 2–4:** FAIL → implement → PASS (`tests/integrations`, `tests/privacy`, `tests/sales`).
+- [ ] **Step 2–4:** FAIL → implement → PASS (`platform/tests/integrations`, `platform/tests/privacy`, `products/launch/tests/sales`).
 - [ ] **Step 5:** Commit `feat(integrations): normalised per-business store and lookup ledger`.
 
 ### Task 8: Facade for every contract
 
 **Files:**
-- Create: `modules/integrations/index.ts`
-- Test: `tests/integrations/facade.test.ts`
+- Create: `platform/integrations/index.ts`
+- Test: `platform/tests/integrations/facade.test.ts`
 
 **Interfaces:**
 - Produces (all take the caller's `withTenant` transaction `q`; none returns a provider name):
@@ -367,8 +367,8 @@ create table integrations.lookup_ledger (
 ### Task 9: Super admin Integrations screen wiring (no visual change)
 
 **Files:**
-- Modify: `modules/integrations/live.ts` (`providerHealth` uses the real call log for any registered live adapter, not just Apollo), `app/console/integrations/page.tsx` and `[key]/page.tsx` only if a prop source changes
-- Test: `tests/admin/console.test.ts` (extend)
+- Modify: `platform/integrations/live.ts` (`providerHealth` uses the real call log for any registered live adapter, not just Apollo), `app/console/integrations/page.tsx` and `[key]/page.tsx` only if a prop source changes
+- Test: `platform/tests/admin/console.test.ts` (extend)
 
 Status, credit balance, last sync, recent errors, rotate key and pause/resume already exist on the designed screen; "disable/enable" is the existing Pause/Resume. This task only makes them true for every registered provider.
 

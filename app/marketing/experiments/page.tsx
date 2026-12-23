@@ -4,8 +4,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as Research from "@/modules/research";
-import { RESEARCH_MODELS } from "@/modules/research/models";
+import * as Research from "@/products/prove/research";
+import { RESEARCH_MODELS } from "@/products/prove/research/models";
 import { researchPage } from "@/app/marketing/page-guard";
 import { Library } from "./Library";
 

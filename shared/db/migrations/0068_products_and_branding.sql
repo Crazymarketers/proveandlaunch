@@ -5,7 +5,7 @@
 --    {"prove": bool, "launch": bool, "run": bool}: Prove is research, Launch is sales, Run is agents. Existing switches
 --    keep their values (ideas -> prove, sales -> launch), Run starts off. A check constraint keeps exactly those three
 --    keys, all booleans, at least one on. Only the platform changes them (identity.guard_tenant_update, 0031).
---    The app now checks them on the server for every page, action and API route (modules/identity/entitlements.ts).
+--    The app now checks them on the server for every page, action and API route (platform/identity/entitlements.ts).
 -- 2. session_lookup also returns the business's products, so the check costs no extra query per request.
 -- 3. run_intake: the industry and result a business picked for Run at sign-up (or the super admin picked for it).
 -- 4. signup_complete takes the products chosen on "What are you here for?" and the Run industry and result.

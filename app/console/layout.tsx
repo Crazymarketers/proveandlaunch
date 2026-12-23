@@ -6,10 +6,10 @@ import type { ReactNode } from "react";
 import { consoleMenu, consolePages } from "@/components/menu/console-menu";
 import { ConsoleShell } from "@/components/ui/ConsoleShell";
 import { requireActor } from "@/shared/security/request-context";
-import { getSession } from "@/modules/identity/sessions";
+import { getSession } from "@/platform/identity/sessions";
 import { sessionToken } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, currentIncident, failingProviders, headerHealth, openAlertCount, providerNames } from "@/modules/admin/console";
+import { businesses, currentIncident, failingProviders, headerHealth, openAlertCount, providerNames } from "@/platform/admin/console";
 import { initials } from "@/shared/format";
 
 export default async function ConsoleLayout({ children }: { children: ReactNode }) {

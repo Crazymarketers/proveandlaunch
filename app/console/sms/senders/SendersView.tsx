@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { SenderRegistry, SenderView } from "@/modules/messaging";
+import type { SenderRegistry, SenderView } from "@/products/messaging/messaging";
 import { decideSenderId, setBusinessTransactional, setSenderNetwork, setSenderRegistry, setSenderTransactional } from "../actions";
 import { ago } from "../format";
 

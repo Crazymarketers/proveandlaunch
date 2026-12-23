@@ -2,7 +2,7 @@
 --
 -- billing.accounts.ai_monthly_cap: the most credits the business's AI drafts (the sales assistant and Autopilot: price-book
 -- ops "ai" and "ai_summary") may use in one calendar month. Null means no cap, the default, so nothing changes for a
--- business until its owner sets one. Checked on the server before every paid AI draft (modules/billing/ai-cap.ts); set
+-- business until its owner sets one. Checked on the server before every paid AI draft (platform/billing/ai-cap.ts); set
 -- only by the owner (billing.manage), audited. The column sits on billing.accounts, whose RLS already keeps each
 -- business to its own row.
 --

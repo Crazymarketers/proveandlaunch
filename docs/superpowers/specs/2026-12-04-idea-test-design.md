@@ -63,7 +63,7 @@ profile → prospect list) and, later, the learning loop compares predictions wi
 
 1. `idea_test` behind the existing research module: same queue, limits, permissions (`research.workspace`, owners and
    CMOs), statuses, RLS, events and business view.
-2. An HTTP adapter `modules/research/adapters/concordia.ts` implementing `ResearchEngine` against the engine service
+2. An HTTP adapter `products/prove/research/adapters/concordia.ts` implementing `ResearchEngine` against the engine service
    contract, covered automatically by the engine contract test.
 3. The Concordia-side `idea_test` scenario (Python), runnable inside the Concordia service once the engines scaffold
    exists, with tests that use Concordia's `NoLanguageModel` or a fake model (no network, no spend).
@@ -115,7 +115,7 @@ profile → prospect list) and, later, the learning loop compares predictions wi
 
 ## The design
 
-### Inputs (`IdeaTestInputsSchema`, in `modules/research/types.ts`)
+### Inputs (`IdeaTestInputsSchema`, in `products/prove/research/types.ts`)
 
 `CreateExperimentSchema` becomes a union keyed on `modelType` (the same change the Ad test makes; whichever lands
 second rebases onto the first). For `idea_test`:
@@ -231,7 +231,7 @@ New optional `ideaTest` block on `ResearchResultSchema`, required when `modelTyp
 
 `businessView` keeps `ideaTest`; it holds no engine, model or cost fields.
 
-### The Concordia adapter (`modules/research/adapters/concordia.ts`)
+### The Concordia adapter (`products/prove/research/adapters/concordia.ts`)
 
 The adapter is generic over Concordia scenarios (a table from modelType to scenario name, `idea_test` the only entry),
 so any later model routed to Concordia adds one line. This thread owns it. (My call.)

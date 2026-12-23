@@ -20,12 +20,12 @@ it be separate"); it follows the rules in this file. Permissions: `marketing.*`,
 
 | Path | What |
 | --- | --- |
-| `modules/marketing/` | Approvals inbox, monthly research budget, notifications, summarised sales insight |
-| `modules/ads/` | Winning option → campaign draft → approval → launch on the business's own account → real results |
+| `products/launch/marketing/` | Approvals inbox, monthly research budget, notifications, summarised sales insight |
+| `products/launch/ads/` | Winning option → campaign draft → approval → launch on the business's own account → real results |
 | `app/marketing/`, `components/marketing/` | The Marketing workspace screens |
-| `modules/integrations/` (shared) | Texting through the calling contract (Telnyx), until the SMS gateway exists |
+| `platform/integrations/` (shared) | Texting through the calling contract (Telnyx), until the SMS gateway exists |
 | `sms/` | Our own SMS gateway: `gateway/` (Kotlin, jSMPP), `guidelines/` (rules for every SMS change), `design/` |
-| `modules/messaging/` | The `messaging` schema and SMS server actions (logins, keys, sender names, prices) |
+| `products/messaging/messaging/` | The `messaging` schema and SMS server actions (logins, keys, sender names, prices) |
 
 ## Rules for Marketing
 
@@ -52,7 +52,7 @@ guidelines and re-checked every 90 days by the `industry-research` skill: [`docs
 
 On top of the shared checks:
 
-- `npx vitest run tests/marketing tests/ads`.
+- `npx vitest run products/launch/tests/marketing products/launch/tests/ads`.
 - **Approval review:** can anyone approve their own submission, through any path (screen, action, event, database)?
 - **Privacy review:** does any marketing screen or export reveal a single lead, call or text?
 - **Messaging compliance** (once campaigns exist): consent, opt-out, quiet hours and registration checked on the server
@@ -148,5 +148,5 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-22 | Send SMS laid out as the owner asked: numbers typed with commas, or Bulk (CSV, Excel or text file, or address-book groups); the message; Send now or Schedule; and up to 5 messages to the same people, each with its own time. The cost per network for all of them shows before Send. The 1,000-number limit on this page is gone | Owner's request, 22 Dec 2026 | open senders + voice upload PR |
 | 2026-12-22 | Send SMS shows the count and estimated cost per network as numbers are typed or chosen (from the business's own prices), with a note that rates may vary because of DND numbers; a small sliding block puzzle sits at the bottom of the Cost panel | Owner's comments on the Send SMS screenshot, 22 Dec 2026 | open senders + voice upload PR |
 | 2026-12-22 | The menu is five products for everyone, super admin to user: Prove, Launch (sales and marketing), Run, Messaging, Voice, then the shared part. Long products fold into groups, what isn't built is marked Soon, and every entry has a lasting key (decision 0006) | Owner (22 Dec): the same products everywhere, with what each can do under it | PR 129 |
-| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `tests/identity/parts.test.ts`, `jobs.test.ts` |
+| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `platform/tests/identity/parts.test.ts`, `jobs.test.ts` |
 | 2026-12-23 | The unreachable-numbers list became a book of every number we've sent to, with delivered and failed counts. The super admin sets when to stop: after N failed texts with no delivery between (default 5), on at least 2 days at least a day apart; switched-off phones aren't counted. Charging for skipped texts stays a choice per business | Owner (23 Dec): see every number that delivers or not, and stop after the fifth failure | PR 131, migration 0126 |

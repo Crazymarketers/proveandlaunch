@@ -4,14 +4,14 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { member, personWork } from "@/modules/business/overview";
+import { member, personWork } from "@/platform/business/overview";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
 import { ago, initials } from "@/shared/format";
-import { NO_PRODUCTS } from "@/modules/identity/entitlements";
-import { DEPARTMENT_ROLES, departmentFor, sells, servicesForJobs } from "@/modules/identity/jobs";
-import { PART_KEYS, partInfo, tidyPartsOff } from "@/modules/identity/parts";
-import { partsForRole, roleLabel, type Role } from "@/modules/identity/permissions";
-import { SERVICES, SERVICE_INFO, SERVICE_NEEDS, hasService } from "@/modules/identity/services";
+import { NO_PRODUCTS } from "@/platform/identity/entitlements";
+import { DEPARTMENT_ROLES, departmentFor, sells, servicesForJobs } from "@/platform/identity/jobs";
+import { PART_KEYS, partInfo, tidyPartsOff } from "@/platform/identity/parts";
+import { partsForRole, roleLabel, type Role } from "@/platform/identity/permissions";
+import { SERVICES, SERVICE_INFO, SERVICE_NEEDS, hasService } from "@/platform/identity/services";
 import { asOwner, ownerPage } from "../../owner";
 import { MemberView } from "./MemberView";
 
@@ -30,7 +30,7 @@ export default async function Member({ params }: PageProps<"/app/team/[id]">) {
   // What they did in the last 30 days, for the owner's own report (asked for 2026-12-20). Invites have done nothing yet.
   const work = m.kind === "user" ? await asOwner(actor, (q, t) => personWork(q, t, m.id, 30)) : null;
   // Every service the business has, on or off (asked 2026-12-20: "you missed research or marketing"). Since 22 Dec 2026
-  // switching one on that their main role lacks gives them that department's job as well (modules/identity/jobs.ts), so
+  // switching one on that their main role lacks gives them that department's job as well (platform/identity/jobs.ts), so
   // one person can do several. Only AI agents stay with owners; the server refuses it too.
   const products = actor.products ?? NO_PRODUCTS;
   const main = m.roleKey as Role;

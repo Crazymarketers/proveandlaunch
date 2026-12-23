@@ -130,7 +130,7 @@ begin
 end $$;
 
 -- Pays one held reward whose hold is over and whose top-up is still paid (scheduled job only: the platform acting as
--- the system user). The job asks the partner about the payment once more first (modules/billing/wallet.ts).
+-- the system user). The job asks the partner about the payment once more first (platform/billing/wallet.ts).
 create or replace function billing.release_referral(p_tenant uuid) returns int
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare r billing.referrals; t billing.topups;

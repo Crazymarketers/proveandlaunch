@@ -8,14 +8,14 @@ Date: 2026-12-08. Source: `docs/hiring-pack-design.md` (the Take2 teardown). App
 | Prompt | Built | Where |
 | --- | --- | --- |
 | H1 | This plan and the licence check below | `docs/hiring-pack-plan.md`, `docs/hiring-pack-design.md` |
-| H2 | Versioned role templates, the rules engine (knockouts and thresholds as readable data checked by code), four starter roles, the candidate record | `modules/hiring` (`spec.ts`, `rules.ts`, `seeds.ts`, `index.ts`), migration 0071 |
-| H4, free sources only | Credential Checker: NPI registry, OIG exclusion list (LEIE), SAM.gov exclusions, plus a person's own recorded check for licences no live source covers yet | `modules/integrations` credentials contract and `adapters/credential-sources.ts` |
-| H5, server side only | Human review: ranked shortlist, one decision per candidate, rejection only by a person with a reason | `modules/hiring` `shortlist`, `decideApplication` |
-| H6, fairness only | Pass rates by self-identified group, four-fifths alerts, audit CSV | `modules/hiring/fairness.ts` |
+| H2 | Versioned role templates, the rules engine (knockouts and thresholds as readable data checked by code), four starter roles, the candidate record | `products/run/hiring` (`spec.ts`, `rules.ts`, `seeds.ts`, `index.ts`), migration 0071 |
+| H4, free sources only | Credential Checker: NPI registry, OIG exclusion list (LEIE), SAM.gov exclusions, plus a person's own recorded check for licences no live source covers yet | `platform/integrations` credentials contract and `adapters/credential-sources.ts` |
+| H5, server side only | Human review: ranked shortlist, one decision per candidate, rejection only by a person with a reason | `products/run/hiring` `shortlist`, `decideApplication` |
+| H6, fairness only | Pass rates by self-identified group, four-fifths alerts, audit CSV | `products/run/hiring/fairness.ts` |
 
 ## The relay, and where each step will live
 
-1. **Source** (H4, later): Talent Sourcer in `modules/agents` skills, reading ATS and careers-page applicants and TheirStack signals. Writes candidates through `hiring.addCandidate`. Event `candidate.sourced` (to add).
+1. **Source** (H4, later): Talent Sourcer in `products/run/agents` skills, reading ATS and careers-page applicants and TheirStack signals. Writes candidates through `hiring.addCandidate`. Event `candidate.sourced` (to add).
 2. **Screen** (H3, later): Voice Screener on the voice-engine adapter (Stage 3). AI disclosure first. Records and transcribes.
 3. **Score** (H3, later): a separate model call reads the transcript and writes 0–5 per question with quoted evidence into `hiring.recordScreen`. The screener never grades itself.
 4. **Gate** (built): `rules.ts evaluate()`. Borderline and anything unclear go to a person.
@@ -40,7 +40,7 @@ Date: 2026-12-08. Source: `docs/hiring-pack-design.md` (the Take2 teardown). App
 The design doc asks to read each repo's LICENSE and stop if anything differs. This session can't open GitHub
 repositories outside this project, so each licence was read from the package registry's licence metadata on
 2026-12-08 (PyPI or npm) and compared with the Console → Integrations tools registry
-(`modules/integrations/assistant-tools.ts`, checked 2026-12-07 from the repos themselves).
+(`platform/integrations/assistant-tools.ts`, checked 2026-12-07 from the repos themselves).
 
 | Repo | Design doc says | Found | Matches |
 | --- | --- | --- | --- |

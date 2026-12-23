@@ -7,10 +7,10 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { BusinessFeatures, SmsFeature } from "@/modules/messaging";
+import type { BusinessFeatures, SmsFeature } from "@/products/messaging/messaging";
 import { setBusinessFeatures } from "../actions";
 
-// The same list and words as modules/messaging/features.ts (that file is server-only).
+// The same list and words as products/messaging/messaging/features.ts (that file is server-only).
 const FEATURES: [SmsFeature, string][] = [
   ["web", "Send campaigns from the site"], ["api", "HTTP API (keys stop at once)"], ["smpp", "SMPP (binds stop at once)"],
   ["address_book", "Address book"], ["repeats", "Repeat sends"], ["scheduling", "Scheduled sends from the site"], ["webhooks", "Delivery report webhook"],

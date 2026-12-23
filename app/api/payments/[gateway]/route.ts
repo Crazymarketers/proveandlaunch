@@ -1,11 +1,11 @@
 /**
  * Route `POST /api/payments/paystack` and `/api/payments/flutterwave`: the payment partners' webhooks for wallet
  * top-ups (BetaSMS spec phase 2). Nobody is signed in: the partner's signature is checked on the raw body before
- * anything is read (modules/billing/gateways.ts), the business is found from the unguessable top-up reference, and
+ * anything is read (platform/billing/gateways.ts), the business is found from the unguessable top-up reference, and
  * the top-up is applied once, after asking the partner again how it ended. Anything unsigned is refused.
  */
 import { readCapped } from "@/shared/security/body";
-import { topupWebhook } from "@/modules/billing/wallet";
+import { topupWebhook } from "@/platform/billing/wallet";
 
 export const dynamic = "force-dynamic";
 

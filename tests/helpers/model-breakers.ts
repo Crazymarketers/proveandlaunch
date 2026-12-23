@@ -9,7 +9,7 @@ import { Client } from "pg";
  * depending on file order. Each file starts with closed, unpaused model breakers.
  *
  * It uses its own short-lived connection and never imports the app's database pool: a file such as
- * tests/identity/first-admin.test.ts points DATABASE_URL at its own database before it first imports the app.
+ * platform/tests/identity/first-admin.test.ts points DATABASE_URL at its own database before it first imports the app.
  */
 beforeAll(async () => {
   const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });

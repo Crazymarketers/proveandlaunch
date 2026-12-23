@@ -4,8 +4,8 @@
  * their calendar (after the reply, so the provider gets its answer fast); nothing in the notice itself is trusted.
  */
 import { after } from "next/server";
-import { receiveCalendarNotification } from "@/modules/integrations";
-import { syncMeetings } from "@/modules/sales";
+import { receiveCalendarNotification } from "@/platform/integrations";
+import { syncMeetings } from "@/products/launch/sales";
 import { readCapped } from "@/shared/security/body";
 
 export async function POST(req: Request, ctx: { params: Promise<{ provider: string; address: string }> }) {

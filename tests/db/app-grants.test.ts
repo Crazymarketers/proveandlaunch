@@ -18,7 +18,7 @@ function sources(dir: string): string[] {
 const OWNER_ONLY = /shared\/db\//;
 
 describe("the app role holds every right the code uses", () => {
-  it("each insert, update, delete and upsert in modules, shared and app is granted", async () => {
+  it("each insert, update, delete and upsert in products, platform, shared and app is granted", async () => {
     const has = await withPlatform(PLATFORM_ACTOR, async (q) => {
       const r = await q.query<{ t: string; i: boolean; u: boolean; d: boolean }>(`select n.nspname || '.' || c.relname t,
           has_any_column_privilege(c.oid, 'insert') i, has_any_column_privilege(c.oid, 'update') u, has_table_privilege(c.oid, 'delete') d
@@ -27,7 +27,7 @@ describe("the app role holds every right the code uses", () => {
     });
     const refused: string[] = [];
     let checked = 0;
-    for (const f of ["modules", "shared", "app"].flatMap(sources).filter((p) => !OWNER_ONLY.test(p))) {
+    for (const f of ["products", "platform", "shared", "app"].flatMap(sources).filter((p) => !OWNER_ONLY.test(p) && !/(^|\/)tests\//.test(p))) {
       const s = readFileSync(f, "utf8");
       const need = (t: string, right: "insert" | "update" | "delete") => { const g = has.get(t); if (!g) return; checked++; if (!g[right]) refused.push(`${f}: ${right} ${t}`); };
       for (const m of s.matchAll(/\b(insert into|update|delete from)\s+([a-z_]+\.[a-z_]+)/g)) need(m[2], m[1].split(" ")[0] as "insert");

@@ -11,8 +11,8 @@
 
 import { authorize } from "@/shared/security/guard";
 import { requestMeta, sessionToken } from "@/shared/security/request-context";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
-import { FeatureOff, REPORT_FORMATS, smsReportFile, type ReportFormat } from "@/modules/messaging";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
+import { FeatureOff, REPORT_FORMATS, smsReportFile, type ReportFormat } from "@/products/messaging/messaging";
 
 export const dynamic = "force-dynamic";
 

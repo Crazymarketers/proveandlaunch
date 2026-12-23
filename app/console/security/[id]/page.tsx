@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { alerts, businesses } from "@/modules/admin/console";
+import { alerts, businesses } from "@/platform/admin/console";
 import { when } from "@/shared/format";
 import { AlertView, type AlertProps } from "./AlertView";
 

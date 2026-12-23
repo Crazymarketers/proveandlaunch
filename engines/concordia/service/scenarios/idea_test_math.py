@@ -1,7 +1,7 @@
 """Plain arithmetic for the Idea test: price acceptance, revenue, recommendation, retention and viability.
 
 No LLM and no Concordia here, so every number in an Idea test result can be checked by hand from the panel's answers.
-Kept in step with modules/research/models/idea-test/map.ts and result.ts (shares add up to 1, the recommended price is a
+Kept in step with products/prove/research/models/idea-test/map.ts and result.ts (shares add up to 1, the recommended price is a
 tested one, retention never rises).
 """
 

@@ -60,7 +60,10 @@ jobs:
           node-version: 22
       - name: Safety gate (main's copy)
         run: |
-          mkdir -p /tmp/gate/modules/ops /tmp/gate/scripts
-          git show origin/${{ github.base_ref }}:modules/ops/gate.ts > /tmp/gate/modules/ops/gate.ts
+          # The gate moved from modules/ops to platform/ops (one folder per product); main's script may import either path.
+          mkdir -p /tmp/gate/modules/ops /tmp/gate/platform/ops /tmp/gate/scripts
+          git show origin/${{ github.base_ref }}:platform/ops/gate.ts > /tmp/gate/platform/ops/gate.ts 2>/dev/null \
+            || git show origin/${{ github.base_ref }}:modules/ops/gate.ts > /tmp/gate/platform/ops/gate.ts
+          cp /tmp/gate/platform/ops/gate.ts /tmp/gate/modules/ops/gate.ts
           git show origin/${{ github.base_ref }}:scripts/autofix-gate.ts > /tmp/gate/scripts/autofix-gate.ts
           npx --yes tsx@4.23.15 /tmp/gate/scripts/autofix-gate.ts origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}

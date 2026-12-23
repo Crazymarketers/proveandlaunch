@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { createSession } from "@/modules/identity/sessions";
+import { createSession } from "@/platform/identity/sessions";
 import { withPlatform } from "@/shared/db/tenant";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
-import type { Role } from "@/modules/identity/permissions";
+import type { Role } from "@/platform/identity/permissions";
 
 /**
  * The outer permission layer (QA review 2026-12-05, H5): every server action under app/ (outside the public sign-in pages)

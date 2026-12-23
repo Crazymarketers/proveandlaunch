@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { createSession } from "@/modules/identity/sessions";
-import type { BusinessRole } from "@/modules/identity/permissions";
+import { createSession } from "@/platform/identity/sessions";
+import type { BusinessRole } from "@/platform/identity/permissions";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 import { withPlatform } from "@/shared/db/tenant";
 

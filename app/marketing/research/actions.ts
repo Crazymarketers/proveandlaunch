@@ -5,7 +5,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import * as Research from "@/modules/research";
+import * as Research from "@/products/prove/research";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 const who = () => requireActor("research.workspace");

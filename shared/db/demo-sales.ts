@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { encryptForTenant } from "@/shared/security/crypto";
-import { hashSubject } from "@/modules/privacy";
+import { hashSubject } from "@/platform/privacy";
 
 type Q = Pick<Client, "query">;
 const DAY = 86_400_000;

@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, partners } from "@/modules/admin/console";
+import { businesses, partners } from "@/platform/admin/console";
 import { ProductsView, type ProductsProps } from "./ProductsView";
 
 export const metadata: Metadata = { title: "Products & partners" };

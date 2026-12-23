@@ -22,7 +22,7 @@ model, so no LLM money is spent.
 | Container hardening | ✓ | Ports bound to 127.0.0.1, read-only root, `cap_drop: ALL`, `no-new-privileges`, uid 10001, tmpfs scratch, CA bundle as a build secret. |
 | Logging | ✓ | JSON lines: `llm.usage` per call, `run.finished` per run, with tenant and run ids. No prompts or completions. Deferred minor: `run.error` keeps the child traceback. |
 | Dependency vulnerabilities | Partly | pip-audit clean for three images. MiroFish engine image has 84 known vulns pinned by camel-oasis; CI reports them without failing. Fix before the `simulate` scenario or production. |
-| Provider names never shown to businesses | ✓ | No app code changed. Existing engine names in `shared/db/seed.ts` and `modules/integrations/adapters/mock.ts` are super admin console data. `source_url` and `/health.engine` name the engine; app adapters must not pass them through (noted for the adapter threads). |
+| Provider names never shown to businesses | ✓ | No app code changed. Existing engine names in `shared/db/seed.ts` and `platform/integrations/adapters/mock.ts` are super admin console data. `source_url` and `/health.engine` name the engine; app adapters must not pass them through (noted for the adapter threads). |
 
 ## Engineering (Twelve-Factor and the build rules)
 

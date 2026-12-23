@@ -3,7 +3,7 @@
 -- Why: a Nigerian ad must carry its ARCON vetting approval before it is exposed (ARCON Act 2022), and housing,
 -- employment, credit and political ads are special categories on the ad platforms (political ads are not run in the EU
 -- at all). The launch now records the countries it is shown in, its category and the ARCON approval number, so the
--- checks in modules/ads/launches.ts have something to hold on to and the record shows what was declared.
+-- checks in products/launch/ads/launches.ts have something to hold on to and the record shows what was declared.
 --
 -- Older launches get an empty country list and category 'none': they were recorded before the question was asked.
 -- The app may insert these columns (it already has insert on the table) but never update them: a launch's declaration

@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { alerts, auditRows, businesses, currentIncident, monthlyRevenue, partners, priceBook, totals } from "@/modules/admin/console";
+import { alerts, auditRows, businesses, currentIncident, monthlyRevenue, partners, priceBook, totals } from "@/platform/admin/console";
 import { cents, money, monthLong, num, when } from "@/shared/format";
 
 export const metadata: Metadata = { title: "Overview" };

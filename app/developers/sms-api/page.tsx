@@ -3,8 +3,8 @@
  * so a developer can read it before their business has an account. Permission checked on the server: none, public page
  * (it shows no account data; sending itself needs the person's username and SMS password at the API).
  *
- * The content comes from modules/messaging/api-reference.ts and the numbered codes from sms/api/codes.json, which the
- * gateway reads too, so this page and the API's answers can't drift apart (tests/messaging/api-reference.test.ts).
+ * The content comes from products/messaging/messaging/api-reference.ts and the numbered codes from sms/api/codes.json, which the
+ * gateway reads too, so this page and the API's answers can't drift apart (products/messaging/tests/messaging/api-reference.test.ts).
  *
  * States: it renders on the server from fixed data, so there is no loading or empty state and nobody is ever denied;
  * error.tsx beside it covers a render failure. Provider names never appear (shared rules, section 1).
@@ -14,7 +14,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/business/BrandMark";
 import {
   API_CODE_GROUPS, API_ENDPOINTS, DELIVERY_ERRORS, ERROR_SHAPE, MESSAGE_STATUSES, WEBHOOK_EXAMPLE, WEBHOOK_VERIFY, apiBaseUrl,
-} from "@/modules/messaging/api-reference";
+} from "@/products/messaging/messaging/api-reference";
 
 export const metadata: Metadata = { title: "SMS API reference" };
 

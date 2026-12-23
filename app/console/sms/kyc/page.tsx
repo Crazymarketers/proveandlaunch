@@ -9,8 +9,8 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { kycConsole } from "@/modules/identity/kyc";
-import { smsTabCounts } from "@/modules/messaging";
+import { kycConsole } from "@/platform/identity/kyc";
+import { smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "../SmsTabs";
 import { KycConsoleView } from "./KycConsoleView";
 

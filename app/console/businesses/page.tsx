@@ -5,13 +5,13 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, monthRange } from "@/modules/admin/console";
-import { formatBytes, storageByBusiness } from "@/modules/admin/storage";
+import { businesses, monthRange } from "@/platform/admin/console";
+import { formatBytes, storageByBusiness } from "@/platform/admin/storage";
 import { BusinessesView, type BizRow } from "./BusinessesView";
 
 export const metadata: Metadata = { title: "Businesses" };
 
-/** Design: flow-sa-04-platcustomers. "Data held" comes from modules/admin/storage.ts (numbers only, platform only). */
+/** Design: flow-sa-04-platcustomers. "Data held" comes from platform/admin/storage.ts (numbers only, platform only). */
 export default async function Businesses() {
   const actor = await requireActor("business.manage_all");
   const rows = await withPlatform({ userId: actor.userId }, async (q) => {

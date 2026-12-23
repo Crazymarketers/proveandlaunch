@@ -11,7 +11,7 @@ improvements with an estimate, and a rerun option. Results hand off to sales (bu
 and to Learning, which compares each prediction with what really happened.
 
 Product switch: `prove` on `tenants.products`. Permissions start with `research.` (plus `learning.record_signal`);
-`modules/identity/entitlements.ts` maps them to Prove.
+`platform/identity/entitlements.ts` maps them to Prove.
 
 ## The research models
 
@@ -23,7 +23,7 @@ Product switch: `prove` on `tenants.products`. Permissions start with `research.
 | Market | `market` | AgentSociety 2, or Mesa |
 | (internal only) | `buyer_panel` | demo engine |
 
-A model whose engine service is not configured runs on the demo engine (`modules/research/adapters/mock.ts`). A run
+A model whose engine service is not configured runs on the demo engine (`products/prove/research/adapters/mock.ts`). A run
 keeps the engine it started on, and an engine that says "not configured" fails the run at once; it never quietly
 switches to demo data.
 
@@ -31,9 +31,9 @@ switches to demo data.
 
 | Path | What |
 | --- | --- |
-| `modules/research/` | The app side: contract (`ports.ts`), engines (`engine.ts`, `adapters/`), shared research layer (evidence, personas, protocol, checks, validation, limits, outcomes, chat, insights, reruns), media, brief autofill |
-| `modules/learning/` | Prediction vs reality, track record, real customer language back to personas |
-| `modules/disclaimer/` | Per-person consent to the AI simulation disclaimer |
+| `products/prove/research/` | The app side: contract (`ports.ts`), engines (`engine.ts`, `adapters/`), shared research layer (evidence, personas, protocol, checks, validation, limits, outcomes, chat, insights, reruns), media, brief autofill |
+| `products/prove/learning/` | Prediction vs reality, track record, real customer language back to personas |
+| `products/prove/disclaimer/` | Per-person consent to the AI simulation disclaimer |
 | `engines/` | The engine services (Python), each wrapping a pinned upstream project |
 | `app/app/research/`, `app/marketing/research/`, `app/marketing/experiments/`, `app/console/research/` | Screens |
 | `components/research/`, `components/learning/` | Research components |
@@ -72,7 +72,7 @@ guidelines and re-checked every 90 days by the `industry-research` skill: [`docs
 
 On top of the shared checks:
 
-- `npx vitest run tests/research tests/learning tests/disclaimer` and, for engine changes, the engine's own Python
+- `npx vitest run products/prove/tests/research tests/learning products/prove/tests/disclaimer` and, for engine changes, the engine's own Python
   tests and `npm run engines:smoke`.
 - **Research standards review:** does the change keep the protocol (evidence first, independent evaluation before
   discussion, adversarial review, interviews, synthesis from participants' own answers)? Are claims traced to
@@ -137,4 +137,4 @@ What was built, when and why. Newest last. Add a line with every change that add
 | 2026-12-21 | Refreshed personas are linked to the sales learning behind them, as designed; the demo engine takes a fixed seed so its tests give the same result every time | Full QA of every role (F-035) and a test that failed now and then on main | migration 0123, QA PR of 21 Dec |
 | 2026-12-22 | One menu on every screen with a section per product (Sales, Marketing, Research, Messaging, AI agents, Business); SMS, voice SMS, email and USSD sit under Messaging; the console menu is seven areas and its 22 messaging tabs are five groups (decision 0005) | Owner (22 Dec): each product should have its own menu that everybody understands | PR 127 |
 | 2026-12-22 | The menu is five products for everyone, super admin to user: Prove, Launch (sales and marketing), Run, Messaging, Voice, then the shared part. Long products fold into groups, what isn't built is marked Soon, and every entry has a lasting key (decision 0006) | Owner (22 Dec): the same products everywhere, with what each can do under it | PR 129 |
-| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `tests/identity/parts.test.ts`, `jobs.test.ts` |
+| 2026-12-22 | Every part can be switched on or off at each level: super admin (release for everyone, or one business), reseller, company owner, person; off is refused on the server and stops running jobs. One person can do several jobs, each at a level the owner picks (decision 0007) | Owner: release products as they are completed, and let one person be any mix of departments | migration 0125, `platform/tests/identity/parts.test.ts`, `jobs.test.ts` |

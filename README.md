@@ -40,7 +40,8 @@ Setup (Hyperdrive, secrets, the Stripe webhook) is in `docs/build-plan.md` under
 | --- | --- | --- |
 | `app/` | Routes: `/console` (super admin), `/app` (owner), `/sales`, `/marketing`, sign-in flows, `api/` | [app/README.md](app/README.md) |
 | `components/` | Shared React components in the existing design system | [components/README.md](components/README.md) |
-| `modules/` | Business logic, one module per Postgres schema | [modules/README.md](modules/README.md) and one README per module |
+| `products/` | One folder per product (Prove, Launch, Run, Messaging, Voice): its modules, tests and README | [products/README.md](products/README.md) |
+| `platform/` | What every product shares: sign-in, roles, billing, the console, partner connections, privacy, ops, AI | [platform/README.md](platform/README.md) and one README per module |
 | `shared/` | Database access (RLS), events, security, mail, formatting | [shared/README.md](shared/README.md) |
 | `engines/` | Research engine services (Python) | [engines/README.md](engines/README.md) |
 | `tests/` | Vitest suites against a real Postgres | [tests/README.md](tests/README.md) |

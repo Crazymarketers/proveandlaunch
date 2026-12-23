@@ -197,7 +197,7 @@ def _is_ip(s: str) -> bool:
 
 
 def open_secret(enc: str, trunk_id: str, key: bytes) -> str:
-    """Decrypts a trunk password made by encryptForEdge in modules/voice/netconfig.ts (v1.iv.ct.tag, base64url)."""
+    """Decrypts a trunk password made by encryptForEdge in products/voice/voice/netconfig.ts (v1.iv.ct.tag, base64url)."""
     parts = enc.split(".")
     if len(parts) != 4 or parts[0] != "v1":
         raise ConfigError("bad secret format")

@@ -4,9 +4,9 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import * as P from "@/modules/privacy";
-import { can, type Permission } from "@/modules/identity/permissions";
+import * as S from "@/products/launch/sales";
+import * as P from "@/platform/privacy";
+import { can, type Permission } from "@/platform/identity/permissions";
 import { requireActor, requireProduct, requestMeta } from "@/shared/security/request-context";
 import { sectionOf, type FieldDef } from "./sections";
 

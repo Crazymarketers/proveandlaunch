@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { createSession } from "@/modules/identity/sessions";
+import { createSession } from "@/platform/identity/sessions";
 import { withPlatform } from "@/shared/db/tenant";
-import { pathProducts, type Product, type Products } from "@/modules/identity/entitlements";
+import { pathProducts, type Product, type Products } from "@/platform/identity/entitlements";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 
 /**
  * Entitlement checks on every route (Run Stage 1, point 5).
  *
  * Every page, API route and server action under app/ is found by scanning the folder, so a new one is covered as soon as it
- * exists. Each one belongs to a section, and each section to a product (modules/identity/entitlements.ts ROUTE_RULES):
+ * exists. Each one belongs to a section, and each section to a product (platform/identity/entitlements.ts ROUTE_RULES):
  * - every route must match a rule (an unknown section fails here, and is refused at runtime);
  * - a business without the section's product gets 403: pages answer forbidden(), API routes answer status 403, server
  *   actions are refused before anything changes. A Run-only owner gets 403 on every research and sales endpoint.

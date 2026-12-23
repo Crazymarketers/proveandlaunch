@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ENGINE_FACTORIES } from "@/modules/research/engine";
-import type { ResearchEngine } from "@/modules/research/contract";
-import { checkTranscript } from "@/modules/research/protocol";
-import { AdTestInputsSchema, AudienceSchema, validateResult } from "@/modules/research/types";
-import { checkRecord, type CreativeEvidence } from "@/modules/research/media/analysis";
-import { checkSuggestions } from "@/modules/research/brief/fields";
-import { PART_BYTES } from "@/modules/research/media/formats";
-import { setAdImageReaderForTests, setAdMediaReaderForTests } from "@/modules/research/adapters/tinytroupe";
+import { ENGINE_FACTORIES } from "@/products/prove/research/engine";
+import type { ResearchEngine } from "@/products/prove/research/contract";
+import { checkTranscript } from "@/products/prove/research/protocol";
+import { AdTestInputsSchema, AudienceSchema, validateResult } from "@/products/prove/research/types";
+import { checkRecord, type CreativeEvidence } from "@/products/prove/research/media/analysis";
+import { checkSuggestions } from "@/products/prove/research/brief/fields";
+import { PART_BYTES } from "@/products/prove/research/media/formats";
+import { setAdImageReaderForTests, setAdMediaReaderForTests } from "@/products/prove/research/adapters/tinytroupe";
 import { testPlan } from "../helpers/research-plan";
 
 /**

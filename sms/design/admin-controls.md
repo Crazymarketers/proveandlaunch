@@ -1,7 +1,7 @@
 # Admin controls
 
 The console screens are built (14 Dec 2026, `app/console/sms`: Overview, Partners, Routes & prices, Sender IDs, Replies by
-country); the Marketing department screens come next. These are the server actions in `modules/messaging` that the
+country); the Marketing department screens come next. These are the server actions in `products/messaging/messaging` that the
 screens call. Each checks its permission on the server and writes an audit entry in the same transaction.
 
 ## Super admin (console, permission `platform.sms.manage`)

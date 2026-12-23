@@ -8,7 +8,7 @@
  */
 
 import type { Metadata } from "next";
-import { mySenderIds, mySenderNetworks } from "@/modules/messaging";
+import { mySenderIds, mySenderNetworks } from "@/products/messaging/messaging";
 import { NoSms } from "../NoSms";
 import { smsPage } from "../guard";
 import { SendersView } from "./SendersView";

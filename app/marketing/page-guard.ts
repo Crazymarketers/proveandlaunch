@@ -5,7 +5,7 @@
  * without Prove gets a 403.
  */
 import "server-only";
-import { can, notEntitled, type Actor } from "@/modules/identity/permissions";
+import { can, notEntitled, type Actor } from "@/platform/identity/permissions";
 import { forbidden, redirect } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 

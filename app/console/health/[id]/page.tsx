@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, incidentById, partners } from "@/modules/admin/console";
+import { businesses, incidentById, partners } from "@/platform/admin/console";
 import { num, time, whenWithTime } from "@/shared/format";
 import { IncidentView, type IncidentProps } from "./IncidentView";
 

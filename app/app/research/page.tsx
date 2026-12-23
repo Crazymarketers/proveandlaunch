@@ -5,9 +5,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
-import * as Research from "@/modules/research";
-import * as Learning from "@/modules/learning";
-import { RESEARCH_MODELS } from "@/modules/research/models";
+import * as Research from "@/products/prove/research";
+import * as Learning from "@/products/prove/learning";
+import { RESEARCH_MODELS } from "@/products/prove/research/models";
 import { money, num, when } from "@/shared/format";
 import { ownerPage } from "../owner";
 import { MediaStorage } from "./MediaStorage";

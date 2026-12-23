@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { CostEstimate, FocusGroupView, Status } from "@/modules/research";
+import type { CostEstimate, FocusGroupView, Status } from "@/products/prove/research";
 import { SimulatedLabel } from "@/components/research/Disclaimer";
 import { num } from "@/shared/format";
 import { useConfirm } from "@/components/ui/ConfirmDialog";

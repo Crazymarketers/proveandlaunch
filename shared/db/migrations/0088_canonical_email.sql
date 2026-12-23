@@ -90,13 +90,13 @@ create trigger users_one_per_mailbox before insert or update of email on identit
   for each row execute function identity.guard_one_account_per_mailbox();
 
 -- ---------- 4. Every check that decides "already has an account" compares the mailbox ----------
--- Owner invites and the console's new-business owner (modules/identity/directory.ts emailTaken).
+-- Owner invites and the console's new-business owner (platform/identity/directory.ts emailTaken).
 create or replace function identity.email_in_use(p_email text)
 returns boolean language sql stable security definer set search_path = pg_catalog, public, extensions as $$
   select exists (select 1 from identity.users where email_canonical = identity.canonical_email(p_email))
 $$;
 
--- Owner-made and console-made logins (modules/identity/staff-logins.ts loginInUse). Usernames stay an exact match.
+-- Owner-made and console-made logins (platform/identity/staff-logins.ts loginInUse). Usernames stay an exact match.
 create or replace function identity.login_in_use(p_login text)
 returns boolean language sql stable security definer set search_path = pg_catalog, public, extensions as $$
   select exists (select 1 from identity.users

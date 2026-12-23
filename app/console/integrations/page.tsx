@@ -5,11 +5,11 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { deliveries, partners } from "@/modules/admin/console";
+import { deliveries, partners } from "@/platform/admin/console";
 import { when } from "@/shared/format";
-import { can } from "@/modules/identity/permissions";
-import { engines } from "@/modules/research/console";
-import { ASSISTANT_TOOLS, isAssistantPartner } from "@/modules/integrations/live";
+import { can } from "@/platform/identity/permissions";
+import { engines } from "@/products/prove/research/console";
+import { ASSISTANT_TOOLS, isAssistantPartner } from "@/platform/integrations/live";
 import { IntegrationsView, type IntegrationsProps } from "./IntegrationsView";
 
 export const metadata: Metadata = { title: "Integrations" };

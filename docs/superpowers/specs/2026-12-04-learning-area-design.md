@@ -6,11 +6,11 @@ really happened in sales and ads, how accurate each model has been for this comp
 the company's personas as a result. "Test it, sell it, learn from it" has to be visible on a screen.
 
 ## Split of work
-- Thread "Connect research to sales and learning" (PR 32) owns events, aggregation and calibration in `modules/learning`
+- Thread "Connect research to sales and learning" (PR 32) owns events, aggregation and calibration in `products/prove/learning`
   (`loopFor`, `predictionVsReality`, `trackRecord`, `learnedChanges`, `signalSources`, `ownerSummary`, `engineAccuracy`,
   `experimentFunnel`, `insight`).
 - This work adds: manual signals (table, command, event, calibration of `price_accepted` / `best_market`), a page view
-  model (`modules/learning/view.ts`) that assembles one screen from those calls, and the screens.
+  model (`products/prove/learning/view.ts`) that assembles one screen from those calls, and the screens.
 - Marketing workspace shell, nav and roles come from thread "Replace CMO with a Marketing department"
   (`app/marketing/layout.tsx`, `marketing.workspace`). This work adds only `app/marketing/learning/page.tsx`.
 

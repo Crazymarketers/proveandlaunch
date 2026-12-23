@@ -4,8 +4,8 @@
  * Needs SEED_ADMIN_PASSWORD (the demo super admin's password; MFA is set up at first sign-in).
  */
 import { Client } from "pg";
-import { hashPassword } from "../../modules/identity/passwords";
-import type { RouteChoices } from "../../modules/integrations/routing";
+import { hashPassword } from "../../platform/identity/passwords";
+import type { RouteChoices } from "../../platform/integrations/routing";
 import { loadSalesDemo } from "./demo-sales";
 
 const DAY = 86_400_000;

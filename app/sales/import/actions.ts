@@ -5,10 +5,10 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as Sales from "@/modules/sales";
-import * as Ads from "@/modules/ads";
-import { can } from "@/modules/identity/permissions";
-import { partRefusal } from "@/modules/identity/parts";
+import * as Sales from "@/products/launch/sales";
+import * as Ads from "@/products/launch/ads";
+import { can } from "@/platform/identity/permissions";
+import { partRefusal } from "@/platform/identity/parts";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /** What the import form gets back. */

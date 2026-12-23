@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { withTenant, withPlatform } from "@/shared/db/tenant";
-import type { BusinessRole } from "@/modules/identity/permissions";
+import type { BusinessRole } from "@/platform/identity/permissions";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 
 /**

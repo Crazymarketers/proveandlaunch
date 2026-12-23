@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm } from "@/components/console/FormDialog";
-import type { UssdCode } from "@/modules/messaging";
+import type { UssdCode } from "@/products/messaging/messaging";
 import { addUssdCode, assignUssdCode, removeUssdCode, setUssdPrice } from "../actions";
 
 type Code = UssdCode & { business: string | null };

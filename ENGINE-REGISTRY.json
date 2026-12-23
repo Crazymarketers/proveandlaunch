@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "modules/research/engine-registry.ts",
+  "generatedFrom": "products/prove/research/engine-registry.ts",
   "checked": "2026-12-05",
   "defaults": {
     "ad_test": "tinytroupe",

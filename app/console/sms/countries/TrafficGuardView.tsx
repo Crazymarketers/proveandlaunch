@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { TrafficGuard } from "@/modules/messaging";
+import type { TrafficGuard } from "@/products/messaging/messaging";
 import { setBusinessCountry, setTrafficGuard } from "../actions";
 
 const day = (d: Date) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });

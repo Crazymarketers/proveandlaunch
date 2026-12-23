@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { platformHasAdmin, setupEnabled, staffDomain } from "@/modules/identity/first-admin";
+import { platformHasAdmin, setupEnabled, staffDomain } from "@/platform/identity/first-admin";
 import { FirstAdmin } from "./FirstAdmin";
 
 export const metadata: Metadata = { title: "Set up the console", robots: { index: false } };

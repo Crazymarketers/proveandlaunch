@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useRun } from "@/components/console/useRun";
 import { Kpi, KpiRow } from "@/components/ui/Kpi";
 import { ago, num } from "@/shared/format";
-import type { EngineRow, MediaOverview, PlanLimitRow, UsageRow } from "@/modules/research/console";
+import type { EngineRow, MediaOverview, PlanLimitRow, UsageRow } from "@/products/prove/research/console";
 import { rollbackEngine, setEngineEnabled, setPlanLimits } from "./actions";
 
 type Props = { engines: EngineRow[]; usage: UsageRow[]; media: MediaOverview; limits: PlanLimitRow[]; month: string; months: { value: string; label: string }[] };

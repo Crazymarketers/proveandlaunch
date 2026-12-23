@@ -7,8 +7,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, platformRoute } from "@/modules/admin/console";
-import { CAPABILITIES, COST, FOLLOW_DEFAULT, LABELS, LEAD_PRICE, MATCH, OPTIONS, PLATFORM_CAPABILITIES, type Capability } from "@/modules/integrations/routing";
+import { businesses, platformRoute } from "@/platform/admin/console";
+import { CAPABILITIES, COST, FOLLOW_DEFAULT, LABELS, LEAD_PRICE, MATCH, OPTIONS, PLATFORM_CAPABILITIES, type Capability } from "@/platform/integrations/routing";
 import { RouteEdit, type RouteEditProps } from "./RouteEdit";
 
 export const metadata: Metadata = { title: "Change routing" };

@@ -11,10 +11,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRun } from "@/components/console/useRun";
-import type { Capability, RouteChoices } from "@/modules/integrations/routing";
+import type { Capability, RouteChoices } from "@/platform/integrations/routing";
 import { changeRouting, setDefaultRouting } from "../../actions";
 
-/** What the route editor page passes in. `followDefault` is FOLLOW_DEFAULT from modules/integrations/routing, sent as data. */
+/** What the route editor page passes in. `followDefault` is FOLLOW_DEFAULT from platform/integrations/routing, sent as data. */
 export type RouteEditProps = {
   mode: "platform" | "business";
   /** The business id, or "default" for the platform default. */

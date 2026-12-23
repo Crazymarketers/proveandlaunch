@@ -1,7 +1,7 @@
 /**
  * Page `/console/staff`. Permission checked on the server: `platform.console` to open it; the sign-out section needs
  * `business.manage_all` and the staff roles section `platform.staff.manage` (full admins only), each checked again in
- * modules/identity/controls.ts. A section the person can't use shows the permission-denied state.
+ * platform/identity/controls.ts. A section the person can't use shows the permission-denied state.
  *
  * Staff & sign-out (BetaSMS spec phase 3b, migration 0098): how long people may sit idle before they are signed out
  * (businesses, staff, and the longest an owner may choose), and staff roles with their console permissions and level.
@@ -10,8 +10,8 @@
 
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
-import { can } from "@/modules/identity/permissions";
-import { sessionSettings, staffRoles } from "@/modules/identity/controls";
+import { can } from "@/platform/identity/permissions";
+import { sessionSettings, staffRoles } from "@/platform/identity/controls";
 import { StaffView } from "./StaffView";
 
 export const metadata: Metadata = { title: "Staff & sign-out" };

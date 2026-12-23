@@ -4,9 +4,9 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { can, notEntitled } from "@/modules/identity/permissions";
+import { can, notEntitled } from "@/platform/identity/permissions";
 import { forbidden } from "next/navigation";
-import { learningPage } from "@/modules/learning/view";
+import { learningPage } from "@/products/prove/learning/view";
 import { requireActor } from "@/shared/security/request-context";
 import { EmptyState } from "@/components/ui/States";
 import { LearningView } from "./LearningView";

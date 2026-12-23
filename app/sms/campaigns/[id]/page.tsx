@@ -9,7 +9,7 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCampaign, listContactGroups } from "@/modules/messaging";
+import { getCampaign, listContactGroups } from "@/products/messaging/messaging";
 import { NoSms } from "../../NoSms";
 import { smsPage } from "../../guard";
 import { CampaignView } from "./CampaignView";

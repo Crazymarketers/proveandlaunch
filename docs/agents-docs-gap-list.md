@@ -15,7 +15,7 @@ Date: 2026-12-08. Docs only, no code. Waiting for approval before anything is bu
 
 - Stage 0: gap map, `docs/agents-gap-map.md` (PR 68, approved).
 - Stage 1: product switches, sign-up "What are you here for?", branded app (PR 69, approved, not merged).
-- Stage 2: agents module core (in progress in its own thread, owns `modules/agents`).
+- Stage 2: agents module core (in progress in its own thread, owns `products/run/agents`).
 - Stages 3 to 8: channels, marketplace and specialists, Results engine and billing, Dental pack, cross-product events, pre-pilot review. Queued, exactly as in `docs/agents-product-design.md`.
 - The interface redesign (steady frame, spaces, agents space, hiring flow, every role's Home): design in progress.
 
@@ -65,7 +65,7 @@ The UX doc lists these as patterns every agent needs. Stage 2's prompt doesn't n
 - "Why did the agent do this?" on every action (the rule, the data and the confidence). Stage 2's evidence log holds the data; nothing shows it.
 - Agent identity: a US first name per industry (Lawrence for the dental front desk), editable by the super admin, always labelled "AI agent". This belongs in Stage 4's marketplace.
 
-I suggest passing these to the Stage 2 and Stage 4 threads rather than building them here, because they live in `modules/agents`.
+I suggest passing these to the Stage 2 and Stage 4 threads rather than building them here, because they live in `products/run/agents`.
 
 ## B. Where the new docs disagree with the current plan
 
@@ -81,7 +81,7 @@ I suggest passing these to the Stage 2 and Stage 4 threads rather than building 
 
 ## C. What I suggest building now, if you approve
 
-Branched from PR 69, with no changes to `modules/agents`:
+Branched from PR 69, with no changes to `products/run/agents`:
 
 1. **H1:** save Take2 as `docs/hiring-pack-design.md`, check every repo's LICENSE, and write the Hiring pack plan.
 2. **H2 and H2b:** a new `hiring` module with versioned role templates, the rules engine, the candidate record and the four seed templates. Tables have `tenant_id` and RLS, and changes are audited. Tests are written first.
@@ -94,7 +94,7 @@ Later, as their own stages: A2 (learning loop) after Stage 5, A3 (building the n
 ## Status (2026-12-08)
 
 Approved ("Build the five items now"). Built in this branch: C1 (`docs/hiring-pack-design.md`, `docs/hiring-pack-plan.md`
-with the licence check), C2 (`modules/hiring`, migration `0071_hiring.sql`), C3 (credentials contract and the NPI
-registry, OIG and SAM.gov adapters, off until switched on), C4 (`modules/hiring/fairness.ts`), C5 ("ProveAndLaunch" →
+with the licence check), C2 (`products/run/hiring`, migration `0071_hiring.sql`), C3 (credentials contract and the NPI
+registry, OIG and SAM.gov adapters, off until switched on), C4 (`products/run/hiring/fairness.ts`), C5 ("ProveAndLaunch" →
 "Prove and Launch" in user-facing text; the PROVEANDLAUNCH® wordmark, the disclaimer wording and database error
 messages are unchanged, see the PR).

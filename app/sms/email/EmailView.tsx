@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRun } from "@/components/console/useRun";
 import { FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { EmailSender, Newsletter } from "@/modules/messaging";
+import type { EmailSender, Newsletter } from "@/products/messaging/messaging";
 import { askEmailSender, createNewsletter } from "../actions";
 import { NEWSLETTER_STATE, SENDER_STATE, rate } from "./words";
 

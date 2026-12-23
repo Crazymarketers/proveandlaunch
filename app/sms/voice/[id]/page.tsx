@@ -10,7 +10,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getVoiceSend, voiceSendCost } from "@/modules/messaging";
+import { getVoiceSend, voiceSendCost } from "@/products/messaging/messaging";
 import { NoSms } from "../../NoSms";
 import { smsPage } from "../../guard";
 import { CALL_WORDS, VOICE_STATE } from "../words";

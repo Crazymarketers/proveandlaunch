@@ -8,7 +8,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
-import { gatewayOverview, listPartners, smsTabCounts } from "@/modules/messaging";
+import { gatewayOverview, listPartners, smsTabCounts } from "@/products/messaging/messaging";
 import { SmsTabs } from "./SmsTabs";
 import { ago, n, network, pct } from "./format";
 

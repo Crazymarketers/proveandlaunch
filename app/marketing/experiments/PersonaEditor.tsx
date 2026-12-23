@@ -7,13 +7,13 @@
  */
 "use client";
 import { useId, useState } from "react";
-import type { FocusGroupView } from "@/modules/research";
+import type { FocusGroupView } from "@/products/prove/research";
 import { editGroupPersona } from "../research/actions";
 
 type P = FocusGroupView["personas"][number];
 const FAILED = "That didn’t save. Nothing was lost; try again.";
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-/** The parts a person can play in the decision, as in modules/research BUYING_ROLE_LABEL (a client file can't import it). */
+/** The parts a person can play in the decision, as in products/prove/research BUYING_ROLE_LABEL (a client file can't import it). */
 const ROLES: [string, string][] = [["", "Not set"], ["decides", "Decides"], ["uses", "Uses it"], ["influences", "Influences"], ["doubts", "Likely to say no"]];
 
 /** The edit form for one person. */

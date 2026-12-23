@@ -2,7 +2,7 @@
 """ProveAndLaunch media service: turns an uploaded image, video or sound file into a creative evidence record.
 
 Modules, in the order a file goes through them:
-  sniff     what the file really is, from its bytes (mirrors modules/research/media/formats.ts)
+  sniff     what the file really is, from its bytes (mirrors products/prove/research/media/formats.ts)
   scan      virus scan (ClamAV clamd) before any decoder touches the file
   sandbox   runs ffmpeg/ffprobe with no shell, local files only, memory/CPU/time/file-size limits
   probe     ffprobe facts: length, size, frame rate, audio, subtitles

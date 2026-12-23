@@ -4,7 +4,7 @@
 
 import type { Metadata } from "next";
 import { ConsentScreen } from "@/components/research/ConsentScreen";
-import { can, notEntitled } from "@/modules/identity/permissions";
+import { can, notEntitled } from "@/platform/identity/permissions";
 import { forbidden } from "next/navigation";
 import { requireActor } from "@/shared/security/request-context";
 import { safeNext } from "@/app/app/research/consent/next";

@@ -4,11 +4,11 @@
 
 import type { Metadata } from "next";
 import { PartLink as Link } from "@/components/parts/PartLink";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
 import { ago, dayLong, time } from "@/shared/format";
-import * as AP from "@/modules/ai/autopilot";
-import { shell } from "@/modules/business/overview";
+import * as AP from "@/platform/ai/autopilot";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { data, salesPage, seesTeam } from "./page-guard";
 import { OverviewActions } from "./OverviewActions";

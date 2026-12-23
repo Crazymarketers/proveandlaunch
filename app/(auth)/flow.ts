@@ -6,10 +6,10 @@ import "server-only";
 import { cookies } from "next/headers";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { signIn, completeMfa, confirmMfa, beginMfaEnrollment, completePasswordChange, useRecoveryCode as redeemRecoveryCode, type MfaResult } from "@/modules/identity/login";
-import { lookupToken, SESSION } from "@/modules/identity/sessions";
+import { signIn, completeMfa, confirmMfa, beginMfaEnrollment, completePasswordChange, useRecoveryCode as redeemRecoveryCode, type MfaResult } from "@/platform/identity/login";
+import { lookupToken, SESSION } from "@/platform/identity/sessions";
 import { requestMeta, setSessionCookie } from "@/shared/security/request-context";
-import { brandForHost } from "@/modules/business/white-label";
+import { brandForHost } from "@/platform/business/white-label";
 import { whenWithTime, time } from "@/shared/format";
 
 /**

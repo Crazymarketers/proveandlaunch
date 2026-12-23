@@ -2,13 +2,13 @@
  * Links that disappear when the part they lead to is switched off (client). The menu already leaves such entries out;
  * this does the same for the buttons and cards inside pages, so nobody is offered a page that would refuse them.
  *
- * It is only tidiness: each page and action still checks the switch on the server (modules/identity/parts.ts). The
+ * It is only tidiness: each page and action still checks the switch on the server (platform/identity/parts.ts). The
  * layouts put the signed-in person's list in `PartsProvider`; without one (the console, tests) every link shows.
  */
 "use client";
 import Link from "next/link";
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
-import { partLinkAllowed } from "@/modules/identity/parts";
+import { partLinkAllowed } from "@/platform/identity/parts";
 
 const Off = createContext<readonly string[]>([]);
 

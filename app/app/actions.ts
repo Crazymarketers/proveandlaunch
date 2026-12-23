@@ -4,15 +4,15 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as C from "@/modules/business/commands";
-import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import * as C from "@/platform/business/commands";
+import { can, type Actor, type Permission } from "@/platform/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
-import * as I from "@/modules/integrations";
-import * as P from "@/modules/payments";
+import * as I from "@/platform/integrations";
+import * as P from "@/platform/payments";
 import { asOwner } from "./owner";
 import { ZodError } from "zod";
 import { asActor } from "@/shared/security/guard";
-import * as Support from "@/modules/admin/support";
+import * as Support from "@/platform/admin/support";
 
 type Cmd<I> = (actor: Actor, meta: C.Meta, input: I) => Promise<C.Result>;
 async function action<I>(perm: Permission, cmd: Cmd<I>, input: I): Promise<C.Result> {

@@ -2,7 +2,7 @@
  * Console unreachable numbers (client): the number book's size, the businesses checked against it and what that saved
  * them, a search for one number (with unblock and forget), the book itself (every number a partner was given,
  * delivered or not, masked), and the rules. Every change asks for a
- * reason and is checked and audited on the server (modules/messaging/reach.ts); hiding a button here is never the
+ * reason and is checked and audited on the server (products/messaging/messaging/reach.ts); hiding a button here is never the
  * control. Uses the console's existing panels, tables, tabs and dialogs, so nothing is restyled.
  */
 "use client";
@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm } from "@/components/console/FormDialog";
-import type { ReachBusiness, ReachEntry, ReachMode, ReachOverview, ReachSavings } from "@/modules/messaging";
+import type { ReachBusiness, ReachEntry, ReachMode, ReachOverview, ReachSavings } from "@/products/messaging/messaging";
 import { blockNumbers, forgetNumber, setBusinessReach, setReachRules, unblockNumber } from "../actions";
 import { ago, credits, n, network } from "../format";
 

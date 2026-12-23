@@ -12,7 +12,7 @@ labelled outcome data with rights and provenance. What exists today is the colle
 | `research.experiments` (`result.adTest.ads[]`) | Predicted rank, audience score, dimension scores, expert critique, timestamp feedback | Predictions |
 | `learning.ad_campaigns`, `learning.ad_results` | Real impressions, clicks, conversions per ad | Outcomes |
 
-`modules/learning/creatives.ts` (`creativeTable`) joins predictions to outcomes per ad; an ad counts from 1,000
+`products/prove/learning/creatives.ts` (`creativeTable`) joins predictions to outcomes per ad; an ad counts from 1,000
 impressions. This is the first labelled example set.
 
 ## Rules before any training

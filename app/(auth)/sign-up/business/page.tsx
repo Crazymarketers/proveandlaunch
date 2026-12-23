@@ -5,11 +5,11 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { signupState } from "@/modules/identity/signup";
-import { INDUSTRIES, TEAM_SIZES } from "@/modules/business/options";
+import { signupState } from "@/platform/identity/signup";
+import { INDUSTRIES, TEAM_SIZES } from "@/platform/business/options";
 import { SIGNUP_COOKIE } from "../cookie";
 import { PENDING } from "../../flow";
-import { RUN_INDUSTRIES } from "@/modules/identity/run-intake";
+import { RUN_INDUSTRIES } from "@/platform/identity/run-intake";
 import { Onboard } from "./Onboard";
 
 export const metadata: Metadata = { title: "Set up your business" };

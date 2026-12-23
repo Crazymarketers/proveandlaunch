@@ -4,9 +4,9 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { resultsPage } from "@/modules/research/results-page";
-import { getOutcome } from "@/modules/research/outcomes";
-import * as V from "@/modules/research/results-view";
+import { resultsPage } from "@/products/prove/research/results-page";
+import { getOutcome } from "@/products/prove/research/outcomes";
+import * as V from "@/products/prove/research/results-view";
 import { OutcomeCaveat, SimulationFooter } from "@/components/research/Disclaimer";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { AutoRefresh } from "@/components/research/AutoRefresh";

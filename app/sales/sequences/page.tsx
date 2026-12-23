@@ -6,9 +6,9 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as S from "@/modules/sales";
-import * as AP from "@/modules/ai/autopilot";
-import { shell } from "@/modules/business/overview";
+import * as S from "@/products/launch/sales";
+import * as AP from "@/platform/ai/autopilot";
+import { shell } from "@/platform/business/overview";
 import { withTenant } from "@/shared/db/tenant";
 import { data, salesPage } from "../page-guard";
 import { SequenceActions } from "./SequenceActions";

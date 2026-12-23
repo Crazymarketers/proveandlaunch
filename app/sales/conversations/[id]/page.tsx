@@ -5,8 +5,8 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
 import { requestMeta } from "@/shared/security/request-context";
 import { data, salesPage } from "../../page-guard";
 import { CallDetail } from "./CallDetail";

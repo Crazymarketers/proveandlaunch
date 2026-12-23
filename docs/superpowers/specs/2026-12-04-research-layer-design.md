@@ -1,6 +1,6 @@
 # Shared research layer: design
 
-Date: 2026-12-04. Thread "Build the shared research layer". Builds on PR 31 (`modules/research`). Approved to implement by
+Date: 2026-12-04. Thread "Build the shared research layer". Builds on PR 31 (`products/prove/research`). Approved to implement by
 the person on 2026-12-04 ("start implementing").
 
 ## Why

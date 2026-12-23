@@ -4,11 +4,11 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ResearchModel } from "@/modules/research/models";
-import type { WorkspaceLimits } from "@/modules/research";
+import type { ResearchModel } from "@/products/prove/research/models";
+import type { WorkspaceLimits } from "@/products/prove/research";
 import { readBriefAction, saveExperiment } from "../actions";
 import { ConsentStep } from "@/components/research/ConsentStep";
-import { DISCLAIMER } from "@/modules/disclaimer/text";
+import { DISCLAIMER } from "@/products/prove/disclaimer/text";
 import { PrepareAndRun, type Phase } from "../../experiments/PrepareAndRun";
 import { BriefAssistant } from "./BriefAssistant";
 import { fillEmpty, fillFromBrief } from "./brief-fill";

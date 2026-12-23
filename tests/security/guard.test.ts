@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { authorize } from "@/shared/security/guard";
-import { createSession } from "@/modules/identity/sessions";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
+import { createSession } from "@/platform/identity/sessions";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
 import { makeTenant, makeUser, PLATFORM_ACTOR } from "../helpers/fixtures";
 import { withPlatform } from "@/shared/db/tenant";
 

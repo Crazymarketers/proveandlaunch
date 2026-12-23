@@ -2,10 +2,10 @@
  * Route `/api/stripe/connect`: Stripe Connect events from businesses' own Stripe accounts. Separate from the
  * platform billing webhook so the two never share a secret and a business's money is never mixed with ours.
  */
-import { handleConnectEvent, verifyConnectWebhook } from "@/modules/payments";
+import { handleConnectEvent, verifyConnectWebhook } from "@/platform/payments";
 import { readCapped } from "@/shared/security/body";
 import { dispatchEvents } from "@/shared/events/consume";
-import "@/modules/sales"; // registers the sales consumer that puts payments on the lead
+import "@/products/launch/sales"; // registers the sales consumer that puts payments on the lead
 
 /**
  * Stripe's Connect webhook: events from the businesses' own Stripe accounts (account status, invoices paid, failed,

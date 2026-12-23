@@ -4,7 +4,7 @@
  * once. GET (a person clicking the footer link) opens a page with a button instead, because link checkers in mail
  * systems follow links and must not unsubscribe anyone. Public; the per-recipient token is the only key.
  */
-import { newsletterEvent } from "@/modules/messaging";
+import { newsletterEvent } from "@/products/messaging/messaging";
 import { appUrl } from "@/shared/config";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ t: string }> }) {

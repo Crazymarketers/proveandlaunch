@@ -5,12 +5,12 @@
 
 import "server-only";
 import { cache } from "react";
-import { actingRole, getSession } from "@/modules/identity/sessions";
-import { can, type Actor, type Permission, partPathAllowed } from "@/modules/identity/permissions";
-import { NO_PRODUCTS, pathAllowed } from "@/modules/identity/entitlements";
-import { servicePathAllowed } from "@/modules/identity/services";
-import { brandForHost } from "@/modules/business/white-label";
-import { ForbiddenError, UnauthenticatedError } from "@/modules/identity/errors";
+import { actingRole, getSession } from "@/platform/identity/sessions";
+import { can, type Actor, type Permission, partPathAllowed } from "@/platform/identity/permissions";
+import { NO_PRODUCTS, pathAllowed } from "@/platform/identity/entitlements";
+import { servicePathAllowed } from "@/platform/identity/services";
+import { brandForHost } from "@/platform/business/white-label";
+import { ForbiddenError, UnauthenticatedError } from "@/platform/identity/errors";
 import { withPlatform, withTenant } from "@/shared/db/tenant";
 import type { Queryable } from "@/shared/db/client";
 import { audit } from "./audit";
@@ -56,7 +56,7 @@ export async function authorize(
   }
   // Products travel with the actor, so can() and every module's assertCan() refuse what the business hasn't switched on.
   // So do the services the owner gave this person (null: no limit) and the parts switched off above them.
-  // Someone with several jobs acts in the one this section belongs to (modules/identity/jobs.ts); always one they hold.
+  // Someone with several jobs acts in the one this section belongs to (platform/identity/jobs.ts); always one they hold.
   const actor: Actor = s.tenantId ? { userId: s.userId, tenantId: s.tenantId, role: actingRole(s.jobs, perm, meta.path), jobs: s.jobs, products: s.products ?? NO_PRODUCTS, services: s.services ?? null, partsOff: s.partsOff ?? [], partsSoon: s.partsSoon ?? [] }
     // Staff carry their staff role (migration 0098), so can() keeps a limited staff member to their role's permissions.
     : { userId: s.userId, tenantId: s.tenantId, role: s.role, staffPerms: s.staffPerms, staffLevel: s.staffLevel };

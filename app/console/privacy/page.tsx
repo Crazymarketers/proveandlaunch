@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import * as P from "@/modules/privacy";
+import * as P from "@/platform/privacy";
 import "./erasers"; // every module's part of a deletion, so privacy never imports them
 import { requireActor } from "@/shared/security/request-context";
 import { fullDate, num, shortDate } from "@/shared/format";

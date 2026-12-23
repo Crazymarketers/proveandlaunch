@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a file really is, from its first bytes. Mirrors modules/research/media/formats.ts (tests/test_sniff.py keeps
+"""What a file really is, from its first bytes. Mirrors products/prove/research/media/formats.ts (tests/test_sniff.py keeps
 them in step through tests/fixtures/formats.json). The app checks first; this service checks again, then ffprobe
 confirms the streams."""
 from __future__ import annotations

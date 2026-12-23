@@ -4,12 +4,12 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { can } from "@/modules/identity/permissions";
-import { resultsPage } from "@/modules/research/results-page";
-import { hasBuyerProfile } from "@/modules/research";
-import { listChats, GROUP_SIZE } from "@/modules/research/chat";
-import * as Learning from "@/modules/learning";
-import * as V from "@/modules/research/results-view";
+import { can } from "@/platform/identity/permissions";
+import { resultsPage } from "@/products/prove/research/results-page";
+import { hasBuyerProfile } from "@/products/prove/research";
+import { listChats, GROUP_SIZE } from "@/products/prove/research/chat";
+import * as Learning from "@/products/prove/learning";
+import * as V from "@/products/prove/research/results-view";
 import { SimulationFooter, SimulationNotice } from "@/components/research/Disclaimer";
 import { NoResearchAccess } from "@/components/research/NoResearchAccess";
 import { AutoRefresh } from "@/components/research/AutoRefresh";
@@ -19,7 +19,7 @@ import { NextSteps } from "./NextSteps";
 import { PersonaChat } from "./PersonaChat";
 import { PersonaDrawer } from "./PersonaDrawer";
 import { Reruns } from "./Reruns";
-import { rerunPanel } from "@/modules/research/reruns";
+import { rerunPanel } from "@/products/prove/research/reruns";
 
 export const metadata: Metadata = { title: "Research results" };
 

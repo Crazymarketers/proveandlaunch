@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import * as Research from "@/modules/research";
-import * as Sales from "@/modules/sales";
-import * as Learning from "@/modules/learning";
-import * as Ads from "@/modules/ads";
-import { learningPage, ownerCard, consoleAccuracy, confidenceLine, LEARNING_LABEL, worsening } from "@/modules/learning/view";
-import { recordManualSignal } from "@/modules/learning/manual";
-import { setEngineForTests } from "@/modules/research/engine";
-import { mockEngine } from "@/modules/research/adapters/mock";
-import { ForbiddenError } from "@/modules/identity/errors";
-import type { Actor } from "@/modules/identity/permissions";
+import * as Research from "@/products/prove/research";
+import * as Sales from "@/products/launch/sales";
+import * as Learning from "@/products/prove/learning";
+import * as Ads from "@/products/launch/ads";
+import { learningPage, ownerCard, consoleAccuracy, confidenceLine, LEARNING_LABEL, worsening } from "@/products/prove/learning/view";
+import { recordManualSignal } from "@/products/prove/learning/manual";
+import { setEngineForTests } from "@/products/prove/research/engine";
+import { mockEngine } from "@/products/prove/research/adapters/mock";
+import { ForbiddenError } from "@/platform/identity/errors";
+import type { Actor } from "@/platform/identity/permissions";
 import { dispatchEvents } from "@/shared/events/consume";
 import { publish } from "@/shared/events/outbox";
 import { withPlatform, withSystem } from "@/shared/db/tenant";
@@ -227,7 +227,7 @@ describe("manual signals", () => {
   });
 
   it("is capped per business per hour", async () => {
-    const { HOURLY_LIMIT } = await import("@/modules/learning/manual");
+    const { HOURLY_LIMIT } = await import("@/products/prove/learning/manual");
     const have = (await db<{ n: number }>("select count(*)::int n from learning.manual_signals where tenant_id = $1", [t]))[0].n;
     await db(`insert into learning.manual_signals(tenant_id, experiment_id, dimension, actual, observation, observed_at, recorded_by)
       select $1, $2, 'price_accepted', '$99 a month', 'Filler entry for the limit test', current_date, $3 from generate_series(1, $4)`, [t, reaction, mlead.userId, Math.max(0, HOURLY_LIMIT - have)]);

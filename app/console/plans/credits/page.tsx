@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { businesses, creditCheck, creditMovements, monthRange, priceBook } from "@/modules/admin/console";
+import { businesses, creditCheck, creditMovements, monthRange, priceBook } from "@/platform/admin/console";
 import { money, monthLong, num, when } from "@/shared/format";
 import { EmptyState } from "@/components/ui";
 

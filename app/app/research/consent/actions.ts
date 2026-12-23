@@ -4,8 +4,8 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as Disclaimer from "@/modules/disclaimer";
-import { can } from "@/modules/identity/permissions";
+import * as Disclaimer from "@/products/prove/disclaimer";
+import { can } from "@/platform/identity/permissions";
 import { requireActor, requestMeta } from "@/shared/security/request-context";
 
 /** Records the signed-in person's acceptance. The module checks the permission again, validates and audits in one transaction. */

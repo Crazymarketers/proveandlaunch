@@ -3,7 +3,7 @@
  */
 
 import type { Metadata } from "next";
-import * as S from "@/modules/sales";
+import * as S from "@/products/launch/sales";
 import { due } from "@/shared/format";
 import { data, salesPage, seesTeam } from "../page-guard";
 import { PipelineView } from "./PipelineView";

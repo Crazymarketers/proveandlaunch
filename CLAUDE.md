@@ -10,13 +10,15 @@ Read these before changing anything:
 - `docs/screens/`: one note per designed screen, plus the exact design source files.
 - `docs/integration-rulebook.md`: the go-live checklist for every integration. Not needed until launch.
 - `docs/product-build-plan.md` and `docs/design-brief.md`: the long-term product. These are background only.
+- `products/` and `platform/`: the code, one folder per product (Prove, Launch, Run, Messaging, Voice) over a shared
+  platform. See `products/README.md` and `docs/decisions/0008-one-folder-per-product.md`.
 - `docs/products/`: one folder per product (Prove, Launch, Marketing, Run) with its rules, checks and history, plus
   `shared-rules.md` for rules every product follows. Each product's code folders have a `CLAUDE.md` that loads them.
 
 ## Rules that block a merge
 
 1. **Tenant isolation:** every tenant table has `tenant_id` and Postgres row-level security. The app connects as `proveandlaunch_app`, which is not a superuser, does not own the tables and cannot bypass RLS. Every query runs inside `withTenant()` or `withPlatform()` from `shared/db/tenant.ts`.
-2. **Permissions are checked on the server** with `assertCan()` from `modules/identity/permissions.ts`. Never rely on the UI hiding something.
+2. **Permissions are checked on the server** with `assertCan()` from `platform/identity/permissions.ts`. Never rely on the UI hiding something.
 3. **Nobody changes their own role.** Only owners assign business roles (co-admins for sales and research, marketing lead and member, research, sales manager, sales, front desk), and only the super admin assigns owners. Nobody decides their own marketing approval. See `docs/decisions/0001-extended-roles.md`.
 4. **Provider names are never shown** to businesses or salespeople, only in the super admin console. Keys never leave the server and are only ever shown masked.
 5. **Every sensitive action writes to the audit log** (`shared/security/audit.ts`) inside the same transaction.

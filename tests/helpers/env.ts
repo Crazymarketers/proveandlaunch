@@ -10,7 +10,7 @@ process.env.CONNECTIONS_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString("base64");
 process.env.RECORDINGS_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
 
 // Apollo, Lusha and Treg are limited to named businesses in production; most tests use fresh businesses, so they allow all.
-// tests/integrations/rulebook.test.ts checks the limit itself.
+// platform/tests/integrations/rulebook.test.ts checks the limit itself.
 process.env.APOLLO_TENANTS = "*";
 process.env.LUSHA_TENANTS = "*";
 process.env.TREG_TENANTS = "*";

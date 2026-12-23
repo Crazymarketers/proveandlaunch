@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OneTimePassword } from "@/components/business/OneTimePassword";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { ASSIGNABLE_ROLES, roleLabel, type AssignableRole } from "@/modules/identity/permissions";
+import { ASSIGNABLE_ROLES, roleLabel, type AssignableRole } from "@/platform/identity/permissions";
 
 type Result = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Run = (p: Promise<Result>, opts?: { onOk?: (r: Extract<Result, { ok: true }>) => void }) => Promise<string | void>;

@@ -4,8 +4,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import * as M from "@/modules/marketing";
-import { can } from "@/modules/identity/permissions";
+import * as M from "@/products/launch/marketing";
+import { can } from "@/platform/identity/permissions";
 import { ago } from "@/shared/format";
 import { data, marketingOnly } from "../page-guard";
 import { CampaignForm } from "./CampaignForm";

@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import type { SmsWallet } from "@/modules/messaging";
+import type { SmsWallet } from "@/products/messaging/messaging";
 import { previewTopup, startTopup } from "../actions";
 import { money, n } from "../format";
 

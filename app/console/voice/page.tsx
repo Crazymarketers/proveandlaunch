@@ -8,7 +8,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { consoleView } from "@/modules/voice";
+import { consoleView } from "@/products/voice/voice";
 import { VoiceView } from "./VoiceView";
 
 export const metadata: Metadata = { title: "Voice network" };

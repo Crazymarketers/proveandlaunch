@@ -56,7 +56,7 @@ create or replace function messaging.address_book_limit() returns bigint languag
 grant execute on function messaging.address_book_limit() to proveandlaunch_app;
 
 -- One row per number in a group (about 50 bytes, so a million fit in about 50 MB). The network is worked out once, at
--- upload (modules/messaging numberPlace, the gateway's own prefix table), so counts and splits per network are cheap.
+-- upload (products/messaging/messaging numberPlace, the gateway's own prefix table), so counts and splits per network are cheap.
 create table messaging.contacts (
   group_id uuid not null,
   tenant_id uuid not null references identity.tenants(id),
@@ -158,7 +158,7 @@ grant execute on function messaging.purge_deleted_groups() to proveandlaunch_app
 
 -- The first campaign of a series (the one the person sent) holds the plan: how often, how many sends in all, how
 -- many are made so far and when the next is due. Each later send is made by the scheduled job a day before it is due
--- (modules/messaging releaseRepeats), in the session of the person who pressed Send, so their allowance is checked
+-- (products/messaging/messaging releaseRepeats), in the session of the person who pressed Send, so their allowance is checked
 -- again then and every copy is a campaign of its own. repeat_next_at null means the series is done or was stopped.
 alter table messaging.campaigns
   add column repeat_every text check (repeat_every in ('day','week','month')),

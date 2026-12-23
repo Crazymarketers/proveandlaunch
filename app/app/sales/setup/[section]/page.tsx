@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OwnerOnly } from "@/components/business/OwnerOnly";
-import * as S from "@/modules/sales";
+import * as S from "@/products/launch/sales";
 import { ownerPage } from "../../../owner";
 import { SETUP, sectionOf, withDefaults } from "../sections";
 import * as T from "../Tabs";

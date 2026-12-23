@@ -1,6 +1,6 @@
 /** Creates the first super admin with the one-time setup token. Works once; after that the setup page is closed. */
 "use server";
-import { createFirstAdmin, type FirstAdminResult } from "@/modules/identity/first-admin";
+import { createFirstAdmin, type FirstAdminResult } from "@/platform/identity/first-admin";
 import { requestMeta } from "@/shared/security/request-context";
 
 /** Creates the first super admin. The token is checked on the server; once a super admin exists this refuses. */

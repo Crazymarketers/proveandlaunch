@@ -72,14 +72,14 @@ On first read `appUrl()` looked like it would fall back to `http://localhost:300
 #### M6. One salesperson's leads are kept from another only in app code
 *ASVS 4.1.3, 4.2.1 (defence in depth)*
 
-RLS separates businesses. Inside a business, "salespeople see only their own leads" is enforced by `modules/sales/leads.ts` (`l.ownerId !== c.userId`) and repo filters, which are correct and tested, but a single missed check in a future query would expose a colleague's leads.
+RLS separates businesses. Inside a business, "salespeople see only their own leads" is enforced by `products/launch/sales/leads.ts` (`l.ownerId !== c.userId`) and repo filters, which are correct and tested, but a single missed check in a future query would expose a colleague's leads.
 **Fix:** add an RLS policy on `sales.leads`, `sales.activities` and `ai.suggestions` that also requires the lead's `owner_id = app.current_user_id()` when `app.current_role() = 'sales'`. Needs a migration applied in Supabase.
 
 #### M7. The "forgot password" form leaked which emails have accounts when mail fails — **fixed**
 *ASVS 2.5.x, 3.x enumeration*
 
 In production no mail provider is registered yet, so `sendMail` throws. For a real account the form errored; for an unknown email it said "sent". That difference revealed accounts.
-**Fix:** the public form now logs a failed send and answers the same way. An owner resetting someone's access still sees the error. Test in `tests/identity/business-auth.test.ts`.
+**Fix:** the public form now logs a failed send and answers the same way. An owner resetting someone's access still sees the error. Test in `platform/tests/identity/business-auth.test.ts`.
 
 ### Low
 

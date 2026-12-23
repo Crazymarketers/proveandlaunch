@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { requireActor } from "@/shared/security/request-context";
 import { withPlatform } from "@/shared/db/tenant";
-import { billingSide, businesses, costByProvider, monthRange, priceBook, totals } from "@/modules/admin/console";
+import { billingSide, businesses, costByProvider, monthRange, priceBook, totals } from "@/platform/admin/console";
 import { dayMonth, monthLong } from "@/shared/format";
 import { RevenueView, type Period } from "./RevenueView";
 

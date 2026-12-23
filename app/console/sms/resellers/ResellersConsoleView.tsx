@@ -8,8 +8,8 @@
 import { useState, type ReactNode } from "react";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { ResellersConsole } from "@/modules/billing/resellers";
-import type { ResellerEarningsRow } from "@/modules/messaging";
+import type { ResellersConsole } from "@/platform/billing/resellers";
+import type { ResellerEarningsRow } from "@/products/messaging/messaging";
 import { addResellerCustomer, removeResellerCustomer, saveReseller, saveResellerFees } from "../../actions";
 
 const n = (x: number) => x.toLocaleString("en-GB");

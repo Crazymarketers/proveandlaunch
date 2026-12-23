@@ -6,7 +6,7 @@
  * It holds no rules of its own: the caller says which parts it may switch (`offered`) and the server checks the choice.
  */
 "use client";
-import { PART_PRODUCTS, partInfo, partOn, partParent, tidyPartsOff, type PartKey } from "@/modules/identity/parts";
+import { PART_PRODUCTS, partInfo, partOn, partParent, tidyPartsOff, type PartKey } from "@/platform/identity/parts";
 
 /** One switch turned on or off in a list of what is off. Shared with the per-person switches on Team → person. */
 export const switchPart = (off: readonly PartKey[], key: PartKey, on: boolean): PartKey[] =>

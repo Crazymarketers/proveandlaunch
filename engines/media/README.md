@@ -9,7 +9,7 @@ ProveAndLaunch's own code (Apache-2.0), on the shared engine kit. Port 8106.
 
 ## Flow
 
-The app (`modules/research/media/analysis.ts`, scheduled job) does:
+The app (`products/prove/research/media/analysis.ts`, scheduled job) does:
 
 1. `POST /runs` with `{"scenario": "analyse", "start": false, "inputs": {kind, mime, bytes, quality}, "llm": ...}`
 2. `PUT /runs/{id}/media/parts/{n}` for every part, in order (raw bytes, 8 MB at most each, never more than `bytes`)
@@ -20,7 +20,7 @@ A file that fails a check comes back as `{"status": "refused", "reason": ...}`; 
 
 ## Safety
 
-- Real type from bytes (`sniff.py`, mirrors `modules/research/media/formats.ts`), size and length limits checked again here.
+- Real type from bytes (`sniff.py`, mirrors `products/prove/research/media/formats.ts`), size and length limits checked again here.
 - **Virus scan first** (ClamAV `clamd`, its own container on the internal `scan` network). Fails closed: if the
   scanner can't be reached the run fails and the file is never decoded. `MEDIA_SCAN=off` is for local tests only and
   `/health` reports it.

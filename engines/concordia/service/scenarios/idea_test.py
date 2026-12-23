@@ -2,7 +2,7 @@
 
 Simulated buyers decide whether to buy a new product or offer: demand, price acceptance at each tested price, pricing
 model preference, switching, features, a B2B buying-group meeting (or a B2C group chat), a sceptic's challenge, and
-retention month by month. Returns the JSON that modules/research/models/idea-test/map.ts maps into the standard
+retention month by month. Returns the JSON that products/prove/research/models/idea-test/map.ts maps into the standard
 ResearchResult.
 
 Entry point, as agreed with the engines scaffold: idea_test(inputs: IdeaTestInputs, ctx) -> dict, exported through

@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRun } from "@/components/console/useRun";
 import { FIELDS_GRID, FormDialog, runForm, type FormError } from "@/components/console/FormDialog";
-import type { PlatformApiKey, PlatformWebhook, SmppLoginView } from "@/modules/messaging";
+import type { PlatformApiKey, PlatformWebhook, SmppLoginView } from "@/products/messaging/messaging";
 import { changeApiKey, updateSmppLogin } from "../actions";
 import { ago, CLASS_LABEL } from "../format";
 

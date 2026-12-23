@@ -3,7 +3,7 @@
  * it gets null and the page shows the permission-denied state.
  */
 import "server-only";
-import { can, type Actor, type Permission } from "@/modules/identity/permissions";
+import { can, type Actor, type Permission } from "@/platform/identity/permissions";
 import { workspacePage } from "../../page-guard";
 
 /**

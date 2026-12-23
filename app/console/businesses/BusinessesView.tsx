@@ -6,7 +6,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import type { BizStatus } from "@/modules/admin/console";
+import type { BizStatus } from "@/platform/admin/console";
 import { money, num } from "@/shared/format";
 
 /** One business row. `dataBytes` is the business's database rows plus stored files; `dataHeld` is it in plain units. */

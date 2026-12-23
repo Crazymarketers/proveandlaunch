@@ -5,7 +5,7 @@ How SMS code is built. Adds to section 7 of `docs/products/shared-rules.md`.
 ## Structure
 
 1. **Two homes, one boundary.** The gateway (`sms/gateway`, Kotlin) speaks SMPP and HTTP to customers and partners.
-   The app module (`modules/messaging`, TypeScript) owns the `messaging` schema, the console actions and anything the
+   The app module (`products/messaging/messaging`, TypeScript) owns the `messaging` schema, the console actions and anything the
    web app shows. The gateway never imports app code; they share the database through the `messaging` schema and
    documented functions only.
 2. **One acceptance path.** Every message, whatever door it came in by (SMPP bind, HTTP API, web composer, campaign),

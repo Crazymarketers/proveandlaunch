@@ -4,7 +4,7 @@
  * tests can make several coded actions within one 30-second window, which a real person can't.
  */
 import { encryptSecret } from "@/shared/security/crypto";
-import { newTotpSecret, totpAt } from "@/modules/identity/totp";
+import { newTotpSecret, totpAt } from "@/platform/identity/totp";
 import { asOwner } from "./fixtures";
 
 const secrets = new Map<string, string>();

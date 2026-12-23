@@ -5,12 +5,12 @@
  */
 "use server";
 import { revalidatePath } from "next/cache";
-import * as S from "@/modules/sales";
-import * as AI from "@/modules/ai";
-import { can } from "@/modules/identity/permissions";
-import { partRefusal, type PartKey } from "@/modules/identity/parts";
+import * as S from "@/products/launch/sales";
+import * as AI from "@/platform/ai";
+import { can } from "@/platform/identity/permissions";
+import { partRefusal, type PartKey } from "@/platform/identity/parts";
 import { requireActor, requestMeta, sessionToken } from "@/shared/security/request-context";
-import * as P from "@/modules/identity/profile";
+import * as P from "@/platform/identity/profile";
 
 type Out = { ok: true; message: string; data?: Record<string, unknown> } | { ok: false; error: string; field?: string };
 type Actor = Awaited<ReturnType<typeof requireActor>>;

@@ -80,7 +80,7 @@ alter table admin.support_access drop constraint if exists support_access_status
 alter table admin.support_access add constraint support_access_status_check
   check (status in ('waiting', 'approved', 'open', 'ended', 'cancelled', 'refused'));
 
--- The owner's yes or no. The caller (modules/admin support.ts) writes the audit entry in the same transaction.
+-- The owner's yes or no. The caller (platform/admin support.ts) writes the audit entry in the same transaction.
 create or replace function admin.decide_support_access(request uuid, approve boolean)
 returns table (outcome text, reason text)
 language plpgsql security definer set search_path = pg_catalog, public as $$

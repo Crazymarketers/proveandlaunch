@@ -8,7 +8,7 @@
  * drops the leading 0 of a number typed as a number (0803… becomes 803…), so a 10-digit number starting 7, 8 or 9
  * gets its 0 back. The old binary .xls format isn't read: the person is asked to save it as .xlsx or CSV.
  */
-import { numbersInText } from "@/modules/messaging/numbers";
+import { numbersInText } from "@/products/messaging/messaging/numbers";
 
 /** Largest file read (a million numbers in CSV is about 15 MB; workbooks are smaller). */
 export const NUMBERS_FILE_MAX_BYTES = 40 * 1024 * 1024;

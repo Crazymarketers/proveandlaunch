@@ -1,5 +1,5 @@
 /**
- * Runs the automatic-fix safety gate (modules/ops/gate.ts) on a branch, from the command line:
+ * Runs the automatic-fix safety gate (platform/ops/gate.ts) on a branch, from the command line:
  *
  *   npx tsx scripts/autofix-gate.ts origin/main HEAD
  *
@@ -8,7 +8,7 @@
  * Reads git only; it never runs the branch's code.
  */
 import { execFileSync } from "node:child_process";
-import { checkAutofixDiff, type ChangedFile } from "../modules/ops/gate";
+import { checkAutofixDiff, type ChangedFile } from "../platform/ops/gate";
 
 const STATUS: Record<string, ChangedFile["status"]> = { A: "added", M: "modified", D: "removed", R: "renamed", C: "copied", T: "changed" };
 

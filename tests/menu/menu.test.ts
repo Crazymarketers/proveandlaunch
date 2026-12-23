@@ -8,9 +8,9 @@ import { describe, expect, it } from "vitest";
 import { businessMenu } from "@/components/menu/business-menu";
 import { consoleMenu, consolePages, MESSAGING_GROUPS } from "@/components/menu/console-menu";
 import { placeIn, type MenuSection } from "@/components/menu/types";
-import { pathAllowed, type Products } from "@/modules/identity/entitlements";
-import { partPathAllowed } from "@/modules/identity/parts";
-import { BUSINESS_ROLES, STAFF_ROLE_PERMS, type Actor, type BusinessRole } from "@/modules/identity/permissions";
+import { pathAllowed, type Products } from "@/platform/identity/entitlements";
+import { partPathAllowed } from "@/platform/identity/parts";
+import { BUSINESS_ROLES, STAFF_ROLE_PERMS, type Actor, type BusinessRole } from "@/platform/identity/permissions";
 
 const ALL: Products = { prove: true, launch: true, run: true, sms: true };
 const who = (role: BusinessRole, products: Products = ALL, services: Actor["services"] = null): Actor => ({ userId: "u", tenantId: "t", role, products, services });
